@@ -74,7 +74,7 @@ s, p, and d functions. Cartesian and spherical describe two function forms
 that differ in how angular dependence is represented. For elements used by a
 molecule, the current loader accepts Gaussian-type and Cartesian Gaussian
 shells through angular momentum \\(l=15\\), and spherical Gaussian shells
-through \\(l=2\\). It rejects Slater-type shells and effective core
+through \\(l=10\\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in

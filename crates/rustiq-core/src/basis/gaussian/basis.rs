@@ -415,7 +415,7 @@ impl Basis {
                 }
                 for &angular_momentum in &shell.angular_momentum {
                     let supported = if shell.function_type == FunctionType::GtoSpherical {
-                        angular_momentum <= 2
+                        angular_momentum <= 10
                     } else {
                         angular_momentum <= 15
                     };
@@ -639,35 +639,76 @@ fn generate_angular_momentum_combinations_vector(l: u8) -> Vec<Vector3<u8>> {
     combinations
 }
 
-#[allow(
-    clippy::panic,
-    reason = "Basis::try_load rejects spherical angular momentum above 2 before this internal helper is called"
-)]
+// Expand real regular solid harmonics into normalized Cartesian Gaussians.
+// Negative m selects the imaginary part; positive m selects the real part.
 fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>> {
+    fn factorial(n: u8) -> f64 {
+        (1..=n).map(f64::from).product()
+    }
+    fn moment(n: u8) -> f64 {
+        if n % 2 == 1 {
+            return 0.0;
+        }
+        let mut value = (PI / 2.0).sqrt();
+        for k in 1..=n / 2 {
+            value *= f64::from(2 * k - 1) / 4.0;
+        }
+        value
+    }
     if !pure || l <= 1 {
         return generate_angular_momentum_combinations_vector(l)
             .into_iter()
             .map(|angular_momentum| vec![(angular_momentum, 1.0)])
             .collect();
     }
-
-    match l {
-        2 => vec![
-            vec![(Vector3::new(1, 1, 0), 1.0)],
-            vec![(Vector3::new(0, 1, 1), 1.0)],
-            vec![
-                (Vector3::new(2, 0, 0), -0.5),
-                (Vector3::new(0, 2, 0), -0.5),
-                (Vector3::new(0, 0, 2), 1.0),
-            ],
-            vec![(Vector3::new(1, 0, 1), 1.0)],
-            vec![
-                (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
-                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
-            ],
-        ],
-        _ => panic!("Spherical Gaussian functions with l > 2 are not supported yet"),
+    let mut result = Vec::new();
+    for signed_m in -i16::from(l)..=i16::from(l) {
+        let m = u8::try_from(signed_m.unsigned_abs()).expect("magnetic quantum number fits in u8");
+        let mut polynomial = std::collections::BTreeMap::<(u8, u8, u8), f64>::new();
+        // Associated Legendre expansion times (x + i y)^m. Overall
+        // phase and scale cancel during normalization; omit Condon–Shortley.
+        for k in 0..=(l - m) / 2 {
+            let prefactor = (-1.0_f64).powi(i32::from(k)) * factorial(2 * l - 2 * k)
+                / (factorial(k) * factorial(l - k) * factorial(l - m - 2 * k));
+            for y in 0..=m {
+                if (signed_m < 0 && y % 2 == 0) || (signed_m >= 0 && y % 2 == 1) {
+                    continue;
+                }
+                let phase = (-1.0_f64).powi(i32::from(y / 2));
+                let binomial = factorial(m) / (factorial(y) * factorial(m - y));
+                for a in 0..=k {
+                    for b in 0..=k - a {
+                        let c = k - a - b;
+                        let coefficient = prefactor * phase * binomial * factorial(k)
+                            / (factorial(a) * factorial(b) * factorial(c));
+                        *polynomial
+                            .entry((m - y + 2 * a, y + 2 * b, l - m - 2 * k + 2 * c))
+                            .or_default() += coefficient;
+                    }
+                }
+            }
+        }
+        let mut norm = 0.0;
+        for (&(x, y, z), &a) in &polynomial {
+            for (&(xx, yy, zz), &b) in &polynomial {
+                norm += a * b * moment(x + xx) * moment(y + yy) * moment(z + zz);
+            }
+        }
+        result.push(
+            polynomial
+                .into_iter()
+                .filter(|(_, c)| *c != 0.0)
+                .map(|((x, y, z), c)| {
+                    (
+                        Vector3::new(x, y, z),
+                        c / norm.sqrt()
+                            / gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z)),
+                    )
+                })
+                .collect(),
+        );
     }
+    result
 }
 
 pub fn gaussian_norm_const(alpha: f64, l: u32, m: u32, n: u32) -> f64 {
@@ -927,7 +968,7 @@ mod tests {
             let basis = Basis::new(vec![Shell::new(
                 vec![exponents.0, exponents.1, exponents.2],
                 vec![Contraction::new(
-                    l, spherical && l <= 2,
+                    l, spherical && l <= 10,
                     vec![coefficients.0, coefficients.1, coefficients.2],
                 )],
                 Point3::origin(),
@@ -982,7 +1023,7 @@ mod tests {
 
     #[test]
     fn spherical_orbital_types_are_normalized() {
-        for l in 0..=2 {
+        for l in 0..=10 {
             let shell = Shell::new(
                 vec![1.0],
                 vec![Contraction::new(l, true, vec![1.0])],
@@ -1039,7 +1080,7 @@ mod tests {
 
     #[test]
     fn single_spd_primitives_have_unit_integral_overlap() {
-        for l in 0..=2 {
+        for l in 0..=10 {
             let shell = Shell::new(
                 vec![0.73],
                 vec![Contraction::new(l, false, vec![1.0])],
@@ -1262,13 +1303,13 @@ mod tests {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let shell = &mut basis_file.elements.get_mut(&1).unwrap().electron_shells[0];
         shell.function_type = FunctionType::GtoSpherical;
-        shell.angular_momentum = vec![3];
+        shell.angular_momentum = vec![11];
 
         assert!(matches!(
             Basis::try_load(&basis_file, &hydrogen_geometry()),
             Err(BasisError::UnsupportedAngularMomentum {
                 atomic_number: 1,
-                angular_momentum: 3,
+                angular_momentum: 11,
                 ..
             })
         ));
@@ -1280,7 +1321,7 @@ mod tests {
         let mut other_basis_file = test_utils::load_minimal_basis_file();
         let mut unused_element = other_basis_file.elements.remove(&1).unwrap();
         unused_element.electron_shells[0].function_type = FunctionType::GtoSpherical;
-        unused_element.electron_shells[0].angular_momentum = vec![3];
+        unused_element.electron_shells[0].angular_momentum = vec![11];
         basis_file.elements.insert(29, unused_element);
 
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
@@ -1325,33 +1366,27 @@ mod tests {
         let basis = Basis::new(vec![shell]);
 
         assert_eq!(basis.nbasis(), 5);
-        assert_eq!(
-            basis.angular_components[0],
-            vec![(Vector3::new(1, 1, 0), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[1],
-            vec![(Vector3::new(0, 1, 1), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[2],
+        let expected = [
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
             vec![
                 (Vector3::new(2, 0, 0), -0.5),
                 (Vector3::new(0, 2, 0), -0.5),
-                (Vector3::new(0, 0, 2), 1.0)
-            ]
-        );
-        assert_eq!(
-            basis.angular_components[3],
-            vec![(Vector3::new(1, 0, 1), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[4],
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
             vec![
                 (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
-                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0)
-            ]
-        );
+                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
+            ],
+        ];
+        for (actual, expected) in basis.angular_components.iter().zip(expected) {
+            assert_eq!(actual.len(), expected.len());
+            for (powers, coefficient) in expected {
+                let actual = actual.iter().find(|(p, _)| *p == powers).unwrap().1;
+                assert_abs_diff_eq!(actual, coefficient, epsilon = 1e-14);
+            }
+        }
     }
 
     #[test]
