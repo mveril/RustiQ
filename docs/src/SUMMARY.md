@@ -12,6 +12,9 @@
 # User guides
 
 - [Examples](user-guide/examples.md)
+  - [Water — run MP2 from saved RHF orbitals](user-guide/examples/water.md)
+  - [Hydroxyl radical — inspect an unrestricted solution](user-guide/examples/hydroxyl-radical.md)
+  - [Benzene — export molecular orbitals](user-guide/examples/benzene.md)
 
 - [Calculation inputs and execution](user-guide/calculation-inputs.md)
 - [Geometry files and transformations](user-guide/geometry.md)
