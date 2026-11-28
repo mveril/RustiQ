@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-64b2583a.js"></script>
+        <script src="../toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,25 +183,34 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="examples"><a class="header" href="#examples">Examples</a></h1>
-<p>This curated selection introduces introductory and representative workflows; it is
-not an exhaustive catalog. See the repository’s
-<a href="https://github.com/mveril/RustiQ/tree/main/samples">samples directory</a>
-for additional molecules and advanced configurations. Those files require a source
-checkout and are not bundled with release archives.</p>
-<p>These guides use the installed <code>rustiq</code> executable. Basis sets are not distributed
-with RustiQ: download them explicitly, or import independently obtained JSON files
-with <code>rustiq basis import /path/to/basis.json</code> when offline. Automatic downloads
-must be enabled explicitly with <code>--auto-download</code> or
-<code>RUSTIQ_AUTO_DOWNLOAD</code>; <code>--no-auto-download</code> prevents them. See
-<a href="basis-sets.html">basis availability</a> for offline and online builds.</p>
+<h2 id="shared-setup"><a class="header" href="#shared-setup">Shared setup</a></h2>
+<p>Use the installed <code>rustiq</code> executable and save the inputs from each tutorial in a
+working directory of your choice. All three tutorials use STO-3G. Download
+the complete basis once with an online build.</p>
+<pre><code class="language-sh">rustiq basis download sto-3g
+</code></pre>
+<p>For offline use, obtain the complete STO-3G JSON from the
+<a href="https://www.basissetexchange.org/">Basis Set Exchange</a> on a connected
+computer, transfer it as <code>sto-3g.json</code>, and run the import from its directory.
+The tutorials collectively need hydrogen, carbon, and oxygen.</p>
+<pre><code class="language-sh">rustiq basis import sto-3g.json
+</code></pre>
+<p>On repeat runs, choose fresh output paths or add <code>--force</code> to replace
+existing bundles and Molden files. Shell redirection with <code>&gt;</code> truncates an
+existing report, so choose a new JSON filename if you want to keep it.
+For failures, see <a href="basis-sets.html">basis setup</a> and
+<a href="diagnostic-codes.html">error messages and exit codes</a>.</p>
+<h2 id="example-index"><a class="header" href="#example-index">Example index</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Example and objective</th><th>Basis</th><th>Guide and prerequisites</th></tr>
 </thead>
 <tbody>
+<tr><td><a id="water--run-mp2-from-saved-rhf-orbitals"></a>Water / RHF and MP2</td><td>STO-3G</td><td><a href="examples/water.html">Reuse a saved RHF reference</a>.</td></tr>
+<tr><td><a id="benzene--export-molecular-orbitals"></a><a id="render-the-frontier-orbitals-in-jmol"></a><a id="optional-orbital-slice-with-pyscf"></a>Benzene / RHF</td><td>STO-3G</td><td><a href="examples/benzene.html">Export molecular orbitals</a> and <a href="examples/benzene.html#render-the-frontier-orbitals-in-jmol">render them in Jmol</a>.</td></tr>
 <tr><td>H₂ / RHF: first calculation</td><td>STO-3G</td><td><a href="../getting-started/first-calculation.html">First calculation</a>; create the XYZ file and obtain the basis.</td></tr>
-<tr><td>OH / UHF: open-shell calculation</td><td>STO-3G</td><td><a href="hartree-fock.html#select-a-method-and-starting-guess">Hartree–Fock</a>; create the OH geometry and obtain the basis.</td></tr>
+<tr><td><a id="hydroxyl-radical--inspect-an-unrestricted-solution"></a>OH / UHF: open-shell calculation</td><td>STO-3G</td><td><a href="examples/hydroxyl-radical.html">Inspect an unrestricted solution</a>.</td></tr>
 <tr><td>H₂ / RHF-MP2: electron correlation</td><td>STO-3G</td><td><a href="mp2.html">MP2</a>; first create H₂ as in the first calculation.</td></tr>
 <tr><td>OH / UHF-MP2: open-shell correlation</td><td>STO-3G</td><td><a href="mp2.html#open-shell-uhf-mp2-example">Open-shell MP2</a>; create OH as in the HF guide.</td></tr>
 <tr><td>Inspect and transform XYZ geometry</td><td>None</td><td><a href="geometry.html">Geometry</a>; create an XYZ file.</td></tr>
@@ -210,6 +219,24 @@ must be enabled explicitly with <code>--auto-download</code> or
 </tbody>
 </table>
 </div>
+<h2 id="contributor-reproduction-and-reference-checks"><a class="header" href="#contributor-reproduction-and-reference-checks">Contributor reproduction and reference checks</a></h2>
+<p>From a source checkout, you can use the files in <code>samples/h2o</code>,
+<code>samples/oh</code>, and <code>samples/benzene</code> directly. The method-only input is
+<code>samples/h2/sto-3g/postscf.toml</code>. Use the installed executable or substitute
+<code>cargo run --locked --</code> from the repository root.</p>
+<p>The split-run integration test checks that fresh and restored water
+STO-3G MP2 energies agree within 10⁻¹² Hartree. Separate PySCF checks cover
+water STO-3G RHF (3 × 10⁻⁸ Hartree), water MP2 with 6-31G and cc-pVDZ,
+and OH STO-3G UHF (5 × 10⁻⁸ Hartree for total energy and 2 × 10⁻⁵
+for ⟨S²⟩). The reference suite does not include water STO-3G MP2 or
+benzene.</p>
+<pre><code class="language-sh">cargo test --locked --test artifact_cli post_scf_split_run_matches_full_mp2_calculation
+uv run --locked pytest tools/reference/test_compare_pyscf.py -k 'h2o or oh-sto-3g-uhf'
+</code></pre>
+<p>Report scientific discrepancies through the <a href="https://github.com/mveril/RustiQ/issues">issue tracker</a>.
+Include the RustiQ version, input and geometry, basis source, observed and
+expected results, comparison method, and units. Use the same tracker for
+feature requests and workflow feedback.</p>
 
                     </main>
 
@@ -219,7 +246,7 @@ must be enabled explicitly with <code>--auto-download</code> or
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../user-guide/calculation-inputs.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../user-guide/examples/water.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -233,7 +260,7 @@ must be enabled explicitly with <code>--auto-download</code> or
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../user-guide/calculation-inputs.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../user-guide/examples/water.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

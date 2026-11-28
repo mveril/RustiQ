@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-64b2583a.js"></script>
+        <script src="../toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -219,9 +219,11 @@ same title styling. TOML and XYZ use syntax highlighting.</p>
 <p>The original TOML and XYZ source text, along with full canonical views of the
 resolved configuration and geometry, are retained as internal representations;
 the standard CLI report does not display them.</p>
-<p>Portable bundles can retain the scientific input snapshots and AO ERIs for
-later inspection and compatible reuse. They do not save the energies or the HF
-wavefunction; see <a href="../user-guide/portable-bundles.html">portable calculation bundles</a>.</p>
+<p>Portable bundles can retain the converged HF reference, including its
+orbitals, occupations, energies, and convergence information, along with AO
+ERIs for later inspection and compatible reuse. MP2 campaign energies are
+reported in the command output or JSON report, so keep that report alongside
+the bundle. See <a href="../user-guide/portable-bundles.html">portable calculation bundles</a>.</p>
 <h2 id="convergence-and-overlap-diagnostics"><a class="header" href="#convergence-and-overlap-diagnostics">Convergence and overlap diagnostics</a></h2>
 <p>Both RHF and UHF require <code>delta_energy</code> and <code>residual_norm</code> to be below
 <code>method.hf.convergence_threshold</code> (default <code>1e-8</code>). <code>delta_energy</code> is the

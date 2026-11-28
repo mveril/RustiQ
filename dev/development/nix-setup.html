@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-64b2583a.js"></script>
+        <script src="../toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -269,11 +269,11 @@ cd RustiQ
 nix develop
 </code></pre>
 <p>The default <code>full</code> shell provides the Rust toolchain selected by
-<code>rust-toolchain.toml</code>, the development utilities, and a Python environment
+<code>rust-toolchain.toml</code>, the development utilities, Jmol, and a Python environment
 built from the checked-in <code>uv.lock</code>. PySCF and the scientific Python
 dependencies are available on every platform declared by the flake. Nix places
-that environment directly on <code>PATH</code>, so no virtual environment needs to be
-created or activated:</p>
+Jmol and the Python environment directly on <code>PATH</code>, so no separate Jmol
+installation or Python virtual environment is needed:</p>
 <pre><code class="language-sh">python -c "import pyscf; print(pyscf.__version__)"
 </code></pre>
 <p>Platform-specific profiling and debugging tools are included where available.
@@ -294,7 +294,7 @@ their current task:</p>
 <tr><td><code>mini-rust</code></td><td>Rust toolchain and native build dependencies</td><td><code>nix develop .#mini-rust</code></td></tr>
 <tr><td><code>rust</code></td><td>Complete Rust development, debugging, and profiling tools without Python</td><td><code>nix develop .#rust</code></td></tr>
 <tr><td><code>mini-pyscf</code></td><td>Minimal Rust build environment plus Python and PySCF</td><td><code>nix develop .#mini-pyscf</code></td></tr>
-<tr><td><code>full</code></td><td>Complete Rust and scientific Python environment</td><td><code>nix develop .#full</code></td></tr>
+<tr><td><code>full</code></td><td>Complete Rust environment, scientific Python, and Jmol</td><td><code>nix develop .#full</code></td></tr>
 </tbody>
 </table>
 </div>

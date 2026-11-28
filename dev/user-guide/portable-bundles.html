@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-64b2583a.js"></script>
+        <script src="../toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,6 +183,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="portable-calculation-bundles"><a class="header" href="#portable-calculation-bundles">Portable calculation bundles</a></h1>
+<p>The <a href="examples/water.html">water tutorial</a> saves and verifies an HF reference for MP2. The <a href="examples/hydroxyl-radical.html">hydroxyl</a> and <a href="examples/benzene.html">benzene</a> tutorials export orbitals from a bundle.</p>
 <p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the <a href="../getting-started/first-calculation.html">first-calculation guide</a>
@@ -559,7 +560,39 @@ It writes a new bundle with the applied MP2 settings, the archived HF
 reference, the AO integrals, and the source provenance.
 <code>RustiQBundle::with_calculations</code> carries the input bundle’s provenance into
 the new bundle.</p>
-<pre><code class="language-rust ignore">{{#include ../../../crates/rustiq-core/examples/resume_mp2.rs}}</code></pre>
+<pre><code class="language-rust ignore">//! Run MP2 from saved HF orbitals and write a portable snapshot of the applied settings.
+use rustiq_core::{
+    config::Mp2Config,
+    persistence::{PostScfSession, RustiQBundle},
+};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let mut args = std::env::args_os().skip(1);
+    let (Some(input), Some(output), None) = (args.next(), args.next(), args.next()) else {
+        return Err("usage: resume_mp2 &lt;input.rustiq&gt; &lt;output.rustiq&gt;".into());
+    };
+
+    let bundle = RustiQBundle::open_for_restore(input)?;
+    let [entry] = bundle.calculations() else {
+        return Err("expected a bundle containing one calculation".into());
+    };
+
+    let mut session = PostScfSession::new(entry);
+    let mp2 = session.run(&amp;Mp2Config::default())?;
+    println!("HF reference: {:?}", mp2.reference);
+    println!(
+        "MP2 correlation energy: {:.12} Eh",
+        mp2.result.correlation_energy
+    );
+    println!(
+        "MP2 total energy: {:.12} Eh",
+        mp2.result.electronic_energy + mp2.nuclear_repulsion_energy
+    );
+
+    let mut resumed = bundle.with_calculations(vec![mp2.update_snapshot(entry.clone())?])?;
+    resumed.write(output)?;
+    Ok(())
+}</code></pre>
 <p><code>PostScfMethod</code> gives each method a reference description, a converged
 solution type, and its own output and error types. Executor selection uses
 the description alone, so a method can decline a reference before the session

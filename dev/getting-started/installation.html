@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-64b2583a.js"></script>
+        <script src="../toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -243,8 +243,18 @@ the download, extract it with one of the following commands:</p>
 </code></pre>
 <p>Open a terminal in the extracted directory and run <code>./rustiq --help</code> on Linux
 or macOS, or <code>.\rustiq.exe --help</code> in PowerShell. This works without changing
-<code>PATH</code>. To run <code>rustiq</code> from any directory, add the directory containing
-<code>rustiq</code> or <code>rustiq.exe</code> to <code>PATH</code> and open a new terminal.</p>
+<code>PATH</code>. To use <code>rustiq</code> from other directories in the same terminal session,
+add the extracted directory to <code>PATH</code>.</p>
+<p>On Linux or macOS, run this from the extracted directory:</p>
+<pre><code class="language-sh">export PATH="$PWD:$PATH"
+</code></pre>
+<p>In PowerShell, run this from the extracted directory:</p>
+<pre><code class="language-powershell">$env:Path = "$PWD;$env:Path"
+</code></pre>
+<p>These <code>PATH</code> changes apply only to the current terminal. Repeat the matching
+command in each new terminal, or add the extracted directory to your shell’s
+startup configuration for permanent use. Tutorials that run commands from a
+separate working directory assume <code>rustiq</code> is on <code>PATH</code>.</p>
 <p>The Cargo package is named <code>rustiq-chem</code>; the executable is named <code>rustiq</code> (or
 <code>rustiq.exe</code> on Windows).</p>
 <h2 id="install-with-cargo"><a class="header" href="#install-with-cargo">Install with Cargo</a></h2>

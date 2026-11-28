@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0fcb5379.js";
+            window.path_to_searchindex_js = "searchindex-ac2f3cfe.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-64b2583a.js"></script>
+        <script src="toc-796f794d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -290,8 +290,18 @@ the download, extract it with one of the following commands:</p>
 </code></pre>
 <p>Open a terminal in the extracted directory and run <code>./rustiq --help</code> on Linux
 or macOS, or <code>.\rustiq.exe --help</code> in PowerShell. This works without changing
-<code>PATH</code>. To run <code>rustiq</code> from any directory, add the directory containing
-<code>rustiq</code> or <code>rustiq.exe</code> to <code>PATH</code> and open a new terminal.</p>
+<code>PATH</code>. To use <code>rustiq</code> from other directories in the same terminal session,
+add the extracted directory to <code>PATH</code>.</p>
+<p>On Linux or macOS, run this from the extracted directory:</p>
+<pre><code class="language-sh">export PATH="$PWD:$PATH"
+</code></pre>
+<p>In PowerShell, run this from the extracted directory:</p>
+<pre><code class="language-powershell">$env:Path = "$PWD;$env:Path"
+</code></pre>
+<p>These <code>PATH</code> changes apply only to the current terminal. Repeat the matching
+command in each new terminal, or add the extracted directory to your shell’s
+startup configuration for permanent use. Tutorials that run commands from a
+separate working directory assume <code>rustiq</code> is on <code>PATH</code>.</p>
 <p>The Cargo package is named <code>rustiq-chem</code>; the executable is named <code>rustiq</code> (or
 <code>rustiq.exe</code> on Windows).</p>
 <h2 id="install-with-cargo"><a class="header" href="#install-with-cargo">Install with Cargo</a></h2>
@@ -570,18 +580,24 @@ cargo run --locked -- run samples/h2/sto-3g/calculation.toml
 </code></pre>
 <p>CLI tests import the same fixture into an isolated store.</p>
 <h2 id="verifying-the-calculation"><a class="header" href="#verifying-the-calculation">Verifying the calculation</a></h2>
+<p>The calculation should finish with these lines:</p>
+<pre><code class="language-text">SCF converged after 2 iterations.
+Total Energy (including nuclear repulsion): -1.116759 Hartree
+</code></pre>
+<p>“SCF converged” means the iterative Hartree–Fock solution met its numerical
+stopping criteria. The total energy includes both the electronic energy and
+nuclear repulsion. This result uses the small STO-3G basis and is an example
+of successful execution, not a general accuracy guarantee.</p>
 <p>Default input units are Angstrom; resolved coordinates are Bohr. The neutral
 singlet defaults resolve HF <code>Auto</code> to RHF. The core-Hamiltonian guess makes
 this example deterministic.</p>
+<h3 id="optional-checks-for-contributors"><a class="header" href="#optional-checks-for-contributors">Optional checks for contributors</a></h3>
 <p>The following verification commands are for users working from a source
 checkout; they are optional when using only the release binary. The existing CLI
 regression test checks this input, RHF resolution, units, two
 SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.</p>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs">CLI test source on GitHub</a></p>
-<pre><code class="language-text">SCF converged after 2 iterations.
-Total Energy (including nuclear repulsion): -1.116759 Hartree
-</code></pre>
 <p>Run that verification with:</p>
 <pre><code class="language-sh">cargo test --locked --test cli_samples test_cli_h2_sample_converges_and_prints_reference_energy
 </code></pre>
@@ -603,7 +619,7 @@ archive alone does not include the reference harness.</p>
 Continue with <a href="#interpreting-output">output interpretation</a>.
 To save and reuse the calculation’s AO ERIs, continue with the
 <a href="#portable-calculation-bundles">portable bundle guide</a>.</p>
-<p>Explore more calculations and workflows in the <a href="#examples">examples index</a>.</p>
+<p>Continue with the <a href="#examples">water, hydroxyl radical, and benzene tutorials</a> using your installed executable.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="interpreting-output"><a class="header" href="#interpreting-output">Interpreting output</a></h1>
 <p>If your command failed, see <a href="#error-messages-and-exit-codes">Error messages and exit codes</a>
@@ -642,9 +658,11 @@ same title styling. TOML and XYZ use syntax highlighting.</p>
 <p>The original TOML and XYZ source text, along with full canonical views of the
 resolved configuration and geometry, are retained as internal representations;
 the standard CLI report does not display them.</p>
-<p>Portable bundles can retain the scientific input snapshots and AO ERIs for
-later inspection and compatible reuse. They do not save the energies or the HF
-wavefunction; see <a href="#portable-calculation-bundles">portable calculation bundles</a>.</p>
+<p>Portable bundles can retain the converged HF reference, including its
+orbitals, occupations, energies, and convergence information, along with AO
+ERIs for later inspection and compatible reuse. MP2 campaign energies are
+reported in the command output or JSON report, so keep that report alongside
+the bundle. See <a href="#portable-calculation-bundles">portable calculation bundles</a>.</p>
 <h2 id="convergence-and-overlap-diagnostics"><a class="header" href="#convergence-and-overlap-diagnostics">Convergence and overlap diagnostics</a></h2>
 <p>Both RHF and UHF require <code>delta_energy</code> and <code>residual_norm</code> to be below
 <code>method.hf.convergence_threshold</code> (default <code>1e-8</code>). <code>delta_energy</code> is the
@@ -700,25 +718,34 @@ open-shell state, or chemical prediction. Review the book’s
 instructions remain available <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">on GitHub</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="examples"><a class="header" href="#examples">Examples</a></h1>
-<p>This curated selection introduces introductory and representative workflows; it is
-not an exhaustive catalog. See the repository’s
-<a href="https://github.com/mveril/RustiQ/tree/main/samples">samples directory</a>
-for additional molecules and advanced configurations. Those files require a source
-checkout and are not bundled with release archives.</p>
-<p>These guides use the installed <code>rustiq</code> executable. Basis sets are not distributed
-with RustiQ: download them explicitly, or import independently obtained JSON files
-with <code>rustiq basis import /path/to/basis.json</code> when offline. Automatic downloads
-must be enabled explicitly with <code>--auto-download</code> or
-<code>RUSTIQ_AUTO_DOWNLOAD</code>; <code>--no-auto-download</code> prevents them. See
-<a href="#gaussian-basis-sets">basis availability</a> for offline and online builds.</p>
+<h2 id="shared-setup"><a class="header" href="#shared-setup">Shared setup</a></h2>
+<p>Use the installed <code>rustiq</code> executable and save the inputs from each tutorial in a
+working directory of your choice. All three tutorials use STO-3G. Download
+the complete basis once with an online build.</p>
+<pre><code class="language-sh">rustiq basis download sto-3g
+</code></pre>
+<p>For offline use, obtain the complete STO-3G JSON from the
+<a href="https://www.basissetexchange.org/">Basis Set Exchange</a> on a connected
+computer, transfer it as <code>sto-3g.json</code>, and run the import from its directory.
+The tutorials collectively need hydrogen, carbon, and oxygen.</p>
+<pre><code class="language-sh">rustiq basis import sto-3g.json
+</code></pre>
+<p>On repeat runs, choose fresh output paths or add <code>--force</code> to replace
+existing bundles and Molden files. Shell redirection with <code>&gt;</code> truncates an
+existing report, so choose a new JSON filename if you want to keep it.
+For failures, see <a href="#gaussian-basis-sets">basis setup</a> and
+<a href="#error-messages-and-exit-codes">error messages and exit codes</a>.</p>
+<h2 id="example-index"><a class="header" href="#example-index">Example index</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Example and objective</th><th>Basis</th><th>Guide and prerequisites</th></tr>
 </thead>
 <tbody>
+<tr><td><a id="water--run-mp2-from-saved-rhf-orbitals"></a>Water / RHF and MP2</td><td>STO-3G</td><td><a href="#water--run-mp2-from-saved-rhf-orbitals-1">Reuse a saved RHF reference</a>.</td></tr>
+<tr><td><a id="benzene--export-molecular-orbitals"></a><a id="render-the-frontier-orbitals-in-jmol"></a><a id="optional-orbital-slice-with-pyscf"></a>Benzene / RHF</td><td>STO-3G</td><td><a href="#benzene--export-molecular-orbitals-1">Export molecular orbitals</a> and <a href="#render-the-frontier-orbitals-in-jmol-1">render them in Jmol</a>.</td></tr>
 <tr><td>H₂ / RHF: first calculation</td><td>STO-3G</td><td><a href="#first-h₂-calculation">First calculation</a>; create the XYZ file and obtain the basis.</td></tr>
-<tr><td>OH / UHF: open-shell calculation</td><td>STO-3G</td><td><a href="#select-a-method-and-starting-guess">Hartree–Fock</a>; create the OH geometry and obtain the basis.</td></tr>
+<tr><td><a id="hydroxyl-radical--inspect-an-unrestricted-solution"></a>OH / UHF: open-shell calculation</td><td>STO-3G</td><td><a href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">Inspect an unrestricted solution</a>.</td></tr>
 <tr><td>H₂ / RHF-MP2: electron correlation</td><td>STO-3G</td><td><a href="#mp2-calculations">MP2</a>; first create H₂ as in the first calculation.</td></tr>
 <tr><td>OH / UHF-MP2: open-shell correlation</td><td>STO-3G</td><td><a href="#open-shell-uhf-mp2-example">Open-shell MP2</a>; create OH as in the HF guide.</td></tr>
 <tr><td>Inspect and transform XYZ geometry</td><td>None</td><td><a href="#geometry-files">Geometry</a>; create an XYZ file.</td></tr>
@@ -727,6 +754,345 @@ must be enabled explicitly with <code>--auto-download</code> or
 </tbody>
 </table>
 </div>
+<h2 id="contributor-reproduction-and-reference-checks"><a class="header" href="#contributor-reproduction-and-reference-checks">Contributor reproduction and reference checks</a></h2>
+<p>From a source checkout, you can use the files in <code>samples/h2o</code>,
+<code>samples/oh</code>, and <code>samples/benzene</code> directly. The method-only input is
+<code>samples/h2/sto-3g/postscf.toml</code>. Use the installed executable or substitute
+<code>cargo run --locked --</code> from the repository root.</p>
+<p>The split-run integration test checks that fresh and restored water
+STO-3G MP2 energies agree within 10⁻¹² Hartree. Separate PySCF checks cover
+water STO-3G RHF (3 × 10⁻⁸ Hartree), water MP2 with 6-31G and cc-pVDZ,
+and OH STO-3G UHF (5 × 10⁻⁸ Hartree for total energy and 2 × 10⁻⁵
+for ⟨S²⟩). The reference suite does not include water STO-3G MP2 or
+benzene.</p>
+<pre><code class="language-sh">cargo test --locked --test artifact_cli post_scf_split_run_matches_full_mp2_calculation
+uv run --locked pytest tools/reference/test_compare_pyscf.py -k 'h2o or oh-sto-3g-uhf'
+</code></pre>
+<p>Report scientific discrepancies through the <a href="https://github.com/mveril/RustiQ/issues">issue tracker</a>.
+Include the RustiQ version, input and geometry, basis source, observed and
+expected results, comparison method, and units. Use the same tracker for
+feature requests and workflow feedback.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="water--run-mp2-from-saved-rhf-orbitals-1"><a class="header" href="#water--run-mp2-from-saved-rhf-orbitals-1">Water — run MP2 from saved RHF orbitals</a></h1>
+<p>See <a href="#shared-setup">shared setup</a> for STO-3G installation and output paths.</p>
+<p>This tutorial saves the converged restricted Hartree–Fock (RHF) reference for
+water, then uses MP2 to calculate a correlation correction without repeating
+the HF calculation.</p>
+<p>Create a directory named <code>h2o</code> with an <code>inputs</code> subdirectory. Save the
+geometry as <code>h2o/h2o.xyz</code>.</p>
+<pre><code class="language-text">3
+Water molecule
+O 0.000  0.000 0.000
+H 0.000 -0.757 0.587
+H 0.000  0.757 0.587
+</code></pre>
+<p>Save the runfile as <code>h2o/inputs/calculation.toml</code>. Its geometry path resolves
+relative to the TOML file, one directory up.</p>
+<pre><code class="language-toml">[basis]
+name = "sto-3g"
+
+[molecule]
+geometry = "../h2o.xyz"
+
+[method.hf]
+</code></pre>
+<p>Save the Post-SCF settings as <code>h2o/postscf.toml</code>.</p>
+<pre><code class="language-toml">[method.mp2]
+frozen_orbitals = 0
+memory_limit = "1 GiB"
+</code></pre>
+<p>The neutral singlet has five doubly occupied spatial orbitals.
+<code>frozen_orbitals = 0</code> includes all five in MP2 correlation. A positive
+count excludes that many of the lowest-energy occupied RHF spatial orbitals.
+<code>memory_limit</code> budgets estimated additional MP2 workspace (1 GiB here).
+The resident HF data and AO integrals are outside this budget. The settings
+file contains only MP2 options, so you can reuse it with another compatible
+HF bundle. The bundle supplies the molecule, basis, orbitals, and AO integrals.</p>
+<p>From inside <code>h2o</code>, save and verify the converged reference, then run MP2
+using that reference without repeating SCF.</p>
+<pre><code class="language-sh">rustiq run inputs/calculation.toml --artifact hf.rustiq --format json &gt; hf.json
+rustiq artifact verify hf.rustiq
+rustiq run hf.rustiq --post-scf postscf.toml --artifact mp2.rustiq --format json &gt; mp2.json
+rustiq artifact verify mp2.rustiq
+</code></pre>
+<p>To repeat SCF from the archived input, run <code>rustiq run hf.rustiq</code>. Adding
+<code>--post-scf postscf.toml</code> instead restores the converged reference for MP2.</p>
+<p>The HF report gives a total HF energy of −74.9630631541 Hartree. The
+following method record is from <code>calculations[0].methods[0]</code> in the
+generated <a href="#json-output">version 1 JSON report</a>.
+Open <code>hf.json</code> and <code>mp2.json</code> in a text editor to inspect HF convergence and
+energy under <code>calculation.hf</code>, and the MP2 status and energies under
+<code>calculations[0].methods[0]</code>.</p>
+<pre><code class="language-json">{
+  "method": "mp2",
+  "status": "succeeded",
+  "result": {
+    "reference": "RHF",
+    "correlation_energy": -0.035566837117355324,
+    "electronic_energy": -84.18688840870615,
+    "nuclear_repulsion_energy": 9.188258417450937,
+    "total_energy": -74.99862999125521
+  }
+}
+</code></pre>
+<p>The status confirms that MP2 completed with an RHF reference. Adding the
+MP2 correlation energy (−0.0355668371 Hartree) to the total HF energy gives
+the total MP2 energy (−74.9986299913 Hartree). Keep the portable bundle
+for the scientific inputs, saved HF reference and AO integrals, and applied
+MP2 settings. Keep <code>mp2.json</code> for the MP2 status and energies, and <code>hf.json</code>
+for the HF report. See <a href="#portable-calculation-bundles">portable bundles</a> and
+<a href="#mp2-calculations">MP2 limitations</a>. For independent checks of the methods used here,
+see <a href="#contributor-reproduction-and-reference-checks">reference checks</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="hydroxyl-radical--inspect-an-unrestricted-solution-1"><a class="header" href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">Hydroxyl radical — inspect an unrestricted solution</a></h1>
+<p>See <a href="#shared-setup">shared setup</a> for STO-3G installation and output paths.</p>
+<p>This tutorial uses unrestricted Hartree–Fock (UHF) for open-shell OH and
+exports the converged alpha and beta orbitals for inspection.</p>
+<p>Create a directory named <code>oh</code> with an <code>inputs</code> subdirectory. Save the
+geometry as <code>oh/oh.xyz</code>.</p>
+<pre><code class="language-text">2
+Hydroxyl radical
+O 0.0 0.0 0.000
+H 0.0 0.0 0.970
+</code></pre>
+<p>Save the runfile as <code>oh/inputs/calculation.toml</code>. Its geometry path resolves
+relative to the TOML file, one directory up.</p>
+<pre><code class="language-toml">[basis]
+name = "sto-3g"
+
+[molecule]
+geometry = "../oh.xyz"
+charge = 0
+multiplicity = 2
+
+[method.hf]
+method = "Auto"
+convergence_threshold = 1e-5
+
+[method.hf.guess]
+type = "CoreHamiltonian"
+
+[method.hf.diis]
+enabled = true
+max_history = 6
+</code></pre>
+<p>Neutral OH has nine electrons. Doublet multiplicity gives one more alpha
+electron than beta electrons, so five are alpha and four are beta. With
+<code>method = "Auto"</code>, this open-shell input selects UHF and allows the two
+spin channels to have different spatial orbitals.</p>
+<p>From inside <code>oh</code>, run HF and export the converged orbitals.</p>
+<pre><code class="language-sh">rustiq run inputs/calculation.toml --artifact hf.rustiq --format json &gt; hf.json
+rustiq artifact export hf.rustiq --format molden -o oh.molden
+</code></pre>
+<p>The total HF energy is −74.3626692217 Hartree. In the JSON report,
+<code>calculation.hf.spin.s_squared</code> is 0.75326194, about 0.00326 above the ideal
+doublet value of 0.75. This excess is spin contamination, indicating a
+small contribution from higher-spin components in the UHF determinant.
+SCF convergence measures numerical self-consistency and does not guarantee
+a spin eigenstate. See <a href="#hartreefock-calculations">Hartree–Fock diagnostics</a>.
+Open <code>hf.json</code> in a text editor to inspect <code>calculation.hf.converged</code>,
+<code>calculation.hf.total_energy</code>, and <code>calculation.hf.spin.s_squared</code>. For
+independent checks of this calculation, see
+<a href="#contributor-reproduction-and-reference-checks">reference checks</a>.</p>
+<p>Under <code>[MO]</code> in <code>oh.molden</code>, each orbital has a <code>Spin= Alpha</code> or
+<code>Spin= Beta</code> label. Count five alpha and four beta records with occupation</p>
+<ol>
+<li>The virtual orbitals in each channel have occupation 0.</li>
+</ol>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="benzene--export-molecular-orbitals-1"><a class="header" href="#benzene--export-molecular-orbitals-1">Benzene — export molecular orbitals</a></h1>
+<p>See <a href="#shared-setup">shared setup</a> for STO-3G installation and output paths.</p>
+<p>This tutorial runs restricted Hartree–Fock (RHF) for benzene and exports its
+occupied and virtual molecular orbitals so you can inspect their shapes.</p>
+<p>Create a directory named <code>benzene</code> with an <code>inputs</code> subdirectory. Save the
+geometry as <code>benzene/benzene.xyz</code>.</p>
+<pre><code class="language-text">12
+Benzene, PubChem CID 241, 3D conformer from PubChem PUG REST
+C -1.2131 -0.6884 0.0000
+C -1.2028 0.7064 0.0001
+C -0.0103 -1.3948 0.0000
+C 0.0104 1.3948 -0.0001
+C 1.2028 -0.7063 0.0000
+C 1.2131 0.6884 0.0000
+H -2.1577 -1.2244 0.0000
+H -2.1393 1.2564 0.0001
+H -0.0184 -2.4809 -0.0001
+H 0.0184 2.4808 0.0000
+H 2.1394 -1.2563 0.0001
+H 2.1577 1.2245 0.0000
+</code></pre>
+<p>Save the runfile as <code>benzene/inputs/calculation.toml</code>. Its geometry path resolves
+relative to the TOML file, one directory up.</p>
+<pre><code class="language-toml">[basis]
+name = "sto-3g"
+
+[molecule]
+geometry = "../benzene.xyz"
+charge = 0
+multiplicity = 1
+units = "Angstrom"
+
+[method.hf]
+max_iterations = 150
+convergence_threshold = 1e-10
+
+[method.hf.guess]
+type = "CoreHamiltonian"
+
+[method.hf.diis]
+enabled = true
+max_history = 10
+</code></pre>
+<p>Benzene needs both carbon and hydrogen in its STO-3G basis. From inside
+<code>benzene</code>, run RHF and export the converged orbitals.</p>
+<pre><code class="language-sh">rustiq run inputs/calculation.toml --artifact hf.rustiq --format json &gt; hf.json
+rustiq artifact export hf.rustiq --format molden -o benzene.molden
+</code></pre>
+<p>The total RHF energy is −227.8908322166 Hartree. Neutral benzene has
+42 electrons, giving 21 doubly occupied spatial orbitals. In the Molden
+file these have occupation 2, and the 15 virtual orbitals have occupation 0.
+HOMO means highest occupied molecular orbital, and LUMO means lowest
+unoccupied molecular orbital. The 21st record is the HOMO and the 22nd is the
+LUMO. Their neighboring records are HOMO−1 and LUMO+1.
+Read the frontier energies in Hartree from the <code>Ene=</code> fields in
+<code>benzene.molden</code>. Jmol numbers these records starting at 1.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Molden record</th><th>Orbital</th><th style="text-align: right">Occupation</th><th style="text-align: right">Energy (Hartree)</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">20</td><td>HOMO−1</td><td style="text-align: right">2</td><td style="text-align: right">−0.27982092</td></tr>
+<tr><td style="text-align: right">21</td><td>HOMO</td><td style="text-align: right">2</td><td style="text-align: right">−0.27978734</td></tr>
+<tr><td style="text-align: right">22</td><td>LUMO</td><td style="text-align: right">0</td><td style="text-align: right">0.26875127</td></tr>
+<tr><td style="text-align: right">23</td><td>LUMO+1</td><td style="text-align: right">0</td><td style="text-align: right">0.26879226</td></tr>
+</tbody>
+</table>
+</div>
+<p>The RHF orbital gap, ε(LUMO) − ε(HOMO), is 0.54853861 Hartree.
+Experimental excitation energies are differences between many-electron
+states and include effects outside this orbital-energy difference.
+Ideal hexagonal benzene (D₆h) has a doubly degenerate frontier pair on
+each side of the gap. The supplied coordinates approximate this symmetry.
+The occupied pair splits by about 3.36 × 10⁻⁵ Hartree and the virtual pair
+by about 4.10 × 10⁻⁵ Hartree. The exported symmetry labels are placeholders.
+See <a href="#export-orbitals-to-molden">Molden export</a>.
+Open <code>hf.json</code> in a text editor to inspect <code>calculation.hf.converged</code> and
+<code>calculation.hf.total_energy</code>. The orbital energies and occupations are in
+the Molden file. Benzene is not independently compared in the reference suite;
+see <a href="#contributor-reproduction-and-reference-checks">reference checks</a>.</p>
+<h2 id="render-the-frontier-orbitals-in-jmol-1"><a class="header" href="#render-the-frontier-orbitals-in-jmol-1">Render the frontier orbitals in Jmol</a></h2>
+<p>The surfaces in each figure mark opposite signs of the orbital amplitude,
+with red for negative and blue for positive. An orbital’s overall sign
+is arbitrary. Within an exactly degenerate subspace, rotations give equally
+valid canonical orbitals. With a small energy splitting, the canonical
+orbitals can still be sensitive to small geometry changes.</p>
+<p><img src="user-guide/images/benzene-homo-jmol.png" alt="Tilted 3D view of the benzene HOMO with red and blue phase surfaces"></p>
+<p><em>Benzene HOMO (MO 21), RHF/STO-3G. Jmol 16.5.7, orbital amplitude
+isosurfaces at ±0.04 Bohr⁻³ᐟ².</em></p>
+<p><img src="user-guide/images/benzene-lumo-jmol.png" alt="Tilted 3D view of the benzene LUMO with red and blue phase surfaces"></p>
+<p><em>Benzene LUMO (MO 22), RHF/STO-3G. Jmol 16.5.7, orbital amplitude
+isosurfaces at ±0.04 Bohr⁻³ᐟ².</em></p>
+<p>Save the script as <code>benzene/plot_molden_jmol.spt</code>, beside <code>benzene.molden</code>.
+If you use the project Nix environment, enter <code>nix develop .#full</code> from the
+repository and run <code>jmol -n -x -s plot_molden_jmol.spt</code> from the benzene
+directory. The shell supplies Jmol on <code>PATH</code>.</p>
+<p>If you use a release binary without that Nix environment, install Java,
+download the <a href="https://sourceforge.net/projects/jmol/files/Jmol/Version%2016.5/Jmol%2016.5.7/">Jmol 16.5.7 binary archive</a>,
+and extract <code>Jmol.jar</code>. The figures in this manual were generated with Java
+21.0.13.1 and Jmol 16.5.7 on Linux.</p>
+<pre><code class="language-text">load "benzene.molden"
+background white
+set frank off
+set antialiasDisplay true
+set perspectiveDepth false
+center all
+rotate x 55
+rotate z 20
+zoom 80
+spacefill 18%
+wireframe 0.12
+color atoms cpk
+mo titleFormat ""
+mo cutoff 0.04
+mo resolution 10
+mo color [xB33B32] [x2369A6]
+mo fill noMesh
+mo 21
+write image 1400 1100 png "benzene-homo-jmol.png"
+mo 22
+write image 1400 1100 png "benzene-lumo-jmol.png"
+</code></pre>
+<p>From inside <code>benzene</code>, run the command below with the path to your Jmol
+JAR. Use a graphical desktop session or a virtual display on Linux.</p>
+<pre><code class="language-sh">java -jar /path/to/Jmol.jar -n -x -s plot_molden_jmol.spt
+</code></pre>
+<p>The script loads the Molden file, sets the same camera and colors for
+both views, selects orbitals 21 and 22, and writes
+<code>benzene-homo-jmol.png</code> and <code>benzene-lumo-jmol.png</code> at 1400 × 1100 pixels.
+Confirm that both files exist and have those dimensions after Jmol exits.
+Jmol 16.5.7 preserves the orbital energy values and leaves their units
+unlabeled. Read them in Hartree using the Molden export and table above.</p>
+<h2 id="optional-orbital-slice-with-pyscf-1"><a class="header" href="#optional-orbital-slice-with-pyscf-1">Optional orbital slice with PySCF</a></h2>
+<p>Save the following script as <code>benzene/plot_molden.py</code>.</p>
+<pre><code class="language-python">"""Plot a molecular orbital in a plane parallel to the benzene ring."""
+
+import argparse
+
+import matplotlib
+import numpy as np
+from pyscf.tools import molden
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("molden")
+    parser.add_argument("output")
+    args = parser.parse_args()
+
+    molecule, energies, coefficients, occupations, *_ = molden.load(args.molden)
+    homo = np.flatnonzero(occupations &gt; 0)[-1]
+    axis = np.linspace(-7, 7, 201)
+    x, y = np.meshgrid(axis, axis)
+    points = np.column_stack((x.ravel(), y.ravel(), np.full(x.size, 1.0)))
+    atomic_orbitals = molecule.eval_gto("GTOval", points)
+    orbital = (atomic_orbitals @ coefficients[:, homo]).reshape(x.shape)
+    limit = np.max(np.abs(orbital))
+
+    figure, plot = plt.subplots(figsize=(5, 4.5), layout="constrained")
+    contours = plot.contourf(
+        x, y, orbital, levels=np.linspace(-limit, limit, 25), cmap="RdBu_r"
+    )
+    coords = molecule.atom_coords()
+    plot.scatter(coords[:, 0], coords[:, 1], c="black", s=8)
+    plot.set(
+        aspect="equal",
+        xlabel="x (Bohr)",
+        ylabel="y (Bohr)",
+        title=f"Benzene HOMO at z = 1 Bohr\n{energies[homo]:.3f} Hartree",
+    )
+    figure.colorbar(contours, ax=plot, label="Orbital amplitude (Bohr⁻³ᐟ²)")
+    figure.savefig(args.output, dpi=150)
+
+
+if __name__ == "__main__":
+    main()
+</code></pre>
+<p>From inside <code>benzene</code>, use Python 3 to create an isolated environment.
+These commands use a POSIX shell. On Windows, use
+<code>.venv\Scripts\python.exe</code> in place of <code>.venv/bin/python</code>.</p>
+<pre><code class="language-sh">python -m venv .venv
+.venv/bin/python -m pip install numpy pyscf matplotlib
+.venv/bin/python plot_molden.py benzene.molden benzene-homo.png
+</code></pre>
+<p>PySCF reads the exported orbitals and the script plots the HOMO in the
+plane <code>z = 1 Bohr</code>, about 1 Bohr above the ring. Open the PNG in an image
+viewer. The colors mark opposite signs of the orbital amplitude and the
+dots show projected atomic positions.</p>
+<p><img src="user-guide/images/benzene-homo.png" alt="Benzene HOMO slice plotted from the RustiQ Molden export"></p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="calculation-inputs-and-execution"><a class="header" href="#calculation-inputs-and-execution">Calculation inputs and execution</a></h1>
 <p>RustiQ offers two complementary input formats. <strong>TOML is the simple choice for
@@ -1076,6 +1442,7 @@ See the <a href="#glossary">glossary</a> for shared configuration and scientific
 terms.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="hartreefock-calculations"><a class="header" href="#hartreefock-calculations">Hartree–Fock calculations</a></h1>
+<p>For hands-on examples, follow the <a href="#water--run-mp2-from-saved-rhf-orbitals-1">water RHF</a>, <a href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">hydroxyl UHF</a>, or <a href="#benzene--export-molecular-orbitals-1">benzene orbital</a> tutorial.</p>
 <p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the <a href="#first-h₂-calculation">first-calculation guide</a>
@@ -1259,6 +1626,7 @@ The checked-in H₂ and OH CLI/reference cases provide reproducible examples.</p
 <p>Next: <a href="#mp2-calculations">MP2</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="mp2-calculations"><a class="header" href="#mp2-calculations">MP2 calculations</a></h1>
+<p>Follow the <a href="#water--run-mp2-from-saved-rhf-orbitals-1">water tutorial</a> to run MP2 from a saved RHF reference and interpret the JSON report.</p>
 <p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the <a href="#first-h₂-calculation">first-calculation guide</a>
@@ -1857,6 +2225,7 @@ selected systems; see <a href="#reference-comparisons">scientific scope</a>.
 For terminology used in result fields, see the <a href="#glossary">glossary</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="portable-calculation-bundles"><a class="header" href="#portable-calculation-bundles">Portable calculation bundles</a></h1>
+<p>The <a href="#water--run-mp2-from-saved-rhf-orbitals-1">water tutorial</a> saves and verifies an HF reference for MP2. The <a href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">hydroxyl</a> and <a href="#benzene--export-molecular-orbitals-1">benzene</a> tutorials export orbitals from a bundle.</p>
 <p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the <a href="#first-h₂-calculation">first-calculation guide</a>
@@ -2233,7 +2602,39 @@ It writes a new bundle with the applied MP2 settings, the archived HF
 reference, the AO integrals, and the source provenance.
 <code>RustiQBundle::with_calculations</code> carries the input bundle’s provenance into
 the new bundle.</p>
-<pre><code class="language-rust ignore">{{#include ../../../crates/rustiq-core/examples/resume_mp2.rs}}</code></pre>
+<pre><code class="language-rust ignore">//! Run MP2 from saved HF orbitals and write a portable snapshot of the applied settings.
+use rustiq_core::{
+    config::Mp2Config,
+    persistence::{PostScfSession, RustiQBundle},
+};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let mut args = std::env::args_os().skip(1);
+    let (Some(input), Some(output), None) = (args.next(), args.next(), args.next()) else {
+        return Err("usage: resume_mp2 &lt;input.rustiq&gt; &lt;output.rustiq&gt;".into());
+    };
+
+    let bundle = RustiQBundle::open_for_restore(input)?;
+    let [entry] = bundle.calculations() else {
+        return Err("expected a bundle containing one calculation".into());
+    };
+
+    let mut session = PostScfSession::new(entry);
+    let mp2 = session.run(&amp;Mp2Config::default())?;
+    println!("HF reference: {:?}", mp2.reference);
+    println!(
+        "MP2 correlation energy: {:.12} Eh",
+        mp2.result.correlation_energy
+    );
+    println!(
+        "MP2 total energy: {:.12} Eh",
+        mp2.result.electronic_energy + mp2.nuclear_repulsion_energy
+    );
+
+    let mut resumed = bundle.with_calculations(vec![mp2.update_snapshot(entry.clone())?])?;
+    resumed.write(output)?;
+    Ok(())
+}</code></pre>
 <p><code>PostScfMethod</code> gives each method a reference description, a converged
 solution type, and its own output and error types. Executor selection uses
 the description alone, so a method can decline a reference before the session
@@ -2504,6 +2905,7 @@ contracts remain in their authoritative references.</p>
 <tr><td>Contracted Gaussian</td><td>A basis function formed by a weighted sum of primitive Gaussian functions that share a center and angular momentum.</td></tr>
 <tr><td>Primitive Gaussian</td><td>A Gaussian function used as a component of a contracted basis function.</td></tr>
 <tr><td>Occupied / virtual orbital</td><td>An orbital assigned electrons in the reference determinant / an unoccupied orbital available as an excitation destination.</td></tr>
+<tr><td>HOMO / LUMO</td><td>Highest occupied molecular orbital / lowest unoccupied molecular orbital. Their orbital energy difference is not generally an excitation energy.</td></tr>
 <tr><td>Fock matrix</td><td>The effective one-electron matrix built from the current electron density in Hartree–Fock.</td></tr>
 <tr><td>Density matrix</td><td>A matrix encoding which molecular orbitals are occupied and their contributions in the atomic-orbital basis.</td></tr>
 <tr><td>Overlap matrix</td><td>The matrix of pairwise integrals between basis functions; its off-diagonal values reflect that these functions need not be orthogonal.</td></tr>
@@ -3655,11 +4057,11 @@ cd RustiQ
 nix develop
 </code></pre>
 <p>The default <code>full</code> shell provides the Rust toolchain selected by
-<code>rust-toolchain.toml</code>, the development utilities, and a Python environment
+<code>rust-toolchain.toml</code>, the development utilities, Jmol, and a Python environment
 built from the checked-in <code>uv.lock</code>. PySCF and the scientific Python
 dependencies are available on every platform declared by the flake. Nix places
-that environment directly on <code>PATH</code>, so no virtual environment needs to be
-created or activated:</p>
+Jmol and the Python environment directly on <code>PATH</code>, so no separate Jmol
+installation or Python virtual environment is needed:</p>
 <pre><code class="language-sh">python -c "import pyscf; print(pyscf.__version__)"
 </code></pre>
 <p>Platform-specific profiling and debugging tools are included where available.
@@ -3680,7 +4082,7 @@ their current task:</p>
 <tr><td><code>mini-rust</code></td><td>Rust toolchain and native build dependencies</td><td><code>nix develop .#mini-rust</code></td></tr>
 <tr><td><code>rust</code></td><td>Complete Rust development, debugging, and profiling tools without Python</td><td><code>nix develop .#rust</code></td></tr>
 <tr><td><code>mini-pyscf</code></td><td>Minimal Rust build environment plus Python and PySCF</td><td><code>nix develop .#mini-pyscf</code></td></tr>
-<tr><td><code>full</code></td><td>Complete Rust and scientific Python environment</td><td><code>nix develop .#full</code></td></tr>
+<tr><td><code>full</code></td><td>Complete Rust environment, scientific Python, and Jmol</td><td><code>nix develop .#full</code></td></tr>
 </tbody>
 </table>
 </div>
