@@ -1,44 +1,23 @@
 # Nickel studies
 
-Examples in this chapter that use `samples/` or `tests/data/` require a cloned
-repository and should be run from its root. Release binaries do not include
-those files; the [first-calculation guide](../getting-started/first-calculation.md)
-shows how to create local inputs and obtain a basis.
+To compare Gaussian basis sets, hold the geometry, charge, spin state, and
+HF settings fixed while changing the basis. To test convergence thresholds
+or compare initial guesses, hold the scientific model fixed and vary a
+numerical setting. In either case, shared settings help you see which
+change accounts for differences across related calculations.
 
-For a single calculation, [TOML](configuration.md) is sufficient. **Nickel is an
-optional interface for parameterized studies** that vary basis sets or numerical
-settings without duplicating input files. You do not need Nickel to run TOML
-calculations.
+TOML is sufficient for an [individual calculation](../getting-started/own-molecule.md).
+Nickel is an optional configuration language for generating a series of
+related calculations from one file. It records the shared inputs and the
+parameters you varied, so you can rerun the same comparison without
+maintaining several nearly identical files. RustiQ includes the Nickel
+support it needs, so there is no separate Nickel installation.
 
-Nickel is a configuration language that RustiQ embeds. A `.ncl` file can
-import other Nickel files and compute a list of related calculation records.
-The checked-in single-calculation `.ncl` input is a small starting point:
+## Compare two basis sets at a fixed geometry
 
-```nickel
-{{#include ../../../samples/h2/sto-3g/calculation.ncl}}
-```
-
-For the release binary, copy the H₂ geometry from the study section below to
-`molecule.xyz` in your working directory. Create an `inputs` directory with
-`mkdir inputs` and save this input as `inputs/calculation.ncl`. Its
-`../molecule.xyz` path resolves without editing. Download STO-3G with
-`rustiq basis download sto-3g`, or import an independently obtained local
-JSON file with `rustiq basis import /path/to/sto-3g.json` when offline. Then
-run `rustiq run inputs/calculation.ncl`.
-
-> [!TIP]
-> With an online-enabled build and network access, `rustiq run inputs/calculation.ncl --auto-download`
-> fetches STO-3G if it is missing before running the calculation.
-
-For a source checkout, make sure STO-3G is in the local basis store, then run
-this checked-in input:
-
-```sh
-rustiq basis import tests/data/sto-3g.json
-rustiq run samples/h2/sto-3g/calculation.ncl
-```
-
-The checked-in H₂ study maps over two basis names to produce two inputs:
+The H₂ study below varies the basis while keeping the geometry and HF
+settings shared. Each name in `bases` produces one calculation. The
+`std.array.map` expression applies the same configuration to each name.
 
 ```nickel
 {{#include ../../../samples/h2/study.ncl}}
@@ -68,8 +47,8 @@ rustiq run study.ncl
 > With an online-enabled build and network access, `rustiq run study.ncl --auto-download` fetches any
 > missing bases required by the study instead of downloading them separately.
 
-This study is sequential. For a source checkout, run it from the repository
-root after making both bases available:
+To reproduce the checked-in study from a source checkout, run the following
+commands from the repository root.
 
 ```sh
 rustiq basis import tests/data/sto-3g.json
@@ -85,26 +64,17 @@ Calculation 2/2
 2 succeeded, 0 non-converged, 0 failed
 ```
 
-The example runs two calculations sequentially, using STO-3G and 6-31G. Both
-must succeed for this success summary to appear. These are selected lines, not
-the complete terminal output.
+For a similar study, change the list of basis names or vary a numerical
+setting such as `method.hf.convergence_threshold` while keeping the basis
+fixed. Use the [TOML configuration guide](configuration.md) for the shared
+scientific settings. Geometry paths resolve relative to the top-level
+`.ncl` file. Nickel imports resolve relative to the file that imports them.
 
-The Nickel file uses `molecule.geometry`, `basis.name`, and an HF DIIS setting
-to create one calculation for each list item. Geometry paths resolve relative
-to the top-level `.ncl` file; Nickel imports resolve relative to the file that
-imports them. No external Nickel executable is needed.
+## Read each calculation outcome
 
-TOML inputs describe one calculation. A `.ncl` file with one calculation
-behaves as a single calculation; an array with multiple entries produces a
-batch. This is useful for studies that vary inputs while keeping the remaining
-settings shared. Nickel is validated using the same authoritative input
-contracts as TOML; it does not define a second scientific configuration
-schema. See [calculation inputs and execution](calculation-inputs.md) for the
-shared input flow. The project integration test constructs a native import
-fixture and checks resolution from a different working directory; see
-[`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs#L62).
-See [configuration](configuration.md) and the
-[Nickel contract source](../reference/index.md).
+A study executes sequentially. Inspect the individual outcomes and energies
+before comparing the bases. A valid JSON report can contain non-converged or
+failed entries. Read the report alongside the process exit status.
 
 RustiQ validates all study entries before it starts running them. Calculations
 then run in source order. A calculation that has a recoverable runtime error
@@ -124,6 +94,8 @@ For structured outcomes, see [JSON output](json-output.md).
 To save a study's calculation entries and reusable AO ERIs in one portable
 bundle, see [portable calculation bundles](portable-bundles.md).
 See the [glossary](../glossary.md) for Nickel and calculation terminology.
+
+## Generate a starting Nickel file
 
 `rustiq init molecule.xyz -o calculation.toml` creates TOML;
 `rustiq init molecule.xyz -o calculation.ncl` creates a Nickel list containing one calculation. Run either with `rustiq run calculation.toml` or
