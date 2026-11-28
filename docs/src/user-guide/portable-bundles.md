@@ -1,5 +1,7 @@
 # Portable calculation bundles
 
+The [water tutorial](examples/water.md) saves and verifies an HF reference for MP2. The [hydroxyl](examples/hydroxyl-radical.md) and [benzene](examples/benzene.md) tutorials export orbitals from a bundle.
+
 Examples in this chapter that use `samples/` or `tests/data/` require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the [first-calculation guide](../getting-started/first-calculation.md)

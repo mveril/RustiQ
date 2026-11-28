@@ -1,24 +1,64 @@
 # Examples
 
-This curated selection introduces introductory and representative workflows; it is
-not an exhaustive catalog. See the repository’s
-[samples directory](https://github.com/mveril/RustiQ/tree/main/samples)
-for additional molecules and advanced configurations. Those files require a source
-checkout and are not bundled with release archives.
+## Shared setup
 
-These guides use the installed `rustiq` executable. Basis sets are not distributed
-with RustiQ: download them explicitly, or import independently obtained JSON files
-with `rustiq basis import /path/to/basis.json` when offline. Automatic downloads
-must be enabled explicitly with `--auto-download` or
-`RUSTIQ_AUTO_DOWNLOAD`; `--no-auto-download` prevents them. See
-[basis availability](basis-sets.md) for offline and online builds.
+Use the installed `rustiq` executable and save the inputs from each tutorial in a
+working directory of your choice. All three tutorials use STO-3G. Download
+the complete basis once with an online build.
+
+```sh
+rustiq basis download sto-3g
+```
+
+For offline use, obtain the complete STO-3G JSON from the
+[Basis Set Exchange](https://www.basissetexchange.org/) on a connected
+computer, transfer it as `sto-3g.json`, and run the import from its directory.
+The tutorials collectively need hydrogen, carbon, and oxygen.
+
+```sh
+rustiq basis import sto-3g.json
+```
+
+On repeat runs, choose fresh output paths or add `--force` to replace
+existing bundles and Molden files. Shell redirection with `>` truncates an
+existing report, so choose a new JSON filename if you want to keep it.
+For failures, see [basis setup](basis-sets.md) and
+[error messages and exit codes](diagnostic-codes.md).
+
+## Example index
 
 | Example and objective | Basis | Guide and prerequisites |
 | --- | --- | --- |
+| <a id="water--run-mp2-from-saved-rhf-orbitals"></a>Water / RHF and MP2 | STO-3G | [Reuse a saved RHF reference](examples/water.md). |
+| <a id="benzene--export-molecular-orbitals"></a><a id="render-the-frontier-orbitals-in-jmol"></a><a id="optional-orbital-slice-with-pyscf"></a>Benzene / RHF | STO-3G | [Export molecular orbitals](examples/benzene.md) and [render them in Jmol](examples/benzene.md#render-the-frontier-orbitals-in-jmol). |
 | H₂ / RHF: first calculation | STO-3G | [First calculation](../getting-started/first-calculation.md); create the XYZ file and obtain the basis. |
-| OH / UHF: open-shell calculation | STO-3G | [Hartree–Fock](hartree-fock.md#select-a-method-and-starting-guess); create the OH geometry and obtain the basis. |
+| <a id="hydroxyl-radical--inspect-an-unrestricted-solution"></a>OH / UHF: open-shell calculation | STO-3G | [Inspect an unrestricted solution](examples/hydroxyl-radical.md). |
 | H₂ / RHF-MP2: electron correlation | STO-3G | [MP2](mp2.md); first create H₂ as in the first calculation. |
 | OH / UHF-MP2: open-shell correlation | STO-3G | [Open-shell MP2](mp2.md#open-shell-uhf-mp2-example); create OH as in the HF guide. |
 | Inspect and transform XYZ geometry | None | [Geometry](geometry.md); create an XYZ file. |
 | Parameterized and batch studies | STO-3G and 6-31G | [Nickel studies](nickel-studies.md); obtain both bases. No separate Nickel executable is needed. |
 | Create, inspect, verify and rerun bundles; reuse AO ERIs | STO-3G | [Portable bundles](portable-bundles.md); first prepare the H₂ input and basis. |
+
+## Contributor reproduction and reference checks
+
+From a source checkout, you can use the files in `samples/h2o`,
+`samples/oh`, and `samples/benzene` directly. The method-only input is
+`samples/h2/sto-3g/postscf.toml`. Use the installed executable or substitute
+`cargo run --locked --` from the repository root.
+
+The split-run integration test checks that fresh and restored water
+STO-3G MP2 energies agree within 10⁻¹² Hartree. Separate PySCF checks cover
+water STO-3G RHF (3 × 10⁻⁸ Hartree), water MP2 with 6-31G and cc-pVDZ,
+and OH STO-3G UHF (5 × 10⁻⁸ Hartree for total energy and 2 × 10⁻⁵
+for ⟨S²⟩). The reference suite does not include water STO-3G MP2 or
+benzene.
+
+```sh
+cargo test --locked --test artifact_cli post_scf_split_run_matches_full_mp2_calculation
+uv run --locked pytest tools/reference/test_compare_pyscf.py -k 'h2o or oh-sto-3g-uhf'
+```
+
+Report scientific discrepancies through the [issue tracker](https://github.com/mveril/RustiQ/issues).
+Include the RustiQ version, input and geometry, basis source, observed and
+expected results, comparison method, and units. Use the same tracker for
+feature requests and workflow feedback.

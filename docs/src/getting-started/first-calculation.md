@@ -59,9 +59,23 @@ CLI tests import the same fixture into an isolated store.
 
 ## Verifying the calculation
 
+The calculation should finish with these lines:
+
+```text
+SCF converged after 2 iterations.
+Total Energy (including nuclear repulsion): -1.116759 Hartree
+```
+
+“SCF converged” means the iterative Hartree–Fock solution met its numerical
+stopping criteria. The total energy includes both the electronic energy and
+nuclear repulsion. This result uses the small STO-3G basis and is an example
+of successful execution, not a general accuracy guarantee.
+
 Default input units are Angstrom; resolved coordinates are Bohr. The neutral
 singlet defaults resolve HF `Auto` to RHF. The core-Hamiltonian guess makes
 this example deterministic.
+
+### Optional checks for contributors
 
 The following verification commands are for users working from a source
 checkout; they are optional when using only the release binary. The existing CLI
@@ -70,11 +84,6 @@ SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.
 
 [CLI test source on GitHub](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
-
-```text
-SCF converged after 2 iterations.
-Total Energy (including nuclear repulsion): -1.116759 Hartree
-```
 
 Run that verification with:
 
@@ -107,4 +116,4 @@ Continue with [output interpretation](output.md).
 To save and reuse the calculation's AO ERIs, continue with the
 [portable bundle guide](../user-guide/portable-bundles.md).
 
-Explore more calculations and workflows in the [examples index](../user-guide/examples.md).
+Continue with the [water, hydroxyl radical, and benzene tutorials](../user-guide/examples.md) using your installed executable.

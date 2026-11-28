@@ -1,5 +1,7 @@
 # Hartree–Fock calculations
 
+For hands-on examples, follow the [water RHF](examples/water.md), [hydroxyl UHF](examples/hydroxyl-radical.md), or [benzene orbital](examples/benzene.md) tutorial.
+
 Examples in this chapter that use `samples/` or `tests/data/` require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the [first-calculation guide](../getting-started/first-calculation.md)
