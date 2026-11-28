@@ -100,11 +100,11 @@ nix develop
 ```
 
 The default `full` shell provides the Rust toolchain selected by
-`rust-toolchain.toml`, the development utilities, and a Python environment
+`rust-toolchain.toml`, the development utilities, Jmol, and a Python environment
 built from the checked-in `uv.lock`. PySCF and the scientific Python
 dependencies are available on every platform declared by the flake. Nix places
-that environment directly on `PATH`, so no virtual environment needs to be
-created or activated:
+Jmol and the Python environment directly on `PATH`, so no separate Jmol
+installation or Python virtual environment is needed:
 
 ```sh
 python -c "import pyscf; print(pyscf.__version__)"
@@ -128,7 +128,7 @@ their current task:
 | `mini-rust`  | Rust toolchain and native build dependencies                             | `nix develop .#mini-rust`  |
 | `rust`       | Complete Rust development, debugging, and profiling tools without Python | `nix develop .#rust`       |
 | `mini-pyscf` | Minimal Rust build environment plus Python and PySCF                     | `nix develop .#mini-pyscf` |
-| `full`       | Complete Rust and scientific Python environment                          | `nix develop .#full`       |
+| `full`       | Complete Rust environment, scientific Python, and Jmol                   | `nix develop .#full`       |
 
 Running `nix develop` without a shell name selects `full`.
 

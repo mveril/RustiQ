@@ -344,7 +344,7 @@
           completeRustPackages =
             minimalRustPackages ++ rustDevelopmentPackages ++ rustDevelopmentPlatformPackages;
 
-          pythonDevelopmentPackages = with pkgs; [ uv ];
+          pythonDevelopmentPackages = with pkgs; [ jmol uv ];
 
           commonRustEnv = {
             RUST_BACKTRACE = "1";

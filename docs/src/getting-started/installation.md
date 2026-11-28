@@ -70,8 +70,25 @@ Expand-Archive rustiq-chem-<target>.zip -DestinationPath .\rustiq-chem
 
 Open a terminal in the extracted directory and run `./rustiq --help` on Linux
 or macOS, or `.\rustiq.exe --help` in PowerShell. This works without changing
-`PATH`. To run `rustiq` from any directory, add the directory containing
-`rustiq` or `rustiq.exe` to `PATH` and open a new terminal.
+`PATH`. To use `rustiq` from other directories in the same terminal session,
+add the extracted directory to `PATH`.
+
+On Linux or macOS, run this from the extracted directory:
+
+```sh
+export PATH="$PWD:$PATH"
+```
+
+In PowerShell, run this from the extracted directory:
+
+```powershell
+$env:Path = "$PWD;$env:Path"
+```
+
+These `PATH` changes apply only to the current terminal. Repeat the matching
+command in each new terminal, or add the extracted directory to your shell's
+startup configuration for permanent use. Tutorials that run commands from a
+separate working directory assume `rustiq` is on `PATH`.
 
 The Cargo package is named `rustiq-chem`; the executable is named `rustiq` (or
 `rustiq.exe` on Windows).

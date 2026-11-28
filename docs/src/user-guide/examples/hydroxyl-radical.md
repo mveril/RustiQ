@@ -2,6 +2,9 @@
 
 See [shared setup](../examples.md#shared-setup) for STO-3G installation and output paths.
 
+This tutorial uses unrestricted Hartree–Fock (UHF) for open-shell OH and
+exports the converged alpha and beta orbitals for inspection.
+
 Create a directory named `oh` with an `inputs` subdirectory. Save the
 geometry as `oh/oh.xyz`.
 
@@ -34,6 +37,10 @@ doublet value of 0.75. This excess is spin contamination, indicating a
 small contribution from higher-spin components in the UHF determinant.
 SCF convergence measures numerical self-consistency and does not guarantee
 a spin eigenstate. See [Hartree–Fock diagnostics](../hartree-fock.md).
+Open `hf.json` in a text editor to inspect `calculation.hf.converged`,
+`calculation.hf.total_energy`, and `calculation.hf.spin.s_squared`. For
+independent checks of this calculation, see
+[reference checks](../examples.md#contributor-reproduction-and-reference-checks).
 
 Under `[MO]` in `oh.molden`, each orbital has a `Spin= Alpha` or
 `Spin= Beta` label. Count five alpha and four beta records with occupation

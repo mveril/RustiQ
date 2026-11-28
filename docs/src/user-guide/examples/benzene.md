@@ -2,6 +2,9 @@
 
 See [shared setup](../examples.md#shared-setup) for STO-3G installation and output paths.
 
+This tutorial runs restricted Hartree–Fock (RHF) for benzene and exports its
+occupied and virtual molecular orbitals so you can inspect their shapes.
+
 Create a directory named `benzene` with an `inputs` subdirectory. Save the
 geometry as `benzene/benzene.xyz`.
 
@@ -27,6 +30,9 @@ rustiq artifact export hf.rustiq --format molden -o benzene.molden
 The total RHF energy is −227.8908322166 Hartree. Neutral benzene has
 42 electrons, giving 21 doubly occupied spatial orbitals. In the Molden
 file these have occupation 2, and the 15 virtual orbitals have occupation 0.
+HOMO means highest occupied molecular orbital, and LUMO means lowest
+unoccupied molecular orbital. The 21st record is the HOMO and the 22nd is the
+LUMO. Their neighboring records are HOMO−1 and LUMO+1.
 Read the frontier energies in Hartree from the `Ene=` fields in
 `benzene.molden`. Jmol numbers these records starting at 1.
 
@@ -45,6 +51,10 @@ each side of the gap. The supplied coordinates approximate this symmetry.
 The occupied pair splits by about 3.36 × 10⁻⁵ Hartree and the virtual pair
 by about 4.10 × 10⁻⁵ Hartree. The exported symmetry labels are placeholders.
 See [Molden export](../portable-bundles.md#export-orbitals-to-molden).
+Open `hf.json` in a text editor to inspect `calculation.hf.converged` and
+`calculation.hf.total_energy`. The orbital energies and occupations are in
+the Molden file. Benzene is not independently compared in the reference suite;
+see [reference checks](../examples.md#contributor-reproduction-and-reference-checks).
 
 ## Render the frontier orbitals in Jmol
 
@@ -64,10 +74,15 @@ isosurfaces at ±0.04 Bohr⁻³ᐟ².*
 *Benzene LUMO (MO 22), RHF/STO-3G. Jmol 16.5.7, orbital amplitude
 isosurfaces at ±0.04 Bohr⁻³ᐟ².*
 
-Install Java, download the [Jmol 16.5.7 binary archive](https://sourceforge.net/projects/jmol/files/Jmol/Version%2016.5/Jmol%2016.5.7/),
-and extract `Jmol.jar`. The figures were generated with Java 21.0.13.1
-on Linux. Save the script as `benzene/plot_molden_jmol.spt`, beside
-`benzene.molden`.
+Save the script as `benzene/plot_molden_jmol.spt`, beside `benzene.molden`.
+If you use the project Nix environment, enter `nix develop .#full` from the
+repository and run `jmol -n -x -s plot_molden_jmol.spt` from the benzene
+directory. The shell supplies Jmol on `PATH`.
+
+If you use a release binary without that Nix environment, install Java,
+download the [Jmol 16.5.7 binary archive](https://sourceforge.net/projects/jmol/files/Jmol/Version%2016.5/Jmol%2016.5.7/),
+and extract `Jmol.jar`. The figures in this manual were generated with Java
+21.0.13.1 and Jmol 16.5.7 on Linux.
 
 ```text
 {{#include ../../../../samples/benzene/plot_molden_jmol.spt}}
@@ -83,6 +98,7 @@ java -jar /path/to/Jmol.jar -n -x -s plot_molden_jmol.spt
 The script loads the Molden file, sets the same camera and colors for
 both views, selects orbitals 21 and 22, and writes
 `benzene-homo-jmol.png` and `benzene-lumo-jmol.png` at 1400 × 1100 pixels.
+Confirm that both files exist and have those dimensions after Jmol exits.
 Jmol 16.5.7 preserves the orbital energy values and leaves their units
 unlabeled. Read them in Hartree using the Molden export and table above.
 

@@ -39,9 +39,11 @@ The original TOML and XYZ source text, along with full canonical views of the
 resolved configuration and geometry, are retained as internal representations;
 the standard CLI report does not display them.
 
-Portable bundles can retain the scientific input snapshots and AO ERIs for
-later inspection and compatible reuse. They do not save the energies or the HF
-wavefunction; see [portable calculation bundles](../user-guide/portable-bundles.md).
+Portable bundles can retain the converged HF reference, including its
+orbitals, occupations, energies, and convergence information, along with AO
+ERIs for later inspection and compatible reuse. MP2 campaign energies are
+reported in the command output or JSON report, so keep that report alongside
+the bundle. See [portable calculation bundles](../user-guide/portable-bundles.md).
 
 ## Convergence and overlap diagnostics
 

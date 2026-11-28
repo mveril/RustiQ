@@ -2,6 +2,10 @@
 
 See [shared setup](../examples.md#shared-setup) for STO-3G installation and output paths.
 
+This tutorial saves the converged restricted Hartree–Fock (RHF) reference for
+water, then uses MP2 to calculate a correlation correction without repeating
+the HF calculation.
+
 Create a directory named `h2o` with an `inputs` subdirectory. Save the
 geometry as `h2o/h2o.xyz`.
 
@@ -46,6 +50,9 @@ To repeat SCF from the archived input, run `rustiq run hf.rustiq`. Adding
 The HF report gives a total HF energy of −74.9630631541 Hartree. The
 following method record is from `calculations[0].methods[0]` in the
 generated [version 1 JSON report](../json-output.md).
+Open `hf.json` and `mp2.json` in a text editor to inspect HF convergence and
+energy under `calculation.hf`, and the MP2 status and energies under
+`calculations[0].methods[0]`.
 
 ```json
 {
@@ -67,4 +74,5 @@ the total MP2 energy (−74.9986299913 Hartree). Keep the portable bundle
 for the scientific inputs, saved HF reference and AO integrals, and applied
 MP2 settings. Keep `mp2.json` for the MP2 status and energies, and `hf.json`
 for the HF report. See [portable bundles](../portable-bundles.md) and
-[MP2 limitations](../mp2.md).
+[MP2 limitations](../mp2.md). For independent checks of the methods used here,
+see [reference checks](../examples.md#contributor-reproduction-and-reference-checks).
