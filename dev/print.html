@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ac2f3cfe.js";
+            window.path_to_searchindex_js = "searchindex-bd96dc45.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-796f794d.js"></script>
+        <script src="toc-d2347077.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,53 +181,58 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
-<p>RustiQ is an experimental Rust quantum chemistry application and reusable
-<code>rustiq-chem-core</code> library. This manual serves scientific users, Rust contributors,
-and theoretical chemists.</p>
-<p><strong>Do not use RustiQ results for research conclusions without independent
-validation against established quantum chemistry packages.</strong></p>
-<p>Choose <a href="#toml-calculation-configuration">TOML for a single calculation</a> or
-optional <a href="#nickel-studies">Nickel for parameterized studies</a>. Both
-formats share the same defaults and validation; see
-<a href="#calculation-inputs-and-execution">calculation inputs and execution</a> for how an
-input becomes a result.</p>
+<p>RustiQ is an experimental quantum chemistry program for computing molecular
+electronic energies at fixed nuclear geometries. Use it to obtain a
+Hartree–Fock energy and molecular orbitals, compare basis sets or SCF
+settings at a common geometry, or calculate an MP2 correlation correction
+to a converged Hartree–Fock reference.</p>
+<p>You supply an XYZ geometry, its coordinate units, the molecular charge and
+spin multiplicity, and a choice of Gaussian basis set. A calculation
+configuration records these choices and the requested methods. A TOML file
+is sufficient for one calculation. Optional <a href="#nickel-studies">Nickel studies</a>
+generate related configurations from shared settings.</p>
+<h2 id="what-you-can-calculate"><a class="header" href="#what-you-can-calculate">What you can calculate</a></h2>
+<ul>
+<li><strong>Restricted and unrestricted Hartree–Fock (RHF and UHF).</strong> Inspect the
+electronic and total HF energies, SCF convergence, retained overlap rank,
+and, for UHF, spin diagnostics.</li>
+<li><strong>Second-order Møller–Plesset perturbation theory (MP2).</strong> Compute a
+correlation energy and an MP2 total energy from converged RHF or UHF.</li>
+<li><strong>Orbital visualization.</strong> Export molecular orbitals from a saved HF
+solution to Molden format for use in a compatible viewer.</li>
+</ul>
+<p>RustiQ can write a terminal report or machine-readable result JSON. You can
+also save a <strong>portable calculation bundle</strong>, a <code>.rustiq</code> file containing
+scientific inputs and reusable data such as atomic-orbital electron-repulsion
+integrals and a converged HF solution. This lets you take inputs to another
+machine, reuse compatible integrals in a new HF calculation, or restore the
+saved HF reference for MP2 or orbital export. Keep the numerical report
+alongside the bundle to preserve the results you intend to analyze.</p>
+<h2 id="scientific-scope"><a class="header" href="#scientific-scope">Scientific scope</a></h2>
+<p>The model uses a nonrelativistic electronic Hamiltonian with clamped nuclei.
+The current program provides fixed-geometry HF and MP2 energies. DFT,
+geometry optimization, vibrational frequencies, and excited-state methods
+are unavailable. Basis support excludes effective core potentials and
+spherical functions above d. See <a href="#scientific-scope-and-limitations">scientific scope and limitations</a>
+for the supported model and the range of independent comparisons.</p>
+<p>Before drawing research conclusions, compare the quantities you need against
+an established implementation under matched conventions and assess the
+suitability of the basis, electronic state, and method for your question.</p>
 <h2 id="where-should-i-start"><a class="header" href="#where-should-i-start">Where should I start?</a></h2>
 <ul>
-<li><strong>Scientific users:</strong> <a href="#installation">Installation</a> →
-<a href="#first-h₂-calculation">First H₂ calculation</a> →
-<a href="#interpreting-output">Interpreting output</a>. These explain how to run
-the software without writing Rust. Read <a href="#scientific-scope-and-limitations">scientific limitations</a>
-before using the results.</li>
-<li><strong>Rust developers and architects:</strong> <a href="#development-environments">Development environments</a>
-→ <a href="#contributing-and-the-rust-api">Contributing, architecture, and the Rust API</a>
-→ <a href="#documentation-checks">Documentation checks</a>. Start with the
-calculation lifecycle to see how input, scientific code, and reporting fit together.
-User-guide commands use the installed <code>rustiq</code> executable; a source checkout
-can install it with the instructions on the <a href="#installation">installation page</a>
-or run it through Cargo.</li>
-<li><strong>Theoretical chemists:</strong> <a href="#first-h₂-calculation">First calculation</a>
-→ <a href="#reference-comparisons">Reference comparisons</a> →
-<a href="#major-limitations">Scientific limitations</a>. These identify
-tested evidence and current assumptions without requiring development tools.
-The release binary is sufficient for calculations; reproducing the reference
-suite additionally requires a source checkout and its documented test environment.</li>
+<li><strong>For calculations</strong> follow <a href="#installation">installation</a>,
+<a href="#understanding-the-rustiq-workflow">the workflow</a>,
+<a href="#first-h₂-calculation">the first H₂ calculation</a>,
+<a href="#interpreting-output">output interpretation</a>, and
+<a href="#running-your-own-molecule">running your own molecule</a>.
+The <a href="#examples">water, hydroxyl radical, and benzene tutorials</a>
+then show how to reuse an HF reference, assess an open-shell result, and
+export orbitals.</li>
+<li><strong>For software contributions</strong> see <a href="#development-environments">development environments</a>,
+<a href="#contributing-and-the-rust-api">contributing and the Rust API</a>, and
+<a href="#documentation-checks">documentation checks</a>.</li>
 </ul>
-<p>The <a href="#glossary">glossary</a> explains unfamiliar scientific and software terms.
-<a href="#existing-calculation-workflows">Existing workflow notes</a> preserve useful
-operational guidance alongside the user guides and CLI reference.</p>
-<p>Implemented capabilities include RHF, UHF, MP2, XYZ geometries, Gaussian basis
-sets, TOML and native Nickel input, sequential studies, and versioned JSON.
-The <a href="#geometry-files">practical user guides</a> now cover these capabilities,
-including HF/MP2 calculations, Nickel studies, JSON output, and portable
-calculation bundles. The <a href="#command-line-reference">command-line reference</a> describes
-the shipped commands and options.</p>
-<p>Portable <code>.rustiq</code> bundles can be written, reused, and inspected from the CLI
-as well as through Rust APIs. Start with the
-<a href="#portable-calculation-bundles">portable bundle guide</a> for a runnable CLI
-workflow, then see the <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">persistence specification</a>
-for the archive contract.
-The <a href="#authoritative-references">authoritative references</a> page links to the roadmap
-for plans and to the files that define existing contracts.</p>
+<p>The <a href="#glossary">glossary</a> defines terms used throughout the manual.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="installation"><a class="header" href="#installation">Installation</a></h1>
 <p>After a release promotion completes, RustiQ is distributed through a prebuilt
@@ -358,8 +363,8 @@ do not include sample inputs or basis data. With network access, download a
 basis using <code>rustiq basis download sto-3g</code>. This command is available in online
 builds and requires network access. To work offline, import a local Basis Set
 Exchange JSON file with <code>rustiq basis import /path/to/basis.json</code>; import does
-not access the network. The <a href="#first-h₂-calculation">first calculation</a> works
-with an archive, Cargo, or Nix installation. See the
+not access the network. Continue with <a href="#understanding-the-rustiq-workflow">the RustiQ workflow</a>, then use
+the installed executable for the <a href="#first-h₂-calculation">first H₂ calculation</a>. See the
 <a href="#gaussian-basis-sets">basis-set guide</a> for basis-data details.</p>
 <h2 id="build-and-install-from-source"><a class="header" href="#build-and-install-from-source">Build and install from source</a></h2>
 <p>Contributors and users building from a checkout need Git, Rust through
@@ -528,70 +533,133 @@ Download or import a basis before running a calculation; see
 <a href="#first-h₂-calculation">first calculation</a>. For development shells, see
 <a href="#nix-setup">Nix setup</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="understanding-the-rustiq-workflow"><a class="header" href="#understanding-the-rustiq-workflow">Understanding the RustiQ workflow</a></h1>
+<p>A calculation starts with a fixed molecular geometry and a choice of
+electronic state, basis, and method. RustiQ uses these inputs to compute
+energies and orbitals. You decide which results to keep and whether to
+preserve data that can spare work in a later calculation.</p>
+<pre class="mermaid">flowchart TD
+    G["Geometry and coordinate units"] --&gt; P["Prepare molecule and basis"]
+    S["Charge and spin multiplicity"] --&gt; P
+    B["Gaussian basis set"] --&gt; P
+    C["HF method and optional MP2"] --&gt; P
+    P --&gt; I["Evaluate integrals"]
+    I --&gt; H["Solve Hartree–Fock by SCF"]
+    H --&gt; M["Optional MP2 from converged HF"]
+    H --&gt; R["Numerical report"]
+    M --&gt; R
+    H --&gt; A["Optional portable bundle requested for the run"]
+    M --&gt; A
+    R --&gt; V["Inspect convergence and energies"]
+    A --&gt; T["Inspect and verify bundle"]
+    T --&gt; D["Direct rerun: SCF runs again"]
+    T --&gt; U["Reuse compatible AO integrals: SCF runs again"]
+    T --&gt; Q["Post-SCF: restore compatible converged HF; no new SCF"]
+    T --&gt; E["Export saved orbitals to Molden"]
+</pre>
+
+<p>The geometry and charge determine the electron count. The multiplicity sets
+the spin populations. The basis must cover each element in the molecule. It defines the space
+in which RustiQ builds the one-electron and electron-repulsion integrals
+and solves HF. The
+self-consistent-field (SCF) procedure iterates the density and Fock matrix.
+If you request MP2, it uses the converged HF orbitals and orbital energies
+to compute a correlation correction. Inspect the resolved inputs, the
+convergence diagnostics, and the energies before using them.</p>
+<h2 id="files-you-supply-and-files-you-keep"><a class="header" href="#files-you-supply-and-files-you-keep">Files you supply and files you keep</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Format</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td>XYZ</td><td>Positions and element symbols for the fixed molecular geometry. Set the coordinate units in the calculation configuration.</td></tr>
+<tr><td>TOML</td><td>Configuration for one calculation, including the geometry path, molecular state, basis name, and methods.</td></tr>
+<tr><td>Nickel</td><td>Optional configuration language for generating related calculations, for example a series with different bases.</td></tr>
+<tr><td>Basis Set Exchange JSON</td><td>Gaussian basis data to download or import into the local basis store. The configuration refers to a basis by name.</td></tr>
+<tr><td>Result JSON</td><td>Machine-readable numerical results and diagnostics, requested with <code>--format json</code>.</td></tr>
+<tr><td><code>.rustiq</code></td><td>Portable calculation bundle with scientific inputs and reusable artifacts, such as integrals and converged HF data when available.</td></tr>
+<tr><td>Molden</td><td>Exchange file for viewing saved molecular orbitals in a compatible program.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="choose-what-to-reuse"><a class="header" href="#choose-what-to-reuse">Choose what to reuse</a></h2>
+<p>Reusable artifacts are saved numerical data such as integrals or a
+converged HF solution. Which data you need depends on the next operation.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Your goal</th><th>Workflow</th></tr>
+</thead>
+<tbody>
+<tr><td>Run a new calculation</td><td>Give <code>rustiq run</code> a TOML configuration or a Nickel input. RustiQ reads the geometry, loads the basis, and runs HF and any requested MP2.</td></tr>
+<tr><td>Rerun a saved calculation</td><td>Give <code>rustiq run</code> the <code>.rustiq</code> bundle. RustiQ reconstructs the stored calculation, can use compatible saved integrals, and runs SCF again.</td></tr>
+<tr><td>Change the calculation while reusing integrals</td><td>Run the new configuration with <code>--reuse</code> and a bundle. RustiQ can reuse compatible atomic-orbital electron-repulsion integrals (AO ERIs). Geometry, basis and integral settings matter for compatibility. SCF still runs.</td></tr>
+<tr><td>Compute MP2 from an existing HF solution</td><td>Run the bundle with <code>--post-scf</code> and a separate TOML file specifying the MP2 options. <strong>Post-SCF</strong> means starting from the saved converged HF reference, so there is no new SCF cycle.</td></tr>
+<tr><td>View orbitals</td><td>Use <code>rustiq artifact export</code> to write a Molden file from a saved HF solution without repeating SCF.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Keep result JSON or the terminal report for the quantities you plan to
+analyze. A bundle preserves inputs and reusable data, and even a verified
+bundle may lack numerical results such as the energies from a Post-SCF MP2
+run. See the <a href="#portable-calculation-bundles">portable bundle guide</a> for
+the commands and compatibility rules.</p>
+<p>Continue with the <a href="#first-h₂-calculation">first H₂ calculation</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="first-h₂-calculation"><a class="header" href="#first-h₂-calculation">First H₂ calculation</a></h1>
-<h2 id="using-an-installed-release"><a class="header" href="#using-an-installed-release">Using an installed release</a></h2>
-<p>The following commands work after installing a release from a GitHub archive,
-Cargo, or Nix. Copy the following geometry into a file named <code>h2.xyz</code> in your
-working directory. It is the same geometry used by the checked-in sample:</p>
+<p>Run a fixed-geometry Hartree–Fock calculation on neutral H₂ in STO-3G.
+Use the executable from <a href="#installation">installation</a>. The commands assume
+<code>rustiq</code> is on your terminal’s command search path (PATH).</p>
+<h2 id="create-the-input-files"><a class="header" href="#create-the-input-files">Create the input files</a></h2>
+<p>Open a terminal in a directory where you can create files and enter these
+commands one line at a time. The first creates a folder for the calculation.
+The second makes it your working directory.</p>
+<pre><code class="language-sh">mkdir rustiq-h2
+cd rustiq-h2
+</code></pre>
+<p>In a plain-text editor, save the following as <code>h2.xyz</code> in that folder.
+The first line is the atom count, the second is a comment, and each remaining
+line gives an element and three coordinates in Angstrom.</p>
 <pre><code class="language-text">2
 Hydrogen molecule
 H 0.0 0.0 -0.37
 H 0.0 0.0  0.37
 </code></pre>
-<p>The explicit download is needed because <code>run</code> does not fetch missing bases
-unless <code>--auto-download</code> or <code>RUSTIQ_AUTO_DOWNLOAD</code> enables downloading.
-Use <code>--no-auto-download</code> to explicitly prevent it. The release archive contains
-neither sample inputs nor basis files. To use an existing local basis file without
-network access, import it with <code>rustiq basis import /path/to/basis.json</code>.</p>
-<p>Create an input, download STO-3G, and run the calculation:</p>
 <pre><code class="language-sh">rustiq init h2.xyz -o calculation.toml
-rustiq basis download sto-3g
+</code></pre>
+<p><code>init</code> reads the geometry and writes <code>calculation.toml</code> beside it. Open that
+file to find the geometry path and the STO-3G basis name. For this input,
+the default charge is zero, <code>init</code> determines a singlet from the even
+electron count, and automatic HF selection resolves to RHF. This step
+creates the configuration without calculating energies or downloading a basis.</p>
+<h2 id="obtain-sto-3g-and-run"><a class="header" href="#obtain-sto-3g-and-run">Obtain STO-3G and run</a></h2>
+<p>With an online build and an internet connection, download STO-3G into
+RustiQ’s local basis store. The second command reads the configuration
+and prints the calculation report in your terminal.</p>
+<pre><code class="language-sh">rustiq basis download sto-3g
 rustiq run calculation.toml
 </code></pre>
-<blockquote class="blockquote-tag blockquote-tag-tip">
-<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>Tip</p>
-<p>With an online-enabled build and network access, you can replace the separate
-download and run commands
-with <code>rustiq run calculation.toml --auto-download</code> to fetch a missing basis.</p>
-</blockquote>
-<h2 id="reproducing-the-sample-configuration-without-a-checkout"><a class="header" href="#reproducing-the-sample-configuration-without-a-checkout">Reproducing the sample configuration without a checkout</a></h2>
-<p>The checked-in configuration is included directly:</p>
-<pre><code class="language-toml">[basis]
-name = "sto-3g"
-
-[molecule]
-geometry = "../molecule.xyz"
-
-[method.hf.guess]
-type = "CoreHamiltonian"
-</code></pre>
-<p>You can also copy this configuration without a checkout: save the geometry
-shown above as <code>molecule.xyz</code> in a new working directory, create an <code>inputs</code>
-directory with <code>mkdir inputs</code>, and save the TOML as <code>inputs/h2.toml</code>. After
-obtaining STO-3G as described above, run <code>rustiq run inputs/h2.toml</code>. The
-<code>../molecule.xyz</code> path resolves relative to the runfile directory. This is an
-alternative to the <code>init</code> workflow; keep using <code>calculation.toml</code> from that
-workflow in subsequent guides.</p>
-<h2 id="using-the-checked-in-sample"><a class="header" href="#using-the-checked-in-sample">Using the checked-in sample</a></h2>
-<p>From a source checkout, run these commands from the repository root to import
-the checked-in fixture and run the example without installing RustiQ:</p>
-<pre><code class="language-sh">cargo run --locked -- basis import tests/data/sto-3g.json
-cargo run --locked -- run samples/h2/sto-3g/calculation.toml
-</code></pre>
-<p>CLI tests import the same fixture into an isolated store.</p>
-<h2 id="verifying-the-calculation"><a class="header" href="#verifying-the-calculation">Verifying the calculation</a></h2>
-<p>The calculation should finish with these lines:</p>
+<p>If STO-3G is already installed, you can go directly to <code>run</code>. To work offline,
+obtain a <a href="#import-or-download-a-basis">Basis Set Exchange JSON file</a>
+for STO-3G, place it in this directory as <code>sto-3g.json</code>, and run
+<code>rustiq basis import sto-3g.json</code> in place of the download command.</p>
+<h2 id="verify-the-calculation"><a class="header" href="#verify-the-calculation">Verify the calculation</a></h2>
+<p>Find these lines in the terminal report:</p>
 <pre><code class="language-text">SCF converged after 2 iterations.
 Total Energy (including nuclear repulsion): -1.116759 Hartree
 </code></pre>
-<p>“SCF converged” means the iterative Hartree–Fock solution met its numerical
-stopping criteria. The total energy includes both the electronic energy and
-nuclear repulsion. This result uses the small STO-3G basis and is an example
-of successful execution, not a general accuracy guarantee.</p>
-<p>Default input units are Angstrom; resolved coordinates are Bohr. The neutral
-singlet defaults resolve HF <code>Auto</code> to RHF. The core-Hamiltonian guess makes
-this example deterministic.</p>
-<h3 id="optional-checks-for-contributors"><a class="header" href="#optional-checks-for-contributors">Optional checks for contributors</a></h3>
+<p>The run met the SCF stopping criteria and reported the total HF energy
+in Hartree. The default core-Hamiltonian guess makes this example
+deterministic. Continue with <a href="#interpreting-output">interpreting the report</a> to see
+what you can conclude from the convergence and energy values. If the run
+stops early, see <a href="#when-a-calculation-fails">what to check when a calculation fails</a>.</p>
+<h2 id="optional-checks-for-contributors"><a class="header" href="#optional-checks-for-contributors">Optional checks for contributors</a></h2>
+<p>From the repository root, import the checked-in basis fixture and run
+the checked-in configuration to reproduce the example from source.</p>
+<pre><code class="language-sh">cargo run --locked -- basis import tests/data/sto-3g.json
+cargo run --locked -- run samples/h2/sto-3g/calculation.toml
+</code></pre>
 <p>The following verification commands are for users working from a source
 checkout; they are optional when using only the release binary. The existing CLI
 regression test checks this input, RHF resolution, units, two
@@ -614,110 +682,232 @@ development environment (or the documented <code>uv</code>/PySCF setup); the bin
 archive alone does not include the reference harness.</p>
 <pre><code class="language-sh">nix run .#pyscf-check -- -k 'h2-sto-3g-rhf and not mp2'
 </code></pre>
-<p>These checks validate this case, not arbitrary chemistry.
-<strong>Results remain experimental and require independent validation before research use.</strong>
-Continue with <a href="#interpreting-output">output interpretation</a>.
-To save and reuse the calculation’s AO ERIs, continue with the
-<a href="#portable-calculation-bundles">portable bundle guide</a>.</p>
-<p>Continue with the <a href="#examples">water, hydroxyl radical, and benzene tutorials</a> using your installed executable.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="interpreting-output"><a class="header" href="#interpreting-output">Interpreting output</a></h1>
-<p>If your command failed, see <a href="#error-messages-and-exit-codes">Error messages and exit codes</a>
-for help finding the cause.</p>
-<p>The standard <code>run</code> report has three visible parts:</p>
+<p>The excerpts below come from running <code>rustiq run calculation.toml</code> for
+the <a href="#first-h₂-calculation">first H₂ calculation</a>. Intermediate lines are
+omitted. Start by checking that RustiQ ran the calculation you intended.</p>
+<h2 id="check-the-requested-and-resolved-inputs"><a class="header" href="#check-the-requested-and-resolved-inputs">Check the requested and resolved inputs</a></h2>
+<p><code>Requested calculation (canonical TOML)</code> shows the parsed settings,
+including defaults. <code>Requested geometry (canonical XYZ, Angstrom)</code> shows
+the input coordinates. These are normalized views. In the canonical TOML
+RustiQ shows a standardized geometry name. Use the <code>Geometry</code> line in
+the resolved summary to identify the original file (<code>h2.xyz</code> here).</p>
+<pre><code class="language-text">Calculation
+  Geometry      h2.xyz
+  Atoms         2
+  Charge        0
+  Multiplicity  1
+  Coordinates   Bohr (input: Angstrom)
+  HF            RHF (requested: Auto)
+  Basis         STO-3G (2 functions)
+</code></pre>
+<p>Charge zero and multiplicity one specify neutral singlet H₂. <code>Auto</code> selected
+RHF for this state. The input coordinates were in Angstrom and RustiQ
+converted them to Bohr. The basis count is the number of functions built
+before checking for linear dependencies.</p>
+<h2 id="read-the-scf-diagnostics-and-energies"><a class="header" href="#read-the-scf-diagnostics-and-energies">Read the SCF diagnostics and energies</a></h2>
+<pre><code class="language-text">SCF converged after 2 iterations.
+SCF delta energy: 0.000000e0 Hartree
+SCF residual norm: 0.000000e0
+Total SCF Energy (without nuclear repulsion): -1.831864 Hartree
+Nuclear Repulsion Energy: 0.715104 Hartree
+Total Energy (including nuclear repulsion): -1.116759 Hartree
+Overlap effective rank: 2/2 (0 discarded, relative threshold 1.000e-8)
+</code></pre>
 <ul>
-<li><strong>Requested options:</strong> a canonical TOML representation of the requested
-calculation and a canonical XYZ representation of its input geometry. These
-show the options after parsing and normalization; they do not reproduce the
-original source text or comments.</li>
-<li><strong>Resolved settings:</strong> a concise summary of the scientific setup used for the
-calculation, including atom count, charge, multiplicity, coordinate units,
-resolved HF method, and basis name and size.</li>
-<li><strong>Numerical results:</strong> SCF convergence information, energy values, overlap
-rank, energy components, and timings. The H₂ sample’s total HF energy is
-reported as <code>-1.116759</code> Hartree.
-The first sample resolves to neutral singlet H₂, RHF, STO-3G, and two basis
-functions. Input coordinates are Angstrom; resolved coordinates are Bohr.
-Energies are in Hartree.</li>
+<li><strong>Convergence and iteration count.</strong> Read the final status and the
+iteration history. Both the absolute change in electronic energy
+(<code>delta_E</code>, in Hartree) and the AO commutator residual norm (<code>residual</code>)
+must fall below the configured threshold, <code>1e-8</code> by default. The
+residual measures how close the Fock matrix and density are to
+self-consistency. RustiQ also checks final orbital-density consistency.</li>
+<li><strong>Effective overlap rank.</strong> Here both basis directions were retained.
+A lower numerator means near-dependent directions were removed from the
+orbital space, which can affect HF and MP2 comparisons.</li>
+<li><strong>Energy components.</strong> The electronic HF energy includes electron kinetic
+energy, nuclear attraction, and electron repulsion. Add the repulsion
+between the fixed nuclei to obtain the total HF energy. Use
+<a href="#json-output">result JSON</a> for comparisons at full
+reported precision because rounded terminal components can sum to a
+different last digit.</li>
+<li><strong>UHF spin diagnostics.</strong> In an unrestricted run, compare <code>&lt;S^2&gt;</code> with
+the ideal <code>S(S+1)</code> for the specified multiplicity. Their difference is
+the reported spin contamination. Interpret it alongside the energy and
+the intended electronic state, as in the
+<a href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">hydroxyl radical tutorial</a>.</li>
+<li><strong>MP2 energies.</strong> When requested and successful, MP2 reports the
+correlation correction, the corrected electronic energy, and the
+corrected total energy. The last equals total HF energy plus the MP2
+correlation energy. This H₂ run requested HF only.</li>
+<li><strong>Timings.</strong> The <code>Timings</code> block gives wall-clock durations for operations
+such as integral preparation and SCF iterations. These vary with the
+machine and run.</li>
 </ul>
-<p>Elapsed timings use Jiff’s human-readable duration format, for example
-<code>1m 1s 2ms 3µs 4ns</code>. These are wall-clock measurements and vary between runs.</p>
-<ul>
-<li><strong>Electronic energy:</strong> electronic kinetic energy, electron–nuclear attraction,
-and electron–electron interaction at the HF level.</li>
-<li><strong>Nuclear repulsion energy:</strong> repulsion between the fixed nuclei.</li>
-<li><strong>Total HF energy:</strong> electronic energy plus nuclear repulsion.</li>
-<li><strong>SCF convergence:</strong> the iterative solution met its configured criterion.
-This does not establish basis completeness or accuracy against experiment.</li>
-</ul>
-<p>With colors enabled, section titles are cyan, successful SCF convergence is
-green, and displayed energy values are yellow. The same energy-value styling is
-used for HF iteration values, energy components, and MP2 energies; residuals
-and other diagnostics remain uncolored. The <code>Calculation</code> heading follows the
-same title styling. TOML and XYZ use syntax highlighting.</p>
-<p>The original TOML and XYZ source text, along with full canonical views of the
-resolved configuration and geometry, are retained as internal representations;
-the standard CLI report does not display them.</p>
-<p>Portable bundles can retain the converged HF reference, including its
-orbitals, occupations, energies, and convergence information, along with AO
-ERIs for later inspection and compatible reuse. MP2 campaign energies are
-reported in the command output or JSON report, so keep that report alongside
-the bundle. See <a href="#portable-calculation-bundles">portable calculation bundles</a>.</p>
-<h2 id="convergence-and-overlap-diagnostics"><a class="header" href="#convergence-and-overlap-diagnostics">Convergence and overlap diagnostics</a></h2>
-<p>Both RHF and UHF require <code>delta_energy</code> and <code>residual_norm</code> to be below
-<code>method.hf.convergence_threshold</code> (default <code>1e-8</code>). <code>delta_energy</code> is the
-absolute change in electronic energy between successive iterations, in Hartree.
-<code>residual_norm</code> is the Frobenius norm of the AO matrix residual
-\(FPS - SPF\), where \(F\), \(P\), and \(S\) are the Fock, density, and
-overlap matrices. UHF combines the alpha and beta norms as
-\(\sqrt{r_\alpha^2 + r_\beta^2}\). The same numerical threshold is applied
-to both diagnostics; it is not an error bound on the final energy.</p>
-<p>Final canonicalization also checks that orbitals obtained from the final Fock
-matrix reproduce the occupied density within that threshold. Further density
-updates consume the remaining SCF iteration budget; failure to obtain consistent
-orbitals is a numerical error. RHF additionally requires an unmixed orbital
-density before accepting convergence.</p>
-<p><code>Overlap effective rank</code> is the number of retained independent basis directions.
-With <code>method.hf.orthogonalization.linear_dependency_threshold = t</code>, eigenvectors
-of the overlap matrix are retained only when their eigenvalue exceeds
-\(t\lambda_{\max}\). The default is <code>1e-8</code>. A report of <code>9/10</code> means one
-direction was discarded, reducing the orbital space used by HF and MP2.
-Increasing this threshold can change energies. Setting it to zero retains all
-directions only if the overlap matrix is strictly positive definite.</p>
-<p>Inspect both convergence diagnostics and the retained rank when comparing
-calculations. See the <a href="#authoritative-references">Nickel schema</a> for input defaults
-and the <a href="#physical-limits-of-hf-and-mp2">scientific limitations</a>
-for the interpretation of a converged solution.</p>
-<p>The <a href="#first-h₂-calculation">first-calculation test</a> checks the rounded total
-energy of <code>-1.116759</code> Hartree. The independent comparison uses full precision.</p>
-<p>MP2 adds a correlation energy to a converged HF reference. This first sample
-does not request MP2. The checked-in MP2 sample is included here so the manual
-shows the exact runnable input:</p>
-<pre><code class="language-toml">[basis]
+<p>See <a href="#iterations-and-convergence">SCF convergence and overlap handling</a>
+and <a href="#mp2-calculations">MP2 calculations</a> for details.</p>
+<h2 id="decide-whether-to-use-the-result"><a class="header" href="#decide-whether-to-use-the-result">Decide whether to use the result</a></h2>
+<ol>
+<li><strong>Numerical convergence.</strong> Confirm the SCF status and check the final
+energy change and residual. Different initial guesses can converge to
+different HF solutions, so convergence alone gives no assurance of the
+lowest-energy solution.</li>
+<li><strong>Internal consistency.</strong> Check the resolved geometry, state, method,
+basis size and retained rank. Verify energy sums at adequate precision.
+For UHF, inspect the spin diagnostics. If you requested MP2, check that
+its correction and total were reported.</li>
+<li><strong>Independent agreement.</strong> Compare against an established package using
+the same coordinates, charge, spin, HF reference, basis conventions,
+and frozen-orbital treatment. Choose a tolerance for the quantity and
+question being studied. See the
+<a href="#reference-comparisons">validated reference cases</a>.</li>
+<li><strong>Basis quality.</strong> Assess whether the basis has enough flexibility for
+the quantity you need. Agreement between codes in STO-3G establishes
+agreement for that basis.</li>
+<li><strong>Physical validity.</strong> Decide whether the chosen state and a
+single-determinant reference describe the chemistry. A large MP2
+correction or substantial spin contamination warrants investigation.
+See <a href="#physical-limits-of-hf-and-mp2">physical limits of HF and MP2</a>.</li>
+</ol>
+<p>Continue with <a href="#running-your-own-molecule">running your own molecule</a>. If the run
+failed, start with <a href="#error-messages-and-exit-codes">error messages and exit codes</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="running-your-own-molecule"><a class="header" href="#running-your-own-molecule">Running your own molecule</a></h1>
+<p>Start with an XYZ geometry you have prepared, exported from a molecular
+editor, or obtained from a documented source. Use coordinates suitable for
+your scientific question, such as a geometry optimized elsewhere. RustiQ
+calculates at the positions you supply.</p>
+<h2 id="prepare-and-configure-the-calculation"><a class="header" href="#prepare-and-configure-the-calculation">Prepare and configure the calculation</a></h2>
+<p>In a new working directory, save your geometry as <code>molecule.xyz</code>. Verify
+that the atom count matches the coordinate rows, that the symbols identify
+the intended elements, and that no atoms are missing or duplicated. Check
+the coordinate units against the source and inspect a representative bond
+length. XYZ has no dedicated unit field. See the <a href="#geometry-files">geometry guide</a>.</p>
+<p>Generate a starting configuration in the same directory.</p>
+<pre><code class="language-sh">rustiq init molecule.xyz -o calculation.toml
+</code></pre>
+<p>If you already know the state is charged or has a higher multiplicity, you
+can supply <code>--charge</code> and <code>--multiplicity</code> to <code>init</code>. Without them,
+<code>init</code> assumes neutral charge and chooses singlet for an even electron
+count or doublet for an odd count. These choices use electron parity. Confirm the intended spin state before
+running.</p>
+<p>Open <code>calculation.toml</code> in a plain-text editor. The following complete
+configuration shows explicit settings for a neutral closed-shell molecule
+with coordinates in Angstrom. Adapt the state and basis to your molecule
+before saving.</p>
+<pre><code class="language-toml">[molecule]
+geometry = "molecule.xyz"
+units = "Angstrom"
+charge = 0
+multiplicity = 1
+
+[basis]
 name = "sto-3g"
 
-[molecule]
-geometry = "../molecule.xyz"
-
 [method.hf]
-method = "Rhf"
+method = "Auto"
+convergence_threshold = 1e-8
+max_iterations = 100
 
-[method.hf.guess]
-type = "CoreHamiltonian"
-
-[method.mp2]
-frozen_orbitals = 0
+[method.hf.diis]
+enabled = false
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/samples/h2/sto-3g/mp2_calculation.toml">MP2 sample source on GitHub</a></p>
-<p>Its <code>h2-sto-3g-rhf-mp2</code> PySCF comparison provides executable evidence for the
-<a href="#mp2-calculations">MP2 guide</a>; see the book’s
-<a href="#reference-comparisons">reference comparison coverage</a>.</p>
-<p>A successful small-basis H₂ test does not validate every molecule, basis,
-open-shell state, or chemical prediction. Review the book’s
-<a href="#scientific-scope-and-limitations">scientific limitations</a>. The full reference-test
-instructions remain available <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">on GitHub</a>.</p>
+<p><strong>Geometry and electronic state.</strong> Relative paths are resolved from the
+directory containing the TOML file. For example, use <code>../molecule.xyz</code> if
+you move the TOML into an <code>inputs</code> subdirectory. You can also use an
+absolute path in your platform’s syntax. Use <code>"Bohr"</code> if the coordinates
+are already in Bohr. Set <code>charge</code> in units of the elementary charge
+(positive for cations). The electron count \(N\) is the sum of the nuclear
+charges minus the molecular charge. For multiplicity \(M=2S+1\), check
+that \(N\) is positive and that \((N\pm(M-1))/2\) gives nonnegative
+integer alpha and beta populations. Choose the spin state using evidence
+about the molecule. A compatible multiplicity can still describe a state
+other than the one you intend.</p>
+<p><strong>Basis and HF reference.</strong> With an internet connection and an online
+build, use <code>rustiq basis download sto-3g</code> for the configuration above.
+You can also obtain a Basis Set Exchange JSON file and import it as in
+the <a href="#obtain-sto-3g-and-run">H₂ example</a>.
+Use <code>rustiq basis list</code> to check the local names. The basis must cover
+every element in the geometry. Check the <a href="#supported-input-features">supported functions</a>
+before choosing a basis with higher angular momentum or effective core
+potentials. The minimal STO-3G basis is useful for checking inputs cheaply,
+but offers limited radial and angular flexibility. For example, the
+<a href="#reference-comparisons">reference cases</a> use 6-31G to
+increase valence radial flexibility and cc-pVDZ for comparisons that
+include polarization functions. Check support for the elements and shells
+in your molecule and assess basis quality for the quantity you need. For a code-to-code comparison, start with a supported
+basis available in both programs and match its Cartesian or spherical
+convention and contraction.</p>
+<p><code>Auto</code> is the default and uses RHF for even-electron singlets, UHF for
+other compatible states. Use <code>"Rhf"</code> to require a closed-shell reference,
+or <code>"Uhf"</code> to request different alpha and beta spatial orbitals explicitly.
+Inspect spin contamination for UHF, including when exploring broken-symmetry
+singlets. See <a href="#select-a-method-and-starting-guess">HF method and guess selection</a>.</p>
+<h2 id="adjust-numerical-controls-only-when-needed"><a class="header" href="#adjust-numerical-controls-only-when-needed">Adjust numerical controls only when needed</a></h2>
+<p>The example shows the default SCF threshold (<code>1e-8</code>), iteration limit
+(100), and DIIS setting (off). The default initial guess uses the
+core Hamiltonian. If the run oscillates or converges slowly, check the
+geometry, basis, and state first. Then consider enabling DIIS to accelerate
+the SCF iterations or trying a different guess. Compare the converged
+solutions if the starting guess affects the result. If the overlap rank
+drops, investigate near-redundant functions and geometry before adjusting
+the overlap cutoff. Changing it can change the orbital space.</p>
+<h2 id="optionally-add-mp2-correlation"><a class="header" href="#optionally-add-mp2-correlation">Optionally add MP2 correlation</a></h2>
+<p>To request MP2, append this section once to the TOML. Omit the section
+for HF only.</p>
+<pre><code class="language-toml">[method.mp2]
+frozen_orbitals = 0
+memory_limit = "auto"
+</code></pre>
+<p>Zero includes all occupied orbitals in the correlation treatment. Match
+the <a href="#frozen-occupied-orbitals">frozen occupied orbital convention</a>
+when comparing MP2 results. The automatic budget governs additional
+integral-transformation workspace. It excludes HF data and other memory
+already in use. See <a href="#memory-use">MP2 memory use</a> if the
+required blocks cannot fit or memory is limited.</p>
+<h2 id="run-assess-and-preserve"><a class="header" href="#run-assess-and-preserve">Run, assess and preserve</a></h2>
+<p>Run <code>rustiq run calculation.toml</code> from the directory holding your
+configuration. Use the <a href="#decide-whether-to-use-the-result">output checklist</a>
+to assess the result. To repeat the calculation and save both structured
+results and reusable data, run the following.</p>
+<pre><code class="language-sh">rustiq run calculation.toml --format json --pretty --artifact molecule.rustiq &gt; results.json
+rustiq artifact inspect molecule.rustiq
+rustiq artifact verify molecule.rustiq
+</code></pre>
+<p>The shell redirects the numerical report to <code>results.json</code>. Use a fresh
+report filename if you want to keep an earlier report. Check the run’s
+status before relying on the file. <code>inspect</code> lists the saved calculation
+and available artifacts. <code>verify</code> checks the artifact data and reports
+validation failures or skipped entries. Keep the JSON report, bundle, and
+original inputs together so you can compare energies and revisit your
+choices. See <a href="#portable-calculation-bundles">portable bundles</a> for
+reruns, reuse, Post-SCF MP2, and Molden export.</p>
+<h2 id="when-a-calculation-fails"><a class="header" href="#when-a-calculation-fails">When a calculation fails</a></h2>
+<p>Read the diagnostic message and its code, then check the
+<a href="#check-the-exit-code">exit status</a>.
+Exit status <code>3</code> for a single run identifies SCF non-convergence. If you
+requested JSON, also check the recorded outcome.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>What stopped the run</th><th>What to inspect first</th></tr>
+</thead>
+<tbody>
+<tr><td>Invalid input</td><td>Check the highlighted TOML field or the geometry path, atom count, and coordinate rows. See <a href="#run-inputs-and-calculations">run inputs and calculations</a>.</td></tr>
+<tr><td>Missing or unsupported basis</td><td>For <code>rustiq::basis::missing_offline</code>, check the local basis names or import the file. For a basis application error, check coverage and shell support. See <a href="#basis-sets-and-cache">basis sets and cache</a>.</td></tr>
+<tr><td>Invalid charge or multiplicity</td><td>For <code>rustiq::calculation::molecule</code> or <code>rustiq::calculation::hf_method</code>, check the electron populations and HF choice. See <a href="#run-inputs-and-calculations">run inputs and calculations</a>.</td></tr>
+<tr><td>SCF non-convergence</td><td>For <code>rustiq::scf::non_convergence</code>, confirm the geometry, state and basis, then inspect the energy and residual trends. See <a href="#iterations-and-convergence">SCF convergence</a>.</td></tr>
+<tr><td>Numerical failure</td><td>For <code>rustiq::calculation::numerical</code> or an MP2 error, read the underlying operation. Check geometry, overlap rank, or the cited workspace or orbital settings as appropriate. See <a href="#run-inputs-and-calculations">run inputs and calculations</a>.</td></tr>
+<tr><td>Invalid or incompatible portable artifact</td><td>Check the bundle path and selected calculation with <code>artifact inspect</code>, then run <code>artifact verify</code>. For reuse, also check that your new geometry, basis, and integral settings match the reusable data. See <a href="#portable-bundles-and-post-hf">portable bundle diagnostics</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Next, work through the <a href="#examples">water, hydroxyl radical, and benzene tutorials</a>
+for saved-reference MP2, open-shell analysis, and orbital export.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="examples"><a class="header" href="#examples">Examples</a></h1>
+<p>After <a href="#running-your-own-molecule">running your own molecule</a>, use these
+tutorials to practice saved-reference MP2, open-shell analysis, and orbital export.</p>
 <h2 id="shared-setup"><a class="header" href="#shared-setup">Shared setup</a></h2>
 <p>Use the installed <code>rustiq</code> executable and save the inputs from each tutorial in a
 working directory of your choice. All three tutorials use STO-3G. Download
@@ -1807,41 +1997,21 @@ saved HF reference and AO integrals. Keep the campaign report to retain
 the energies and original calculation indices.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="nickel-studies"><a class="header" href="#nickel-studies">Nickel studies</a></h1>
-<p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
-repository and should be run from its root. Release binaries do not include
-those files; the <a href="#first-h₂-calculation">first-calculation guide</a>
-shows how to create local inputs and obtain a basis.</p>
-<p>For a single calculation, <a href="#toml-calculation-configuration">TOML</a> is sufficient. <strong>Nickel is an
-optional interface for parameterized studies</strong> that vary basis sets or numerical
-settings without duplicating input files. You do not need Nickel to run TOML
-calculations.</p>
-<p>Nickel is a configuration language that RustiQ embeds. A <code>.ncl</code> file can
-import other Nickel files and compute a list of related calculation records.
-The checked-in single-calculation <code>.ncl</code> input is a small starting point:</p>
-<pre><code class="language-nickel">{
-  molecule.geometry = "../molecule.xyz",
-  basis.name = "sto-3g",
-  method.hf = {},
-}
-</code></pre>
-<p>For the release binary, copy the H₂ geometry from the study section below to
-<code>molecule.xyz</code> in your working directory. Create an <code>inputs</code> directory with
-<code>mkdir inputs</code> and save this input as <code>inputs/calculation.ncl</code>. Its
-<code>../molecule.xyz</code> path resolves without editing. Download STO-3G with
-<code>rustiq basis download sto-3g</code>, or import an independently obtained local
-JSON file with <code>rustiq basis import /path/to/sto-3g.json</code> when offline. Then
-run <code>rustiq run inputs/calculation.ncl</code>.</p>
-<blockquote class="blockquote-tag blockquote-tag-tip">
-<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>Tip</p>
-<p>With an online-enabled build and network access, <code>rustiq run inputs/calculation.ncl --auto-download</code>
-fetches STO-3G if it is missing before running the calculation.</p>
-</blockquote>
-<p>For a source checkout, make sure STO-3G is in the local basis store, then run
-this checked-in input:</p>
-<pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json
-rustiq run samples/h2/sto-3g/calculation.ncl
-</code></pre>
-<p>The checked-in H₂ study maps over two basis names to produce two inputs:</p>
+<p>To compare Gaussian basis sets, hold the geometry, charge, spin state, and
+HF settings fixed while changing the basis. To test convergence thresholds
+or compare initial guesses, hold the scientific model fixed and vary a
+numerical setting. In either case, shared settings help you see which
+change accounts for differences across related calculations.</p>
+<p>TOML is sufficient for an <a href="#running-your-own-molecule">individual calculation</a>.
+Nickel is an optional configuration language for generating a series of
+related calculations from one file. It records the shared inputs and the
+parameters you varied, so you can rerun the same comparison without
+maintaining several nearly identical files. RustiQ includes the Nickel
+support it needs, so there is no separate Nickel installation.</p>
+<h2 id="compare-two-basis-sets-at-a-fixed-geometry"><a class="header" href="#compare-two-basis-sets-at-a-fixed-geometry">Compare two basis sets at a fixed geometry</a></h2>
+<p>The H₂ study below varies the basis while keeping the geometry and HF
+settings shared. Each name in <code>bases</code> produces one calculation. The
+<code>std.array.map</code> expression applies the same configuration to each name.</p>
 <pre><code class="language-nickel">let bases = ["sto-3g", "6-31g"] in
 std.array.map
   (fun basis_name =&gt; {
@@ -1874,8 +2044,8 @@ rustiq run study.ncl
 <p>With an online-enabled build and network access, <code>rustiq run study.ncl --auto-download</code> fetches any
 missing bases required by the study instead of downloading them separately.</p>
 </blockquote>
-<p>This study is sequential. For a source checkout, run it from the repository
-root after making both bases available:</p>
+<p>To reproduce the checked-in study from a source checkout, run the following
+commands from the repository root.</p>
 <pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json
 rustiq basis import tests/data/reference/RustiQ/basis_sets/6-31g.json
 rustiq run samples/h2/study.ncl
@@ -1885,24 +2055,68 @@ rustiq run samples/h2/study.ncl
 Calculation 2/2
 2 succeeded, 0 non-converged, 0 failed
 </code></pre>
-<p>The example runs two calculations sequentially, using STO-3G and 6-31G. Both
-must succeed for this success summary to appear. These are selected lines, not
-the complete terminal output.</p>
-<p>The Nickel file uses <code>molecule.geometry</code>, <code>basis.name</code>, and an HF DIIS setting
-to create one calculation for each list item. Geometry paths resolve relative
-to the top-level <code>.ncl</code> file; Nickel imports resolve relative to the file that
-imports them. No external Nickel executable is needed.</p>
-<p>TOML inputs describe one calculation. A <code>.ncl</code> file with one calculation
-behaves as a single calculation; an array with multiple entries produces a
-batch. This is useful for studies that vary inputs while keeping the remaining
-settings shared. Nickel is validated using the same authoritative input
-contracts as TOML; it does not define a second scientific configuration
-schema. See <a href="#calculation-inputs-and-execution">calculation inputs and execution</a> for the
-shared input flow. The project integration test constructs a native import
-fixture and checks resolution from a different working directory; see
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs#L62"><code>tests/nickel_cli.rs</code></a>.
-See <a href="#toml-calculation-configuration">configuration</a> and the
-<a href="#authoritative-references">Nickel contract source</a>.</p>
+<p>The following results were obtained with the checked-in geometry and basis
+fixtures using the commands above. The total HF energy includes nuclear
+repulsion. Values are rounded here to 12 decimal places; a reproduction should
+agree within 0.000000001 Hartree (1e-9), allowing for numerical differences.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Basis</th><th style="text-align: right">Basis functions</th><th style="text-align: right">Effective overlap rank</th><th>SCF converged</th><th style="text-align: right">Total HF energy (Hartree)</th></tr>
+</thead>
+<tbody>
+<tr><td>STO-3G</td><td style="text-align: right">2</td><td style="text-align: right">2</td><td>yes</td><td style="text-align: right">-1.116759307506</td></tr>
+<tr><td>6-31G</td><td style="text-align: right">4</td><td style="text-align: right">4</td><td>yes</td><td style="text-align: right">-1.126755313457</td></tr>
+</tbody>
+</table>
+</div>
+<p>From the full-precision JSON values, 6-31G is lower by <strong>0.009996005951
+Hartree</strong>. The effective overlap rank counts the retained independent basis
+function directions after the linear-dependence check; neither calculation
+lost a direction here.</p>
+<p>The fixed geometry, charge and multiplicity keep the molecular Hamiltonian
+and electronic state consistent, while the fixed HF method keeps the
+approximation consistent. Changing the basis changes the space in which the
+molecular orbitals are expanded. For H₂, 6-31G provides additional radial
+flexibility compared with the minimal STO-3G basis, allowing a more flexible
+HF description and, in this calculation, a lower energy.</p>
+<p>The HF variational principle guarantees that the global minimum energy cannot
+increase when the orbital space is enlarged <strong>and contains the original
+space</strong>, for the same Hamiltonian and HF constraints. SCF convergence alone
+does not establish that a global minimum was found. Arbitrary basis sets need
+not be nested: their exponents and contractions can differ, as in STO-3G and
+6-31G. Therefore, simply counting more functions does not universally guarantee
+a lower HF energy. A lower HF energy also does not establish adequate accuracy
+for a particular property: basis-set convergence of that property and the
+limitations of HF, including missing electron correlation, require separate
+assessment. See the <a href="https://arxiv.org/abs/0705.0337">Hartree–Fock review by Echenique and Alonso</a>
+for the variational method and basis expansions, and <a href="#scientific-scope-and-limitations">scientific scope</a>
+for RustiQ validation limits.</p>
+<p>For a similar study, change the list of basis names or vary a numerical
+setting such as <code>method.hf.convergence_threshold</code> while keeping the basis
+fixed. Use the <a href="#toml-calculation-configuration">TOML configuration guide</a> for the shared
+scientific settings. Geometry paths resolve relative to the top-level
+<code>.ncl</code> file. Nickel imports resolve relative to the file that imports them.</p>
+<h2 id="read-each-calculation-outcome"><a class="header" href="#read-each-calculation-outcome">Read each calculation outcome</a></h2>
+<p>A study executes sequentially. Inspect the individual outcomes and energies
+before comparing the bases. A valid JSON report can contain non-converged or
+failed entries. Read the report alongside the process exit status.</p>
+<p>From the study working directory, generate a machine-readable report with:</p>
+<pre><code class="language-sh">rustiq run study.ncl --format json --pretty &gt; results.json
+</code></pre>
+<p>With default automatic color handling, redirected JSON contains no terminal
+color codes. The batch document’s <code>calculations</code> array contains outcomes in
+study order. Each entry has a <code>status</code>; successful entries contain
+<code>result.calculation.hf.converged</code>, <code>result.calculation.hf.total_energy</code>, and
+<code>result.calculation.hf.orthogonalization</code> (including <code>ao_basis_dimension</code> and
+<code>effective_rank</code>). The report does <strong>not</strong> record the basis name: associate
+entries with the ordered <code>bases</code> list in <code>study.ncl</code> (STO-3G first, 6-31G
+second), and retain that input alongside the report. For example, with <code>jq</code>:</p>
+<pre><code class="language-sh">jq '.calculations | to_entries[] | {index: .key, status: .value.status, hf: .value.result.calculation.hf}' results.json
+</code></pre>
+<p>Indices are zero-based. Check every status and convergence flag before
+comparing energies; failed entries may lack a result. A valid batch JSON file
+alone does not mean that every calculation succeeded.</p>
 <p>RustiQ validates all study entries before it starts running them. Calculations
 then run in source order. A calculation that has a recoverable runtime error
 or does not converge is recorded for that entry, and later entries are still
@@ -1920,6 +2134,7 @@ For structured outcomes, see <a href="#json-output">JSON output</a>.
 To save a study’s calculation entries and reusable AO ERIs in one portable
 bundle, see <a href="#portable-calculation-bundles">portable calculation bundles</a>.
 See the <a href="#glossary">glossary</a> for Nickel and calculation terminology.</p>
+<h2 id="generate-a-starting-nickel-file"><a class="header" href="#generate-a-starting-nickel-file">Generate a starting Nickel file</a></h2>
 <p><code>rustiq init molecule.xyz -o calculation.toml</code> creates TOML;
 <code>rustiq init molecule.xyz -o calculation.ncl</code> creates a Nickel list containing one calculation. Run either with <code>rustiq run calculation.toml</code> or
 <code>rustiq run calculation.ncl</code>, respectively. The <code>.ncl</code> extension is matched
@@ -2896,11 +3111,17 @@ contracts remain in their authoritative references.</p>
 <tr><td>Crate / workspace</td><td>A Rust package’s library or executable unit / a group of packages built together. RustiQ separates its CLI and scientific library.</td></tr>
 <tr><td>CLI / API</td><td>Command-line interface for terminal users / application programming interface for code using the library.</td></tr>
 <tr><td>rustdoc / mdBook</td><td>Rust’s API documentation generator / the tool that builds this user and developer manual.</td></tr>
-<tr><td>TOML / Nickel</td><td>Calculation input languages. TOML provides declarative settings; Nickel also supports imports and computed studies and owns input defaults and validation.</td></tr>
+<tr><td>TOML / Nickel</td><td>Calculation input languages. TOML describes one calculation. Nickel can also generate related calculations from shared settings.</td></tr>
 <tr><td>JSON / schema</td><td>A structured data format / the contract describing valid data. Existing versioned schemas define RustiQ’s machine-readable results.</td></tr>
 <tr><td>Nix / flake</td><td>A tool for reproducible packages and environments / this repository’s project definition, with dependencies locked by <code>flake.lock</code>. Nix does not require NixOS.</td></tr>
 <tr><td>Dev Container</td><td>A prepared Linux development environment running through Docker, with editor integration.</td></tr>
-<tr><td>Cache / portable artifact</td><td>Disposable local data used to avoid repeated work / an intentional scientific snapshot. <code>.rustiq</code> bundles can be written, reused, and inspected through the CLI or Rust APIs.</td></tr>
+<tr><td>Local cache</td><td>Disposable storage for compatible AO ERIs that can be reused across runs.</td></tr>
+<tr><td>Calculation configuration</td><td>Settings that specify the geometry, molecular state, basis, methods, and numerical controls.</td></tr>
+<tr><td>Portable calculation bundle</td><td>A <code>.rustiq</code> file with saved scientific inputs and available reusable artifacts.</td></tr>
+<tr><td>Reusable artifact</td><td>Saved calculation data such as AO ERIs or a converged HF solution.</td></tr>
+<tr><td>HF reference / Post-SCF</td><td>A converged HF solution provides the orbitals, orbital energies, and occupations used by MP2. Post-SCF execution in RustiQ restores this solution from a bundle.</td></tr>
+<tr><td>Result JSON</td><td>Machine-readable numerical results and diagnostics from a run.</td></tr>
+<tr><td>Molden</td><td>An exchange format for molecular orbitals and their basis, readable by compatible viewers.</td></tr>
 <tr><td>Validation / tolerance</td><td>Comparison against independent evidence / the allowed difference in a particular numerical check. Passing selected checks does not validate every calculation.</td></tr>
 <tr><td>Contracted Gaussian</td><td>A basis function formed by a weighted sum of primitive Gaussian functions that share a center and angular momentum.</td></tr>
 <tr><td>Primitive Gaussian</td><td>A Gaussian function used as a component of a contracted basis function.</td></tr>

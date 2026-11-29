@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
+            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-796f794d.js"></script>
+        <script src="../toc-d2347077.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,100 +183,93 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="interpreting-output"><a class="header" href="#interpreting-output">Interpreting output</a></h1>
-<p>If your command failed, see <a href="../user-guide/diagnostic-codes.html">Error messages and exit codes</a>
-for help finding the cause.</p>
-<p>The standard <code>run</code> report has three visible parts:</p>
-<ul>
-<li><strong>Requested options:</strong> a canonical TOML representation of the requested
-calculation and a canonical XYZ representation of its input geometry. These
-show the options after parsing and normalization; they do not reproduce the
-original source text or comments.</li>
-<li><strong>Resolved settings:</strong> a concise summary of the scientific setup used for the
-calculation, including atom count, charge, multiplicity, coordinate units,
-resolved HF method, and basis name and size.</li>
-<li><strong>Numerical results:</strong> SCF convergence information, energy values, overlap
-rank, energy components, and timings. The H₂ sample’s total HF energy is
-reported as <code>-1.116759</code> Hartree.
-The first sample resolves to neutral singlet H₂, RHF, STO-3G, and two basis
-functions. Input coordinates are Angstrom; resolved coordinates are Bohr.
-Energies are in Hartree.</li>
-</ul>
-<p>Elapsed timings use Jiff’s human-readable duration format, for example
-<code>1m 1s 2ms 3µs 4ns</code>. These are wall-clock measurements and vary between runs.</p>
-<ul>
-<li><strong>Electronic energy:</strong> electronic kinetic energy, electron–nuclear attraction,
-and electron–electron interaction at the HF level.</li>
-<li><strong>Nuclear repulsion energy:</strong> repulsion between the fixed nuclei.</li>
-<li><strong>Total HF energy:</strong> electronic energy plus nuclear repulsion.</li>
-<li><strong>SCF convergence:</strong> the iterative solution met its configured criterion.
-This does not establish basis completeness or accuracy against experiment.</li>
-</ul>
-<p>With colors enabled, section titles are cyan, successful SCF convergence is
-green, and displayed energy values are yellow. The same energy-value styling is
-used for HF iteration values, energy components, and MP2 energies; residuals
-and other diagnostics remain uncolored. The <code>Calculation</code> heading follows the
-same title styling. TOML and XYZ use syntax highlighting.</p>
-<p>The original TOML and XYZ source text, along with full canonical views of the
-resolved configuration and geometry, are retained as internal representations;
-the standard CLI report does not display them.</p>
-<p>Portable bundles can retain the converged HF reference, including its
-orbitals, occupations, energies, and convergence information, along with AO
-ERIs for later inspection and compatible reuse. MP2 campaign energies are
-reported in the command output or JSON report, so keep that report alongside
-the bundle. See <a href="../user-guide/portable-bundles.html">portable calculation bundles</a>.</p>
-<h2 id="convergence-and-overlap-diagnostics"><a class="header" href="#convergence-and-overlap-diagnostics">Convergence and overlap diagnostics</a></h2>
-<p>Both RHF and UHF require <code>delta_energy</code> and <code>residual_norm</code> to be below
-<code>method.hf.convergence_threshold</code> (default <code>1e-8</code>). <code>delta_energy</code> is the
-absolute change in electronic energy between successive iterations, in Hartree.
-<code>residual_norm</code> is the Frobenius norm of the AO matrix residual
-\(FPS - SPF\), where \(F\), \(P\), and \(S\) are the Fock, density, and
-overlap matrices. UHF combines the alpha and beta norms as
-\(\sqrt{r_\alpha^2 + r_\beta^2}\). The same numerical threshold is applied
-to both diagnostics; it is not an error bound on the final energy.</p>
-<p>Final canonicalization also checks that orbitals obtained from the final Fock
-matrix reproduce the occupied density within that threshold. Further density
-updates consume the remaining SCF iteration budget; failure to obtain consistent
-orbitals is a numerical error. RHF additionally requires an unmixed orbital
-density before accepting convergence.</p>
-<p><code>Overlap effective rank</code> is the number of retained independent basis directions.
-With <code>method.hf.orthogonalization.linear_dependency_threshold = t</code>, eigenvectors
-of the overlap matrix are retained only when their eigenvalue exceeds
-\(t\lambda_{\max}\). The default is <code>1e-8</code>. A report of <code>9/10</code> means one
-direction was discarded, reducing the orbital space used by HF and MP2.
-Increasing this threshold can change energies. Setting it to zero retains all
-directions only if the overlap matrix is strictly positive definite.</p>
-<p>Inspect both convergence diagnostics and the retained rank when comparing
-calculations. See the <a href="../reference/index.html">Nickel schema</a> for input defaults
-and the <a href="../scientific-scope.html#physical-limits-of-hf-and-mp2">scientific limitations</a>
-for the interpretation of a converged solution.</p>
-<p>The <a href="first-calculation.html">first-calculation test</a> checks the rounded total
-energy of <code>-1.116759</code> Hartree. The independent comparison uses full precision.</p>
-<p>MP2 adds a correlation energy to a converged HF reference. This first sample
-does not request MP2. The checked-in MP2 sample is included here so the manual
-shows the exact runnable input:</p>
-<pre><code class="language-toml">[basis]
-name = "sto-3g"
-
-[molecule]
-geometry = "../molecule.xyz"
-
-[method.hf]
-method = "Rhf"
-
-[method.hf.guess]
-type = "CoreHamiltonian"
-
-[method.mp2]
-frozen_orbitals = 0
+<p>The excerpts below come from running <code>rustiq run calculation.toml</code> for
+the <a href="first-calculation.html">first H₂ calculation</a>. Intermediate lines are
+omitted. Start by checking that RustiQ ran the calculation you intended.</p>
+<h2 id="check-the-requested-and-resolved-inputs"><a class="header" href="#check-the-requested-and-resolved-inputs">Check the requested and resolved inputs</a></h2>
+<p><code>Requested calculation (canonical TOML)</code> shows the parsed settings,
+including defaults. <code>Requested geometry (canonical XYZ, Angstrom)</code> shows
+the input coordinates. These are normalized views. In the canonical TOML
+RustiQ shows a standardized geometry name. Use the <code>Geometry</code> line in
+the resolved summary to identify the original file (<code>h2.xyz</code> here).</p>
+<pre><code class="language-text">Calculation
+  Geometry      h2.xyz
+  Atoms         2
+  Charge        0
+  Multiplicity  1
+  Coordinates   Bohr (input: Angstrom)
+  HF            RHF (requested: Auto)
+  Basis         STO-3G (2 functions)
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/samples/h2/sto-3g/mp2_calculation.toml">MP2 sample source on GitHub</a></p>
-<p>Its <code>h2-sto-3g-rhf-mp2</code> PySCF comparison provides executable evidence for the
-<a href="../user-guide/mp2.html">MP2 guide</a>; see the book’s
-<a href="../scientific-scope.html#reference-comparisons">reference comparison coverage</a>.</p>
-<p>A successful small-basis H₂ test does not validate every molecule, basis,
-open-shell state, or chemical prediction. Review the book’s
-<a href="../scientific-scope.html">scientific limitations</a>. The full reference-test
-instructions remain available <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">on GitHub</a>.</p>
+<p>Charge zero and multiplicity one specify neutral singlet H₂. <code>Auto</code> selected
+RHF for this state. The input coordinates were in Angstrom and RustiQ
+converted them to Bohr. The basis count is the number of functions built
+before checking for linear dependencies.</p>
+<h2 id="read-the-scf-diagnostics-and-energies"><a class="header" href="#read-the-scf-diagnostics-and-energies">Read the SCF diagnostics and energies</a></h2>
+<pre><code class="language-text">SCF converged after 2 iterations.
+SCF delta energy: 0.000000e0 Hartree
+SCF residual norm: 0.000000e0
+Total SCF Energy (without nuclear repulsion): -1.831864 Hartree
+Nuclear Repulsion Energy: 0.715104 Hartree
+Total Energy (including nuclear repulsion): -1.116759 Hartree
+Overlap effective rank: 2/2 (0 discarded, relative threshold 1.000e-8)
+</code></pre>
+<ul>
+<li><strong>Convergence and iteration count.</strong> Read the final status and the
+iteration history. Both the absolute change in electronic energy
+(<code>delta_E</code>, in Hartree) and the AO commutator residual norm (<code>residual</code>)
+must fall below the configured threshold, <code>1e-8</code> by default. The
+residual measures how close the Fock matrix and density are to
+self-consistency. RustiQ also checks final orbital-density consistency.</li>
+<li><strong>Effective overlap rank.</strong> Here both basis directions were retained.
+A lower numerator means near-dependent directions were removed from the
+orbital space, which can affect HF and MP2 comparisons.</li>
+<li><strong>Energy components.</strong> The electronic HF energy includes electron kinetic
+energy, nuclear attraction, and electron repulsion. Add the repulsion
+between the fixed nuclei to obtain the total HF energy. Use
+<a href="../user-guide/json-output.html">result JSON</a> for comparisons at full
+reported precision because rounded terminal components can sum to a
+different last digit.</li>
+<li><strong>UHF spin diagnostics.</strong> In an unrestricted run, compare <code>&lt;S^2&gt;</code> with
+the ideal <code>S(S+1)</code> for the specified multiplicity. Their difference is
+the reported spin contamination. Interpret it alongside the energy and
+the intended electronic state, as in the
+<a href="../user-guide/examples/hydroxyl-radical.html">hydroxyl radical tutorial</a>.</li>
+<li><strong>MP2 energies.</strong> When requested and successful, MP2 reports the
+correlation correction, the corrected electronic energy, and the
+corrected total energy. The last equals total HF energy plus the MP2
+correlation energy. This H₂ run requested HF only.</li>
+<li><strong>Timings.</strong> The <code>Timings</code> block gives wall-clock durations for operations
+such as integral preparation and SCF iterations. These vary with the
+machine and run.</li>
+</ul>
+<p>See <a href="../user-guide/hartree-fock.html#iterations-and-convergence">SCF convergence and overlap handling</a>
+and <a href="../user-guide/mp2.html">MP2 calculations</a> for details.</p>
+<h2 id="decide-whether-to-use-the-result"><a class="header" href="#decide-whether-to-use-the-result">Decide whether to use the result</a></h2>
+<ol>
+<li><strong>Numerical convergence.</strong> Confirm the SCF status and check the final
+energy change and residual. Different initial guesses can converge to
+different HF solutions, so convergence alone gives no assurance of the
+lowest-energy solution.</li>
+<li><strong>Internal consistency.</strong> Check the resolved geometry, state, method,
+basis size and retained rank. Verify energy sums at adequate precision.
+For UHF, inspect the spin diagnostics. If you requested MP2, check that
+its correction and total were reported.</li>
+<li><strong>Independent agreement.</strong> Compare against an established package using
+the same coordinates, charge, spin, HF reference, basis conventions,
+and frozen-orbital treatment. Choose a tolerance for the quantity and
+question being studied. See the
+<a href="../scientific-scope.html#reference-comparisons">validated reference cases</a>.</li>
+<li><strong>Basis quality.</strong> Assess whether the basis has enough flexibility for
+the quantity you need. Agreement between codes in STO-3G establishes
+agreement for that basis.</li>
+<li><strong>Physical validity.</strong> Decide whether the chosen state and a
+single-determinant reference describe the chemistry. A large MP2
+correction or substantial spin contamination warrants investigation.
+See <a href="../scientific-scope.html#physical-limits-of-hf-and-mp2">physical limits of HF and MP2</a>.</li>
+</ol>
+<p>Continue with <a href="own-molecule.html">running your own molecule</a>. If the run
+failed, start with <a href="../user-guide/diagnostic-codes.html">error messages and exit codes</a>.</p>
 
                     </main>
 
@@ -286,7 +279,7 @@ instructions remain available <a href="https://github.com/mveril/RustiQ/blob/mai
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../user-guide/examples.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../getting-started/own-molecule.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -300,7 +293,7 @@ instructions remain available <a href="https://github.com/mveril/RustiQ/blob/mai
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../user-guide/examples.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../getting-started/own-molecule.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

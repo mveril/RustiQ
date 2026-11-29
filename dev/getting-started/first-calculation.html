@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
+            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-796f794d.js"></script>
+        <script src="../toc-d2347077.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,69 +183,58 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="first-h₂-calculation"><a class="header" href="#first-h₂-calculation">First H₂ calculation</a></h1>
-<h2 id="using-an-installed-release"><a class="header" href="#using-an-installed-release">Using an installed release</a></h2>
-<p>The following commands work after installing a release from a GitHub archive,
-Cargo, or Nix. Copy the following geometry into a file named <code>h2.xyz</code> in your
-working directory. It is the same geometry used by the checked-in sample:</p>
+<p>Run a fixed-geometry Hartree–Fock calculation on neutral H₂ in STO-3G.
+Use the executable from <a href="installation.html">installation</a>. The commands assume
+<code>rustiq</code> is on your terminal’s command search path (PATH).</p>
+<h2 id="create-the-input-files"><a class="header" href="#create-the-input-files">Create the input files</a></h2>
+<p>Open a terminal in a directory where you can create files and enter these
+commands one line at a time. The first creates a folder for the calculation.
+The second makes it your working directory.</p>
+<pre><code class="language-sh">mkdir rustiq-h2
+cd rustiq-h2
+</code></pre>
+<p>In a plain-text editor, save the following as <code>h2.xyz</code> in that folder.
+The first line is the atom count, the second is a comment, and each remaining
+line gives an element and three coordinates in Angstrom.</p>
 <pre><code class="language-text">2
 Hydrogen molecule
 H 0.0 0.0 -0.37
 H 0.0 0.0  0.37
 </code></pre>
-<p>The explicit download is needed because <code>run</code> does not fetch missing bases
-unless <code>--auto-download</code> or <code>RUSTIQ_AUTO_DOWNLOAD</code> enables downloading.
-Use <code>--no-auto-download</code> to explicitly prevent it. The release archive contains
-neither sample inputs nor basis files. To use an existing local basis file without
-network access, import it with <code>rustiq basis import /path/to/basis.json</code>.</p>
-<p>Create an input, download STO-3G, and run the calculation:</p>
 <pre><code class="language-sh">rustiq init h2.xyz -o calculation.toml
-rustiq basis download sto-3g
+</code></pre>
+<p><code>init</code> reads the geometry and writes <code>calculation.toml</code> beside it. Open that
+file to find the geometry path and the STO-3G basis name. For this input,
+the default charge is zero, <code>init</code> determines a singlet from the even
+electron count, and automatic HF selection resolves to RHF. This step
+creates the configuration without calculating energies or downloading a basis.</p>
+<h2 id="obtain-sto-3g-and-run"><a class="header" href="#obtain-sto-3g-and-run">Obtain STO-3G and run</a></h2>
+<p>With an online build and an internet connection, download STO-3G into
+RustiQ’s local basis store. The second command reads the configuration
+and prints the calculation report in your terminal.</p>
+<pre><code class="language-sh">rustiq basis download sto-3g
 rustiq run calculation.toml
 </code></pre>
-<blockquote class="blockquote-tag blockquote-tag-tip">
-<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>Tip</p>
-<p>With an online-enabled build and network access, you can replace the separate
-download and run commands
-with <code>rustiq run calculation.toml --auto-download</code> to fetch a missing basis.</p>
-</blockquote>
-<h2 id="reproducing-the-sample-configuration-without-a-checkout"><a class="header" href="#reproducing-the-sample-configuration-without-a-checkout">Reproducing the sample configuration without a checkout</a></h2>
-<p>The checked-in configuration is included directly:</p>
-<pre><code class="language-toml">[basis]
-name = "sto-3g"
-
-[molecule]
-geometry = "../molecule.xyz"
-
-[method.hf.guess]
-type = "CoreHamiltonian"
-</code></pre>
-<p>You can also copy this configuration without a checkout: save the geometry
-shown above as <code>molecule.xyz</code> in a new working directory, create an <code>inputs</code>
-directory with <code>mkdir inputs</code>, and save the TOML as <code>inputs/h2.toml</code>. After
-obtaining STO-3G as described above, run <code>rustiq run inputs/h2.toml</code>. The
-<code>../molecule.xyz</code> path resolves relative to the runfile directory. This is an
-alternative to the <code>init</code> workflow; keep using <code>calculation.toml</code> from that
-workflow in subsequent guides.</p>
-<h2 id="using-the-checked-in-sample"><a class="header" href="#using-the-checked-in-sample">Using the checked-in sample</a></h2>
-<p>From a source checkout, run these commands from the repository root to import
-the checked-in fixture and run the example without installing RustiQ:</p>
-<pre><code class="language-sh">cargo run --locked -- basis import tests/data/sto-3g.json
-cargo run --locked -- run samples/h2/sto-3g/calculation.toml
-</code></pre>
-<p>CLI tests import the same fixture into an isolated store.</p>
-<h2 id="verifying-the-calculation"><a class="header" href="#verifying-the-calculation">Verifying the calculation</a></h2>
-<p>The calculation should finish with these lines:</p>
+<p>If STO-3G is already installed, you can go directly to <code>run</code>. To work offline,
+obtain a <a href="../user-guide/basis-sets.html#import-or-download-a-basis">Basis Set Exchange JSON file</a>
+for STO-3G, place it in this directory as <code>sto-3g.json</code>, and run
+<code>rustiq basis import sto-3g.json</code> in place of the download command.</p>
+<h2 id="verify-the-calculation"><a class="header" href="#verify-the-calculation">Verify the calculation</a></h2>
+<p>Find these lines in the terminal report:</p>
 <pre><code class="language-text">SCF converged after 2 iterations.
 Total Energy (including nuclear repulsion): -1.116759 Hartree
 </code></pre>
-<p>“SCF converged” means the iterative Hartree–Fock solution met its numerical
-stopping criteria. The total energy includes both the electronic energy and
-nuclear repulsion. This result uses the small STO-3G basis and is an example
-of successful execution, not a general accuracy guarantee.</p>
-<p>Default input units are Angstrom; resolved coordinates are Bohr. The neutral
-singlet defaults resolve HF <code>Auto</code> to RHF. The core-Hamiltonian guess makes
-this example deterministic.</p>
-<h3 id="optional-checks-for-contributors"><a class="header" href="#optional-checks-for-contributors">Optional checks for contributors</a></h3>
+<p>The run met the SCF stopping criteria and reported the total HF energy
+in Hartree. The default core-Hamiltonian guess makes this example
+deterministic. Continue with <a href="output.html">interpreting the report</a> to see
+what you can conclude from the convergence and energy values. If the run
+stops early, see <a href="own-molecule.html#when-a-calculation-fails">what to check when a calculation fails</a>.</p>
+<h2 id="optional-checks-for-contributors"><a class="header" href="#optional-checks-for-contributors">Optional checks for contributors</a></h2>
+<p>From the repository root, import the checked-in basis fixture and run
+the checked-in configuration to reproduce the example from source.</p>
+<pre><code class="language-sh">cargo run --locked -- basis import tests/data/sto-3g.json
+cargo run --locked -- run samples/h2/sto-3g/calculation.toml
+</code></pre>
 <p>The following verification commands are for users working from a source
 checkout; they are optional when using only the release binary. The existing CLI
 regression test checks this input, RHF resolution, units, two
@@ -268,18 +257,12 @@ development environment (or the documented <code>uv</code>/PySCF setup); the bin
 archive alone does not include the reference harness.</p>
 <pre><code class="language-sh">nix run .#pyscf-check -- -k 'h2-sto-3g-rhf and not mp2'
 </code></pre>
-<p>These checks validate this case, not arbitrary chemistry.
-<strong>Results remain experimental and require independent validation before research use.</strong>
-Continue with <a href="output.html">output interpretation</a>.
-To save and reuse the calculation’s AO ERIs, continue with the
-<a href="../user-guide/portable-bundles.html">portable bundle guide</a>.</p>
-<p>Continue with the <a href="../user-guide/examples.html">water, hydroxyl radical, and benzene tutorials</a> using your installed executable.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../getting-started/installation-nix.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../getting-started/workflow.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -293,7 +276,7 @@ To save and reuse the calculation’s AO ERIs, continue with the
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../getting-started/installation-nix.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../getting-started/workflow.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

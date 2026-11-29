@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ac2f3cfe.js";
+            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-796f794d.js"></script>
+        <script src="../toc-d2347077.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,41 +183,21 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="nickel-studies"><a class="header" href="#nickel-studies">Nickel studies</a></h1>
-<p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
-repository and should be run from its root. Release binaries do not include
-those files; the <a href="../getting-started/first-calculation.html">first-calculation guide</a>
-shows how to create local inputs and obtain a basis.</p>
-<p>For a single calculation, <a href="configuration.html">TOML</a> is sufficient. <strong>Nickel is an
-optional interface for parameterized studies</strong> that vary basis sets or numerical
-settings without duplicating input files. You do not need Nickel to run TOML
-calculations.</p>
-<p>Nickel is a configuration language that RustiQ embeds. A <code>.ncl</code> file can
-import other Nickel files and compute a list of related calculation records.
-The checked-in single-calculation <code>.ncl</code> input is a small starting point:</p>
-<pre><code class="language-nickel">{
-  molecule.geometry = "../molecule.xyz",
-  basis.name = "sto-3g",
-  method.hf = {},
-}
-</code></pre>
-<p>For the release binary, copy the H₂ geometry from the study section below to
-<code>molecule.xyz</code> in your working directory. Create an <code>inputs</code> directory with
-<code>mkdir inputs</code> and save this input as <code>inputs/calculation.ncl</code>. Its
-<code>../molecule.xyz</code> path resolves without editing. Download STO-3G with
-<code>rustiq basis download sto-3g</code>, or import an independently obtained local
-JSON file with <code>rustiq basis import /path/to/sto-3g.json</code> when offline. Then
-run <code>rustiq run inputs/calculation.ncl</code>.</p>
-<blockquote class="blockquote-tag blockquote-tag-tip">
-<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>Tip</p>
-<p>With an online-enabled build and network access, <code>rustiq run inputs/calculation.ncl --auto-download</code>
-fetches STO-3G if it is missing before running the calculation.</p>
-</blockquote>
-<p>For a source checkout, make sure STO-3G is in the local basis store, then run
-this checked-in input:</p>
-<pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json
-rustiq run samples/h2/sto-3g/calculation.ncl
-</code></pre>
-<p>The checked-in H₂ study maps over two basis names to produce two inputs:</p>
+<p>To compare Gaussian basis sets, hold the geometry, charge, spin state, and
+HF settings fixed while changing the basis. To test convergence thresholds
+or compare initial guesses, hold the scientific model fixed and vary a
+numerical setting. In either case, shared settings help you see which
+change accounts for differences across related calculations.</p>
+<p>TOML is sufficient for an <a href="../getting-started/own-molecule.html">individual calculation</a>.
+Nickel is an optional configuration language for generating a series of
+related calculations from one file. It records the shared inputs and the
+parameters you varied, so you can rerun the same comparison without
+maintaining several nearly identical files. RustiQ includes the Nickel
+support it needs, so there is no separate Nickel installation.</p>
+<h2 id="compare-two-basis-sets-at-a-fixed-geometry"><a class="header" href="#compare-two-basis-sets-at-a-fixed-geometry">Compare two basis sets at a fixed geometry</a></h2>
+<p>The H₂ study below varies the basis while keeping the geometry and HF
+settings shared. Each name in <code>bases</code> produces one calculation. The
+<code>std.array.map</code> expression applies the same configuration to each name.</p>
 <pre><code class="language-nickel">let bases = ["sto-3g", "6-31g"] in
 std.array.map
   (fun basis_name =&gt; {
@@ -250,8 +230,8 @@ rustiq run study.ncl
 <p>With an online-enabled build and network access, <code>rustiq run study.ncl --auto-download</code> fetches any
 missing bases required by the study instead of downloading them separately.</p>
 </blockquote>
-<p>This study is sequential. For a source checkout, run it from the repository
-root after making both bases available:</p>
+<p>To reproduce the checked-in study from a source checkout, run the following
+commands from the repository root.</p>
 <pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json
 rustiq basis import tests/data/reference/RustiQ/basis_sets/6-31g.json
 rustiq run samples/h2/study.ncl
@@ -261,24 +241,68 @@ rustiq run samples/h2/study.ncl
 Calculation 2/2
 2 succeeded, 0 non-converged, 0 failed
 </code></pre>
-<p>The example runs two calculations sequentially, using STO-3G and 6-31G. Both
-must succeed for this success summary to appear. These are selected lines, not
-the complete terminal output.</p>
-<p>The Nickel file uses <code>molecule.geometry</code>, <code>basis.name</code>, and an HF DIIS setting
-to create one calculation for each list item. Geometry paths resolve relative
-to the top-level <code>.ncl</code> file; Nickel imports resolve relative to the file that
-imports them. No external Nickel executable is needed.</p>
-<p>TOML inputs describe one calculation. A <code>.ncl</code> file with one calculation
-behaves as a single calculation; an array with multiple entries produces a
-batch. This is useful for studies that vary inputs while keeping the remaining
-settings shared. Nickel is validated using the same authoritative input
-contracts as TOML; it does not define a second scientific configuration
-schema. See <a href="calculation-inputs.html">calculation inputs and execution</a> for the
-shared input flow. The project integration test constructs a native import
-fixture and checks resolution from a different working directory; see
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs#L62"><code>tests/nickel_cli.rs</code></a>.
-See <a href="configuration.html">configuration</a> and the
-<a href="../reference/index.html">Nickel contract source</a>.</p>
+<p>The following results were obtained with the checked-in geometry and basis
+fixtures using the commands above. The total HF energy includes nuclear
+repulsion. Values are rounded here to 12 decimal places; a reproduction should
+agree within 0.000000001 Hartree (1e-9), allowing for numerical differences.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Basis</th><th style="text-align: right">Basis functions</th><th style="text-align: right">Effective overlap rank</th><th>SCF converged</th><th style="text-align: right">Total HF energy (Hartree)</th></tr>
+</thead>
+<tbody>
+<tr><td>STO-3G</td><td style="text-align: right">2</td><td style="text-align: right">2</td><td>yes</td><td style="text-align: right">-1.116759307506</td></tr>
+<tr><td>6-31G</td><td style="text-align: right">4</td><td style="text-align: right">4</td><td>yes</td><td style="text-align: right">-1.126755313457</td></tr>
+</tbody>
+</table>
+</div>
+<p>From the full-precision JSON values, 6-31G is lower by <strong>0.009996005951
+Hartree</strong>. The effective overlap rank counts the retained independent basis
+function directions after the linear-dependence check; neither calculation
+lost a direction here.</p>
+<p>The fixed geometry, charge and multiplicity keep the molecular Hamiltonian
+and electronic state consistent, while the fixed HF method keeps the
+approximation consistent. Changing the basis changes the space in which the
+molecular orbitals are expanded. For H₂, 6-31G provides additional radial
+flexibility compared with the minimal STO-3G basis, allowing a more flexible
+HF description and, in this calculation, a lower energy.</p>
+<p>The HF variational principle guarantees that the global minimum energy cannot
+increase when the orbital space is enlarged <strong>and contains the original
+space</strong>, for the same Hamiltonian and HF constraints. SCF convergence alone
+does not establish that a global minimum was found. Arbitrary basis sets need
+not be nested: their exponents and contractions can differ, as in STO-3G and
+6-31G. Therefore, simply counting more functions does not universally guarantee
+a lower HF energy. A lower HF energy also does not establish adequate accuracy
+for a particular property: basis-set convergence of that property and the
+limitations of HF, including missing electron correlation, require separate
+assessment. See the <a href="https://arxiv.org/abs/0705.0337">Hartree–Fock review by Echenique and Alonso</a>
+for the variational method and basis expansions, and <a href="../scientific-scope.html">scientific scope</a>
+for RustiQ validation limits.</p>
+<p>For a similar study, change the list of basis names or vary a numerical
+setting such as <code>method.hf.convergence_threshold</code> while keeping the basis
+fixed. Use the <a href="configuration.html">TOML configuration guide</a> for the shared
+scientific settings. Geometry paths resolve relative to the top-level
+<code>.ncl</code> file. Nickel imports resolve relative to the file that imports them.</p>
+<h2 id="read-each-calculation-outcome"><a class="header" href="#read-each-calculation-outcome">Read each calculation outcome</a></h2>
+<p>A study executes sequentially. Inspect the individual outcomes and energies
+before comparing the bases. A valid JSON report can contain non-converged or
+failed entries. Read the report alongside the process exit status.</p>
+<p>From the study working directory, generate a machine-readable report with:</p>
+<pre><code class="language-sh">rustiq run study.ncl --format json --pretty &gt; results.json
+</code></pre>
+<p>With default automatic color handling, redirected JSON contains no terminal
+color codes. The batch document’s <code>calculations</code> array contains outcomes in
+study order. Each entry has a <code>status</code>; successful entries contain
+<code>result.calculation.hf.converged</code>, <code>result.calculation.hf.total_energy</code>, and
+<code>result.calculation.hf.orthogonalization</code> (including <code>ao_basis_dimension</code> and
+<code>effective_rank</code>). The report does <strong>not</strong> record the basis name: associate
+entries with the ordered <code>bases</code> list in <code>study.ncl</code> (STO-3G first, 6-31G
+second), and retain that input alongside the report. For example, with <code>jq</code>:</p>
+<pre><code class="language-sh">jq '.calculations | to_entries[] | {index: .key, status: .value.status, hf: .value.result.calculation.hf}' results.json
+</code></pre>
+<p>Indices are zero-based. Check every status and convergence flag before
+comparing energies; failed entries may lack a result. A valid batch JSON file
+alone does not mean that every calculation succeeded.</p>
 <p>RustiQ validates all study entries before it starts running them. Calculations
 then run in source order. A calculation that has a recoverable runtime error
 or does not converge is recorded for that entry, and later entries are still
@@ -296,6 +320,7 @@ For structured outcomes, see <a href="json-output.html">JSON output</a>.
 To save a study’s calculation entries and reusable AO ERIs in one portable
 bundle, see <a href="portable-bundles.html">portable calculation bundles</a>.
 See the <a href="../glossary.html">glossary</a> for Nickel and calculation terminology.</p>
+<h2 id="generate-a-starting-nickel-file"><a class="header" href="#generate-a-starting-nickel-file">Generate a starting Nickel file</a></h2>
 <p><code>rustiq init molecule.xyz -o calculation.toml</code> creates TOML;
 <code>rustiq init molecule.xyz -o calculation.ncl</code> creates a Nickel list containing one calculation. Run either with <code>rustiq run calculation.toml</code> or
 <code>rustiq run calculation.ncl</code>, respectively. The <code>.ncl</code> extension is matched

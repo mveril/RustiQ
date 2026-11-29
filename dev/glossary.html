@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ac2f3cfe.js";
+            window.path_to_searchindex_js = "searchindex-bd96dc45.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-796f794d.js"></script>
+        <script src="toc-d2347077.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -211,11 +211,17 @@ contracts remain in their authoritative references.</p>
 <tr><td>Crate / workspace</td><td>A Rust package’s library or executable unit / a group of packages built together. RustiQ separates its CLI and scientific library.</td></tr>
 <tr><td>CLI / API</td><td>Command-line interface for terminal users / application programming interface for code using the library.</td></tr>
 <tr><td>rustdoc / mdBook</td><td>Rust’s API documentation generator / the tool that builds this user and developer manual.</td></tr>
-<tr><td>TOML / Nickel</td><td>Calculation input languages. TOML provides declarative settings; Nickel also supports imports and computed studies and owns input defaults and validation.</td></tr>
+<tr><td>TOML / Nickel</td><td>Calculation input languages. TOML describes one calculation. Nickel can also generate related calculations from shared settings.</td></tr>
 <tr><td>JSON / schema</td><td>A structured data format / the contract describing valid data. Existing versioned schemas define RustiQ’s machine-readable results.</td></tr>
 <tr><td>Nix / flake</td><td>A tool for reproducible packages and environments / this repository’s project definition, with dependencies locked by <code>flake.lock</code>. Nix does not require NixOS.</td></tr>
 <tr><td>Dev Container</td><td>A prepared Linux development environment running through Docker, with editor integration.</td></tr>
-<tr><td>Cache / portable artifact</td><td>Disposable local data used to avoid repeated work / an intentional scientific snapshot. <code>.rustiq</code> bundles can be written, reused, and inspected through the CLI or Rust APIs.</td></tr>
+<tr><td>Local cache</td><td>Disposable storage for compatible AO ERIs that can be reused across runs.</td></tr>
+<tr><td>Calculation configuration</td><td>Settings that specify the geometry, molecular state, basis, methods, and numerical controls.</td></tr>
+<tr><td>Portable calculation bundle</td><td>A <code>.rustiq</code> file with saved scientific inputs and available reusable artifacts.</td></tr>
+<tr><td>Reusable artifact</td><td>Saved calculation data such as AO ERIs or a converged HF solution.</td></tr>
+<tr><td>HF reference / Post-SCF</td><td>A converged HF solution provides the orbitals, orbital energies, and occupations used by MP2. Post-SCF execution in RustiQ restores this solution from a bundle.</td></tr>
+<tr><td>Result JSON</td><td>Machine-readable numerical results and diagnostics from a run.</td></tr>
+<tr><td>Molden</td><td>An exchange format for molecular orbitals and their basis, readable by compatible viewers.</td></tr>
 <tr><td>Validation / tolerance</td><td>Comparison against independent evidence / the allowed difference in a particular numerical check. Passing selected checks does not validate every calculation.</td></tr>
 <tr><td>Contracted Gaussian</td><td>A basis function formed by a weighted sum of primitive Gaussian functions that share a center and angular momentum.</td></tr>
 <tr><td>Primitive Gaussian</td><td>A Gaussian function used as a component of a contracted basis function.</td></tr>
