@@ -280,16 +280,6 @@ class ScenarioTests(unittest.TestCase):
             ):
                 self.chapter(html).example("geometry", "text")
 
-    def test_missing_packaged_basis_asset(self):
-        chapter = self.chapter('<a id="offline-sto-3g" href="sto-3g.json">STO-3G</a>')
-        with self.assertRaisesRegex(ValueError, "missing or invalid packaged asset"):
-            chapter.linked_asset("offline-sto-3g", self.root)
-        basis = self.root / "sto-3g.json"
-        basis.write_text("{}")
-        self.assertEqual(
-            chapter.linked_asset("offline-sto-3g", self.root), basis.resolve()
-        )
-
     def test_missing_documented_command(self):
         chapter = self.chapter(
             '<pre><code class="language-sh">rustiq run study.ncl  --pretty &gt; out.json</code></pre>'

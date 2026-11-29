@@ -218,13 +218,6 @@ class ManualSnippets(HTMLParser):
             )
         return asset
 
-    def linked_asset(self, identity: str, manual: Path) -> Path:
-        links = self.links.get(identity, [])
-        if len(links) != 1:
-            raise ValueError(
-                f"{self.chapter.name}: expected one link {identity!r}, found {len(links)}"
-            )
-        return self.local_asset(links[0], manual)
 
 
 def require(condition, message):
@@ -482,25 +475,25 @@ class Scenario:
             diagnostic=diagnostic,
         )
 
-    def import_basis(self, name="sto-3g"):
-        setup = self.chapter("user-guide/examples")
-        asset = setup.linked_asset(f"offline-{name}", self.manual)
-        shutil.copyfile(asset, self.work / f"{name}.json")
-        self.command(setup, f"basis import {name}.json", f"import-{name}")
+    def download_basis(self, name="sto-3g"):
+        chapter = self.chapter(
+            "user-guide/examples" if name == "sto-3g" else "user-guide/nickel-studies"
+        )
+        self.command(chapter, f"basis download {name}", f"download-{name}")
 
     def setup_h2(self, *, basis=True):
         first = self.chapter("getting-started/first-calculation")
         self.input(first, "h2-xyz", "text", "h2.xyz")
         self.command(first, "init h2.xyz -o calculation.toml", "init")
         if basis:
-            self.import_basis()
+            self.download_basis()
         return first
 
     def setup_tutorial(self, name, xyz):
         chapter = self.chapter(f"user-guide/examples/{name}")
         self.input(chapter, "xyz", "text", xyz)
         self.input(chapter, "hf", "toml", "inputs/calculation.toml")
-        self.import_basis()
+        self.download_basis()
         return chapter
 
 
@@ -801,8 +794,8 @@ def exercise_nickel_study(scenario):
     )
     scenario.write("study.ncl", study)
     scenario.input(chapter, "xyz", "text", "molecule.xyz")
-    scenario.import_basis()
-    scenario.import_basis("6-31g")
+    scenario.download_basis()
+    scenario.download_basis("6-31g")
     output = scenario.command(
         chapter,
         "run study.ncl --format json --pretty",
@@ -823,7 +816,7 @@ def exercise_own_molecule(scenario):
     )
     config = chapter.example("hf", "toml") + "\n" + chapter.example("mp2", "toml")
     scenario.write("calculation.toml", config)
-    scenario.import_basis()
+    scenario.download_basis()
     output = scenario.command(
         chapter,
         "run calculation.toml --format json --pretty --artifact molecule.rustiq",
@@ -877,7 +870,7 @@ def exercise_diagnostics(scenario):
         expected_exit=1,
         diagnostic="rustiq::basis::missing_offline",
     )
-    scenario.import_basis()
+    scenario.download_basis()
     original = (scenario.work / "calculation.toml").read_text(encoding="utf-8")
     scenario.write(
         "invalid-state.toml",
