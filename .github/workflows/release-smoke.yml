@@ -249,6 +249,11 @@ jobs:
           name: rustiq-release-packages
           path: release-packages
 
+      - uses: actions/setup-python@v6
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        with:
+          python-version: "3.12"
+
       - name: Validate final archive and follow its offline manual
         shell: bash
         env:

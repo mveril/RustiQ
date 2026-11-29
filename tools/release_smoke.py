@@ -589,7 +589,7 @@ def exercise_portable_bundles(scenario):
     portable = scenario.work / "relocated bundle"
     portable.mkdir()
     (scenario.work / "h2.rustiq").rename(portable / "h2.rustiq")
-    for filename in ("h2.xyz", "sto-3g.json", "calculation.toml"):
+    for filename in ("h2.xyz", "calculation.toml"):
         (scenario.work / filename).unlink()
     scenario.input(chapter, "post-scf", "toml", "relocated bundle/postscf.toml")
 

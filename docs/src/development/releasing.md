@@ -66,6 +66,7 @@ commands, then copy the downloaded data into the isolated scenario stores.
 The test selects documented RustiQ commands and invokes them directly, capturing
 redirected output without a shell. The scenario runs need only Python 3.12 or
 newer, an internet connection, and the release archive with its checksum.
+The rehearsal explicitly selects Python 3.12 on the Ubuntu x86-64 runner.
 
 | Scenario | Main observations |
 | --- | --- |
