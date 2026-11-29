@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -381,6 +381,33 @@ ask for help, include the code, the full message, and the command you ran.</p>
 </table>
 </div>
 <p>For contributors, see <a href="../development/contributing.html#miette-diagnostics">how diagnostics are implemented</a>.</p>
+<h2 id="reproduce-common-failure-codes"><a class="header" href="#reproduce-common-failure-codes">Reproduce common failure codes</a></h2>
+<p>Use a scratch directory with the geometry and TOML from the
+<a href="../getting-started/first-calculation.html">first H₂ calculation</a>. Preserve
+the valid input and make separate copies for the following checks. In a new
+terminal, select an empty <a href="basis-sets.html#import-or-download-a-basis">basis store</a>.
+Set <code>RUSTIQ_DATA_BASIS</code> to a new directory path, for example
+<code>export RUSTIQ_DATA_BASIS="$PWD/diagnostics-basis"</code> in a POSIX shell or
+<code>$env:RUSTIQ_DATA_BASIS = "$PWD/diagnostics-basis"</code> in PowerShell.
+Close that terminal when finished to discard the override.</p>
+<ul>
+<li>Save an invalid TOML file as <code>invalid.toml</code>, for example with an unclosed
+table header <code>[molecule</code>. Expect exit 1 and <code>rustiq::runfile::nickel</code>.</li>
+<li>Use an empty basis store and ask for an offline run. Expect exit 1 and
+<code>rustiq::basis::missing_offline</code>. Import STO-3G before the next two checks.</li>
+<li>Save <code>invalid-state.toml</code> with <code>multiplicity = 2</code> for neutral H₂. Expect
+exit 1 and <code>rustiq::calculation::molecule</code>.</li>
+<li>Save <code>one-iteration.toml</code> with <code>max_iterations = 1</code> in <code>[method.hf]</code>.
+Expect exit 3 and <code>rustiq::scf::non_convergence</code>.</li>
+<li>Save a plain text file as <code>invalid.rustiq</code>. Expect exit 1 and
+<code>rustiq::artifact::open_failed</code>.</li>
+</ul>
+<pre><code class="language-sh">rustiq run invalid.toml
+rustiq run calculation.toml --no-auto-download
+rustiq run invalid-state.toml
+rustiq run one-iteration.toml --format json
+rustiq artifact inspect invalid.rustiq
+</code></pre>
 
                     </main>
 

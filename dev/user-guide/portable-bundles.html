@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -321,6 +321,7 @@ reader’s integrity and validation checks.</p>
 <p>Create a bundle as shown above. From the repository root, use the checked-in
 method configuration. With a release binary, save these settings to
 <code>postscf.toml</code> and pass that path instead of the sample path.</p>
+<p><a id="example-post-scf"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "1 GiB"
@@ -328,7 +329,11 @@ memory_limit = "1 GiB"
 <pre><code class="language-sh">rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml
 rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml --calculation 0 --method mp2 --format json
 </code></pre>
-<p>Both commands evaluate the saved H₂ reference. The text report shows the MP2
+<p>From the directory where you saved <code>postscf.toml</code> and <code>h2.rustiq</code>, use:</p>
+<pre><code class="language-sh">rustiq run h2.rustiq --post-scf postscf.toml
+rustiq run h2.rustiq --post-scf postscf.toml --format json
+</code></pre>
+<p>These commands evaluate the saved H₂ reference. The text report shows the MP2
 correlation, electronic and total energies in Hartree. The total includes
 nuclear repulsion. See <a href="mp2.html">MP2</a> for the frozen-orbital convention and
 what the workspace memory limit covers.</p>

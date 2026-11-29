@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -554,11 +554,10 @@ feature. The standard CLI enables it; offline builds provide import, local
 listing, and removal. Geometry transformations are CLI utilities, not
 calculation input transformations unless their output file is then used as an
 input.</p>
-<p>These examples use files shipped in the repository and must be run from its
-root after checkout. The release archive contains neither fixtures nor sample
-inputs. With only the binary, use <code>rustiq basis import /path/to/basis.json</code>
-for a separately obtained basis file, or <code>rustiq basis download sto-3g</code> in an
-online build; provide your own input file to <code>rustiq run</code>.</p>
+<p>The commands below use repository paths. From a release archive, follow the
+<a href="../getting-started/first-calculation.html">first calculation</a> or the
+<a href="../user-guide/nickel-studies.html">Nickel study</a> to create local inputs and
+obtain the basis JSON from the packaged manual.</p>
 <p>From the repository root, import the checked-in STO-3G and 6-31G basis
 fixtures before running these examples:</p>
 <pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json tests/data/reference/RustiQ/basis_sets/6-31g.json

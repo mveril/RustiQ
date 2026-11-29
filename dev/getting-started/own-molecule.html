@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -205,6 +205,7 @@ running.</p>
 configuration shows explicit settings for a neutral closed-shell molecule
 with coordinates in Angstrom. Adapt the state and basis to your molecule
 before saving.</p>
+<p><a id="example-hf"></a></p>
 <pre><code class="language-toml">[molecule]
 geometry = "molecule.xyz"
 units = "Angstrom"
@@ -265,6 +266,7 @@ the overlap cutoff. Changing it can change the orbital space.</p>
 <h2 id="optionally-add-mp2-correlation"><a class="header" href="#optionally-add-mp2-correlation">Optionally add MP2 correlation</a></h2>
 <p>To request MP2, append this section once to the TOML. Omit the section
 for HF only.</p>
+<p><a id="example-mp2"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "auto"

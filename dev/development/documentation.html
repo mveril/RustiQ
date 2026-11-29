@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -243,7 +243,19 @@ mkdir -p manual/html
 cp -R result/. manual/html/
 dist build --artifacts=local --target x86_64-unknown-linux-gnu
 </code></pre>
-<p>Use the target for the native operating system and architecture. The generated
+<p>Use the target for the native operating system and architecture and the
+cargo-dist version pinned in <code>dist-workspace.toml</code>. To exercise a built archive
+directly, use Python 3.12 or newer and the matching sidecar or combined checksum.
+This example uses a Linux archive. For Windows use the native <code>.zip</code> filename.</p>
+<pre><code class="language-sh">python tools/release_smoke.py target/distrib/rustiq-chem-x86_64-unknown-linux-gnu.tar.gz --logs release-smoke-logs
+</code></pre>
+<p>Add <code>--checksum /path/to/sha256.sum</code> to explicitly select a combined manifest.
+The harness can be run from a different directory by passing its absolute path.
+It reads the scientific inputs and commands from the packaged manual. When a
+tutorial changes, keep the <code>example-…</code> anchors beside the input blocks and
+update the documented command and its smoke assertion together. Run the local
+archive smoke and the <a href="releasing.html#release-rehearsal">native rehearsal</a>.</p>
+<p>The generated
 <code>manual/html/</code> directory is ignored by Git. The Nix package installs the same book
 under <code>share/doc/rustiq/manual/html</code> and checks <code>rustiq docs --print-path</code> against its
 installed index. Cargo builds and published crates do not bundle the book.</p>
@@ -263,7 +275,9 @@ snippets. It does not execute shell, TOML, XYZ, or Nickel examples.</li>
 <li>CLI integration tests exercise relocated archive and Nix layouts, an
 incomplete manual, browser failures, explicit web selection, and Cargo’s
 online-only behavior. Archive rehearsals verify the packaged manual path and
-required MathJax/Mermaid assets after relocation.</li>
+required MathJax/Mermaid assets after relocation. The
+<a href="releasing.html#release-rehearsal">scientific scenarios</a> also execute tutorial
+commands and test the packaged basis assets and figures.</li>
 <li>Main CI validates CLI samples, configuration, batches, and PySCF comparisons.
 Documentation CI does not repeat that scientific suite. The
 <a href="../getting-started/first-calculation.html">first-calculation chapter</a> identifies
@@ -373,6 +387,29 @@ base, then publish and verify the new site and release links. GitHub repository
 redirects do not guarantee redirects for the old Pages URL: arrange and verify
 a separate redirect for the old Pages site before relying on existing links.
 Previously published binary URLs cannot be changed.</p>
+<h2 id="external-visualization-checks"><a class="header" href="#external-visualization-checks">External visualization checks</a></h2>
+<p>Run these checks separately from the six-target command-line smoke suite:</p>
+<ol>
+<li>Open the relocated manual in a browser with networking disabled. Navigate
+to <a href="../user-guide/calculation-inputs.html">calculation inputs</a> and check that
+its Mermaid diagram renders and remains readable in light and dark themes.
+Check the equations on the <a href="../user-guide/hartree-fock.html">Hartree–Fock page</a>.
+The Chromium documentation check above exercises rendering automatically.</li>
+<li>Open the <a href="../user-guide/examples/benzene.html">benzene tutorial</a> in the
+relocated manual. Check that each scientific figure loads and that its
+orbital surfaces or slice and caption are legible.</li>
+<li>Generate <code>benzene.molden</code> with the packaged binary. Follow the
+<a href="../user-guide/examples/benzene.html#render-the-frontier-orbitals-in-jmol">Jmol instructions</a>
+with the supplied script and a Java and Jmol installation. Check both
+1400 × 1100 images and their orbital selections, allowing for the arbitrary
+orbital phase.</li>
+<li>Optionally reproduce the
+<a href="../user-guide/examples/benzene.html#optional-orbital-slice-with-pyscf">PySCF orbital slice</a>
+and open the resulting PNG.</li>
+</ol>
+<p>The core archive smoke checks the presence of the scripts and figure assets
+and validates the Molden data numerically. Record browser and visualization
+reproduction separately, including applications used and any steps left unverified.</p>
 
                     </main>
 

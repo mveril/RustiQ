@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -191,12 +191,11 @@ working directory of your choice. All three tutorials use STO-3G. Download
 the complete basis once with an online build.</p>
 <pre><code class="language-sh">rustiq basis download sto-3g
 </code></pre>
-<p>For offline use, obtain the complete STO-3G JSON from the
-<a href="https://www.basissetexchange.org/">Basis Set Exchange</a> on a connected
-computer, transfer it as <code>sto-3g.json</code>, and run the import from its directory.
-The tutorials collectively need hydrogen, carbon, and oxygen.</p>
-<pre><code class="language-sh">rustiq basis import sto-3g.json
-</code></pre>
+<p>For offline use, import previously obtained Basis Set Exchange JSON files with
+<code>rustiq basis import /path/to/sto-3g.json</code> and, for the Nickel study,
+<code>rustiq basis import /path/to/6-31g.json</code>. A partial basis supports only the
+elements present in its JSON. See <a href="basis-sets.html">basis setup</a> for storage
+and import details.</p>
 <p>On repeat runs, choose fresh output paths or add <code>--force</code> to replace
 existing bundles and Molden files. Shell redirection with <code>&gt;</code> truncates an
 existing report, so choose a new JSON filename if you want to keep it.

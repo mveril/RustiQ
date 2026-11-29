@@ -37,7 +37,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-d2347077.js"></script>
@@ -188,6 +188,7 @@
 exports the converged alpha and beta orbitals for inspection.</p>
 <p>Create a directory named <code>oh</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>oh/oh.xyz</code>.</p>
+<p><a id="example-xyz"></a></p>
 <pre><code class="language-text">2
 Hydroxyl radical
 O 0.0 0.0 0.000
@@ -195,6 +196,7 @@ H 0.0 0.0 0.970
 </code></pre>
 <p>Save the runfile as <code>oh/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 

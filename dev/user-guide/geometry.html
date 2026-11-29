@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -243,6 +243,7 @@ This setting does not apply to the standalone geometry command.</p>
 reading the units warning above, inspect or transform the local file with:</p>
 <pre><code class="language-sh">rustiq geometry info h2.xyz
 rustiq geometry translate h2.xyz --dz 1 -o h2-shifted.xyz
+rustiq geometry center h2-shifted.xyz --center geometry -o h2-centered.xyz
 </code></pre>
 <p>From the repository root, inspect a geometry with:</p>
 <pre><code class="language-sh">rustiq geometry info samples/h2/molecule.xyz

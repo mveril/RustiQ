@@ -37,7 +37,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-d2347077.js"></script>
@@ -188,6 +188,7 @@
 occupied and virtual molecular orbitals so you can inspect their shapes.</p>
 <p>Create a directory named <code>benzene</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>benzene/benzene.xyz</code>.</p>
+<p><a id="example-xyz"></a></p>
 <pre><code class="language-text">12
 Benzene, PubChem CID 241, 3D conformer from PubChem PUG REST
 C -1.2131 -0.6884 0.0000
@@ -205,6 +206,7 @@ H 2.1577 1.2245 0.0000
 </code></pre>
 <p>Save the runfile as <code>benzene/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 
@@ -283,6 +285,7 @@ directory. The shell supplies Jmol on <code>PATH</code>.</p>
 download the <a href="https://sourceforge.net/projects/jmol/files/Jmol/Version%2016.5/Jmol%2016.5.7/">Jmol 16.5.7 binary archive</a>,
 and extract <code>Jmol.jar</code>. The figures in this manual were generated with Java
 21.0.13.1 and Jmol 16.5.7 on Linux.</p>
+<p><a id="example-jmol-script"></a></p>
 <pre><code class="language-text">load "benzene.molden"
 background white
 set frank off
@@ -317,6 +320,7 @@ Jmol 16.5.7 preserves the orbital energy values and leaves their units
 unlabeled. Read them in Hartree using the Molden export and table above.</p>
 <h2 id="optional-orbital-slice-with-pyscf"><a class="header" href="#optional-orbital-slice-with-pyscf">Optional orbital slice with PySCF</a></h2>
 <p>Save the following script as <code>benzene/plot_molden.py</code>.</p>
+<p><a id="example-pyscf-script"></a></p>
 <pre><code class="language-python">"""Plot a molecular orbital in a plane parallel to the benzene ring."""
 
 import argparse

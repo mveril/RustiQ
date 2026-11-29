@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -196,6 +196,7 @@ cd rustiq-h2
 <p>In a plain-text editor, save the following as <code>h2.xyz</code> in that folder.
 The first line is the atom count, the second is a comment, and each remaining
 line gives an element and three coordinates in Angstrom.</p>
+<p><a id="example-h2-xyz"></a></p>
 <pre><code class="language-text">2
 Hydrogen molecule
 H 0.0 0.0 -0.37
@@ -215,15 +216,20 @@ and prints the calculation report in your terminal.</p>
 <pre><code class="language-sh">rustiq basis download sto-3g
 rustiq run calculation.toml
 </code></pre>
-<p>If STO-3G is already installed, you can go directly to <code>run</code>. To work offline,
-obtain a <a href="../user-guide/basis-sets.html#import-or-download-a-basis">Basis Set Exchange JSON file</a>
-for STO-3G, place it in this directory as <code>sto-3g.json</code>, and run
-<code>rustiq basis import sto-3g.json</code> in place of the download command.</p>
+<p>If STO-3G is already installed, you can go directly to <code>run</code>. For offline
+use, import a previously obtained Basis Set Exchange JSON file with
+<code>rustiq basis import /path/to/sto-3g.json</code> before running the calculation.</p>
+<p>To print the same result as JSON, run:</p>
+<pre><code class="language-sh">rustiq run calculation.toml --format json
+</code></pre>
 <h2 id="verify-the-calculation"><a class="header" href="#verify-the-calculation">Verify the calculation</a></h2>
 <p>Find these lines in the terminal report:</p>
 <pre><code class="language-text">SCF converged after 2 iterations.
 Total Energy (including nuclear repulsion): -1.116759 Hartree
 </code></pre>
+<p>The H₂ calculation uses two electrons and two STO-3G basis functions. The
+full-precision total HF energy is approximately −1.116759307506 Hartree, with an absolute smoke-test tolerance
+of 1e-9 Hartree.</p>
 <p>The run met the SCF stopping criteria and reported the total HF energy
 in Hartree. The default core-Hamiltonian guess makes this example
 deterministic. Continue with <a href="output.html">interpreting the report</a> to see

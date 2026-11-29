@@ -37,7 +37,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-d2347077.js"></script>
@@ -189,6 +189,7 @@ water, then uses MP2 to calculate a correlation correction without repeating
 the HF calculation.</p>
 <p>Create a directory named <code>h2o</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>h2o/h2o.xyz</code>.</p>
+<p><a id="example-xyz"></a></p>
 <pre><code class="language-text">3
 Water molecule
 O 0.000  0.000 0.000
@@ -197,6 +198,7 @@ H 0.000  0.757 0.587
 </code></pre>
 <p>Save the runfile as <code>h2o/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 
@@ -206,6 +208,7 @@ geometry = "../h2o.xyz"
 [method.hf]
 </code></pre>
 <p>Save the Post-SCF settings as <code>h2o/postscf.toml</code>.</p>
+<p><a id="example-post-scf"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "1 GiB"
@@ -232,6 +235,7 @@ generated <a href="../json-output.html">version 1 JSON report</a>.
 Open <code>hf.json</code> and <code>mp2.json</code> in a text editor to inspect HF convergence and
 energy under <code>calculation.hf</code>, and the MP2 status and energies under
 <code>calculations[0].methods[0]</code>.</p>
+<p><a id="example-mp2-result"></a></p>
 <pre><code class="language-json">{
   "method": "mp2",
   "status": "succeeded",

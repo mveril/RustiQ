@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "../searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -306,12 +306,13 @@ and uses the online manual.</p>
 <code>--print-path</code> route. RustiQ uses the operating system’s default browser opener.
 PDF export is future work and <code>--pdf</code> is not supported.</p>
 <h2 id="after-installation-obtain-a-basis-and-run-a-calculation"><a class="header" href="#after-installation-obtain-a-basis-and-run-a-calculation">After installation: obtain a basis and run a calculation</a></h2>
-<p>Run <code>rustiq --version</code> to confirm the installation. Installed release packages
-do not include sample inputs or basis data. With network access, download a
-basis using <code>rustiq basis download sto-3g</code>. This command is available in online
-builds and requires network access. To work offline, import a local Basis Set
-Exchange JSON file with <code>rustiq basis import /path/to/basis.json</code>; import does
-not access the network. Continue with <a href="workflow.html">the RustiQ workflow</a>, then use
+<p>Run <code>rustiq --version</code> to confirm the installation. The offline manual in
+a release archive includes tutorial inputs and
+<a href="../user-guide/examples.html#shared-setup">downloadable basis JSON</a>. Copy the
+inputs and import the basis into your local store. With network access and
+an online build, you can also use <code>rustiq basis download sto-3g</code>.
+Use <code>rustiq basis import /path/to/basis.json</code> to import a local Basis Set
+Exchange file without networking. Continue with <a href="workflow.html">the RustiQ workflow</a>, then use
 the installed executable for the <a href="first-calculation.html">first H₂ calculation</a>. See the
 <a href="../user-guide/basis-sets.html">basis-set guide</a> for basis-data details.</p>
 <h2 id="build-and-install-from-source"><a class="header" href="#build-and-install-from-source">Build and install from source</a></h2>

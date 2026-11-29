@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bd96dc45.js";
+            window.path_to_searchindex_js = "searchindex-18650566.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -358,12 +358,13 @@ and uses the online manual.</p>
 <code>--print-path</code> route. RustiQ uses the operating system’s default browser opener.
 PDF export is future work and <code>--pdf</code> is not supported.</p>
 <h2 id="after-installation-obtain-a-basis-and-run-a-calculation"><a class="header" href="#after-installation-obtain-a-basis-and-run-a-calculation">After installation: obtain a basis and run a calculation</a></h2>
-<p>Run <code>rustiq --version</code> to confirm the installation. Installed release packages
-do not include sample inputs or basis data. With network access, download a
-basis using <code>rustiq basis download sto-3g</code>. This command is available in online
-builds and requires network access. To work offline, import a local Basis Set
-Exchange JSON file with <code>rustiq basis import /path/to/basis.json</code>; import does
-not access the network. Continue with <a href="#understanding-the-rustiq-workflow">the RustiQ workflow</a>, then use
+<p>Run <code>rustiq --version</code> to confirm the installation. The offline manual in
+a release archive includes tutorial inputs and
+<a href="#shared-setup">downloadable basis JSON</a>. Copy the
+inputs and import the basis into your local store. With network access and
+an online build, you can also use <code>rustiq basis download sto-3g</code>.
+Use <code>rustiq basis import /path/to/basis.json</code> to import a local Basis Set
+Exchange file without networking. Continue with <a href="#understanding-the-rustiq-workflow">the RustiQ workflow</a>, then use
 the installed executable for the <a href="#first-h₂-calculation">first H₂ calculation</a>. See the
 <a href="#gaussian-basis-sets">basis-set guide</a> for basis-data details.</p>
 <h2 id="build-and-install-from-source"><a class="header" href="#build-and-install-from-source">Build and install from source</a></h2>
@@ -621,6 +622,7 @@ cd rustiq-h2
 <p>In a plain-text editor, save the following as <code>h2.xyz</code> in that folder.
 The first line is the atom count, the second is a comment, and each remaining
 line gives an element and three coordinates in Angstrom.</p>
+<p><a id="example-h2-xyz"></a></p>
 <pre><code class="language-text">2
 Hydrogen molecule
 H 0.0 0.0 -0.37
@@ -640,15 +642,20 @@ and prints the calculation report in your terminal.</p>
 <pre><code class="language-sh">rustiq basis download sto-3g
 rustiq run calculation.toml
 </code></pre>
-<p>If STO-3G is already installed, you can go directly to <code>run</code>. To work offline,
-obtain a <a href="#import-or-download-a-basis">Basis Set Exchange JSON file</a>
-for STO-3G, place it in this directory as <code>sto-3g.json</code>, and run
-<code>rustiq basis import sto-3g.json</code> in place of the download command.</p>
+<p>If STO-3G is already installed, you can go directly to <code>run</code>. For offline
+use, import a previously obtained Basis Set Exchange JSON file with
+<code>rustiq basis import /path/to/sto-3g.json</code> before running the calculation.</p>
+<p>To print the same result as JSON, run:</p>
+<pre><code class="language-sh">rustiq run calculation.toml --format json
+</code></pre>
 <h2 id="verify-the-calculation"><a class="header" href="#verify-the-calculation">Verify the calculation</a></h2>
 <p>Find these lines in the terminal report:</p>
 <pre><code class="language-text">SCF converged after 2 iterations.
 Total Energy (including nuclear repulsion): -1.116759 Hartree
 </code></pre>
+<p>The H₂ calculation uses two electrons and two STO-3G basis functions. The
+full-precision total HF energy is approximately −1.116759307506 Hartree, with an absolute smoke-test tolerance
+of 1e-9 Hartree.</p>
 <p>The run met the SCF stopping criteria and reported the total HF energy
 in Hartree. The default core-Hamiltonian guess makes this example
 deterministic. Continue with <a href="#interpreting-output">interpreting the report</a> to see
@@ -795,6 +802,7 @@ running.</p>
 configuration shows explicit settings for a neutral closed-shell molecule
 with coordinates in Angstrom. Adapt the state and basis to your molecule
 before saving.</p>
+<p><a id="example-hf"></a></p>
 <pre><code class="language-toml">[molecule]
 geometry = "molecule.xyz"
 units = "Angstrom"
@@ -855,6 +863,7 @@ the overlap cutoff. Changing it can change the orbital space.</p>
 <h2 id="optionally-add-mp2-correlation"><a class="header" href="#optionally-add-mp2-correlation">Optionally add MP2 correlation</a></h2>
 <p>To request MP2, append this section once to the TOML. Omit the section
 for HF only.</p>
+<p><a id="example-mp2"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "auto"
@@ -914,12 +923,11 @@ working directory of your choice. All three tutorials use STO-3G. Download
 the complete basis once with an online build.</p>
 <pre><code class="language-sh">rustiq basis download sto-3g
 </code></pre>
-<p>For offline use, obtain the complete STO-3G JSON from the
-<a href="https://www.basissetexchange.org/">Basis Set Exchange</a> on a connected
-computer, transfer it as <code>sto-3g.json</code>, and run the import from its directory.
-The tutorials collectively need hydrogen, carbon, and oxygen.</p>
-<pre><code class="language-sh">rustiq basis import sto-3g.json
-</code></pre>
+<p>For offline use, import previously obtained Basis Set Exchange JSON files with
+<code>rustiq basis import /path/to/sto-3g.json</code> and, for the Nickel study,
+<code>rustiq basis import /path/to/6-31g.json</code>. A partial basis supports only the
+elements present in its JSON. See <a href="#gaussian-basis-sets">basis setup</a> for storage
+and import details.</p>
 <p>On repeat runs, choose fresh output paths or add <code>--force</code> to replace
 existing bundles and Molden files. Shell redirection with <code>&gt;</code> truncates an
 existing report, so choose a new JSON filename if you want to keep it.
@@ -970,6 +978,7 @@ water, then uses MP2 to calculate a correlation correction without repeating
 the HF calculation.</p>
 <p>Create a directory named <code>h2o</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>h2o/h2o.xyz</code>.</p>
+<p><a id="example-xyz"></a></p>
 <pre><code class="language-text">3
 Water molecule
 O 0.000  0.000 0.000
@@ -978,6 +987,7 @@ H 0.000  0.757 0.587
 </code></pre>
 <p>Save the runfile as <code>h2o/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf-1"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 
@@ -987,6 +997,7 @@ geometry = "../h2o.xyz"
 [method.hf]
 </code></pre>
 <p>Save the Post-SCF settings as <code>h2o/postscf.toml</code>.</p>
+<p><a id="example-post-scf"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "1 GiB"
@@ -1013,6 +1024,7 @@ generated <a href="#json-output">version 1 JSON report</a>.
 Open <code>hf.json</code> and <code>mp2.json</code> in a text editor to inspect HF convergence and
 energy under <code>calculation.hf</code>, and the MP2 status and energies under
 <code>calculations[0].methods[0]</code>.</p>
+<p><a id="example-mp2-result"></a></p>
 <pre><code class="language-json">{
   "method": "mp2",
   "status": "succeeded",
@@ -1040,6 +1052,7 @@ see <a href="#contributor-reproduction-and-reference-checks">reference checks</a
 exports the converged alpha and beta orbitals for inspection.</p>
 <p>Create a directory named <code>oh</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>oh/oh.xyz</code>.</p>
+<p><a id="example-xyz-1"></a></p>
 <pre><code class="language-text">2
 Hydroxyl radical
 O 0.0 0.0 0.000
@@ -1047,6 +1060,7 @@ H 0.0 0.0 0.970
 </code></pre>
 <p>Save the runfile as <code>oh/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf-2"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 
@@ -1096,6 +1110,7 @@ independent checks of this calculation, see
 occupied and virtual molecular orbitals so you can inspect their shapes.</p>
 <p>Create a directory named <code>benzene</code> with an <code>inputs</code> subdirectory. Save the
 geometry as <code>benzene/benzene.xyz</code>.</p>
+<p><a id="example-xyz-2"></a></p>
 <pre><code class="language-text">12
 Benzene, PubChem CID 241, 3D conformer from PubChem PUG REST
 C -1.2131 -0.6884 0.0000
@@ -1113,6 +1128,7 @@ H 2.1577 1.2245 0.0000
 </code></pre>
 <p>Save the runfile as <code>benzene/inputs/calculation.toml</code>. Its geometry path resolves
 relative to the TOML file, one directory up.</p>
+<p><a id="example-hf-3"></a></p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
 
@@ -1191,6 +1207,7 @@ directory. The shell supplies Jmol on <code>PATH</code>.</p>
 download the <a href="https://sourceforge.net/projects/jmol/files/Jmol/Version%2016.5/Jmol%2016.5.7/">Jmol 16.5.7 binary archive</a>,
 and extract <code>Jmol.jar</code>. The figures in this manual were generated with Java
 21.0.13.1 and Jmol 16.5.7 on Linux.</p>
+<p><a id="example-jmol-script"></a></p>
 <pre><code class="language-text">load "benzene.molden"
 background white
 set frank off
@@ -1225,6 +1242,7 @@ Jmol 16.5.7 preserves the orbital energy values and leaves their units
 unlabeled. Read them in Hartree using the Molden export and table above.</p>
 <h2 id="optional-orbital-slice-with-pyscf-1"><a class="header" href="#optional-orbital-slice-with-pyscf-1">Optional orbital slice with PySCF</a></h2>
 <p>Save the following script as <code>benzene/plot_molden.py</code>.</p>
+<p><a id="example-pyscf-script"></a></p>
 <pre><code class="language-python">"""Plot a molecular orbital in a plane parallel to the benzene ring."""
 
 import argparse
@@ -1386,6 +1404,7 @@ This setting does not apply to the standalone geometry command.</p>
 reading the units warning above, inspect or transform the local file with:</p>
 <pre><code class="language-sh">rustiq geometry info h2.xyz
 rustiq geometry translate h2.xyz --dz 1 -o h2-shifted.xyz
+rustiq geometry center h2-shifted.xyz --center geometry -o h2-centered.xyz
 </code></pre>
 <p>From the repository root, inspect a geometry with:</p>
 <pre><code class="language-sh">rustiq geometry info samples/h2/molecule.xyz
@@ -1444,8 +1463,8 @@ checkout. For example, if <code>sto-3g.json</code> is in the current directory:<
 <pre><code class="language-sh">rustiq basis import sto-3g.json
 rustiq basis list
 </code></pre>
-<p>The import itself is local and needs no network access; you must obtain the
-JSON file separately. On a connected computer, choose a basis and JSON format
+<p>Import works offline. The <a href="#shared-setup">scientific tutorials</a>
+provide local STO-3G and 6-31G JSON downloads. On a connected computer, choose a basis and JSON format
 from the <a href="https://www.basissetexchange.org/">Basis Set Exchange</a>, download the
 file, and transfer it to the calculation computer if needed. Then import it
 with the executable command above. In a source checkout, the checked-in STO-3G fixture is
@@ -2012,6 +2031,7 @@ support it needs, so there is no separate Nickel installation.</p>
 <p>The H₂ study below varies the basis while keeping the geometry and HF
 settings shared. Each name in <code>bases</code> produces one calculation. The
 <code>std.array.map</code> expression applies the same configuration to each name.</p>
+<p><a id="example-study"></a></p>
 <pre><code class="language-nickel">let bases = ["sto-3g", "6-31g"] in
 std.array.map
   (fun basis_name =&gt; {
@@ -2028,8 +2048,8 @@ prefer relative paths with <code>/</code> separators for portability.
 Absolute paths are used directly. The study’s
 <code>molecule.geometry = "molecule.xyz"</code> path is relative
 to that file. Both STO-3G and 6-31G must be available. Download them as shown
-below, or import independently obtained local files when offline with
-<code>rustiq basis import /path/to/sto-3g.json /path/to/6-31g.json</code>.</p>
+below, or use the <a href="#shared-setup">offline basis files and import commands</a>.</p>
+<p><a id="example-xyz-3"></a></p>
 <pre><code class="language-text">2
 Hydrogen molecule
 H 0.0 0.0 -0.37
@@ -2344,6 +2364,33 @@ ask for help, include the code, the full message, and the command you ran.</p>
 </table>
 </div>
 <p>For contributors, see <a href="#miette-diagnostics">how diagnostics are implemented</a>.</p>
+<h2 id="reproduce-common-failure-codes"><a class="header" href="#reproduce-common-failure-codes">Reproduce common failure codes</a></h2>
+<p>Use a scratch directory with the geometry and TOML from the
+<a href="#first-h₂-calculation">first H₂ calculation</a>. Preserve
+the valid input and make separate copies for the following checks. In a new
+terminal, select an empty <a href="#import-or-download-a-basis">basis store</a>.
+Set <code>RUSTIQ_DATA_BASIS</code> to a new directory path, for example
+<code>export RUSTIQ_DATA_BASIS="$PWD/diagnostics-basis"</code> in a POSIX shell or
+<code>$env:RUSTIQ_DATA_BASIS = "$PWD/diagnostics-basis"</code> in PowerShell.
+Close that terminal when finished to discard the override.</p>
+<ul>
+<li>Save an invalid TOML file as <code>invalid.toml</code>, for example with an unclosed
+table header <code>[molecule</code>. Expect exit 1 and <code>rustiq::runfile::nickel</code>.</li>
+<li>Use an empty basis store and ask for an offline run. Expect exit 1 and
+<code>rustiq::basis::missing_offline</code>. Import STO-3G before the next two checks.</li>
+<li>Save <code>invalid-state.toml</code> with <code>multiplicity = 2</code> for neutral H₂. Expect
+exit 1 and <code>rustiq::calculation::molecule</code>.</li>
+<li>Save <code>one-iteration.toml</code> with <code>max_iterations = 1</code> in <code>[method.hf]</code>.
+Expect exit 3 and <code>rustiq::scf::non_convergence</code>.</li>
+<li>Save a plain text file as <code>invalid.rustiq</code>. Expect exit 1 and
+<code>rustiq::artifact::open_failed</code>.</li>
+</ul>
+<pre><code class="language-sh">rustiq run invalid.toml
+rustiq run calculation.toml --no-auto-download
+rustiq run invalid-state.toml
+rustiq run one-iteration.toml --format json
+rustiq artifact inspect invalid.rustiq
+</code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="json-output"><a class="header" href="#json-output">JSON output</a></h1>
 <p>Examples in this chapter that use <code>samples/</code> or <code>tests/data/</code> require a cloned
@@ -2578,6 +2625,7 @@ reader’s integrity and validation checks.</p>
 <p>Create a bundle as shown above. From the repository root, use the checked-in
 method configuration. With a release binary, save these settings to
 <code>postscf.toml</code> and pass that path instead of the sample path.</p>
+<p><a id="example-post-scf-1"></a></p>
 <pre><code class="language-toml">[method.mp2]
 frozen_orbitals = 0
 memory_limit = "1 GiB"
@@ -2585,7 +2633,11 @@ memory_limit = "1 GiB"
 <pre><code class="language-sh">rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml
 rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml --calculation 0 --method mp2 --format json
 </code></pre>
-<p>Both commands evaluate the saved H₂ reference. The text report shows the MP2
+<p>From the directory where you saved <code>postscf.toml</code> and <code>h2.rustiq</code>, use:</p>
+<pre><code class="language-sh">rustiq run h2.rustiq --post-scf postscf.toml
+rustiq run h2.rustiq --post-scf postscf.toml --format json
+</code></pre>
+<p>These commands evaluate the saved H₂ reference. The text report shows the MP2
 correlation, electronic and total energies in Hartree. The total includes
 nuclear repulsion. See <a href="#mp2-calculations">MP2</a> for the frozen-orbital convention and
 what the workspace memory limit covers.</p>
@@ -3509,11 +3561,10 @@ feature. The standard CLI enables it; offline builds provide import, local
 listing, and removal. Geometry transformations are CLI utilities, not
 calculation input transformations unless their output file is then used as an
 input.</p>
-<p>These examples use files shipped in the repository and must be run from its
-root after checkout. The release archive contains neither fixtures nor sample
-inputs. With only the binary, use <code>rustiq basis import /path/to/basis.json</code>
-for a separately obtained basis file, or <code>rustiq basis download sto-3g</code> in an
-online build; provide your own input file to <code>rustiq run</code>.</p>
+<p>The commands below use repository paths. From a release archive, follow the
+<a href="#first-h₂-calculation">first calculation</a> or the
+<a href="#nickel-studies">Nickel study</a> to create local inputs and
+obtain the basis JSON from the packaged manual.</p>
 <p>From the repository root, import the checked-in STO-3G and 6-31G basis
 fixtures before running these examples:</p>
 <pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json tests/data/reference/RustiQ/basis_sets/6-31g.json
@@ -4024,6 +4075,12 @@ normalizes their raw coefficients for the new cases. The upstream
 was checked on 2026-10-21; its BSD redistribution conditions concern software
 and do not resolve separate contributed-data rights. The attribution and
 existing data-license limitation above continue to apply.</p>
+<p>The offline manual offers the same versioned STO-3G and 6-31G JSON snapshots
+as downloads. The book build copies the referenced files from
+<code>tests/data/reference/RustiQ/basis_sets/</code>. The STO-3G snapshot includes H, C,
+and O for the molecular tutorials. The 6-31G snapshot includes H for the
+Nickel study. The files retain their original metadata and carry the
+attribution and data-license limitations described above.</p>
 <p>The repository also contains byte-identical copies of STO-3G at
 <code>tests/data/sto-3g.json</code> and <code>crates/rustiq-core/tests/data/sto-3g.json</code>. Their
 SHA-256 is <code>db3478afbe34866ed9ee8720e1bf8513d4de16dea22e568e7c1e838fd1231e40</code>.
@@ -4666,33 +4723,59 @@ display a readable name before the target matrix is expanded.</p>
 targeting <code>main</code>, testing the prospective merge commit. To rehearse another
 revision, run <strong>Actions → Release artifact smoke test → Run workflow</strong> and select
 the commit, branch, or tag. New runs cancel older rehearsals for the same pull
-request or selected workflow ref. The workflow builds the configured target archive with the pinned dist version on each target’s native
-GitHub-hosted runner. It extracts that archive, verifies its dist-generated
-SHA-256 checksum, starts the packaged <code>rustiq</code> executable, checks <code>--help</code>,
-and runs the checked-in H2/STO-3G regression with a copied local basis fixture
-and JSON output. Per-target results appear in the job summary; archives, dist
-manifests, and command logs are uploaded as workflow artifacts. Successful targets also
-publish a separate <code>rustiq-packages-&lt;target&gt;</code> artifact containing the distributable
-archive and checksums. Follow the download link in the run summary, then unzip
-the GitHub Actions artifact to obtain the original release archive. Downloads
-require a GitHub login and remain available until the workflow artifacts expire.
-After all six native builds pass, a global job runs <code>dist build --artifacts=global</code>,
-just as publication does. This builds the corresponding source archive and combined
-checksums. Download <code>rustiq-release-packages</code> from its summary link to obtain
-all native archives and global assets together. Only after this upload do the
-six native smoke jobs download that same artifact and test their target archive
-against its combined <code>sha256.sum</code>. Thus the downloadable final packages are
-the packages exercised by the smoke tests. The source archive requires a
-clean committed checkout; commit local changes before rehearsing them in CI.
-The Apple Silicon smoke job uses the native <code>macos-latest</code> runner.</p>
-<p>This checks archive integrity and basic executable operation for the six
-configured targets. The H2 energy comparison reuses the regression reference
-and is a packaging smoke test, not broad scientific validation, independent
-platform validation, or proof of compatibility with every supported operating
-system. The runs use GitHub-hosted runners, which are not pristine operating
-system installations. The rehearsal requires the combined <code>sha256.sum</code> generated by the global
-dist build and verifies each tested archive against it. A checksum made during a rehearsal does not independently validate
-a published release.</p>
+request or selected workflow ref. The six native build jobs use the
+cargo-dist version pinned in <code>dist-workspace.toml</code> and upload the target
+archives and checksums as <code>rustiq-packages-&lt;target&gt;</code>. The global job assembles
+<code>rustiq-release-packages</code>, including the corresponding source archive and the
+combined <code>sha256.sum</code>. Each smoke job downloads that same combined artifact
+and verifies its target archive against the combined checksum before extraction.
+The job summaries link the downloadable packages. GitHub requires a login to
+download workflow artifacts before they expire.</p>
+<p>The validator relocates the extracted archive to a directory with spaces.
+It checks distribution notices, executable startup and Git provenance, and
+the offline manual and its local assets. The scientific scenarios then run the
+extracted executable from separate temporary working directories outside the
+repository. Each has isolated basis and cache paths and disables automatic
+basis downloading. The bundle relocation checks also remove the original
+inputs and use a separate empty store and cache.</p>
+<p>The scenarios read XYZ, TOML and Nickel snippets from identified examples in the
+packaged HTML. They download each required basis once with the documented <code>rustiq basis download</code>
+commands, then copy the downloaded data into the isolated scenario stores.
+The test selects documented RustiQ commands and invokes them directly, capturing
+redirected output without a shell. The scenario runs need only Python 3.12 or
+newer, an internet connection, and the release archive with its checksum.
+The rehearsal explicitly selects Python 3.12 on the Ubuntu x86-64 runner.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Scenario</th><th>Main observations</th></tr>
+</thead>
+<tbody>
+<tr><td>First H₂ calculation</td><td>Generated TOML, automatic RHF selection, convergence, two basis functions, and agreement between terminal and JSON energies</td></tr>
+<tr><td>Geometry</td><td>XYZ inspection, translation and geometric centering, with atom identities and H–H distance preserved</td></tr>
+<tr><td>Portable bundles</td><td>Creation, inspection and payload verification, relocated direct SCF rerun, saved-reference MP2 and Molden export</td></tr>
+<tr><td>Water</td><td>RHF and saved-reference MP2 energies and energy sums, with both bundles verified</td></tr>
+<tr><td>Hydroxyl radical</td><td>Neutral doublet UHF, spin-squared expectation, and Molden alpha and beta occupations</td></tr>
+<tr><td>Benzene</td><td>RHF and Molden frontier energies, gap and occupations, plus the packaged figures and scripts</td></tr>
+<tr><td>Nickel study</td><td>Two ordered basis outcomes, dimensions and ranks, energies and differences, and redirected pretty JSON with default color handling</td></tr>
+<tr><td>Own molecule</td><td>Generated and edited TOML, optional MP2, JSON results and verified portable bundle</td></tr>
+<tr><td>Diagnostics</td><td>Invalid configuration, missing basis, invalid molecular state, SCF non-convergence and invalid bundle, with expected exit statuses and codes</td></tr>
+</tbody>
+</table>
+</div>
+<p>The suite compares energies and coordinates with explicit absolute tolerances
+and checks consistency between values in a report. For example, the H₂ basis
+study uses 1e-9 Hartree, and benzene frontier energies use 1e-6 Hartree. The
+<a href="#reference-comparisons">reference comparisons</a> provide
+independent scientific validation for their documented cases. The release
+rehearsal covers the six GitHub runner environments. Browser rendering and
+third-party visualization use <a href="#external-visualization-checks">separate checks</a>.</p>
+<p>Each native smoke job reports the outcome and elapsed time for every scenario,
+including benzene. The uploaded <code>release-smoke-&lt;target&gt;</code> diagnostics include
+<code>validation.log</code>, <code>release-smoke-logs/scenarios.json</code>, and command logs by
+scenario with stdout, stderr and exit status or timeout details. A scenario
+failure fails the job after the other scenarios have run. The corresponding
+source archive requires a clean committed checkout.</p>
 <p>The rehearsal has read-only repository permissions and supports <code>pull_request</code>
 events targeting <code>main</code> and manual <code>workflow_dispatch</code> runs. It does not run dist’s <code>host</code> command, upload
 release assets, create a GitHub Release, create tags, or publish crates. It
@@ -4709,8 +4792,9 @@ for local archive preparation and the offline build process. RustiQ-authored sou
 Malachite and ansi_colours retain their LGPL terms. <code>COPYING</code> supplies the GPLv3
 text referenced by LGPLv3, rather than imposing GPLv3 on all RustiQ code. Unix archives use <code>.tar.gz</code>
 and Windows archives use <code>.zip</code>. Dist adds a <code>.sha256</code> file for each archive
-and a <code>sha256.sum</code> manifest. Installers are disabled. Archives do not include
-calculation samples or basis data.</p>
+and a <code>sha256.sum</code> manifest. Installers are disabled. Tutorial inputs and basis downloads are available
+inside the manual. The repository sample tree is distributed in the
+corresponding source archive.</p>
 <p>Each release also includes <code>rustiq-corresponding-source.tar.gz</code>, generated by
 the dist extra-artifact command <code>python3 tools/distribution.py source</code> before
 publication. This supplies the committed repository tree and all locked
@@ -5644,7 +5728,19 @@ mkdir -p manual/html
 cp -R result/. manual/html/
 dist build --artifacts=local --target x86_64-unknown-linux-gnu
 </code></pre>
-<p>Use the target for the native operating system and architecture. The generated
+<p>Use the target for the native operating system and architecture and the
+cargo-dist version pinned in <code>dist-workspace.toml</code>. To exercise a built archive
+directly, use Python 3.12 or newer and the matching sidecar or combined checksum.
+This example uses a Linux archive. For Windows use the native <code>.zip</code> filename.</p>
+<pre><code class="language-sh">python tools/release_smoke.py target/distrib/rustiq-chem-x86_64-unknown-linux-gnu.tar.gz --logs release-smoke-logs
+</code></pre>
+<p>Add <code>--checksum /path/to/sha256.sum</code> to explicitly select a combined manifest.
+The harness can be run from a different directory by passing its absolute path.
+It reads the scientific inputs and commands from the packaged manual. When a
+tutorial changes, keep the <code>example-…</code> anchors beside the input blocks and
+update the documented command and its smoke assertion together. Run the local
+archive smoke and the <a href="#release-rehearsal">native rehearsal</a>.</p>
+<p>The generated
 <code>manual/html/</code> directory is ignored by Git. The Nix package installs the same book
 under <code>share/doc/rustiq/manual/html</code> and checks <code>rustiq docs --print-path</code> against its
 installed index. Cargo builds and published crates do not bundle the book.</p>
@@ -5664,7 +5760,9 @@ snippets. It does not execute shell, TOML, XYZ, or Nickel examples.</li>
 <li>CLI integration tests exercise relocated archive and Nix layouts, an
 incomplete manual, browser failures, explicit web selection, and Cargo’s
 online-only behavior. Archive rehearsals verify the packaged manual path and
-required MathJax/Mermaid assets after relocation.</li>
+required MathJax/Mermaid assets after relocation. The
+<a href="#release-rehearsal">scientific scenarios</a> also execute tutorial
+commands and test the packaged basis assets and figures.</li>
 <li>Main CI validates CLI samples, configuration, batches, and PySCF comparisons.
 Documentation CI does not repeat that scientific suite. The
 <a href="#first-h₂-calculation">first-calculation chapter</a> identifies
@@ -5774,6 +5872,29 @@ base, then publish and verify the new site and release links. GitHub repository
 redirects do not guarantee redirects for the old Pages URL: arrange and verify
 a separate redirect for the old Pages site before relying on existing links.
 Previously published binary URLs cannot be changed.</p>
+<h2 id="external-visualization-checks"><a class="header" href="#external-visualization-checks">External visualization checks</a></h2>
+<p>Run these checks separately from the six-target command-line smoke suite:</p>
+<ol>
+<li>Open the relocated manual in a browser with networking disabled. Navigate
+to <a href="#calculation-inputs-and-execution">calculation inputs</a> and check that
+its Mermaid diagram renders and remains readable in light and dark themes.
+Check the equations on the <a href="#hartreefock-calculations">Hartree–Fock page</a>.
+The Chromium documentation check above exercises rendering automatically.</li>
+<li>Open the <a href="#benzene--export-molecular-orbitals-1">benzene tutorial</a> in the
+relocated manual. Check that each scientific figure loads and that its
+orbital surfaces or slice and caption are legible.</li>
+<li>Generate <code>benzene.molden</code> with the packaged binary. Follow the
+<a href="#render-the-frontier-orbitals-in-jmol-1">Jmol instructions</a>
+with the supplied script and a Java and Jmol installation. Check both
+1400 × 1100 images and their orbital selections, allowing for the arbitrary
+orbital phase.</li>
+<li>Optionally reproduce the
+<a href="#optional-orbital-slice-with-pyscf-1">PySCF orbital slice</a>
+and open the resulting PNG.</li>
+</ol>
+<p>The core archive smoke checks the presence of the scripts and figure assets
+and validates the Molden data numerically. Record browser and visualization
+reproduction separately, including applications used and any steps left unverified.</p>
 
                     </main>
 
