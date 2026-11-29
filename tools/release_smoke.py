@@ -106,7 +106,13 @@ def run(
     display = f"{binary.name} {' '.join(args)}"
     try:
         result = subprocess.run(
-            command, cwd=cwd, env=env, capture_output=True, timeout=180, check=False
+            command,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=180,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         stdout = getattr(error, "stdout", None) or b""

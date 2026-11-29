@@ -398,11 +398,10 @@ listing, and removal. Geometry transformations are CLI utilities, not
 calculation input transformations unless their output file is then used as an
 input.
 
-These examples use files shipped in the repository and must be run from its
-root after checkout. The release archive contains neither fixtures nor sample
-inputs. With only the binary, use `rustiq basis import /path/to/basis.json`
-for a separately obtained basis file, or `rustiq basis download sto-3g` in an
-online build; provide your own input file to `rustiq run`.
+The commands below use repository paths. From a release archive, follow the
+[first calculation](../getting-started/first-calculation.md) or the
+[Nickel study](../user-guide/nickel-studies.md) to create local inputs and
+obtain the basis JSON from the packaged manual.
 
 From the repository root, import the checked-in STO-3G and 6-31G basis
 fixtures before running these examples:
