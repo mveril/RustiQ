@@ -413,7 +413,8 @@
                     ./samples/h2
                     ./samples/h2o
                     ./samples/oh
-                    ./tests/data/sto-3g.json
+                    ./tests/data/reference/RustiQ/basis_sets/sto-3g.json
+                    ./tests/data/reference/RustiQ/basis_sets/6-31g.json
                     ./tools/check-book-links.py
                     ./tools/test_book_links.py
                     ./tools/build-manual.py

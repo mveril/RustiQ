@@ -1,12 +1,27 @@
 import hashlib
 import json
+import subprocess
 import tarfile
 import tempfile
 import unittest
-from html import escape
 from pathlib import Path
+from unittest.mock import patch
 
-from release_smoke import ManualSnippets, validate, verify_checksum
+from release_smoke import (
+    H2_ENERGY,
+    H2_TOLERANCE,
+    ManualSnippets,
+    check_command_result,
+    exercise_manual,
+    hf_result,
+    nickel_results,
+    occupied_orbitals,
+    read_molden,
+    result_json,
+    run,
+    validate,
+    verify_checksum,
+)
 
 
 class ReleaseSmokeTests(unittest.TestCase):
@@ -26,59 +41,6 @@ class ReleaseSmokeTests(unittest.TestCase):
             "mermaid-init-test.js",
         ]:
             (manual / name).write_text("controlled manual asset")
-        chapters = {
-            "getting-started/first-calculation": {
-                "text": [
-                    "2\nH2\nH 0 0 -0.37\nH 0 0 0.37\n",
-                    (
-                        "SCF converged after 2 iterations.\n"
-                        "Total Energy (including nuclear repulsion): -1.116759 Hartree\n"
-                    ),
-                ],
-                "json": ['{"name":"STO-3G"}'],
-                "sh": [
-                    (
-                        "rustiq init h2.xyz -o calculation.toml\n"
-                        "rustiq basis import sto-3g.json\n"
-                        "rustiq run calculation.toml\n"
-                    )
-                ],
-            },
-            "user-guide/geometry": {
-                "sh": [
-                    (
-                        "rustiq geometry info h2.xyz\n"
-                        "rustiq geometry translate h2.xyz --dz 1 -o h2-shifted.xyz\n"
-                    )
-                ],
-            },
-            "user-guide/portable-bundles": {
-                "text": ["Verification successful\n  Verified:     2\n"],
-                "toml": ["[method.mp2]\nfrozen_orbitals = 0\n"],
-                "sh": [
-                    (
-                        "rustiq run calculation.toml --artifact h2.rustiq\n"
-                        "rustiq artifact inspect h2.rustiq --format json\n"
-                        "rustiq artifact verify h2.rustiq\n"
-                        "rustiq run h2.rustiq\n"
-                        "rustiq run h2.rustiq --format json --pretty --color never\n"
-                        "rustiq run h2.rustiq --post-scf postscf.toml\n"
-                        "rustiq artifact export h2.rustiq --format molden --calculation 0 -o h2.molden\n"
-                    ),
-                ],
-            },
-        }
-        for name, blocks in chapters.items():
-            chapter = manual / (name + ".html")
-            chapter.parent.mkdir(exist_ok=True)
-            chapter.write_text(
-                "".join(
-                    f'<pre><code class="language-{language}">{escape(block)}</code></pre>'
-                    for language, examples in blocks.items()
-                    for block in examples
-                ),
-                encoding="utf-8",
-            )
         for name in (
             "LICENSE-MIT",
             "LICENSE-APACHE",
@@ -106,7 +68,7 @@ class ReleaseSmokeTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def runner(self, *, json_output=None):
+    def runner(self):
         def execute(binary, args, cwd, env, log):
             log.write_text("controlled\n")
             if args == ["--version"]:
@@ -123,48 +85,6 @@ class ReleaseSmokeTests(unittest.TestCase):
                 return str(binary.parent / "manual/html/index.html") + "\n"
             if args == ["docs", "--web", "--print-path"]:
                 return "https://mveril.github.io/RustiQ/dev/\n"
-            if args[:2] == ["geometry", "translate"]:
-                (cwd / "h2-shifted.xyz").touch()
-            if args[:2] == ["basis", "import"]:
-                self.assertEqual(
-                    json.loads((cwd / args[2]).read_text()), {"name": "STO-3G"}
-                )
-            if "--artifact" in args:
-                (cwd / "h2.rustiq").touch()
-            if args[:2] == ["artifact", "inspect"]:
-                self.assertFalse((cwd / "h2.xyz").exists())
-                self.assertFalse(Path(env["RUSTIQ_DATA_BASIS"]).exists())
-                return '{"schema_version":1,"calculations":[{}]}'
-            if args[:2] == ["artifact", "verify"]:
-                return "Verification successful\n  Verified:     2"
-            if args[:2] == ["artifact", "export"]:
-                (cwd / "h2.molden").write_text("[Molden Format]\n[MO]\n")
-            if "--post-scf" in args:
-                self.assertTrue((cwd / "postscf.toml").is_file())
-                return "MP2 correlation energy: -0.013138 Hartree"
-            if args[0] == "run" and "--format" not in args:
-                return (
-                    "SCF converged after 2 iterations.\n"
-                    "Total Energy (including nuclear repulsion): -1.116759 Hartree"
-                )
-            if args[0] == "run":
-                if isinstance(json_output, Exception):
-                    raise json_output
-                if json_output is not None:
-                    return json_output
-                return json.dumps(
-                    {
-                        "schema_version": 1,
-                        "calculation": {
-                            "hf": {
-                                "converged": True,
-                                "method": "RHF",
-                                "iterations": 2,
-                                "total_energy": -1.116759307396425,
-                            }
-                        },
-                    }
-                )
             return "ok"
 
         return execute
@@ -300,28 +220,6 @@ class ReleaseSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "malformed"):
             verify_checksum(self.archive, self.checksum)
 
-    def test_invalid_json(self):
-        with self.assertRaisesRegex(ValueError, "MANUAL_WORKFLOW_FAILURE"):
-            self.validate(self.runner(json_output="{broken"))
-
-    def test_wrong_documented_energy(self):
-        original = self.runner()
-
-        def execute(binary, args, cwd, env, log):
-            if args == ["run", "calculation.toml"]:
-                return "SCF converged after 2 iterations."
-            return original(binary, args, cwd, env, log)
-
-        with self.assertRaisesRegex(ValueError, "missing documented report line"):
-            self.validate(execute)
-
-    def test_undocumented_command_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "missing documented command"):
-            chapter = self.root / "archive-content/manual/html/user-guide/geometry.html"
-            ManualSnippets(chapter).check_command(
-                "rustiq geometry info undocumented.xyz"
-            )
-
     def test_missing_distribution_documents(self):
         for missing in (
             "LICENSE-MIT",
@@ -344,9 +242,195 @@ class ReleaseSmokeTests(unittest.TestCase):
                     self.validate()
 
     def test_success(self):
-        result = self.validate()
+        with patch(
+            "release_smoke.SCENARIOS", (("fixture-scenario", lambda _: "tested"),)
+        ):
+            result = self.validate()
+        [scenario] = result["scenarios"]
+        self.assertEqual(scenario["scenario"], "fixture-scenario")
+        self.assertEqual(scenario["outcome"], "PASS")
         self.assertEqual(result["checksum"], "verified")
         self.assertEqual(result["startup"], "passed")
+
+
+class ScenarioTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def chapter(self, html):
+        chapter = self.root / "tutorial.html"
+        chapter.write_text(html, encoding="utf-8")
+        return ManualSnippets(chapter)
+
+    def test_missing_and_ambiguous_examples(self):
+        example = (
+            '<a id="example-geometry"></a>\n'
+            '<pre><code class="language-text">2\nH2\nH 0 0 0\nH 0 0 1</code></pre>'
+        )
+        self.assertIn("H 0 0 1", self.chapter(example).example("geometry", "text"))
+        for html in ("", example + example):
+            with (
+                self.subTest(html=html),
+                self.assertRaisesRegex(
+                    ValueError,
+                    "tutorial.html: expected one text example with ID example-geometry",
+                ),
+            ):
+                self.chapter(html).example("geometry", "text")
+
+    def test_missing_packaged_basis_asset(self):
+        chapter = self.chapter('<a id="offline-sto-3g" href="sto-3g.json">STO-3G</a>')
+        with self.assertRaisesRegex(ValueError, "missing or invalid packaged asset"):
+            chapter.linked_asset("offline-sto-3g", self.root)
+        basis = self.root / "sto-3g.json"
+        basis.write_text("{}")
+        self.assertEqual(
+            chapter.linked_asset("offline-sto-3g", self.root), basis.resolve()
+        )
+
+    def test_missing_documented_command(self):
+        chapter = self.chapter(
+            '<pre><code class="language-sh">rustiq run study.ncl  --pretty &gt; out.json</code></pre>'
+        )
+        chapter.check_command("rustiq run study.ncl --pretty > out.json")
+        with self.assertRaisesRegex(ValueError, "missing documented command"):
+            chapter.check_command("rustiq run arbitrary.toml")
+
+    def hf(self, energy=H2_ENERGY, dimension=2):
+        return {
+            "schema_version": 1,
+            "calculation": {
+                "hf": {
+                    "method": "RHF",
+                    "converged": True,
+                    "total_energy": energy,
+                    "electronic_energy": energy - 0.7,
+                    "nuclear_repulsion_energy": 0.7,
+                    "orthogonalization": {
+                        "ao_basis_dimension": dimension,
+                        "effective_rank": dimension,
+                    },
+                },
+            },
+        }
+
+    def test_reject_invalid_hf_results(self):
+        for key, value in (
+            ("method", "UHF"),
+            ("converged", False),
+            ("total_energy", -1),
+            ("total_energy", None),
+            ("total_energy", "invalid"),
+            ("total_energy", float("nan")),
+            ("total_energy", float("inf")),
+            ("electronic_energy", float("-inf")),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                result = self.hf()
+                result["calculation"]["hf"][key] = value
+                hf_result(result, "RHF", H2_ENERGY, H2_TOLERANCE, 2)
+
+    def test_invalid_json(self):
+        for output in ("{broken", "\x1b[0m{}", "[]", '{"schema_version":2}'):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                result_json(output)
+
+    def test_invalid_molden_and_occupations(self):
+        path = self.root / "orbitals.molden"
+        text = (
+            "[Molden Format]\n[Atoms] AU\nH 1 1 0 0 0\n[GTO]\n[MO]\n"
+            "Sym= A\nEne= -0.5\nSpin= Alpha\nOccup= 1\n1 1.0\n"
+        )
+        atoms = [("H", (0, 0, 0))]
+        path.write_text(text)
+        orbitals = read_molden(path, 1, atoms)
+        occupied_orbitals(orbitals, "Alpha", 1, 1, 1)
+        with self.assertRaisesRegex(ValueError, "invalid orbital occupation"):
+            occupied_orbitals(orbitals, "Alpha", 1, 1, 2)
+        with self.assertRaisesRegex(ValueError, "occupied orbitals"):
+            occupied_orbitals(orbitals, "Alpha", 1, 0, 1)
+        for invalid in (
+            text.replace("Ene= -0.5", "Ene= inf"),
+            text.replace("Alpha", "unknown"),
+            text.replace("1 1.0", "2 1.0"),
+            text.replace("H 1 1", "O 1 1"),
+        ):
+            path.write_text(invalid)
+            with self.assertRaises(ValueError):
+                read_molden(path, 1, atoms)
+
+    def test_unexpected_exit_or_diagnostic(self):
+        check_command_result(
+            3, "Error: rustiq::scf::non_convergence", 3, "rustiq::scf::non_convergence"
+        )
+        with self.assertRaisesRegex(ValueError, "exit 0, expected 3"):
+            check_command_result(0, "", 3, "rustiq::scf::non_convergence")
+        with self.assertRaisesRegex(
+            ValueError, "expected diagnostic rustiq::run::input_read_failed"
+        ):
+            check_command_result(
+                1,
+                "Error: rustiq::run::input_read_failed_extra",
+                1,
+                "rustiq::run::input_read_failed",
+            )
+
+    def test_timeout_preserves_partial_output(self):
+        log = self.root / "timeout.log"
+        timeout = subprocess.TimeoutExpired(
+            "rustiq", 180, output=b"partial stdout", stderr=b"partial stderr"
+        )
+        with (
+            patch("release_smoke.subprocess.run", side_effect=timeout),
+            self.assertRaisesRegex(RuntimeError, "timeout.log"),
+        ):
+            run(Path("rustiq"), ["run", "test.toml"], self.root, {}, log)
+        saved = log.read_bytes()
+        self.assertIn(b"partial stdout", saved)
+        self.assertIn(b"partial stderr", saved)
+
+    def test_incorrect_batch_outcomes(self):
+        result = {
+            "schema_version": 1,
+            "kind": "batch",
+            "calculations": [
+                {"status": "success", "result": self.hf()},
+                {"status": "success", "result": self.hf(-1.126755313457, 4)},
+            ],
+        }
+        self.assertAlmostEqual(nickel_results(json.dumps(result)), 0.009996005951)
+        result["calculations"][0]["status"] = "error"
+        with self.assertRaisesRegex(ValueError, "STO-3G: unexpected batch outcome"):
+            nickel_results(json.dumps(result))
+        result["calculations"].pop()
+        with self.assertRaisesRegex(ValueError, "expected two Nickel outcomes"):
+            nickel_results(json.dumps(result))
+
+    def test_failures_do_not_hide_remaining_scenario_results(self):
+        work = self.root / "work"
+        work.mkdir()
+        logs = self.root / "logs"
+        logs.mkdir()
+
+        def fail(_):
+            raise ValueError("invalid scientific artifact")
+
+        def succeed(scenario):
+            self.assertEqual(scenario.work, work / "independent")
+            return "completed"
+
+        with (
+            patch(
+                "release_smoke.SCENARIOS", (("failure", fail), ("independent", succeed))
+            ),
+            self.assertRaisesRegex(ValueError, "MANUAL_WORKFLOW_FAILURE: failure"),
+        ):
+            exercise_manual(self.root, work, logs, None)
+        results = json.loads((logs / "scenarios.json").read_text(encoding="utf-8"))
+        self.assertEqual([row["outcome"] for row in results], ["FAIL", "PASS"])
+        self.assertIn("invalid scientific artifact", results[0]["detail"])
 
 
 if __name__ == "__main__":

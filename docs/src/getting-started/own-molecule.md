@@ -30,6 +30,8 @@ configuration shows explicit settings for a neutral closed-shell molecule
 with coordinates in Angstrom. Adapt the state and basis to your molecule
 before saving.
 
+<a id="example-hf"></a>
+
 ```toml
 [molecule]
 geometry = "molecule.xyz"
@@ -98,6 +100,8 @@ the overlap cutoff. Changing it can change the orbital space.
 
 To request MP2, append this section once to the TOML. Omit the section
 for HF only.
+
+<a id="example-mp2"></a>
 
 ```toml
 [method.mp2]

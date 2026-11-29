@@ -9,6 +9,8 @@ the HF calculation.
 Create a directory named `h2o` with an `inputs` subdirectory. Save the
 geometry as `h2o/h2o.xyz`.
 
+<a id="example-xyz"></a>
+
 ```text
 {{#include ../../../../samples/h2o/h2o.xyz}}
 ```
@@ -16,11 +18,15 @@ geometry as `h2o/h2o.xyz`.
 Save the runfile as `h2o/inputs/calculation.toml`. Its geometry path resolves
 relative to the TOML file, one directory up.
 
+<a id="example-hf"></a>
+
 ```toml
 {{#include ../../../../samples/h2o/sto-3g/calculation.toml}}
 ```
 
 Save the Post-SCF settings as `h2o/postscf.toml`.
+
+<a id="example-post-scf"></a>
 
 ```toml
 {{#include ../../../../samples/h2/sto-3g/postscf.toml}}
@@ -53,6 +59,8 @@ generated [version 1 JSON report](../json-output.md).
 Open `hf.json` and `mp2.json` in a text editor to inspect HF convergence and
 energy under `calculation.hf`, and the MP2 status and energies under
 `calculations[0].methods[0]`.
+
+<a id="example-mp2-result"></a>
 
 ```json
 {

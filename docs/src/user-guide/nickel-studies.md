@@ -19,6 +19,8 @@ The H₂ study below varies the basis while keeping the geometry and HF
 settings shared. Each name in `bases` produces one calculation. The
 `std.array.map` expression applies the same configuration to each name.
 
+<a id="example-study"></a>
+
 ```nickel
 {{#include ../../../samples/h2/study.ncl}}
 ```
@@ -30,8 +32,9 @@ prefer relative paths with `/` separators for portability.
 Absolute paths are used directly. The study's
 `molecule.geometry = "molecule.xyz"` path is relative
 to that file. Both STO-3G and 6-31G must be available. Download them as shown
-below, or import independently obtained local files when offline with
-`rustiq basis import /path/to/sto-3g.json /path/to/6-31g.json`.
+below, or use the [offline basis files and import commands](examples.md#shared-setup).
+
+<a id="example-xyz"></a>
 
 ```text
 {{#include ../../../samples/h2/molecule.xyz}}

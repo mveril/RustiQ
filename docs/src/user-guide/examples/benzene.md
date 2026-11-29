@@ -8,12 +8,16 @@ occupied and virtual molecular orbitals so you can inspect their shapes.
 Create a directory named `benzene` with an `inputs` subdirectory. Save the
 geometry as `benzene/benzene.xyz`.
 
+<a id="example-xyz"></a>
+
 ```text
 {{#include ../../../../samples/benzene/benzene.xyz}}
 ```
 
 Save the runfile as `benzene/inputs/calculation.toml`. Its geometry path resolves
 relative to the TOML file, one directory up.
+
+<a id="example-hf"></a>
 
 ```toml
 {{#include ../../../../samples/benzene/sto-3g/calculation.toml}}
@@ -84,6 +88,8 @@ download the [Jmol 16.5.7 binary archive](https://sourceforge.net/projects/jmol/
 and extract `Jmol.jar`. The figures in this manual were generated with Java
 21.0.13.1 and Jmol 16.5.7 on Linux.
 
+<a id="example-jmol-script"></a>
+
 ```text
 {{#include ../../../../samples/benzene/plot_molden_jmol.spt}}
 ```
@@ -105,6 +111,8 @@ unlabeled. Read them in Hartree using the Molden export and table above.
 ## Optional orbital slice with PySCF
 
 Save the following script as `benzene/plot_molden.py`.
+
+<a id="example-pyscf-script"></a>
 
 ```python
 {{#include ../../../../samples/benzene/plot_molden.py}}

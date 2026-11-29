@@ -83,6 +83,13 @@ was checked on 2026-10-21; its BSD redistribution conditions concern software
 and do not resolve separate contributed-data rights. The attribution and
 existing data-license limitation above continue to apply.
 
+The offline manual offers the same versioned STO-3G and 6-31G JSON snapshots
+as downloads. The book build copies the referenced files from
+`tests/data/reference/RustiQ/basis_sets/`. The STO-3G snapshot includes H, C,
+and O for the molecular tutorials. The 6-31G snapshot includes H for the
+Nickel study. The files retain their original metadata and carry the
+attribution and data-license limitations described above.
+
 The repository also contains byte-identical copies of STO-3G at
 `tests/data/sto-3g.json` and `crates/rustiq-core/tests/data/sto-3g.json`. Their
 SHA-256 is `db3478afbe34866ed9ee8720e1bf8513d4de16dea22e568e7c1e838fd1231e40`.

@@ -277,14 +277,27 @@ jobs:
           ], check=True)
           PYTHON
 
-      - name: Report final package result
+      - name: Report final package and scientific scenario results
         if: always()
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           RESULT: ${{ job.status }}
         run: |
+          set -euo pipefail
           printf 'Final release package smoke test: `%s` — **%s**\n' "$TARGET" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path("release-smoke-logs/scenarios.json")
+          if report.is_file():
+              with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+                  summary.write("\n| Scientific scenario | Outcome | Seconds |\n| --- | --- | ---: |\n")
+                  for row in json.loads(report.read_text(encoding="utf-8")):
+                      summary.write(f"| {row['scenario']} | {row['outcome']} | {row['seconds']:.3f} |\n")
+          PYTHON
 
       - name: Upload smoke diagnostics
         if: always()
