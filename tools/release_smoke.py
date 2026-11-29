@@ -1105,6 +1105,8 @@ def validate(
                 "EXECUTABLE_STARTUP_FAILURE: packaged executable lacks Git provenance"
             )
 
+        downloaded_bases = set()
+
         def invoke(args, log, cwd, **kwargs):
             # Each scenario, including the relocated bundle directory, has its
             # own stores. The binary gets no inherited RustiQ configuration.
@@ -1118,6 +1120,18 @@ def validate(
                 "RUSTIQ_DATA_BASIS": str(stores / "basis"),
                 "RUSTIQ_CACHE_HOME": str(stores / "cache"),
             }
+            if args[:2] == ["basis", "download"]:
+                name = args[2]
+                if name not in downloaded_bases:
+                    shared_env = {**command_env, "RUSTIQ_DATA_BASIS": str(basis)}
+                    result = command_runner(binary, args, cwd, shared_env, log, **kwargs)
+                    downloaded_bases.add(name)
+                else:
+                    result = ""
+                # Copy the downloaded store to preserve scenario isolation, including
+                # the deliberately empty store used by the diagnostics scenario.
+                shutil.copytree(basis, stores / "basis", dirs_exist_ok=True)
+                return result
             return command_runner(binary, args, cwd, command_env, log, **kwargs)
 
         scenarios = exercise_manual(manual, work, log_dir, invoke)

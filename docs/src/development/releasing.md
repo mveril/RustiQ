@@ -61,7 +61,8 @@ basis downloading. The bundle relocation checks also remove the original
 inputs and use a separate empty store and cache.
 
 The scenarios read XYZ, TOML and Nickel snippets from identified examples in the
-packaged HTML. They download the required bases with the documented `rustiq basis download` commands.
+packaged HTML. They download each required basis once with the documented `rustiq basis download`
+commands, then copy the downloaded data into the isolated scenario stores.
 The test selects documented RustiQ commands and invokes them directly, capturing
 redirected output without a shell. The scenario runs need only Python 3.12 or
 newer, an internet connection, and the release archive with its checksum.
