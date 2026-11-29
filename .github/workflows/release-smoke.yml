@@ -241,6 +241,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+          sparse-checkout: tools
 
       - name: Download final release packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -248,7 +249,12 @@ jobs:
           name: rustiq-release-packages
           path: release-packages
 
-      - name: Validate final archive and run H2 calculation
+      - uses: actions/setup-python@v6
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        with:
+          python-version: "3.12"
+
+      - name: Validate final archive and follow its offline manual
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
@@ -272,21 +278,31 @@ jobs:
           subprocess.run([
               sys.executable, "tools/release_smoke.py", str(archives[0]),
               "--checksum", str(checksum),
-              "--fixture", "tests/data/sto-3g.json",
-              "--geometry", "samples/h2/molecule.xyz",
-              "--reference-source", "crates/rustiq-core/src/hf/scf.rs",
               "--logs", "release-smoke-logs",
           ], check=True)
           PYTHON
 
-      - name: Report final package result
+      - name: Report final package and scientific scenario results
         if: always()
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           RESULT: ${{ job.status }}
         run: |
+          set -euo pipefail
           printf 'Final release package smoke test: `%s` — **%s**\n' "$TARGET" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path("release-smoke-logs/scenarios.json")
+          if report.is_file():
+              with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+                  summary.write("\n| Scientific scenario | Outcome | Seconds |\n| --- | --- | ---: |\n")
+                  for row in json.loads(report.read_text(encoding="utf-8")):
+                      summary.write(f"| {row['scenario']} | {row['outcome']} | {row['seconds']:.3f} |\n")
+          PYTHON
 
       - name: Upload smoke diagnostics
         if: always()

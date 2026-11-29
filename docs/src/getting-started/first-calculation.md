@@ -19,6 +19,8 @@ In a plain-text editor, save the following as `h2.xyz` in that folder.
 The first line is the atom count, the second is a comment, and each remaining
 line gives an element and three coordinates in Angstrom.
 
+<a id="example-h2-xyz"></a>
+
 ```text
 {{#include ../../../samples/h2/molecule.xyz}}
 ```
@@ -44,10 +46,15 @@ rustiq basis download sto-3g
 rustiq run calculation.toml
 ```
 
-If STO-3G is already installed, you can go directly to `run`. To work offline,
-obtain a [Basis Set Exchange JSON file](../user-guide/basis-sets.md#import-or-download-a-basis)
-for STO-3G, place it in this directory as `sto-3g.json`, and run
-`rustiq basis import sto-3g.json` in place of the download command.
+If STO-3G is already installed, you can go directly to `run`. For offline
+use, import a previously obtained Basis Set Exchange JSON file with
+`rustiq basis import /path/to/sto-3g.json` before running the calculation.
+
+To print the same result as JSON, run:
+
+```sh
+rustiq run calculation.toml --format json
+```
 
 ## Verify the calculation
 
@@ -57,6 +64,10 @@ Find these lines in the terminal report:
 SCF converged after 2 iterations.
 Total Energy (including nuclear repulsion): -1.116759 Hartree
 ```
+
+The H₂ calculation uses two electrons and two STO-3G basis functions. The
+full-precision total HF energy is approximately −1.116759307506 Hartree, with an absolute smoke-test tolerance
+of 1e-9 Hartree.
 
 The run met the SCF stopping criteria and reported the total HF energy
 in Hartree. The default core-Hamiltonian guess makes this example

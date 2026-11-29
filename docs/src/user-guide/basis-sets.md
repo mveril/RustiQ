@@ -17,8 +17,8 @@ rustiq basis import sto-3g.json
 rustiq basis list
 ```
 
-The import itself is local and needs no network access; you must obtain the
-JSON file separately. On a connected computer, choose a basis and JSON format
+Import works offline. The [scientific tutorials](examples.md#shared-setup)
+provide local STO-3G and 6-31G JSON downloads. On a connected computer, choose a basis and JSON format
 from the [Basis Set Exchange](https://www.basissetexchange.org/), download the
 file, and transfer it to the calculation computer if needed. Then import it
 with the executable command above. In a source checkout, the checked-in STO-3G fixture is

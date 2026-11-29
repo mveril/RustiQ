@@ -184,3 +184,33 @@ ask for help, include the code, the full message, and the command you ran.
 | `rustiq::mp2::non_finite_energy` | MP2 returned a non-finite energy on a restored reference. Inspect the reference and MP2 settings before using any reported energy. |
 
 For contributors, see [how diagnostics are implemented](../development/contributing.md#miette-diagnostics).
+
+## Reproduce common failure codes
+
+Use a scratch directory with the geometry and TOML from the
+[first H₂ calculation](../getting-started/first-calculation.md). Preserve
+the valid input and make separate copies for the following checks. In a new
+terminal, select an empty [basis store](basis-sets.md#import-or-download-a-basis).
+Set `RUSTIQ_DATA_BASIS` to a new directory path, for example
+`export RUSTIQ_DATA_BASIS="$PWD/diagnostics-basis"` in a POSIX shell or
+`$env:RUSTIQ_DATA_BASIS = "$PWD/diagnostics-basis"` in PowerShell.
+Close that terminal when finished to discard the override.
+
+- Save an invalid TOML file as `invalid.toml`, for example with an unclosed
+  table header `[molecule`. Expect exit 1 and `rustiq::runfile::nickel`.
+- Use an empty basis store and ask for an offline run. Expect exit 1 and
+  `rustiq::basis::missing_offline`. Import STO-3G before the next two checks.
+- Save `invalid-state.toml` with `multiplicity = 2` for neutral H₂. Expect
+  exit 1 and `rustiq::calculation::molecule`.
+- Save `one-iteration.toml` with `max_iterations = 1` in `[method.hf]`.
+  Expect exit 3 and `rustiq::scf::non_convergence`.
+- Save a plain text file as `invalid.rustiq`. Expect exit 1 and
+  `rustiq::artifact::open_failed`.
+
+```sh
+rustiq run invalid.toml
+rustiq run calculation.toml --no-auto-download
+rustiq run invalid-state.toml
+rustiq run one-iteration.toml --format json
+rustiq artifact inspect invalid.rustiq
+```

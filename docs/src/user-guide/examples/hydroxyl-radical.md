@@ -8,12 +8,16 @@ exports the converged alpha and beta orbitals for inspection.
 Create a directory named `oh` with an `inputs` subdirectory. Save the
 geometry as `oh/oh.xyz`.
 
+<a id="example-xyz"></a>
+
 ```text
 {{#include ../../../../samples/oh/oh.xyz}}
 ```
 
 Save the runfile as `oh/inputs/calculation.toml`. Its geometry path resolves
 relative to the TOML file, one directory up.
+
+<a id="example-hf"></a>
 
 ```toml
 {{#include ../../../../samples/oh/sto-3g/calculation.toml}}
