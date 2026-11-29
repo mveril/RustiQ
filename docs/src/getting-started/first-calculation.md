@@ -46,18 +46,9 @@ rustiq basis download sto-3g
 rustiq run calculation.toml
 ```
 
-If STO-3G is already installed, you can go directly to `run`. Otherwise, for
-offline use save the manual's [STO-3G JSON](../basis-data/sto-3g.json) as
-`sto-3g.json` in the working directory. The file is the same Basis Set Exchange
-snapshot used for the reference comparisons. The older checkout fixture
-`tests/data/sto-3g.json` contains only hydrogen and oxygen.
-
-Run these commands in place of the online steps:
-
-```sh
-rustiq basis import sto-3g.json
-rustiq run calculation.toml
-```
+If STO-3G is already installed, you can go directly to `run`. For offline
+use, import a previously obtained Basis Set Exchange JSON file with
+`rustiq basis import /path/to/sto-3g.json` before running the calculation.
 
 To print the same result as JSON, run:
 

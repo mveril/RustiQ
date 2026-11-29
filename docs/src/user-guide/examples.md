@@ -13,20 +13,11 @@ the complete basis once with an online build.
 rustiq basis download sto-3g
 ```
 
-For offline use, save the linked <a id="offline-sto-3g" href="../basis-data/sto-3g.json" download="sto-3g.json">STO-3G JSON</a>
-and, for the Nickel study, <a id="offline-6-31g" href="../basis-data/6-31g.json" download="6-31g.json">6-31G JSON</a>.
-Save them as `sto-3g.json` and `6-31g.json` in the directory where you run the
-import commands. These are the repository's versioned Basis Set Exchange snapshots. STO-3G
-includes hydrogen, carbon, and oxygen, and 6-31G includes hydrogen. The
-[attribution and data terms](../reference/data-sources.md) describe their origin.
-A partial basis supports only the elements listed in its JSON. Keep an existing
-complete basis in your regular store. If trying a partial file, import into a
-separate store selected with [RUSTIQ_DATA_BASIS](../reference/existing-workflows.md#basis-management-and-storage).
-
-```sh
-rustiq basis import sto-3g.json
-rustiq basis import 6-31g.json
-```
+For offline use, import previously obtained Basis Set Exchange JSON files with
+`rustiq basis import /path/to/sto-3g.json` and, for the Nickel study,
+`rustiq basis import /path/to/6-31g.json`. A partial basis supports only the
+elements present in its JSON. See [basis setup](basis-sets.md) for storage
+and import details.
 
 On repeat runs, choose fresh output paths or add `--force` to replace
 existing bundles and Molden files. Shell redirection with `>` truncates an
