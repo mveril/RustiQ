@@ -168,7 +168,13 @@ rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml
 rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml --calculation 0 --method mp2 --format json
 ```
 
-Both commands evaluate the saved H₂ reference. The text report shows the MP2
+From the directory where you saved `postscf.toml` and `h2.rustiq`, use:
+
+```sh
+rustiq run h2.rustiq --post-scf postscf.toml
+```
+
+These commands evaluate the saved H₂ reference. The text report shows the MP2
 correlation, electronic and total energies in Hartree. The total includes
 nuclear repulsion. See [MP2](mp2.md) for the frozen-orbital convention and
 what the workspace memory limit covers.

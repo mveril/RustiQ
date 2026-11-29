@@ -3,23 +3,16 @@ import json
 import tarfile
 import tempfile
 import unittest
+from html import escape
 from pathlib import Path
 
-from release_smoke import validate, verify_checksum
+from release_smoke import ManualSnippets, validate, verify_checksum
 
 
 class ReleaseSmokeTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.fixture = self.root / "sto-3g.json"
-        self.fixture.write_text("{}")
-        self.geometry = self.root / "h2.xyz"
-        self.geometry.write_text("2\nH2\nH 0 0 -0.37\nH 0 0 0.37\n")
-        self.reference = self.root / "reference.rs"
-        self.reference.write_text(
-            "const PYSCF_TOTAL_ENERGY: f64 = -1.116_759_307_396_425;"
-        )
         self.archive = self.root / "bundle.tar.gz"
         content = self.root / "archive-content"
         content.mkdir()
@@ -33,12 +26,77 @@ class ReleaseSmokeTests(unittest.TestCase):
             "mermaid-init-test.js",
         ]:
             (manual / name).write_text("controlled manual asset")
-        for name in ("LICENSE-MIT", "LICENSE-APACHE", "COPYING", "DISTRIBUTION.md", "THIRD-PARTY-NOTICES.txt"):
+        chapters = {
+            "getting-started/first-calculation": {
+                "text": [
+                    "2\nH2\nH 0 0 -0.37\nH 0 0 0.37\n",
+                    (
+                        "SCF converged after 2 iterations.\n"
+                        "Total Energy (including nuclear repulsion): -1.116759 Hartree\n"
+                    ),
+                ],
+                "json": ['{"name":"STO-3G"}'],
+                "sh": [
+                    (
+                        "rustiq init h2.xyz -o calculation.toml\n"
+                        "rustiq basis import sto-3g.json\n"
+                        "rustiq run calculation.toml\n"
+                    )
+                ],
+            },
+            "user-guide/geometry": {
+                "sh": [
+                    (
+                        "rustiq geometry info h2.xyz\n"
+                        "rustiq geometry translate h2.xyz --dz 1 -o h2-shifted.xyz\n"
+                    )
+                ],
+            },
+            "user-guide/portable-bundles": {
+                "text": ["Verification successful\n  Verified:     2\n"],
+                "toml": ["[method.mp2]\nfrozen_orbitals = 0\n"],
+                "sh": [
+                    (
+                        "rustiq run calculation.toml --artifact h2.rustiq\n"
+                        "rustiq artifact inspect h2.rustiq --format json\n"
+                        "rustiq artifact verify h2.rustiq\n"
+                        "rustiq run h2.rustiq\n"
+                        "rustiq run h2.rustiq --format json --pretty --color never\n"
+                        "rustiq run h2.rustiq --post-scf postscf.toml\n"
+                        "rustiq artifact export h2.rustiq --format molden --calculation 0 -o h2.molden\n"
+                    ),
+                ],
+            },
+        }
+        for name, blocks in chapters.items():
+            chapter = manual / (name + ".html")
+            chapter.parent.mkdir(exist_ok=True)
+            chapter.write_text(
+                "".join(
+                    f'<pre><code class="language-{language}">{escape(block)}</code></pre>'
+                    for language, examples in blocks.items()
+                    for block in examples
+                ),
+                encoding="utf-8",
+            )
+        for name in (
+            "LICENSE-MIT",
+            "LICENSE-APACHE",
+            "COPYING",
+            "DISTRIBUTION.md",
+            "THIRD-PARTY-NOTICES.txt",
+        ):
             (content / name).write_text("document")
         with tarfile.open(self.archive, "w:gz") as bundle:
             bundle.add(content / "rustiq", arcname="rustiq")
             bundle.add(manual, arcname="manual/html")
-            for name in ("LICENSE-MIT", "LICENSE-APACHE", "COPYING", "DISTRIBUTION.md", "THIRD-PARTY-NOTICES.txt"):
+            for name in (
+                "LICENSE-MIT",
+                "LICENSE-APACHE",
+                "COPYING",
+                "DISTRIBUTION.md",
+                "THIRD-PARTY-NOTICES.txt",
+            ):
                 bundle.add(content / name, arcname=name)
         self.checksum = self.root / "bundle.tar.gz.sha256"
         self.checksum.write_text(
@@ -65,6 +123,30 @@ class ReleaseSmokeTests(unittest.TestCase):
                 return str(binary.parent / "manual/html/index.html") + "\n"
             if args == ["docs", "--web", "--print-path"]:
                 return "https://mveril.github.io/RustiQ/dev/\n"
+            if args[:2] == ["geometry", "translate"]:
+                (cwd / "h2-shifted.xyz").touch()
+            if args[:2] == ["basis", "import"]:
+                self.assertEqual(
+                    json.loads((cwd / args[2]).read_text()), {"name": "STO-3G"}
+                )
+            if "--artifact" in args:
+                (cwd / "h2.rustiq").touch()
+            if args[:2] == ["artifact", "inspect"]:
+                self.assertFalse((cwd / "h2.xyz").exists())
+                self.assertFalse(Path(env["RUSTIQ_DATA_BASIS"]).exists())
+                return '{"schema_version":1,"calculations":[{}]}'
+            if args[:2] == ["artifact", "verify"]:
+                return "Verification successful\n  Verified:     2"
+            if args[:2] == ["artifact", "export"]:
+                (cwd / "h2.molden").write_text("[Molden Format]\n[MO]\n")
+            if "--post-scf" in args:
+                self.assertTrue((cwd / "postscf.toml").is_file())
+                return "MP2 correlation energy: -0.013138 Hartree"
+            if args[0] == "run" and "--format" not in args:
+                return (
+                    "SCF converged after 2 iterations.\n"
+                    "Total Energy (including nuclear repulsion): -1.116759 Hartree"
+                )
             if args[0] == "run":
                 if isinstance(json_output, Exception):
                     raise json_output
@@ -77,6 +159,7 @@ class ReleaseSmokeTests(unittest.TestCase):
                             "hf": {
                                 "converged": True,
                                 "method": "RHF",
+                                "iterations": 2,
                                 "total_energy": -1.116759307396425,
                             }
                         },
@@ -89,9 +172,6 @@ class ReleaseSmokeTests(unittest.TestCase):
     def validate(self, runner=None):
         return validate(
             self.archive,
-            self.fixture,
-            self.geometry,
-            self.reference,
             self.root / "logs",
             self.checksum,
             command_runner=runner or self.runner(),
@@ -123,7 +203,13 @@ class ReleaseSmokeTests(unittest.TestCase):
         binary = self.root / "archive-content/rustiq"
         with tarfile.open(self.archive, "w:gz") as bundle:
             bundle.add(binary, arcname="rustiq")
-            for name in ("LICENSE-MIT", "LICENSE-APACHE", "COPYING", "DISTRIBUTION.md", "THIRD-PARTY-NOTICES.txt"):
+            for name in (
+                "LICENSE-MIT",
+                "LICENSE-APACHE",
+                "COPYING",
+                "DISTRIBUTION.md",
+                "THIRD-PARTY-NOTICES.txt",
+            ):
                 bundle.add(binary.parent / name, arcname=name)
         self.checksum.write_text(hashlib.sha256(self.archive.read_bytes()).hexdigest())
         with self.assertRaisesRegex(ValueError, "lacks the complete offline manual"):
@@ -138,9 +224,6 @@ class ReleaseSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected one rustiq"):
             validate(
                 empty,
-                self.fixture,
-                self.geometry,
-                self.reference,
                 self.root / "empty-logs",
                 checksum,
                 command_runner=self.runner(),
@@ -154,9 +237,6 @@ class ReleaseSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid archive"):
             validate(
                 bad,
-                self.fixture,
-                self.geometry,
-                self.reference,
                 self.root / "bad-logs",
                 checksum,
                 command_runner=self.runner(),
@@ -221,77 +301,45 @@ class ReleaseSmokeTests(unittest.TestCase):
             verify_checksum(self.archive, self.checksum)
 
     def test_invalid_json(self):
-        with self.assertRaisesRegex(ValueError, "JSON_VALIDATION_FAILURE"):
+        with self.assertRaisesRegex(ValueError, "MANUAL_WORKFLOW_FAILURE"):
             self.validate(self.runner(json_output="{broken"))
 
-    def test_non_converged(self):
-        payload = {
-            "schema_version": 1,
-            "calculation": {
-                "hf": {"converged": False, "method": "RHF", "total_energy": -1.1167}
-            },
-        }
-        with self.assertRaisesRegex(ValueError, "did not converge"):
-            self.validate(self.runner(json_output=json.dumps(payload)))
+    def test_wrong_documented_energy(self):
+        original = self.runner()
 
-    def test_incorrect_energy(self):
-        payload = {
-            "schema_version": 1,
-            "calculation": {
-                "hf": {"converged": True, "method": "RHF", "total_energy": -1.0}
-            },
-        }
-        with self.assertRaisesRegex(ValueError, "differs from regression reference"):
-            self.validate(self.runner(json_output=json.dumps(payload)))
+        def execute(binary, args, cwd, env, log):
+            if args == ["run", "calculation.toml"]:
+                return "SCF converged after 2 iterations."
+            return original(binary, args, cwd, env, log)
 
-    def test_nonfinite_energy_values_are_rejected(self):
-        for value in (float("nan"), float("inf"), float("-inf")):
-            with self.subTest(value=value):
-                payload = {
-                    "schema_version": 1,
-                    "calculation": {
-                        "hf": {
-                            "converged": True,
-                            "method": "RHF",
-                            "total_energy": value,
-                        }
-                    },
-                }
-                with self.assertRaisesRegex(ValueError, "must be finite"):
-                    self.validate(self.runner(json_output=json.dumps(payload)))
+        with self.assertRaisesRegex(ValueError, "missing documented report line"):
+            self.validate(execute)
 
-    def test_missing_or_nonnumeric_energy_is_rejected(self):
-        for hf in (
-            {"converged": True, "method": "RHF"},
-            {"converged": True, "method": "RHF", "total_energy": "not an energy"},
-        ):
-            with self.subTest(hf=hf):
-                payload = {"schema_version": 1, "calculation": {"hf": hf}}
-                with self.assertRaisesRegex(ValueError, "missing or nonnumeric"):
-                    self.validate(self.runner(json_output=json.dumps(payload)))
-
-    def test_nonfinite_reference_energy_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "reference energy must be finite"):
-            validate(
-                self.archive,
-                self.fixture,
-                self.geometry,
-                self.reference,
-                self.root / "logs",
-                self.checksum,
-                expected_energy=float("nan"),
-                command_runner=self.runner(),
+    def test_undocumented_command_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "missing documented command"):
+            chapter = self.root / "archive-content/manual/html/user-guide/geometry.html"
+            ManualSnippets(chapter).check_command(
+                "rustiq geometry info undocumented.xyz"
             )
 
     def test_missing_distribution_documents(self):
-        for missing in ("LICENSE-MIT", "LICENSE-APACHE", "COPYING", "DISTRIBUTION.md", "THIRD-PARTY-NOTICES.txt"):
+        for missing in (
+            "LICENSE-MIT",
+            "LICENSE-APACHE",
+            "COPYING",
+            "DISTRIBUTION.md",
+            "THIRD-PARTY-NOTICES.txt",
+        ):
             with self.subTest(missing=missing):
                 content = self.root / "archive-content"
                 with tarfile.open(self.archive, "w:gz") as bundle:
                     for path in content.iterdir():
                         if path.name != missing:
                             bundle.add(path, arcname=path.name)
-                self.checksum.write_text(hashlib.sha256(self.archive.read_bytes()).hexdigest() + "  bundle.tar.gz\n")
+                self.checksum.write_text(
+                    hashlib.sha256(self.archive.read_bytes()).hexdigest()
+                    + "  bundle.tar.gz\n"
+                )
                 with self.assertRaisesRegex(ValueError, missing):
                     self.validate()
 

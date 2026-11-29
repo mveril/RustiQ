@@ -413,6 +413,7 @@
                     ./samples/h2
                     ./samples/h2o
                     ./samples/oh
+                    ./tests/data/sto-3g.json
                     ./tools/check-book-links.py
                     ./tools/test_book_links.py
                     ./tools/build-manual.py

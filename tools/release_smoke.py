@@ -6,15 +6,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -95,8 +94,9 @@ def run(
         [str(binary), *args],
         cwd=cwd,
         env=env,
-        text=True,
+        encoding="utf-8",
         capture_output=True,
+        timeout=120,
         check=False,
     )
     log.write_text(
@@ -110,19 +110,159 @@ def run(
     return result.stdout
 
 
+class ManualSnippets(HTMLParser):
+    """Read the code examples rendered into a chapter of the packaged manual."""
+
+    def __init__(self, chapter: Path):
+        super().__init__()
+        self.chapter = chapter
+        self.blocks: list[tuple[str, str]] = []
+        self.language = None
+        self.parts: list[str] = []
+        self.feed(chapter.read_text(encoding="utf-8"))
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        language = dict(attrs).get("class") or ""
+        if tag == "code" and language.startswith("language-"):
+            self.language = language.removeprefix("language-")
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.language is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "code" and self.language is not None:
+            self.blocks.append((self.language, "".join(self.parts)))
+            self.language = None
+
+    def example(self, language: str, prefix: str = "") -> str:
+        matches = [
+            block
+            for kind, block in self.blocks
+            if kind == language and block.startswith(prefix)
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                f"{self.chapter.name}: expected one {language} example "
+                f"starting with {prefix!r}, found {len(matches)}"
+            )
+        return matches[0]
+
+    def check_command(self, command: str) -> None:
+        if not any(
+            command in block.splitlines() for kind, block in self.blocks if kind == "sh"
+        ):
+            raise ValueError(
+                f"{self.chapter.name}: missing documented command {command!r}"
+            )
+
+
+def exercise_manual(manual: Path, work: Path, invoke) -> str:
+    first = ManualSnippets(manual / "getting-started/first-calculation.html")
+    geometry = ManualSnippets(manual / "user-guide/geometry.html")
+    bundles = ManualSnippets(manual / "user-guide/portable-bundles.html")
+    (work / "h2.xyz").write_text(first.example("text", "2\n"), encoding="utf-8")
+    (work / "sto-3g.json").write_text(first.example("json"), encoding="utf-8")
+    (work / "postscf.toml").write_text(
+        bundles.example("toml", "[method.mp2]"), encoding="utf-8"
+    )
+    expected_report = first.example("text", "SCF converged").splitlines()
+
+    def example(chapter, command, log, cwd=work):
+        chapter.check_command("rustiq " + command)
+        return invoke(command.split(), log, cwd)
+
+    def check_report(report, step, expected=expected_report):
+        for line in expected:
+            if line not in report:
+                raise ValueError(f"{step}: missing documented report line {line!r}")
+
+    example(geometry, "geometry info h2.xyz", "geometry-info")
+    example(
+        geometry,
+        "geometry translate h2.xyz --dz 1 -o h2-shifted.xyz",
+        "geometry-translate",
+    )
+    if not (work / "h2-shifted.xyz").is_file():
+        raise ValueError("geometry translation did not write h2-shifted.xyz")
+    example(first, "init h2.xyz -o calculation.toml", "init")
+    example(first, "basis import sto-3g.json", "basis-import")
+    report = example(first, "run calculation.toml", "calculation")
+    check_report(report, "first calculation")
+
+    example(bundles, "run calculation.toml --artifact h2.rustiq", "bundle-create")
+    # Move the bundle away from the original inputs and give it an empty basis store.
+    portable = work / "portable"
+    portable.mkdir()
+    (work / "h2.rustiq").rename(portable / "h2.rustiq")
+    (work / "postscf.toml").rename(portable / "postscf.toml")
+    inspect = json.loads(
+        example(
+            bundles,
+            "artifact inspect h2.rustiq --format json",
+            "bundle-inspect",
+            portable,
+        )
+    )
+    if inspect.get("schema_version") != 1 or len(inspect["calculations"]) != 1:
+        raise ValueError("bundle inspection did not report one saved calculation")
+    verification = example(
+        bundles, "artifact verify h2.rustiq", "bundle-verify", portable
+    )
+    check_report(
+        verification,
+        "bundle verification",
+        bundles.example("text", "Verification successful").splitlines(),
+    )
+    check_report(
+        example(bundles, "run h2.rustiq", "bundle-rerun", portable), "bundle rerun"
+    )
+    rerun = example(
+        bundles,
+        "run h2.rustiq --format json --pretty --color never",
+        "bundle-json",
+        portable,
+    )
+    if "\x1b[" in rerun:
+        raise ValueError("ANSI escape sequence in calculation JSON")
+    result = json.loads(rerun)
+    hf = result["calculation"]["hf"]
+    if (
+        result.get("schema_version") != 1
+        or hf["method"] != "RHF"
+        or hf["converged"] is not True
+    ):
+        raise ValueError("calculation JSON did not report a converged RHF result")
+    check_report(
+        f"SCF converged after {hf['iterations']} iterations.\n"
+        f"Total Energy (including nuclear repulsion): {hf['total_energy']:.6f} Hartree",
+        "JSON bundle rerun",
+    )
+    mp2 = example(
+        bundles, "run h2.rustiq --post-scf postscf.toml", "bundle-mp2", portable
+    )
+    if "MP2 correlation energy:" not in mp2:
+        raise ValueError("Post-SCF report did not contain the MP2 correlation energy")
+    example(
+        bundles,
+        "artifact export h2.rustiq --format molden --calculation 0 -o h2.molden",
+        "bundle-molden",
+        portable,
+    )
+    if "[MO]" not in (portable / "h2.molden").read_text(encoding="utf-8"):
+        raise ValueError("Molden export did not contain molecular orbitals")
+    return expected_report[-1]
+
+
 def validate(
     archive: Path,
-    fixture: Path,
-    geometry: Path,
-    reference_source: Path,
     log_dir: Path,
     checksum: Path | None = None,
-    expected_energy: float | None = None,
     command_runner=run,
 ) -> dict[str, object]:
     archive = archive.resolve()
-    fixture = fixture.resolve()
-    geometry = geometry.resolve()
     log_dir.mkdir(parents=True, exist_ok=True)
     try:
         if checksum:
@@ -137,17 +277,6 @@ def validate(
             raise ValueError("dist archive checksum file was not found")
     except (OSError, ValueError) as error:
         raise ValueError(f"CHECKSUM_FAILURE: {error}") from error
-
-    match = re.search(
-        r"PYSCF_TOTAL_ENERGY:\s*f64\s*=\s*(-?[0-9._]+)",
-        reference_source.read_text(encoding="utf-8"),
-    )
-    if expected_energy is None:
-        if not match:
-            raise ValueError(
-                "could not read H2/STO-3G reference from regression source"
-            )
-        expected_energy = float(match.group(1).replace("_", ""))
 
     with tempfile.TemporaryDirectory(prefix="rustiq-release-smoke-") as temporary:
         root = Path(temporary)
@@ -174,11 +303,15 @@ def validate(
                 f"EXTRACTION_FAILURE: expected one rustiq executable in archive, found {len(binaries)}"
             )
         binary = binaries[0]
-        for name in ("LICENSE-MIT", "LICENSE-APACHE", "COPYING", "DISTRIBUTION.md", "THIRD-PARTY-NOTICES.txt"):
+        for name in (
+            "LICENSE-MIT",
+            "LICENSE-APACHE",
+            "COPYING",
+            "DISTRIBUTION.md",
+            "THIRD-PARTY-NOTICES.txt",
+        ):
             if not any(p.is_file() for p in extracted.rglob(name)):
                 raise ValueError(f"EXTRACTION_FAILURE: archive lacks {name}")
-        if os.name != "nt":
-            binary.chmod(binary.stat().st_mode | 0o111)
         clean_path = os.pathsep.join(
             [
                 str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32")
@@ -191,6 +324,8 @@ def validate(
             "PATH": clean_path,
             "HOME": str(root),
             "USERPROFILE": str(root),
+            "TEMP": str(root),
+            "TMP": str(root),
             "APPDATA": str(root / "appdata"),
             "XDG_CACHE_HOME": str(root / "cache"),
             "RUSTIQ_DATA_BASIS": str(basis),
@@ -259,103 +394,43 @@ def validate(
             raise ValueError(
                 "EXECUTABLE_STARTUP_FAILURE: packaged executable lacks Git provenance"
             )
+
+        def invoke(args: list[str], step: str, cwd: Path) -> str:
+            command_env = (
+                env
+                if cwd == work
+                else {
+                    **env,
+                    "RUSTIQ_DATA_BASIS": str(root / "empty-basis"),
+                }
+            )
+            return command_runner(
+                binary, args, cwd, command_env, log_dir / f"{step}.log"
+            )
+
         try:
-            command_runner(
-                binary,
-                ["basis", "import", str(fixture)],
-                work,
-                env,
-                log_dir / "basis-import.log",
-            )
-            shutil.copyfile(geometry, work / "h2.xyz")
-            command_runner(
-                binary,
-                ["init", "h2.xyz", "--output", "calculation.toml", "--hf", "rhf"],
-                work,
-                env,
-                log_dir / "init.log",
-            )
-        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            raise RuntimeError(f"EXECUTABLE_STARTUP_FAILURE: {error}") from error
-        try:
-            output = command_runner(
-                binary,
-                [
-                    "run",
-                    "calculation.toml",
-                    "--format",
-                    "json",
-                    "--no-auto-download",
-                    "--color",
-                    "never",
-                ],
-                work,
-                env,
-                log_dir / "calculation.log",
-            )
-        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            raise RuntimeError(f"SCIENTIFIC_CALCULATION_FAILURE: {error}") from error
-        if "\x1b[" in output:
-            raise ValueError(
-                "JSON_VALIDATION_FAILURE: ANSI escape sequence found in JSON output"
-            )
-        try:
-            result = json.loads(output)
-            hf = result["calculation"]["hf"]
-        except (json.JSONDecodeError, KeyError, TypeError) as error:
-            raise ValueError(
-                f"JSON_VALIDATION_FAILURE: invalid calculation JSON: {error}"
-            ) from error
-        if result.get("schema_version") != 1:
-            raise ValueError(
-                f"JSON_VALIDATION_FAILURE: unexpected schema version: {result.get('schema_version')}"
-            )
-        if hf.get("converged") is not True:
-            raise ValueError(
-                "SCIENTIFIC_CALCULATION_FAILURE: HF calculation did not converge"
-            )
-        if hf.get("method") != "RHF":
-            raise ValueError(
-                f"JSON_VALIDATION_FAILURE: expected RHF, got {hf.get('method')}"
-            )
-        try:
-            energy = float(hf["total_energy"])
-        except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(
-                "JSON_VALIDATION_FAILURE: HF total_energy is missing or nonnumeric"
-            ) from error
-        if not math.isfinite(energy):
-            raise ValueError("JSON_VALIDATION_FAILURE: HF total_energy must be finite")
-        if not math.isfinite(expected_energy):
-            raise ValueError(
-                "JSON_VALIDATION_FAILURE: expected regression reference energy must be finite"
-            )
-        if abs(energy - expected_energy) > 1e-5:
-            raise ValueError(
-                f"SCIENTIFIC_CALCULATION_FAILURE: HF energy {energy:.12f} differs from regression reference {expected_energy:.12f} by more than 1e-5 Eh"
-            )
-        return {
-            "checksum": "verified",
-            "startup": "passed",
-            "h2": f"RHF converged; {energy:.12f} Eh",
-        }
+            report = exercise_manual(manual, work, invoke)
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            RuntimeError,
+            subprocess.SubprocessError,
+        ) as error:
+            raise ValueError(f"MANUAL_WORKFLOW_FAILURE: {error}") from error
+        return {"checksum": "verified", "startup": "passed", "h2": report}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--checksum", type=Path)
-    parser.add_argument("--fixture", type=Path, required=True)
-    parser.add_argument("--geometry", type=Path, required=True)
-    parser.add_argument("--reference-source", type=Path, required=True)
     parser.add_argument("--logs", type=Path, default=Path("release-smoke-logs"))
     args = parser.parse_args()
     try:
         status = validate(
             args.archive,
-            args.fixture,
-            args.geometry,
-            args.reference_source,
             args.logs,
             args.checksum,
         )
