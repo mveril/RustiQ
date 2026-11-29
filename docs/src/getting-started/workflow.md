@@ -7,17 +7,23 @@ preserve data that can spare work in a later calculation.
 
 ```mermaid
 flowchart TD
-    G["XYZ geometry and coordinate units"] --> P["Prepare molecule, basis functions and integrals"]
+    G["Geometry and coordinate units"] --> P["Prepare molecule and basis"]
     S["Charge and spin multiplicity"] --> P
     B["Gaussian basis set"] --> P
-    C["Calculation configuration and method"] --> P
-    P --> H["Solve Hartree–Fock by SCF"]
-    H --> R["Inspect and validate numerical results"]
+    C["HF method and optional MP2"] --> P
+    P --> I["Evaluate integrals"]
+    I --> H["Solve Hartree–Fock by SCF"]
     H --> M["Optional MP2 from converged HF"]
+    H --> R["Numerical report"]
     M --> R
-    R --> J["Keep a numerical report"]
-    R --> A["Optionally save and verify a portable bundle"]
-    A --> U["Rerun, reuse integrals, run Post-SCF MP2 or export orbitals"]
+    H --> A["Optional portable bundle requested for the run"]
+    M --> A
+    R --> V["Inspect convergence and energies"]
+    A --> T["Inspect and verify bundle"]
+    T --> D["Direct rerun: SCF runs again"]
+    T --> U["Reuse compatible AO integrals: SCF runs again"]
+    T --> Q["Post-SCF: restore compatible converged HF; no new SCF"]
+    T --> E["Export saved orbitals to Molden"]
 ```
 
 The geometry and charge determine the electron count. The multiplicity sets

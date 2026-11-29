@@ -64,6 +64,41 @@ Calculation 2/2
 2 succeeded, 0 non-converged, 0 failed
 ```
 
+The following results were obtained with the checked-in geometry and basis
+fixtures using the commands above. The total HF energy includes nuclear
+repulsion. Values are rounded here to 12 decimal places; a reproduction should
+agree within 0.000000001 Hartree (1e-9), allowing for numerical differences.
+
+| Basis | Basis functions | Effective overlap rank | SCF converged | Total HF energy (Hartree) |
+| --- | ---: | ---: | --- | ---: |
+| STO-3G | 2 | 2 | yes | -1.116759307506 |
+| 6-31G | 4 | 4 | yes | -1.126755313457 |
+
+From the full-precision JSON values, 6-31G is lower by **0.009996005951
+Hartree**. The effective overlap rank counts the retained independent basis
+function directions after the linear-dependence check; neither calculation
+lost a direction here.
+
+The fixed geometry, charge and multiplicity keep the molecular Hamiltonian
+and electronic state consistent, while the fixed HF method keeps the
+approximation consistent. Changing the basis changes the space in which the
+molecular orbitals are expanded. For H₂, 6-31G provides additional radial
+flexibility compared with the minimal STO-3G basis, allowing a more flexible
+HF description and, in this calculation, a lower energy.
+
+The HF variational principle guarantees that the global minimum energy cannot
+increase when the orbital space is enlarged **and contains the original
+space**, for the same Hamiltonian and HF constraints. SCF convergence alone
+does not establish that a global minimum was found. Arbitrary basis sets need
+not be nested: their exponents and contractions can differ, as in STO-3G and
+6-31G. Therefore, simply counting more functions does not universally guarantee
+a lower HF energy. A lower HF energy also does not establish adequate accuracy
+for a particular property: basis-set convergence of that property and the
+limitations of HF, including missing electron correlation, require separate
+assessment. See the [Hartree–Fock review by Echenique and Alonso](https://arxiv.org/abs/0705.0337)
+for the variational method and basis expansions, and [scientific scope](../scientific-scope.md)
+for RustiQ validation limits.
+
 For a similar study, change the list of basis names or vary a numerical
 setting such as `method.hf.convergence_threshold` while keeping the basis
 fixed. Use the [TOML configuration guide](configuration.md) for the shared
@@ -75,6 +110,29 @@ scientific settings. Geometry paths resolve relative to the top-level
 A study executes sequentially. Inspect the individual outcomes and energies
 before comparing the bases. A valid JSON report can contain non-converged or
 failed entries. Read the report alongside the process exit status.
+
+From the study working directory, generate a machine-readable report with:
+
+```sh
+rustiq run study.ncl --format json --pretty > results.json
+```
+
+With default automatic color handling, redirected JSON contains no terminal
+color codes. The batch document's `calculations` array contains outcomes in
+study order. Each entry has a `status`; successful entries contain
+`result.calculation.hf.converged`, `result.calculation.hf.total_energy`, and
+`result.calculation.hf.orthogonalization` (including `ao_basis_dimension` and
+`effective_rank`). The report does **not** record the basis name: associate
+entries with the ordered `bases` list in `study.ncl` (STO-3G first, 6-31G
+second), and retain that input alongside the report. For example, with `jq`:
+
+```sh
+jq '.calculations | to_entries[] | {index: .key, status: .value.status, hf: .value.result.calculation.hf}' results.json
+```
+
+Indices are zero-based. Check every status and convergence flag before
+comparing energies; failed entries may lack a result. A valid batch JSON file
+alone does not mean that every calculation succeeded.
 
 RustiQ validates all study entries before it starts running them. Calculations
 then run in source order. A calculation that has a recoverable runtime error
