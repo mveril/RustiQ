@@ -25,11 +25,17 @@ contracts remain in their authoritative references.
 | Crate / workspace         | A Rust package's library or executable unit / a group of packages built together. RustiQ separates its CLI and scientific library.                                                                                   |
 | CLI / API                 | Command-line interface for terminal users / application programming interface for code using the library.                                                                                                            |
 | rustdoc / mdBook          | Rust's API documentation generator / the tool that builds this user and developer manual.                                                                                                                            |
-| TOML / Nickel             | Calculation input languages. TOML provides declarative settings; Nickel also supports imports and computed studies and owns input defaults and validation.                                                           |
+| TOML / Nickel             | Calculation input languages. TOML describes one calculation. Nickel can also generate related calculations from shared settings.                                                           |
 | JSON / schema             | A structured data format / the contract describing valid data. Existing versioned schemas define RustiQ's machine-readable results.                                                                                  |
 | Nix / flake               | A tool for reproducible packages and environments / this repository's project definition, with dependencies locked by `flake.lock`. Nix does not require NixOS.                                                      |
 | Dev Container             | A prepared Linux development environment running through Docker, with editor integration.                                                                                                                            |
-| Cache / portable artifact | Disposable local data used to avoid repeated work / an intentional scientific snapshot. `.rustiq` bundles can be written, reused, and inspected through the CLI or Rust APIs. |
+| Local cache | Disposable storage for compatible AO ERIs that can be reused across runs. |
+| Calculation configuration | Settings that specify the geometry, molecular state, basis, methods, and numerical controls. |
+| Portable calculation bundle | A `.rustiq` file with saved scientific inputs and available reusable artifacts. |
+| Reusable artifact | Saved calculation data such as AO ERIs or a converged HF solution. |
+| HF reference / Post-SCF | A converged HF solution provides the orbitals, orbital energies, and occupations used by MP2. Post-SCF execution in RustiQ restores this solution from a bundle. |
+| Result JSON | Machine-readable numerical results and diagnostics from a run. |
+| Molden | An exchange format for molecular orbitals and their basis, readable by compatible viewers. |
 | Validation / tolerance    | Comparison against independent evidence / the allowed difference in a particular numerical check. Passing selected checks does not validate every calculation.                                                       |
 | Contracted Gaussian       | A basis function formed by a weighted sum of primitive Gaussian functions that share a center and angular momentum.                                                                                                   |
 | Primitive Gaussian        | A Gaussian function used as a component of a contracted basis function.                                                                                                                                               |

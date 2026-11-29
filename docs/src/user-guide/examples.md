@@ -1,5 +1,8 @@
 # Examples
 
+After [running your own molecule](../getting-started/own-molecule.md), use these
+tutorials to practice saved-reference MP2, open-shell analysis, and orbital export.
+
 ## Shared setup
 
 Use the installed `rustiq` executable and save the inputs from each tutorial in a

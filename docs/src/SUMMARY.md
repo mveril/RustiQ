@@ -6,8 +6,10 @@
 
 - [Installation](getting-started/installation.md)
   - [Installing with Nix](getting-started/installation-nix.md)
+- [Understanding the RustiQ workflow](getting-started/workflow.md)
 - [First H₂ calculation](getting-started/first-calculation.md)
 - [Interpreting output](getting-started/output.md)
+- [Running your own molecule](getting-started/own-molecule.md)
 
 # User guides
 
