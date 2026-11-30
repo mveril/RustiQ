@@ -7,37 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0-beta.2]
+## [0.1.0-beta.2] - 2026-12-01
 
 ### Added
 
-- Save converged RHF and UHF orbitals in portable calculation bundles.
-- Run MP2 from a compatible saved HF reference and AO integrals without
-  repeating SCF. Multi-calculation campaigns report each outcome separately.
-- Export saved HF orbitals to Molden, including both UHF spin channels.
-- Generate Nickel inputs with `rustiq init`.
-- Report structured diagnostic codes and details in CLI errors and JSON output.
-- Follow new manual walkthroughs for water, the hydroxyl radical, benzene,
-  and calculations with your own geometry. Binary archives include the offline
-  manual and its examples.
+- Persist converged RHF and UHF solutions in portable `.rustiq` calculation bundles, alongside reusable AO electron-repulsion integrals.
+- Restore compatible converged HF references and run Post-SCF calculations without repeating SCF.
+- Execute MP2 campaigns from portable bundles containing multiple calculations, with individual outcomes and export of successful entries.
+- Export saved molecular orbitals to Molden, including orbital energies, occupations, and unrestricted alpha and beta spin channels.
+- Generate Nickel calculation configurations directly with `rustiq init`.
+- Provide structured diagnostic codes and actionable error details in terminal and JSON reports.
+- Introduce a reusable, typed artifact persistence and restoration API in `rustiq-chem-core`.
+- Add standalone scientific tutorials covering water RHF and MP2, the hydroxyl radical, and benzene frontier orbitals.
+- Introduce a scientific onboarding guide covering calculation workflows, result interpretation, independent molecular configurations, and reproducible Nickel basis-set studies.
+- Include reproducible Jmol visualization scripts and rendered benzene HOMO and LUMO figures in the manual.
 
 ### Changed
 
-- Artifact verification reports per-artifact outcomes and supports strict checks.
-- File output uses explicit overwrite controls.
-- Geometry paths in TOML and Nickel accept relative and native absolute paths.
-  Prefer `/` separators in relative paths for portability. `rustiq init`
-  generates relative paths when possible and falls back to absolute paths
-  across filesystem roots, including separate Windows drives.
+- Improve portable bundle verification with per-artifact outcomes, structured JSON summaries, and strict verification.
+- Unify calculation selection across bundle-related CLI commands.
+- Apply consistent overwrite protection to generated files and portable bundles.
+- Stream artifact serialization and avoid retaining unnecessary decoded artifact values in memory.
+- Improve diagnostic reporting for failed and non-converged calculations.
+- Extend version 1 JSON diagnostic schemas. Consumers validating new reports against older strict schemas may need to update their schemas.
 
-### Known limitations
+### Fixed
 
-- Saved converged references support Post-SCF execution. Interrupted SCF
-  calculations cannot be continued from a partial state.
-- Molden output supports Cartesian s through g and real spherical d shells,
-  subject to the exporter’s basis-representation checks.
-- RHF, UHF, and MP2 remain experimental. Check results independently before
-  drawing research conclusions.
+- Support portable relative geometry paths and native absolute paths in TOML and Nickel configurations, including paths across separate Windows drives. Prefer `/` separators in relative paths; `rustiq init` generates relative paths when possible.
+- Improve binary release asset publication and distribution reliability.
+
+### Validation
+
+- Extend independent PySCF reference comparisons and regression coverage for HF and MP2 workflows.
+- Verify numerical agreement between fresh and restored-reference MP2 calculations.
+- Validate Molden orbital export against independent reference data for selected systems.
+- Exercise nine documented scientific workflows using the actual executable and manual extracted from each release archive.
+- Validate release packages on all six supported native targets: Linux, macOS, and Windows on x86-64 and ARM64.
+- Verify archive integrity, relocated execution, offline manual availability, scientific results, portable bundle reuse, and documented diagnostic behavior.
+
+### Known Limitations
+
+- RustiQ remains experimental scientific software. Independently validate results before drawing research conclusions.
+- Electronic-structure methods remain limited to RHF, UHF, and MP2.
+- Geometry optimization, density functional theory, vibrational frequencies, and excited-state methods are not implemented.
+- Saved converged HF references support Post-SCF execution, but interrupted SCF calculations cannot be resumed from partial states.
+- MP2 results must be retained through numerical reports; portable bundles do not yet persist MP2 results.
+- Molden export supports Cartesian s through g and real spherical d shells, subject to basis-representation compatibility checks.
+- Effective core potentials and spherical Gaussian functions above d angular momentum remain unsupported.
+- The MP2 workspace budget does not limit total process memory.
+- Scientific validation covers selected reference systems and does not establish universal numerical accuracy.
 
 ## [0.1.0-beta.1] - 2026-11-12
 
