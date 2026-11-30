@@ -16,11 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repeating SCF. Multi-calculation campaigns report each outcome separately.
 - Export saved HF orbitals to Molden, including both UHF spin channels.
 - Generate Nickel inputs with `rustiq init`.
+- Report structured diagnostic codes and details in CLI errors and JSON output.
+- Follow new manual walkthroughs for water, the hydroxyl radical, benzene,
+  and calculations with your own geometry. Binary archives include the offline
+  manual and its examples.
 
 ### Changed
 
 - Artifact verification reports per-artifact outcomes and supports strict checks.
 - File output uses explicit overwrite controls.
+- Geometry paths in TOML and Nickel accept relative and native absolute paths.
+  Prefer `/` separators in relative paths for portability. `rustiq init`
+  generates relative paths when possible and falls back to absolute paths
+  across filesystem roots, including separate Windows drives.
 
 ### Known limitations
 
@@ -30,13 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subject to the exporter’s basis-representation checks.
 - RHF, UHF, and MP2 remain experimental. Check results independently before
   drawing research conclusions.
-
-### Changed
-
-- Geometry paths in TOML and Nickel accept relative and native absolute paths.
-  Prefer `/` separators in relative paths for portability. `rustiq init`
-  generates relative paths when possible and falls back to absolute paths
-  across filesystem roots, including separate Windows drives.
 
 ## [0.1.0-beta.1] - 2026-11-12
 
