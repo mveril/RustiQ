@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-18650566.js";
+            window.path_to_searchindex_js = "searchindex-5b06ab56.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -4957,8 +4957,7 @@ Alpha and beta versions are allowed; a complete <code>dev</code> prerelease iden
 creates <code>vVERSION</code> at the merged commit, and explicitly dispatches the binary,
 crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
-The three publications run independently; inspect each workflow for completion.
-The registry publication still requires <code>CARGO_REGISTRY_TOKEN</code>.</p>
+The three publications run independently; inspect each workflow for completion.</p>
 <p>Resume development with the next intended version ending in <code>.dev</code> on <code>develop</code>.
 No <code>release/*</code> branches are used. Check the matching <code>/RustiQ/vVERSION/</code> manual
 and <code>versions.json</code> after publication. Versioned manuals remain immutable.
@@ -4989,20 +4988,23 @@ CLI. For a retry, open <strong>Actions → Publish crates.io packages → Run
 workflow</strong>, enter the existing <code>v…</code> tag, and start the workflow.
 This workflow remains separate from the dist binary release workflow and can
 also be run manually for an existing tag.</p>
-<p>The workflow currently authenticates with the Actions secret
-<code>CARGO_REGISTRY_TOKEN</code>. Create it from a crates.io API token with only package
-publishing permissions, then add it under the repository’s Actions secrets
-before the first release. Keep the token out of repository files and do not
-grant permissions to yank crates.</p>
-<p>Crates.io Trusted Publishing uses GitHub OIDC and avoids a long-lived token,
-but crates.io requires each crate to have an initial token-authenticated
-publication before a Trusted Publisher can be configured. For RustiQ’s first
-publication, use <code>CARGO_REGISTRY_TOKEN</code> to publish both packages through the
-tag workflow or its manual execution for an existing tag. After both crates
-exist, configure a Trusted Publisher for each crate in crates.io to trust this
-repository and the publishing workflow. A follow-up change can then replace
-the token authentication with OIDC; the binary release workflow does not use
-or depend on the crates.io token.</p>
+<p>The workflow uses <a href="https://crates.io/docs/trusted-publishing">crates.io Trusted Publishing</a>
+by default. GitHub Actions exchanges its identity for a short-lived publish
+token. In the <strong>Trusted Publishing</strong> settings for each crate, add a GitHub
+publisher with these values.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>Repository owner</td><td><code>mveril</code></td></tr>
+<tr><td>Repository name</td><td><code>RustiQ</code></td></tr>
+<tr><td>Workflow filename</td><td><code>publish-crates.yml</code></td></tr>
+<tr><td>Environment</td><td>Leave blank</td></tr>
+</tbody>
+</table>
+</div>
 <p>Cargo may time out while waiting for a published version to appear in the
 registry index even when the upload succeeded. Check the version on crates.io
 before retrying; the workflow’s existence check will skip a version already
