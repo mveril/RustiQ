@@ -328,7 +328,6 @@ creates `vVERSION` at the merged commit, and explicitly dispatches the binary,
 crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
 The three publications run independently; inspect each workflow for completion.
-The registry publication still requires `CARGO_REGISTRY_TOKEN`.
 
 Resume development with the next intended version ending in `.dev` on `develop`.
 No `release/*` branches are used. Check the matching `/RustiQ/vVERSION/` manual
@@ -365,21 +364,17 @@ workflow**, enter the existing `v…` tag, and start the workflow.
 This workflow remains separate from the dist binary release workflow and can
 also be run manually for an existing tag.
 
-The workflow currently authenticates with the Actions secret
-`CARGO_REGISTRY_TOKEN`. Create it from a crates.io API token with only package
-publishing permissions, then add it under the repository's Actions secrets
-before the first release. Keep the token out of repository files and do not
-grant permissions to yank crates.
+The workflow uses [crates.io Trusted Publishing](https://crates.io/docs/trusted-publishing)
+by default. GitHub Actions exchanges its identity for a short-lived publish
+token. In the **Trusted Publishing** settings for each crate, add a GitHub
+publisher with these values.
 
-Crates.io Trusted Publishing uses GitHub OIDC and avoids a long-lived token,
-but crates.io requires each crate to have an initial token-authenticated
-publication before a Trusted Publisher can be configured. For RustiQ's first
-publication, use `CARGO_REGISTRY_TOKEN` to publish both packages through the
-tag workflow or its manual execution for an existing tag. After both crates
-exist, configure a Trusted Publisher for each crate in crates.io to trust this
-repository and the publishing workflow. A follow-up change can then replace
-the token authentication with OIDC; the binary release workflow does not use
-or depend on the crates.io token.
+| Setting | Value |
+| --- | --- |
+| Repository owner | `mveril` |
+| Repository name | `RustiQ` |
+| Workflow filename | `publish-crates.yml` |
+| Environment | Leave blank |
 
 Cargo may time out while waiting for a published version to appear in the
 registry index even when the upload succeeded. Check the version on crates.io
