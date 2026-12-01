@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support portable relative geometry paths and native absolute paths in TOML and Nickel configurations, including paths across separate Windows drives. Prefer `/` separators in relative paths; `rustiq init` generates relative paths when possible.
 - Improve binary release asset publication and distribution reliability.
 
+### Security
+
+- Use crates.io Trusted Publishing for both workspace crates via GitHub Actions
+  OIDC and short-lived publishing tokens, eliminating the need for a long-lived
+  registry publishing secret.
+
 ### Validation
 
 - Extend independent PySCF reference comparisons and regression coverage for HF and MP2 workflows.
