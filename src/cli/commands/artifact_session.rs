@@ -1,4 +1,5 @@
 //! Portable orchestration; scientific compatibility stays in rustiq-core.
+use crate::cli::ux::diagnostics::with_code;
 use std::{
     cell::RefCell,
     fs,
@@ -7,11 +8,10 @@ use std::{
 
 use miette::{miette, IntoDiagnostic};
 use rustiq_core::{
-    calculation::{
-        ArtifactReuseDecision, CalculationEvent, CalculationResult, EriCacheAction,
-        PreparedCalculation,
+    calculation::{CalculationEvent, CalculationResult, EriCacheAction, PreparedCalculation},
+    persistence::{
+        AoEriArtifact, Artifact, ConvergedHf, ConvergedHfArtifact, RustiQBundle, RustiQData,
     },
-    persistence::{AoEriArtifact, RustiQBundle, RustiQData},
 };
 use serde::Serialize;
 
@@ -36,6 +36,33 @@ impl ArtifactReport {
     }
 }
 
+/// Resolve an artifact output once so regular runs and Post-SCF share the same
+/// no-clobber and symbolic-link behavior.
+pub(crate) fn resolve_artifact_destination(
+    reuse: Option<&Path>,
+    path: &Path,
+    force: bool,
+) -> miette::Result<(PathBuf, bool)> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => {
+            let canonical = fs::canonicalize(path).into_diagnostic()?;
+            let source = reuse.map(fs::canonicalize).transpose().into_diagnostic()?;
+            if source.as_ref() != Some(&canonical) && !force {
+                return Err(miette!(
+                    code = "rustiq::artifact::destination_exists",
+                    "artifact destination already exists: {}",
+                    path.display()
+                ));
+            }
+            Ok((canonical, true))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok((path.to_path_buf(), false))
+        }
+        Err(error) => Err(error).into_diagnostic(),
+    }
+}
+
 pub(crate) struct ArtifactSession {
     source: RefCell<Option<RustiQBundle>>,
     snapshots: RefCell<Vec<RustiQData>>,
@@ -45,31 +72,22 @@ pub(crate) struct ArtifactSession {
 }
 
 impl ArtifactSession {
-    pub(crate) fn open(reuse: Option<&Path>, artifact: Option<&Path>) -> miette::Result<Self> {
+    pub(crate) fn open(
+        reuse: Option<&Path>,
+        artifact: Option<&Path>,
+        force: bool,
+    ) -> miette::Result<Self> {
         let source = reuse
             .map(RustiQBundle::open)
             .transpose()
-            .into_diagnostic()?;
-        let source_path = reuse.map(fs::canonicalize).transpose().into_diagnostic()?;
-        let mut destination = artifact.map(Path::to_path_buf);
-        let mut replace = false;
-        if let Some(path) = artifact {
-            match fs::symlink_metadata(path) {
-                Ok(_) => {
-                    let canonical = fs::canonicalize(path).into_diagnostic()?;
-                    if source_path.as_ref() != Some(&canonical) {
-                        return Err(miette!(
-                            "artifact destination already exists: {}",
-                            path.display()
-                        ));
-                    }
-                    destination = Some(canonical);
-                    replace = true;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error).into_diagnostic(),
-            }
-        }
+            .into_diagnostic()
+            .map_err(|report| with_code(report, "rustiq::artifact::open_failed"))?;
+        let (destination, replace) = if let Some(path) = artifact {
+            let (path, replace) = resolve_artifact_destination(reuse, path, force)?;
+            (Some(path), replace)
+        } else {
+            (None, false)
+        };
         Ok(Self {
             source: RefCell::new(source),
             snapshots: RefCell::new(Vec::new()),
@@ -93,19 +111,24 @@ impl ArtifactSession {
             origin: "computation",
             source_index: None,
         };
-        if let Some(bundle) = self.source.borrow_mut().as_mut() {
-            let selection = bundle.select_ao_eri(&prepared, true).into_diagnostic()?;
-            report.decision = match selection.decision {
-                ArtifactReuseDecision::Reused => "reused",
-                ArtifactReuseDecision::Missing => "missing",
-                ArtifactReuseDecision::Incompatible => "incompatible",
-                ArtifactReuseDecision::Ignored => "ignored",
-                _ => return Err(miette!("unsupported artifact reuse decision")),
-            };
-            report.source_index = selection.source_index;
-            if let Some(eri) = selection.value {
-                data.set::<AoEriArtifact>(eri).into_diagnostic()?;
+        if let Some(bundle) = self.source.borrow().as_ref() {
+            for (index, candidate) in bundle.calculations().iter().enumerate() {
+                if !candidate
+                    .artifact_representations()
+                    .any(|(name, _)| name == AoEriArtifact::NAME)
+                {
+                    continue;
+                }
+                report.decision = "incompatible";
+                if !candidate.eri_is_compatible(&prepared) {
+                    continue;
+                }
+                // Share the source handle; execution verifies and decodes the selected payload.
+                data = candidate.clone();
+                report.decision = "reused";
+                report.source_index = Some(index);
                 report.origin = "archive";
+                break;
             }
         }
         let prepared = prepared.with_reuse_data(data).into_diagnostic()?;
@@ -122,8 +145,12 @@ impl ArtifactSession {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
-        data.set::<AoEriArtifact>(result.hf.ao_eri().clone())
+        data.set::<AoEriArtifact>(result.hf.ao_eri())
             .into_diagnostic()?;
+        if let Some(solution) = result.hf.as_converged() {
+            let hf = ConvergedHf::from_solution(solution).into_diagnostic()?;
+            data.set::<ConvergedHfArtifact>(&hf).into_diagnostic()?;
+        }
         for (name, bytes) in sources {
             data.add_source(name, bytes).into_diagnostic()?;
         }

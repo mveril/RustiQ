@@ -1,6 +1,6 @@
-Cargo.lock SHA-256: 516ff985afb11ee01ab084d5bf4e1e88ab0b52a9517ee03be38757a1d9a34c13
-Notice inputs SHA-256: ece10609b6fe7c51fc664ec00c7614d06eb230fca4ceca36479e1671978f0d8b
-Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.1/rustiq-corresponding-source.tar.gz
+Cargo.lock SHA-256: 3c9a803dfb81922759ee8ce646daf6f47963aa654216991070e7f99885b6f16e
+Notice inputs SHA-256: c5e838c1d20525a70b759b44a9c4f48905e0c0d67c672628e7a302fc0d32a745
+Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.2/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
 ==========================
@@ -4079,7 +4079,6 @@ Used by:
   clap_mangen 0.3.3 — https://github.com/clap-rs/clap
   colorchoice 1.0.5 — https://github.com/rust-cli/anstyle.git
   crc32fast 1.5.4 — https://github.com/srijs/rust-crc32fast
-  humantime 2.4.0 — https://github.com/chronotope/humantime
   is_terminal_polyfill 1.70.2 — https://github.com/polyfill-rs/is_terminal_polyfill
   jni-sys 0.4.1 — https://github.com/jni-rs/jni-sys
   once_cell_polyfill 1.70.2 — https://github.com/polyfill-rs/once_cell_polyfill
@@ -7058,7 +7057,7 @@ Used by:
   fixedbitset 0.5.7 — https://github.com/petgraph/fixedbitset
   flate2 1.1.10 — https://github.com/rust-lang/flate2-rs
   fnv 1.0.7 — https://github.com/servo/rust-fnv
-  form_urlencoded 1.2.2 — https://github.com/servo/rust-url
+  form_urlencoded 1.2.3 — https://github.com/servo/rust-url
   fraction 0.17.0 — https://github.com/dnsl48/fraction.git
   futures-timer 3.0.4 — https://github.com/async-rs/futures-timer
   gimli 0.34.0 — https://github.com/gimli-rs/gimli
@@ -7153,7 +7152,7 @@ Used by:
   unicode-width 0.1.14 — https://github.com/unicode-rs/unicode-width
   unicode-width 0.2.3 — https://github.com/unicode-rs/unicode-width
   unicode-xid 0.2.6 — https://github.com/unicode-rs/unicode-xid
-  url 2.5.8 — https://github.com/servo/rust-url
+  url 2.5.9 — https://github.com/servo/rust-url
   version_check 0.9.5 — https://github.com/SergioBenitez/version_check
   wait-timeout 0.2.1 — https://github.com/alexcrichton/wait-timeout
   wasi 0.11.1+wasi-snapshot-preview1 — https://github.com/bytecodealliance/wasi
@@ -8220,8 +8219,8 @@ limitations under the License.
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-  rustiq-chem 0.1.0-beta.1 — https://github.com/mveril/RustiQ
-  rustiq-chem-core 0.1.0-beta.1 — https://github.com/mveril/RustiQ
+  rustiq-chem 0.1.0-beta.2 — https://github.com/mveril/RustiQ
+  rustiq-chem-core 0.1.0-beta.2 — https://github.com/mveril/RustiQ
 
                               Apache License
                         Version 2.0, January 2004
@@ -30717,7 +30716,7 @@ Authors: Orson Peters <orsonpeters@gmail.com>
 FILE: LICENSE
 Identical text reproduced above: foldhash 0.1.5 / LICENSE
 
-PACKAGE: form_urlencoded 1.2.2
+PACKAGE: form_urlencoded 1.2.3
 Declared license: MIT OR Apache-2.0
 Repository: https://github.com/servo/rust-url
 Authors: The rust-url developers
@@ -33520,42 +33519,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
-PACKAGE: humantime 2.4.0
-Declared license: MIT OR Apache-2.0
-Repository: https://github.com/chronotope/humantime
-Authors: (not declared)
-
-FILE: LICENSE-APACHE
-Identical text reproduced above: anstream 1.0.0 / LICENSE-APACHE
-
-FILE: LICENSE-MIT
-Copyright (c) 2016 The humantime Developers
-
-Includes parts of http date with the following copyright:
-Copyright (c) 2016 Pyfisch
-
-Includes portions of musl libc with the following copyright:
-Copyright © 2005-2013 Rich Felker
-
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 PACKAGE: hybrid-array 0.4.15
 Declared license: MIT OR Apache-2.0
@@ -47337,7 +47300,7 @@ Copyright statements preserved from upstream files:
 // Copyright 2015-2019 Brian Smith.
 // Copyright 2015-2021 Brian Smith.
 
-PACKAGE: url 2.5.8
+PACKAGE: url 2.5.9
 Declared license: MIT OR Apache-2.0
 Repository: https://github.com/servo/rust-url
 Authors: The rust-url developers

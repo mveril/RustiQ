@@ -67,6 +67,7 @@ reading the units warning above, inspect or transform the local file with:
 ```sh
 rustiq geometry info h2.xyz
 rustiq geometry translate h2.xyz --dz 1 -o h2-shifted.xyz
+rustiq geometry center h2-shifted.xyz --center geometry -o h2-centered.xyz
 ```
 
 From the repository root, inspect a geometry with:

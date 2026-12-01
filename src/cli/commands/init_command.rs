@@ -38,15 +38,17 @@ enum GeometryUnits {
 }
 
 #[derive(Debug, Args)]
+#[command(
+    after_help = "Examples:\n  rustiq init molecule.xyz\n  rustiq init molecule.xyz -o calculation.toml\n  rustiq init molecule.xyz -o calculation.ncl\n  rustiq init molecule.xyz --mp2 -o calculation.ncl\n  rustiq init molecule.xyz -o calculation\n  rustiq init molecule.xyz -o calculation.custom\n\nOutput format:\n  .ncl (case-insensitive) generates Nickel.\n  All other extensions, or no extension, generate TOML.\n  Without --output, the destination is calculation.toml.\n  Use .toml or .ncl to make the format explicit."
+)]
 pub struct InitCommand {
+    #[command(flatten)]
+    output_options: super::OutputOptions,
     /// XYZ geometry file to reference in the calculation
     input: PathBuf,
-    /// Calculation file to create (parent directory must exist)
+    /// Calculation file to create: .ncl selects Nickel, otherwise TOML (parent must exist)
     #[arg(short, long, default_value = "calculation.toml")]
     output: PathBuf,
-    /// Replace an existing calculation file
-    #[arg(short, long)]
-    force: bool,
     /// Basis set name (availability is checked by run)
     #[arg(long, default_value = "sto-3g")]
     basis: String,
@@ -69,21 +71,31 @@ pub struct InitCommand {
 
 // Both paths are canonical absolute paths. Different filesystem roots cannot
 // be represented by a relative path (for example different Windows drives).
-fn relative_geometry(input: &Path, directory: &Path) -> PathBuf {
-    let source: Vec<_> = input.components().collect();
-    let base: Vec<_> = directory.components().collect();
-    let shared = source.iter().zip(&base).take_while(|(a, b)| a == b).count();
+fn relative_geometry(input: &Path, directory: &Path) -> miette::Result<PathBuf> {
+    let shared = input
+        .components()
+        .zip(directory.components())
+        .take_while(|(a, b)| a == b)
+        .count();
     if shared == 0 {
-        return input.to_path_buf();
+        return Ok(input.to_path_buf());
     }
     let mut result = PathBuf::new();
-    for _ in &base[shared..] {
+    for _ in directory.components().skip(shared) {
         result.push("..");
     }
-    for component in &source[shared..] {
+    for component in input.components().skip(shared) {
         result.push(component.as_os_str());
     }
-    result
+    let portable = relative_path::RelativePathBuf::from_path(&result).map_err(|_| {
+        miette!(
+            code = "rustiq::init::geometry_path",
+            "Geometry path cannot be represented as a portable UTF-8 path"
+        )
+    })?;
+    crate::runfile::resolved::validate_geometry_path(portable.as_str())
+        .map_err(|message| miette!(code = "rustiq::init::geometry_path", "{message}"))?;
+    Ok(PathBuf::from(portable.as_str()))
 }
 
 impl Runnable for InitCommand {
@@ -93,14 +105,17 @@ impl Runnable for InitCommand {
     )]
     fn run(&self) -> CommandResult {
         if self.basis.trim().is_empty() {
-            return Err(miette!("Basis name must not be empty"));
+            return Err(miette!(
+                code = "rustiq::init::empty_basis",
+                "Basis name must not be empty"
+            ));
         }
         let input = self
             .input
             .canonicalize()
             .into_diagnostic()
             .wrap_err_with(|| format!("Cannot read geometry {}", self.input.display()))?;
-        let geometry = Geometry::from_path(&input).into_diagnostic()?;
+        let geometry = Geometry::from_path(&input)?;
         let nuclear_charge: i64 = geometry
             .atoms
             .iter()
@@ -109,7 +124,10 @@ impl Runnable for InitCommand {
         let electrons = nuclear_charge - i64::from(self.charge);
         if electrons <= 0 || electrons > i64::from(i32::MAX) || nuclear_charge > i64::from(i32::MAX)
         {
-            return Err(miette!("Invalid molecular electron count: {electrons}"));
+            return Err(miette!(
+                code = "rustiq::init::invalid_electron_count",
+                "Invalid molecular electron count: {electrons}"
+            ));
         }
         let multiplicity = self.multiplicity.unwrap_or_else(|| {
             NonZeroU8::new(if electrons % 2 == 0 { 1 } else { 2 })
@@ -136,23 +154,30 @@ impl Runnable for InitCommand {
             .canonicalize()
             .into_diagnostic()
             .wrap_err("Output directory must exist")?;
-        let filename = self
-            .output
-            .file_name()
-            .ok_or_else(|| miette!("Output must name a file"))?;
+        let filename = self.output.file_name().ok_or_else(|| {
+            miette!(
+                code = "rustiq::init::output_filename",
+                "Output must name a file"
+            )
+        })?;
         let output = directory.join(filename);
         match fs::symlink_metadata(&output) {
             Ok(metadata) => {
                 if !metadata.is_file() || metadata.file_type().is_symlink() {
                     return Err(miette!(
+                        code = "rustiq::init::output_type",
                         "Output must be a regular file, not a directory or symbolic link"
                     ));
                 }
                 if output.canonicalize().into_diagnostic()? == input {
-                    return Err(miette!("Output must not replace the source geometry"));
-                }
-                if !self.force {
                     return Err(miette!(
+                        code = "rustiq::init::output_is_geometry",
+                        "Output must not replace the source geometry"
+                    ));
+                }
+                if !self.output_options.force {
+                    return Err(miette!(
+                        code = "rustiq::init::output_exists",
                         "{} already exists; use --force to replace it",
                         output.display()
                     ));
@@ -163,7 +188,7 @@ impl Runnable for InitCommand {
         }
         let run = RunFile {
             molecule: MoleculeConfig {
-                geometry: relative_geometry(&input, &directory),
+                geometry: relative_geometry(&input, &directory)?,
                 charge: self.charge,
                 multiplicity,
                 units,
@@ -181,11 +206,30 @@ impl Runnable for InitCommand {
             integrals: IntegralConfig::default(),
             cache: CacheConfig::default(),
         };
-        let content = run.output(Defaults::Omit).render().into_diagnostic()?;
+        let document = run.output(Defaults::Omit);
+        let content = if output
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ncl"))
+        {
+            document.render_nickel().map(|record| {
+                format!(
+                    "[\n{}\n]\n",
+                    record
+                        .trim_end()
+                        .lines()
+                        .map(|line| format!("  {line}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                )
+            })
+        } else {
+            document.render()
+        }
+        .into_diagnostic()?;
         let mut temporary = tempfile::NamedTempFile::new_in(&directory).into_diagnostic()?;
         temporary.write_all(content.as_bytes()).into_diagnostic()?;
         temporary.flush().into_diagnostic()?;
-        if self.force {
+        if self.output_options.force {
             temporary.persist(&output).into_diagnostic()?;
         } else {
             temporary
@@ -217,6 +261,83 @@ mod tests {
     use crate::cli::{commands::Commands, Cli};
     use crate::runfile::parser::parse_runfile;
     use clap::Parser;
+
+    #[cfg(windows)]
+    #[test]
+    fn relative_geometry_supports_windows_drives() {
+        assert_eq!(
+            relative_geometry(Path::new(r"C:\data\molecule.xyz"), Path::new(r"D:\runs")).unwrap(),
+            PathBuf::from(r"C:\data\molecule.xyz")
+        );
+        assert_eq!(
+            relative_geometry(
+                Path::new(r"C:\project\data\molecule.xyz"),
+                Path::new(r"C:\project\runs")
+            )
+            .unwrap(),
+            PathBuf::from("../data/molecule.xyz")
+        );
+    }
+
+    #[test]
+    fn nickel_output_resolves_like_toml() {
+        let source =
+            "[molecule]\ngeometry = \"molecule.xyz\"\n[basis]\nname = \"sto-3g\"\n[method.hf]\n";
+        let run = parse_runfile("input.toml", source).unwrap();
+        let nickel = run.runfile.output(Defaults::Omit).render_nickel().unwrap();
+        let resolved = crate::runfile::parser::resolve_nickel("input.ncl", &nickel).unwrap();
+        assert_eq!(resolved.calculations().len(), 1);
+    }
+
+    #[test]
+    fn init_nickel_generates_a_single_item_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let input = temp.path().join("molecule.xyz");
+        let output = temp.path().join("calculation.ncl");
+        fs::write(&input, "2\nH2\nH 0 0 0\nH 0 0 0.74\n").unwrap();
+        command(&input, &output, &["--mp2"]).run().unwrap();
+        let content = fs::read_to_string(output).unwrap();
+        assert!(content.trim_start().starts_with('['));
+        assert!(content.trim_end().ends_with(']'));
+        let resolved = crate::runfile::parser::resolve_nickel("calculation.ncl", &content).unwrap();
+        assert_eq!(resolved.calculations().len(), 1);
+        let run = &resolved.calculations()[0];
+        assert_eq!(run.molecule.geometry, Path::new("molecule.xyz"));
+        assert!(run.method.mp2.is_some());
+    }
+    #[test]
+    fn relative_geometry_uses_shared_directory_prefix() {
+        assert_eq!(
+            relative_geometry(
+                Path::new("/work/project/data/molecule.xyz"),
+                Path::new("/work/project/runs/job"),
+            )
+            .unwrap(),
+            PathBuf::from("../../data/molecule.xyz")
+        );
+        assert_eq!(
+            relative_geometry(
+                Path::new("/work/project/runs/job/molecule.xyz"),
+                Path::new("/work/project/runs/job"),
+            )
+            .unwrap(),
+            PathBuf::from("molecule.xyz")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn geometry_on_another_drive_remains_absolute() {
+        for (input, directory) in [
+            (r"D:\data\molecule.xyz", r"C:\runs"),
+            (r"\\?\D:\data\molecule.xyz", r"\\?\C:\runs"),
+        ] {
+            assert_eq!(
+                relative_geometry(Path::new(input), Path::new(directory)).unwrap(),
+                PathBuf::from(input)
+            );
+        }
+    }
 
     fn command(input: &Path, output: &Path, extra: &[&str]) -> InitCommand {
         let mut args = vec![
@@ -433,7 +554,7 @@ mod tests {
             panic!("expected init")
         };
         assert_eq!(command.output, Path::new("calculation.toml"));
-        assert!(!command.force);
+        assert!(!command.output_options.force);
         for args in [
             vec!["rustiq", "init"],
             vec!["rustiq", "init", "x", "--multiplicity", "0"],
@@ -459,6 +580,8 @@ mod tests {
         assert_eq!(temp.path().join(run.molecule.geometry), input);
         let link = temp.path().join("link.toml");
         std::os::unix::fs::symlink(&output, &link).unwrap();
-        assert!(command(&input, &link, &["--force"]).run().is_err());
+        let valid_input = temp.path().join("molecule.xyz");
+        fs::write(&valid_input, "1\nH\nH 0 0 0\n").unwrap();
+        assert!(command(&valid_input, &link, &["--force"]).run().is_err());
     }
 }

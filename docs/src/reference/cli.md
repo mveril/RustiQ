@@ -248,7 +248,8 @@ installs the generated assets but disables both generators in its executable.
 | `rustiq cache list [--cache-dir DIR]`                                   | Inspect AO ERI cache entries and their validation status.                                                                                                |
 | `rustiq cache remove <NAME-OR-FINGERPRINT> [--cache-dir DIR]` / `--all` | Remove selected or all AO ERI cache entries.                                                                                                             |
 | `rustiq artifact inspect <PATH> [--format FORMAT]`                      | Inspect portable `.rustiq` calculation snapshots and artifact metadata.                                                                                  |
-| `rustiq artifact verify <PATH>`                                         | Check hashes and decode supported numerical payloads in a portable `.rustiq` bundle.                                                                     |
+| `rustiq artifact verify <PATH> [--strict] [--format text\|json]`                           | Check hashes and validate supported numerical payloads in a portable `.rustiq` bundle.                                                                     |
+| `rustiq artifact export <PATH> --format molden [--calculation INDEX] [-o FILE]` | Export one calculation's saved converged HF orbitals in Molden format. |
 | `rustiq geometry info [XYZ]`                                            | Print basic geometry information; read XYZ from standard input when no path is given.                                                                    |
 | `rustiq geometry rotate`, `translate`, `center`, `oriente`, `isometry`  | Transform a geometry and write the result; each subcommand has its own help.                                                                             |
 
@@ -286,12 +287,27 @@ Important options:
 | Option                                        | Behavior                                                                                                                                                                                                                                                         |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--format FORMAT` (`text` or `json`)          | Select text output (default) or versioned JSON. JSON result data is written to standard output.                                                                                                                                                                  |
-| `--pretty`                                    | Pretty-print single-calculation or batch JSON, optionally with syntax highlighting. Requires `--format json`.                                                                                                                                                    |
+| `--pretty`                                    | Pretty-print JSON. Single-calculation and ordinary batch reports can use syntax highlighting. Requires `--format json`.                                                                                                                                                    |
 | `--color MODE` (`auto`, `always`, or `never`) | Control ANSI colors globally; also accepts `RUSTIQ_COLOR`. Use `--color never` when redirecting pretty JSON.                                                                                                                                                     |
 | `--auto-download` / `--no-auto-download`      | In online builds, allow or disable fetching a missing basis for this run. These override `RUSTIQ_AUTO_DOWNLOAD`; without either flag, `1` or `true` (case-insensitive) enables it and other or missing values disable it. Offline builds always use local bases. |
 | `--cache-dir DIR`                             | Choose the AO ERI cache root for this run. The input must also set `[cache].enabled = true`; this option does not enable caching.                                                                                                                                |
 | `--reuse PATH`                                | Read a portable `.rustiq` bundle and reuse the first compatible AO ERI for each calculation.                                                                                                                                                                     |
-| `--artifact PATH`                             | Write the current calculation or batch as a portable `.rustiq` bundle, independently of text or JSON output.                                                                                                                                                     |
+| `--artifact PATH`                             | Write a portable `.rustiq` bundle with AO ERIs and converged HF data for the current calculation or batch.                                                                                                                                                     |
+| `--post-scf TOML` | Run Post-HF methods using converged HF references in the input `.rustiq` bundle. The TOML accepts only configured Post-HF method tables such as `[method.mp2]`. |
+| `--calculation INDEX` | With `--post-scf`, select one calculation by its zero-based manifest index. Defaults to all entries in manifest order. |
+| `--method METHOD` | With `--post-scf`, select a method explicitly configured in the TOML. Repeat to select several methods. Defaults to all configured methods. MP2 is currently supported. |
+
+MP2 energies appear in the campaign report. The exported snapshots record the applied settings.
+
+With `--post-scf`, the CLI uses the archived converged orbitals and AO ERIs,
+and rejects HF, geometry and basis overrides in the TOML. The archive rerun
+option restrictions above also apply, with one exception. `--artifact PATH`
+writes successful post-SCF entries with the archived HF inputs and applied
+MP2 settings to a new bundle. Text and JSON both send diagnostics to
+stderr. The [Post-HF JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json)
+defines independent `succeeded`, `skipped` and `failed` outcomes under each
+calculation's original `source_index`. Use `--format json --pretty` for
+indented output. See the [bundle example](../user-guide/portable-bundles.md#run-mp2-from-saved-hartreefock).
 
 Output presentation is selected exclusively by the CLI `--format text|json` option.
 The TOML and Nickel calculation contracts do not accept an `output` section.
@@ -307,20 +323,33 @@ The cache directory path is resolved from the caller's current working
 directory. Pass the same `--cache-dir` to `cache list` or `cache remove` to
 manage entries from a run that used a custom cache root.
 
-The CLI reports input, basis, preparation, and calculation errors as diagnostics.
-Exit codes follow the Unix convention: zero means complete success; any nonzero
-code means the command did not fully succeed. Codes 3 and 4 are RustiQ-specific.
+### Exit status and diagnostics
+
+See [Error messages and exit codes](../user-guide/diagnostic-codes.md) for
+troubleshooting steps and the diagnostic code catalog.
+
+Exit codes follow the Unix convention: nonzero means the command did not fully
+succeed. In normal artifact verification, zero permits unsupported artifacts to
+be skipped; use `--strict` to require exhaustive verification. Codes 3–5 are
+RustiQ-specific.
 
 | Code | Meaning                                                                                                                                         |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | All requested calculations succeeded. Help and version requests also return zero.                                                               |
+| `0`  | All requested calculations succeeded, at least one Post-HF pair succeeded and the rest were skipped, or artifact verification found no failures (normal mode permits skips). Help and version also return zero.                                                               |
 | `1`  | General error, a batch with no successful calculations and at least one error unrelated to HF non-convergence, or a fatal infrastructure error. |
 | `2`  | Invalid command-line arguments.                                                                                                                 |
 | `3`  | No requested calculation succeeded, and every unsuccessful calculation stopped because HF did not converge.                                     |
 | `4`  | A completed batch contains both successful and unsuccessful calculations, including non-convergence or recoverable errors.                      |
+| `5`  | Strict artifact verification is incomplete: artifacts were skipped and no supported artifact failed. |
+
+For Post-HF campaigns, missing prerequisites produce warnings, and numerical
+errors and corrupt requested payloads produce errors. If no requested method
+succeeds, the command returns `1`. If some succeed and others fail, it returns
+`4`. A completed campaign writes the full JSON report before returning its
+exit status.
 
 These codes apply to TOML, Nickel, and `.rustiq` inputs, with text or JSON output.
-A calculation succeeds only when the complete requested method succeeds: converged
+Without `--post-scf`, a calculation succeeds only when the complete requested method succeeds: converged
 HF followed by an MP2 error is not a successful calculation. MP2 blocked by HF
 non-convergence counts as non-convergence, so a single such run returns `3`.
 Input validation before execution returns `1`; CLI argument validation returns `2`.
@@ -332,8 +361,8 @@ covered by `publication_error_keeps_complete_calculation_and_batch_json`.
 
 A single HF-only calculation that reaches its iteration limit still returns its
 final-iteration result, with `converged: false` in JSON, but exits with `3`.
-MP2 requires converged HF; a single MP2 run blocked by non-convergence reports a
-diagnostic without result JSON. Recoverable per-entry errors in a batch do not
+During fresh HF+MP2 execution, HF non-convergence produces a diagnostic
+without result JSON for a single calculation. Recoverable per-entry errors in a batch do not
 prevent later entries from running. The batch JSON records each outcome, and a
 valid JSON document can accompany a nonzero exit code. Output fields remain
 defined by the [versioned schemas](index.md#authoritative-references).
@@ -360,7 +389,7 @@ inspect the exit code and, when available, individual JSON outcomes; see the
 | Nickel                    | One calculation or an ordered study/batch; see the checked-in [study example](../user-guide/nickel-studies.md).                                                                                                                                                                                                 |
 | JSON                      | Versioned single-calculation and batch results, selected with `run --format json`; schemas are linked below.                                                                                                                                                                                                    |
 | AO ERI cache              | Optional local reuse through `[cache].enabled` and `--cache-dir`; entries can be listed or removed. AO ERI means atomic-orbital electron-repulsion integral.                                                                                                                                                    |
-| Portable `.rustiq` bundle | Create with `run --artifact`, rerun with `run FILE.rustiq`, reuse artifacts with `run INPUT --reuse FILE.rustiq`, inspect with `artifact inspect`, and validate stored AO ERIs with `artifact verify`. Reruns start a fresh HF calculation. See the [portable bundle guide](../user-guide/portable-bundles.md). |
+| Portable `.rustiq` bundle | Create with `run --artifact`, rerun with `run FILE.rustiq`, reuse artifacts with `run INPUT --reuse FILE.rustiq`, inspect with `artifact inspect`, and validate stored AO ERIs and converged HF with `artifact verify`. Reruns start a fresh HF calculation. See the [portable bundle guide](../user-guide/portable-bundles.md). |
 | Scientific status         | Experimental; selected checks do not establish research-grade correctness. See [scientific scope and limitations](../scientific-scope.md).                                                                                                                                                                      |
 
 Basis downloads and online basis listing require a build with the `online`
@@ -369,11 +398,10 @@ listing, and removal. Geometry transformations are CLI utilities, not
 calculation input transformations unless their output file is then used as an
 input.
 
-These examples use files shipped in the repository and must be run from its
-root after checkout. The release archive contains neither fixtures nor sample
-inputs. With only the binary, use `rustiq basis import /path/to/basis.json`
-for a separately obtained basis file, or `rustiq basis download sto-3g` in an
-online build; provide your own input file to `rustiq run`.
+The commands below use repository paths. From a release archive, follow the
+[first calculation](../getting-started/first-calculation.md) or the
+[Nickel study](../user-guide/nickel-studies.md) to create local inputs and
+obtain the basis JSON from the packaged manual.
 
 From the repository root, import the checked-in STO-3G and 6-31G basis
 fixtures before running these examples:
@@ -470,15 +498,16 @@ rustiq run samples/h2/sto-3g/calculation.toml --reuse h2.rustiq --artifact h2.ru
 
 Publication captures the current requested calculation collection and its
 compatible known artifacts. It does not append history. An existing destination
-is accepted only when it resolves to the explicit `--reuse` source; otherwise
-the command fails without replacing it. Publication happens after every requested
+is accepted when it resolves to the explicit `--reuse` source or when you pass
+`--force`. With `--post-scf`, `--force` can replace a separate output bundle. Publication happens after every requested
 calculation produces a result. Preparation or execution errors prevent
 publication of the collection and leave the destination unchanged. An HF-only
 non-converged result can contribute its AO ERI. A Nickel batch containing only
 non-converged HF-only results can publish its bundle even though the command
 exits unsuccessfully. If MP2 was requested but HF does not converge, execution
-fails and the bundle is not published. HF orbitals, SCF restart state, DIIS
-history, and MP2 results are not persisted.
+fails and the bundle is not published. Successful runs save converged HF
+orbitals and convergence metadata, including the HF reference used for MP2.
+SCF restart state, DIIS history, and MP2 results are not persisted.
 
 When `--reuse` or `--artifact` is used, JSON calculation results include an
 optional `artifacts` array. `decision` reports archive selection (`reused`,
@@ -492,6 +521,19 @@ Publication failures are reported on stderr and return a failing exit status.
 Since publication follows scientific execution, JSON for the completed calculation
 or campaign is written before that publication error is returned.
 
+`artifact export PATH --format molden` writes to standard output by default.
+Use `-o FILE` or `--output FILE` to write to a file; existing files are
+preserved unless `--force` is supplied. Geometry transformations likewise
+require `--force` to replace an existing `--output` file. Geometry
+outputs are published atomically; existing symbolic links retain their targets
+when replacing the target file with `--force`.
+Use `--calculation INDEX` for multi-calculation bundles. Indices are
+zero-based and follow the order in `artifact inspect`. A single-calculation
+bundle defaults to index 0. The selected entry must contain saved converged RHF
+or UHF orbitals. A missing or invalid artifact or an unsupported basis returns
+an error. See the [portable bundle guide](../user-guide/portable-bundles.md#export-orbitals-to-molden)
+for an example and supported basis conventions.
+
 `artifact inspect PATH` displays requested and resolved scientific snapshots,
 producer details, artifact representations, and captured source names and sizes.
 In text mode, canonical TOML and XYZ are syntax-highlighted when color is
@@ -502,11 +544,10 @@ check supported payloads eagerly; otherwise, execution checks a payload when
 its scientific stage selects and reads it. Inspection does not execute
 calculations or establish scientific validity. JSON output follows the
 [artifact inspection V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json).
-`artifact verify PATH` eagerly reads and validates supported numerical
-payloads. It currently checks compact AO ERI payload hashes, NPY encoding,
-array dimensions, and consistency with the declared AO basis. It reports an
-error for an invalid payload or unsupported representation. Verification does
-not run a calculation or establish scientific validity.
+`artifact verify PATH` checks supported AO ERI and converged HF payloads
+without allocating their numerical arrays. It reports the status of each
+declared artifact. Use `--format json` for the
+[artifact verification V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json).
 The archive captures exact bytes of the main input and geometry files as shared
 provenance; it does not capture Nickel's full import graph. See the
 [persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md)
@@ -519,3 +560,21 @@ calculation schema or the batch schema. `schema_version` identifies the
 contract; schemas, rather than this manual, define the complete field sets.
 The [JSON guide](../user-guide/json-output.md) describes output selection,
 standard output behavior, failure cases, and the existing automated checks.
+
+Artifact verification prints `Verification successful`, `Verification incomplete`,
+or `Verification failed` and aligned counters on stdout; diagnostics go to stderr.
+Normal verification returns `0` if no supported artifact fails, even with skips.
+Strict verification returns `5` for skips without failures; failures return `1`
+in either mode. Unsupported payloads are not checked. See the
+[portable bundle guide](../user-guide/portable-bundles.md#create-and-inspect-a-bundle)
+for the canonical verification contract, supported artifacts, and limitations.
+
+`rustiq init molecule.xyz -o calculation.toml` creates TOML;
+`rustiq init molecule.xyz -o calculation.ncl` creates a Nickel list containing one calculation. Run either with `rustiq run calculation.toml` or
+`rustiq run calculation.ncl`, respectively. The `.ncl` extension is matched
+without regard to case. Any other extension, including an unusual extension
+such as `.custom`, or no extension, produces TOML. Avoid `.rustiq` for
+`init` output. Although `init` writes TOML with that extension, `run`
+reserves it for portable archives and matches it without regard to case.
+Without `--output`, `init` creates `calculation.toml`. Prefer `.toml` or `.ncl`
+to make the format explicit. The destination parent directory must exist.

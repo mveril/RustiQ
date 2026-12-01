@@ -162,6 +162,17 @@ impl ResolvedComponent<'_> {
             .iter()
             .map(|p| (p.exponent, p.coefficient))
     }
+
+    /// Returns primitive exponents and coefficients relative to individually
+    /// normalized Cartesian primitives, including any angular component factor.
+    #[must_use = "Consume the iterator to inspect the stored scientific data"]
+    pub fn normalized_primitives(&self) -> impl ExactSizeIterator<Item = (f64, f64)> + '_ {
+        let [x, y, z] = self.angular_momentum().map(u32::from);
+        self.primitives().map(move |(exponent, coefficient)| {
+            let norm = crate::basis::gaussian::basis::gaussian_norm_const(exponent, x, y, z);
+            (exponent, coefficient / norm)
+        })
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -464,6 +475,26 @@ impl Snapshot {
             return Err(invalid());
         }
         Ok(())
+    }
+
+    pub(super) fn set_mp2(
+        &mut self,
+        config: crate::config::Mp2Config,
+    ) -> Result<(), PortableError> {
+        self.mp2 = Some(Mp2 {
+            frozen_orbitals: u64::try_from(config.frozen_orbitals.value)
+                .map_err(|error| PortableError::InvalidCalculation(error.to_string()))?,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn hf_identity(&self) -> Result<super::Sha256Digest, serde_json::Error> {
+        // V1 uses the explicit snapshot wire encoding, excluding the downstream MP2 request.
+        let mut context = self.clone();
+        context.mp2 = None;
+        let mut bytes = b"rustiq-converged-hf-context-v1\0".to_vec();
+        bytes.extend(serde_json::to_vec(&context)?);
+        Ok(super::sha256(&bytes))
     }
 
     pub(crate) fn basis_functions(&self) -> usize {

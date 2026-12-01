@@ -119,7 +119,8 @@ fn evaluate_input_with_context(
 ) -> Result<ResolvedInput, Vec<ConfigurationError>> {
     // Inline the maintained schema so evaluation does not depend on an
     // installed Nickel CLI or runtime paths to package sources.
-    let schema = include_str!("nickel/calculation.ncl");
+    let schema = include_str!("nickel/calculation.ncl")
+        .replace("import \"mp2.ncl\"", include_str!("nickel/mp2.ncl"));
     let rebuild = include_str!("nickel/rebuild-data.ncl");
     let resolve = include_str!("nickel/resolve.ncl")
         .replace("import \"calculation.ncl\"", &format!("({schema})"));
@@ -147,8 +148,12 @@ fn evaluate_input_with_context(
     })?;
     serde_json::from_str(&json).map_err(|error| {
         let message = error.to_string();
-        let path = (message.contains("MP2 memory limit") || message.contains("couldn't parse"))
-            .then(|| "method.mp2.memory_limit".to_owned());
+        let path = if message.contains("molecule.geometry") {
+            Some("molecule.geometry".to_owned())
+        } else {
+            (message.contains("MP2 memory limit") || message.contains("couldn't parse"))
+                .then(|| "method.mp2.memory_limit".to_owned())
+        };
         vec![ConfigurationError {
             kind: ConfigurationErrorKind::Domain,
             path,
@@ -159,13 +164,59 @@ fn evaluate_input_with_context(
     })
 }
 
+/// Resolves the closed Post-HF TOML contract without creating a calculation.
+pub(crate) fn resolve_post_scf(
+    name: &str,
+    toml: &str,
+) -> miette::Result<super::resolved::PostScfMethods> {
+    let (mut context, locations) = toml_context(name, toml)
+        .map_err(|errors| super::parser::configuration_report(name, toml, None, errors))?;
+    let rebuild = include_str!("nickel/rebuild-data.ncl");
+    let mp2 = include_str!("nickel/mp2.ncl");
+    let source = format!(
+        "(({rebuild}) Input) | {{ method | {{ mp2 | {mp2} | optional }} | default = {{}} }}"
+    );
+    let report = |errors| super::parser::configuration_report(name, toml, Some(&locations), errors);
+    let expr = context
+        .eval(&source, true)
+        .map_err(|error| report(vec![context.configuration_error(None, error)]))?;
+    let json = nickel_lang_core::serialize::to_string(
+        nickel_lang_core::serialize::ExportFormat::Json,
+        &expr,
+    )
+    .map_err(|error| {
+        report(vec![context.configuration_error(
+            None,
+            error.with_pos_table(context.vm.pos_table.clone()).into(),
+        )])
+    })?;
+    let config: super::resolved::PostScfConfig = serde_json::from_str(&json).map_err(|error| {
+        report(vec![ConfigurationError {
+            kind: ConfigurationErrorKind::Domain,
+            path: Some("method.mp2.memory_limit".to_owned()),
+            message: error.to_string(),
+            span: None,
+            details: Vec::new(),
+        }])
+    })?;
+    let mut config = config.into_methods();
+    if let Some(mp2) = &mut config.mp2 {
+        mp2.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
+        mp2.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
+    }
+    Ok(config)
+}
+
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
 pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderError> {
     let mut context = Context::new();
     let rebuild = include_str!("nickel/rebuild-data.ncl");
+    // Preserve literal interpolation markers in the Nickel string carrying JSON.
     let source = format!(
         "({rebuild}) (std.deserialize 'Json {})",
-        serde_json::to_string(json).expect("serializing a string cannot fail")
+        serde_json::to_string(json)
+            .expect("serializing a string cannot fail")
+            .replace("%{", "\\%{")
     );
     let value = context.eval(&source, true).map_err(|error| {
         super::output::RenderError(context.configuration_error(None, error).message)
@@ -533,6 +584,41 @@ fn production_toml_frontend_accepts_tagged_and_optional_settings() {
         let source = format!("[basis]\nname = 'sto-3g'\n{settings}");
         let parsed = super::parser::parse_runfile("parity.toml", &source).unwrap();
         parsed.hf_config.unwrap();
+    }
+}
+
+#[test]
+fn geometry_paths_accept_relative_and_native_absolute_forms() {
+    for path in ["molecule.xyz", "../data/molecule.xyz", "data/molecule.xyz"] {
+        let toml = format!("[basis]\nname = 'sto-3g'\n[molecule]\ngeometry = '{path}'\n");
+        assert!(
+            super::parser::parse_runfile("input.toml", &toml).is_ok(),
+            "{path}"
+        );
+        let nickel = format!(
+            "{{ basis.name = \"sto-3g\", molecule.geometry = {} }}",
+            serde_json::to_string(path).unwrap()
+        );
+        assert!(evaluate(&nickel).is_ok(), "{path}");
+    }
+    for path in [
+        "/tmp/molecule.xyz",
+        r"C:\data\molecule.xyz",
+        "C:/data/molecule.xyz",
+        r"data\molecule.xyz",
+        "//server/share/molecule.xyz",
+        r"\\server\share\molecule.xyz",
+    ] {
+        let toml = format!("[basis]\nname = 'sto-3g'\n[molecule]\ngeometry = '{path}'\n");
+        assert!(
+            super::parser::parse_runfile("input.toml", &toml).is_ok(),
+            "{path}"
+        );
+        let nickel = format!(
+            "{{ basis.name = \"sto-3g\", molecule.geometry = {} }}",
+            serde_json::to_string(path).unwrap()
+        );
+        assert!(evaluate(&nickel).is_ok(), "{path}");
     }
 }
 

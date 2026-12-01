@@ -1,3 +1,4 @@
+use crate::cli::ux::diagnostics::with_code;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -33,8 +34,22 @@ use super::{CommandResult, Runnable};
 
 #[derive(clap::Args, Debug)] // Allows this structure to be used with Clap
 pub struct RunCommand {
+    #[command(flatten)]
+    output_options: super::OutputOptions,
     /// TOML or Nickel input, or a portable .rustiq bundle to rerun. If omitted, read TOML from standard input.
     pub input: Option<PathBuf>,
+    /// Execute Post-HF methods on saved references using a method-only TOML file.
+    #[arg(long, value_name = "TOML", requires = "input", conflicts_with_all = ["reuse", "cache_dir", "auto_download", "no_auto_download"])]
+    post_scf: Option<PathBuf>,
+
+    /// Select a calculation in the Post-HF input bundle.
+    #[command(flatten)]
+    calculation_selection: super::bundle_selection::BundleCalculationSelection,
+
+    /// Select a configured Post-HF method. May be repeated.
+    #[arg(long = "method", requires = "post_scf", value_name = "METHOD")]
+    methods: Vec<String>,
+
     /// Enable automatic download of basis sets for this execution (the default behavoir is determined by the env variable RUSTIQ_AUTO_DOWNLOAD)
     #[arg(
         long = "auto-download",
@@ -55,7 +70,7 @@ pub struct RunCommand {
     #[arg(long, value_enum, default_value_t = CalculationOutputFormat::Text)]
     format: CalculationOutputFormat,
 
-    /// Pretty-print JSON output and syntax-highlight it when color is enabled.
+    /// Pretty-print JSON output. Non-Post-HF reports can use syntax highlighting.
     #[arg(long)]
     pretty: bool,
 
@@ -67,7 +82,8 @@ pub struct RunCommand {
     #[arg(long, value_name = "PATH")]
     reuse: Option<PathBuf>,
 
-    /// Write a portable snapshot independently of the result output format.
+    /// Write a portable snapshot. With --post-scf, saves the HF reference and applied
+    /// method settings. MP2 energies are reported separately.
     #[arg(long, value_name = "PATH")]
     artifact: Option<PathBuf>,
 }
@@ -99,7 +115,27 @@ pub(crate) fn validate_run_arguments(matches: &clap::ArgMatches) -> Result<(), c
 
 #[derive(Debug, thiserror::Error, Diagnostic)]
 #[error("failed to write calculation report: {0}")]
+#[diagnostic(code(rustiq::run::report_write_failed))]
 struct ReportWriteError(#[source] io::Error);
+
+const MISSING_OFFLINE_BASIS_HELP: &str = if cfg!(feature = "online") {
+    "Download the basis with `rustiq basis download <basis-name>` or rerun with `--auto-download` in place of `--no-auto-download` if supplied. You can also import a Basis Set Exchange JSON file with `rustiq basis import <file.json>`."
+} else {
+    "This build has no online download support. Import a Basis Set Exchange JSON file with `rustiq basis import <file.json>`."
+};
+
+#[derive(Debug, thiserror::Error, Diagnostic)]
+#[error("Basis {name} not found in {store}")]
+#[diagnostic(
+    code(rustiq::basis::missing_offline),
+    help("{MISSING_OFFLINE_BASIS_HELP}")
+)]
+struct MissingOfflineBasis {
+    name: String,
+    store: std::path::PathBuf,
+    #[label("This basis is missing from the local store")]
+    span: Option<miette::SourceSpan>,
+}
 
 #[derive(Debug)]
 enum CalculationExecutionError {
@@ -146,7 +182,6 @@ impl Executable for CalculationTask<'_> {
         if self.batch_position.is_some() {
             result
                 .ensure_finite()
-                .into_diagnostic()
                 .map_err(CalculationExecutionError::recoverable)?;
         }
         Ok(result)
@@ -179,15 +214,9 @@ impl Executable for PortableCalculationTask<'_> {
     }
 }
 
-impl std::fmt::Display for CalculationExecutionError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}", self.report())
-    }
-}
-
 impl CalculationExecutionError {
     fn recoverable(error: impl Into<Report>) -> Self {
-        Self::Recoverable(error.into())
+        Self::Recoverable(with_code(error.into(), "rustiq::run::calculation_failed"))
     }
     fn fatal(error: impl Into<Report>) -> Self {
         Self::FatalInfrastructure(error.into())
@@ -224,7 +253,11 @@ impl RunCommand {
             reason = "Online builds use the command download flags; offline builds share the same resolver"
         )
     )]
-    fn resolve_basis(&self, name: &str) -> miette::Result<BasisFile> {
+    fn resolve_basis(
+        &self,
+        name: &str,
+        span: Option<miette::SourceSpan>,
+    ) -> miette::Result<BasisFile> {
         let basis_store = directories::basis_store();
 
         cfg_if::cfg_if! {
@@ -232,80 +265,82 @@ impl RunCommand {
                 if self.resolve_auto_download() {
                     Self::get_basis_online(&basis_store, name)
                 } else {
-                    Self::get_basis_offline(&basis_store, name)
+                    Self::get_basis_offline(&basis_store, name, span)
                 }
             } else {
-                Self::get_basis_offline(&basis_store, name)
+                Self::get_basis_offline(&basis_store, name, span)
             }
         }
     }
 
     #[cfg(feature = "online")]
     fn get_basis_online(store: &BasisStore, name: &str) -> miette::Result<BasisFile> {
-        store.get_or_download(name).into_diagnostic()
+        store
+            .get_or_download(name)
+            .into_diagnostic()
+            .map_err(|report| with_code(report, "rustiq::basis::resolve_failed"))
     }
 
-    fn get_basis_offline(store: &BasisStore, name: &str) -> miette::Result<BasisFile> {
-        if let Some(basis) = store.get(name).into_diagnostic()? {
-            Ok(basis)
-        } else {
-            Err(miette!(
-                "Basis {} not found in {}",
-                name,
-                store.path().display()
-            ))
-        }
+    fn get_basis_offline(
+        store: &BasisStore,
+        name: &str,
+        span: Option<miette::SourceSpan>,
+    ) -> miette::Result<BasisFile> {
+        store
+            .get(name)
+            .into_diagnostic()
+            .map_err(|report| with_code(report, "rustiq::basis::resolve_failed"))?
+            .ok_or_else(|| {
+                MissingOfflineBasis {
+                    name: name.to_owned(),
+                    store: store.path().to_path_buf(),
+                    span,
+                }
+                .into()
+            })
     }
 }
 
 impl Runnable for RunCommand {
     fn run(&self) -> CommandResult {
+        if let Some(config) = &self.post_scf {
+            return super::post_scf::run(
+                self.input.as_deref(),
+                config,
+                self.calculation_selection.calculation,
+                &self.methods,
+                (self.artifact.as_deref(), self.output_options.force),
+                (self.format, self.pretty),
+            );
+        }
         let json_output = self.format == CalculationOutputFormat::Json;
         if let Some(path) = self.input.as_ref().filter(|path| {
             path.extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("rustiq"))
         }) {
-            if self.reuse.is_some() {
-                return Err(miette!("--reuse cannot be combined with a .rustiq input; the input archive already supplies reusable artifacts"));
-            }
-            if self.artifact.is_some() {
-                return Err(miette!(
-                    "--artifact is not supported when rerunning a .rustiq input"
-                ));
-            }
-            if self.cache_dir.is_some() {
-                return Err(miette!(
-                    "--cache-dir is not supported when rerunning a .rustiq input"
-                ));
-            }
-            if self.auto_download || self.no_auto_download {
-                return Err(miette!(
-                    "basis download options are not supported when rerunning a .rustiq input"
-                ));
-            }
-            if !json_output {
-                cli::ux::print_startup_banner().into_diagnostic()?;
-            }
-            let bundle = RustiQBundle::open(path).into_diagnostic()?;
-            let calculations = bundle.into_calculations();
-            if calculations.len() == 1 {
-                let data = calculations.into_iter().next().ok_or_else(|| {
-                    miette!("portable archive unexpectedly contained no calculations")
-                })?;
-                return self.execute_portable_single(data, json_output);
-            }
-            return self.execute_portable_batch(calculations, json_output);
+            return self.run_portable_input(path, json_output);
         }
-        let artifacts = ArtifactSession::open(self.reuse.as_deref(), self.artifact.as_deref())?;
+        let artifacts = ArtifactSession::open(
+            self.reuse.as_deref(),
+            self.artifact.as_deref(),
+            self.output_options.force,
+        )?;
         if !json_output {
             cli::ux::print_startup_banner().into_diagnostic()?;
         }
         let (source_name, source_content) = if let Some(path_toml) = &self.input {
-            let content = fs::read_to_string(path_toml).into_diagnostic()?;
+            let content = fs::read_to_string(path_toml)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("failed to read input {}", path_toml.display()))
+                .map_err(|report| with_code(report, "rustiq::run::input_read_failed"))?;
             (path_toml.display().to_string(), content)
         } else {
             let mut content = String::new();
-            io::stdin().read_to_string(&mut content).into_diagnostic()?;
+            io::stdin()
+                .read_to_string(&mut content)
+                .into_diagnostic()
+                .wrap_err("failed to read calculation input from stdin")
+                .map_err(|report| with_code(report, "rustiq::run::input_read_failed"))?;
             ("<stdin>".to_string(), content)
         };
         let nickel = self
@@ -326,7 +361,10 @@ impl Runnable for RunCommand {
         let resolved = crate::runfile::parser::resolve_nickel(&source_name, &source_content)?;
         if resolved.calculations().len() == 1 {
             let calculation = resolved.into_iter().next().ok_or_else(|| {
-                miette!("validated Nickel input unexpectedly contained no calculations")
+                miette!(
+                    code = "rustiq::run::empty_study",
+                    "validated Nickel input unexpectedly contained no calculations"
+                )
             })?;
             let parsed = crate::runfile::parser::parsed_calculation(calculation)?;
             return self.execute_single(
@@ -348,11 +386,52 @@ impl Runnable for RunCommand {
 }
 
 impl RunCommand {
+    fn run_portable_input(&self, path: &std::path::Path, json_output: bool) -> CommandResult {
+        if self.reuse.is_some() {
+            return Err(miette!(code = "rustiq::run::portable_input_reuse", "--reuse cannot be combined with a .rustiq input; the input archive already supplies reusable artifacts"));
+        }
+        if self.artifact.is_some() {
+            return Err(miette!(
+                code = "rustiq::run::portable_input_artifact",
+                "--artifact is not supported when rerunning a .rustiq input"
+            ));
+        }
+        if self.cache_dir.is_some() {
+            return Err(miette!(
+                code = "rustiq::run::portable_input_cache_dir",
+                "--cache-dir is not supported when rerunning a .rustiq input"
+            ));
+        }
+        if self.auto_download || self.no_auto_download {
+            return Err(miette!(
+                code = "rustiq::run::portable_input_download",
+                "basis download options are not supported when rerunning a .rustiq input"
+            ));
+        }
+        if !json_output {
+            cli::ux::print_startup_banner().into_diagnostic()?;
+        }
+        let bundle = RustiQBundle::open(path)
+            .into_diagnostic()
+            .map_err(|report| with_code(report, "rustiq::artifact::open_failed"))?;
+        let calculations = bundle.into_calculations();
+        if calculations.len() == 1 {
+            let data = calculations.into_iter().next().ok_or_else(|| {
+                miette!(
+                    code = "rustiq::run::empty_bundle",
+                    "portable archive unexpectedly contained no calculations"
+                )
+            })?;
+            return self.execute_portable_single(data, json_output);
+        }
+        self.execute_portable_batch(calculations, json_output)
+    }
+
     fn execute_portable_single(&self, data: RustiQData, json_output: bool) -> CommandResult {
         let result = self
             .execute_portable_calculation(data)
             .map_err(CalculationExecutionError::into_report)?;
-        result.ensure_finite().into_diagnostic()?;
+        result.ensure_finite()?;
         if json_output {
             json_output::print_calculation(&result, self.pretty)?;
         }
@@ -393,6 +472,7 @@ impl RunCommand {
         let prepared = data
             .prepare_calculation()
             .into_diagnostic()
+            .map_err(|report| with_code(report, "rustiq::run::portable_prepare_failed"))
             .map_err(CalculationExecutionError::recoverable)?;
         let show_scf = true;
         let json_output = self.format == CalculationOutputFormat::Json;
@@ -408,13 +488,12 @@ impl RunCommand {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
             outcome
-                .into_diagnostic()
+                .map_err(Report::new)
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let output = collector.finish();
         output
             .ensure_finite()
-            .into_diagnostic()
             .map_err(CalculationExecutionError::recoverable)?;
         Ok(output)
     }
@@ -437,7 +516,7 @@ impl RunCommand {
         }
         .execute()
         .map_err(CalculationExecutionError::into_report)?;
-        result.ensure_finite().into_diagnostic()?;
+        result.ensure_finite()?;
         let publication = artifacts.publish();
         if json_output {
             json_output::print_calculation(&result, self.pretty)?;
@@ -513,7 +592,11 @@ impl RunCommand {
         json_output: bool,
     ) -> CommandResult {
         if json_output {
-            return json_output::print_campaign(campaign, self.pretty);
+            return json_output::print_campaign(
+                campaign,
+                self.pretty,
+                CalculationExecutionError::report,
+            );
         }
         for (index, outcome) in campaign.results.iter().enumerate() {
             if let Err(error) = outcome {
@@ -560,9 +643,10 @@ impl RunCommand {
         let xyz_content = fs::read_to_string(&molecule_path)
             .into_diagnostic()
             .wrap_err_with(|| format!("failed to read geometry {}", molecule_path.display()))
+            .map_err(|report| with_code(report, "rustiq::run::geometry_read_failed"))
             .map_err(CalculationExecutionError::recoverable)?;
         let geom = Geometry::from_source(molecule_path.display().to_string(), &xyz_content)
-            .into_diagnostic()
+            .map_err(Report::new)
             .map_err(CalculationExecutionError::recoverable)?;
         if !json_output {
             let mut stdout = cli::color::stdout();
@@ -572,8 +656,16 @@ impl RunCommand {
         }
         let step_start = Instant::now();
         let basis_file = self
-            .resolve_basis(&run.basis.name)
-            .map_err(CalculationExecutionError::recoverable)?;
+            .resolve_basis(&run.basis.name, parsed.basis_name_span)
+            .map_err(|error| {
+                let error = if error.is::<MissingOfflineBasis>() && parsed.basis_name_span.is_some()
+                {
+                    error.with_source_code(NamedSource::new(source_name, source_content.to_owned()))
+                } else {
+                    error
+                };
+                CalculationExecutionError::recoverable(error)
+            })?;
         if !json_output {
             let mut stdout = cli::color::stdout();
             writeln!(
@@ -588,7 +680,7 @@ impl RunCommand {
                 stdout,
                 "{} {}",
                 cli::color::title("Basis file loaded in"),
-                humantime::format_duration(step_start.elapsed())
+                crate::cli::ux::format_duration(step_start.elapsed())
             )
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
@@ -685,7 +777,6 @@ impl RunCommand {
         let mut output = collector.finish();
         output
             .ensure_finite()
-            .into_diagnostic()
             .map_err(CalculationExecutionError::recoverable)?;
         artifacts
             .retain(
@@ -766,6 +857,10 @@ mod tests {
         temp_env::with_var("RUSTIQ_AUTO_DOWNLOAD", value, || {
             let command = RunCommand {
                 input: None,
+                post_scf: None,
+                calculation_selection:
+                    super::super::bundle_selection::BundleCalculationSelection::default(),
+                methods: Vec::new(),
                 auto_download: false,
                 no_auto_download: false,
                 format: CalculationOutputFormat::Text,
@@ -773,6 +868,7 @@ mod tests {
                 cache_dir: None,
                 reuse: None,
                 artifact: None,
+                output_options: crate::cli::commands::OutputOptions::default(),
             };
 
             assert_eq!(command.resolve_auto_download(), expected);
@@ -785,6 +881,10 @@ mod tests {
         temp_env::with_var("RUSTIQ_AUTO_DOWNLOAD", Some("false"), || {
             let command = RunCommand {
                 input: None,
+                post_scf: None,
+                calculation_selection:
+                    super::super::bundle_selection::BundleCalculationSelection::default(),
+                methods: Vec::new(),
                 auto_download: true,
                 no_auto_download: false,
                 format: CalculationOutputFormat::Text,
@@ -792,6 +892,7 @@ mod tests {
                 cache_dir: None,
                 reuse: None,
                 artifact: None,
+                output_options: crate::cli::commands::OutputOptions::default(),
             };
 
             assert!(command.resolve_auto_download());
@@ -800,6 +901,10 @@ mod tests {
         temp_env::with_var("RUSTIQ_AUTO_DOWNLOAD", Some("true"), || {
             let command = RunCommand {
                 input: None,
+                post_scf: None,
+                calculation_selection:
+                    super::super::bundle_selection::BundleCalculationSelection::default(),
+                methods: Vec::new(),
                 auto_download: false,
                 no_auto_download: true,
                 format: CalculationOutputFormat::Text,
@@ -807,6 +912,7 @@ mod tests {
                 cache_dir: None,
                 reuse: None,
                 artifact: None,
+                output_options: crate::cli::commands::OutputOptions::default(),
             };
 
             assert!(!command.resolve_auto_download());
@@ -819,6 +925,10 @@ mod tests {
         temp_env::with_var("RUSTIQ_AUTO_DOWNLOAD", Option::<&str>::None, || {
             let command = RunCommand {
                 input: None,
+                post_scf: None,
+                calculation_selection:
+                    super::super::bundle_selection::BundleCalculationSelection::default(),
+                methods: Vec::new(),
                 auto_download: false,
                 no_auto_download: false,
                 format: CalculationOutputFormat::Text,
@@ -826,6 +936,7 @@ mod tests {
                 cache_dir: None,
                 reuse: None,
                 artifact: None,
+                output_options: crate::cli::commands::OutputOptions::default(),
             };
 
             assert!(!command.resolve_auto_download());

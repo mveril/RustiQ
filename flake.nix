@@ -344,7 +344,7 @@
           completeRustPackages =
             minimalRustPackages ++ rustDevelopmentPackages ++ rustDevelopmentPlatformPackages;
 
-          pythonDevelopmentPackages = with pkgs; [ uv ];
+          pythonDevelopmentPackages = with pkgs; [ jmol uv ];
 
           commonRustEnv = {
             RUST_BACKTRACE = "1";
@@ -406,10 +406,15 @@
                   fileset = pkgs.lib.fileset.unions [
                     ./DATA_SOURCES.md
                     ./DISTRIBUTION.md
+                    ./crates/rustiq-core/examples/resume_mp2.rs
                     ./docs/book.toml
                     ./docs/src
+                    ./samples/benzene
                     ./samples/h2
+                    ./samples/h2o
                     ./samples/oh
+                    ./tests/data/reference/RustiQ/basis_sets/sto-3g.json
+                    ./tests/data/reference/RustiQ/basis_sets/6-31g.json
                     ./tools/check-book-links.py
                     ./tools/test_book_links.py
                     ./tools/build-manual.py

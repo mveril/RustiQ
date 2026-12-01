@@ -1,5 +1,7 @@
 # Portable calculation bundles
 
+The [water tutorial](examples/water.md) saves and verifies an HF reference for MP2. The [hydroxyl](examples/hydroxyl-radical.md) and [benzene](examples/benzene.md) tutorials export orbitals from a bundle.
+
 Examples in this chapter that use `samples/` or `tests/data/` require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the [first-calculation guide](../getting-started/first-calculation.md)
@@ -10,10 +12,10 @@ Commands using `rustiq` assume the executable is installed or available on
 [CLI reference](../reference/cli.md).
 
 A `.rustiq` bundle is a portable snapshot of RustiQ calculation inputs and
-optional reusable atomic-orbital electron-repulsion integrals (AO ERIs). It
-lets users rerun saved calculations or reuse compatible AO ERIs in new ones
-without carrying a machine-local cache. The bundle does not save a
-Hartree–Fock wavefunction or skip a new SCF run.
+optional scientific artifacts, including atomic-orbital electron-repulsion
+integrals (AO ERIs) and converged Hartree–Fock orbitals. Use it to rerun a
+calculation, reuse compatible AO ERIs in a new calculation, or run MP2 from
+a saved RHF or UHF reference.
 
 ## Create and inspect a bundle
 
@@ -57,7 +59,9 @@ cargo run --locked -- run samples/h2/sto-3g/calculation.toml --artifact h2.rusti
 
 `--artifact` writes the current calculation collection as a new bundle,
 independently of text or JSON result output. For a Nickel study, the bundle
-contains one entry for each requested calculation.
+contains one entry for each requested calculation. Each entry stores AO ERIs
+and, when HF converges, the HF orbitals and convergence metadata. This also
+applies to the HF reference of a successful MP2 run.
 
 Inspect a bundle without the original runfile, geometry file, or basis store:
 
@@ -87,17 +91,140 @@ payload in the bundle:
 rustiq artifact verify h2.rustiq
 ```
 
-The command checks compact AO ERI payload hashes, NPY encoding, array dimensions,
-and consistency with the declared AO basis. It reports the number of verified
-payloads and calculations on standard output, and exits unsuccessfully if a
-payload is invalid or has an unsupported representation. A bundle with no
-numerical payloads can successfully report zero verified payloads. Verification
-does not execute the calculation or establish that the scientific method or
-result is valid. For the H₂ bundle created above, the output is:
+The command checks supported `ao_eri` and `converged_hf` payloads without
+materializing integral or orbital arrays. AO ERI checks cover payload hashes, NPY encoding, dimensions,
+and consistency with the declared AO basis. HF checks cover metadata, referenced
+payload integrity, array shapes, occupations, finite values, and context identity.
+HF verification supports the `rustiq-converged-hf-orbitals-v1` representation.
+Verification limits NPY headers to 64 KiB.
+
+The summary on stdout counts calculations and logical artifacts, rather than
+individual files. Diagnostics go to stderr. For the H₂ bundle created above:
 
 ```text
-Verified 1 payload(s) across 1 calculation(s).
+Verification successful
+  Calculations: 1
+  Verified:     2
+  Failed:       0
+  Skipped:      0
+  Calculation 0, artifact ao_eri (rustiq-compact-eri-v1): Valid
+  Calculation 0, artifact converged_hf (rustiq-converged-hf-orbitals-v1): Valid
 ```
+
+Text is the default and can be selected explicitly with `--format text`.
+Use `rustiq artifact verify h2.rustiq --format json` for a single
+[versioned JSON summary](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json)
+on stdout. It includes the counts and an entry for every declared artifact
+with its calculation index, name, representation, and status. The statuses
+are `valid`, `invalid`, `unknown_artifact`, and `unsupported_representation`.
+Invalid entries include an `errors` array with the error chain. Diagnostics
+remain on stderr and `--strict` applies to either output format.
+
+The first line distinguishes three outcomes:
+
+| Status | Meaning |
+| --- | --- |
+| `Verification successful` | Every declared artifact passed; none failed or were skipped. |
+| `Verification incomplete` | No supported artifact failed, but at least one artifact was skipped. |
+| `Verification failed` | At least one supported artifact failed, regardless of skips. |
+
+Unknown artifact names and known artifacts with unsupported representations are
+skipped with warnings. Their payloads are **not checked**: an older reader's
+inability to interpret a representation is not evidence of corruption. Supported
+artifacts with invalid metadata or payloads fail verification. A missing
+payload or a size mismatch is reported for that artifact. Independent failures
+are collected and reported together, with a summary after traversal.
+A fatal archive error that prevents opening or traversal can stop without a summary.
+Calculation indices in diagnostics are zero-based.
+
+By default, exit code `0` means all supported artifacts passed; unsupported
+artifacts may still have been skipped. Use `rustiq artifact verify PATH --strict`
+to require exhaustive verification: skips without failures return `5`, reported
+as a warning rather than evidence of corruption. Any supported artifact failure
+or fatal archive error returns `1` in either mode. Failures take precedence over
+skips. Strict mode returns `0` when every artifact passes.
+
+A bundle without numerical artifacts returns `0` in either mode, with all three
+artifact counters at zero and an explicit message:
+`No numerical artifacts declared; no numerical payload was verified.`
+
+Verification does not run the calculation or independently establish scientific
+correctness, physical validity, orbital orthonormality, or adequacy of the method
+and basis. Successful verification means the supported stored data passed its
+reader's integrity and validation checks.
+
+## Run MP2 from saved Hartree–Fock
+
+Create a bundle as shown above. From the repository root, use the checked-in
+method configuration. With a release binary, save these settings to
+`postscf.toml` and pass that path instead of the sample path.
+
+<a id="example-post-scf"></a>
+
+```toml
+{{#include ../../../samples/h2/sto-3g/postscf.toml}}
+```
+
+```sh
+rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml
+rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml --calculation 0 --method mp2 --format json
+```
+
+From the directory where you saved `postscf.toml` and `h2.rustiq`, use:
+
+```sh
+rustiq run h2.rustiq --post-scf postscf.toml
+rustiq run h2.rustiq --post-scf postscf.toml --format json
+```
+
+These commands evaluate the saved H₂ reference. The text report shows the MP2
+correlation, electronic and total energies in Hartree. The total includes
+nuclear repulsion. See [MP2](mp2.md) for the frozen-orbital convention and
+what the workspace memory limit covers.
+
+For a study bundle, the default is to run every configured method on every
+calculation in manifest order. Use `--calculation 2` to select the third
+entry, or repeat `--method METHOD` to select several configured methods when
+available. MP2 is currently the only supported method. The configuration
+contains only Post-HF method tables. Geometry, basis and HF settings come
+from the bundle, so the original geometry and basis files are unnecessary.
+
+Each calculation uses one restored converged reference and its stored AO ERIs
+for the requested methods. Restoration can rebuild one-electron quantities.
+It does not run SCF or reconstruct AO ERIs. An unfinished SCF calculation
+cannot be restarted this way. A plain `rustiq run h2.rustiq` starts a fresh
+SCF run using the archived inputs.
+
+When a calculation and method pair lacks a usable reference or prerequisite, RustiQ warns on stderr
+with its original zero-based calculation index and method name, then continues.
+A campaign with at least one success and only skips otherwise exits with code
+`0`. If nothing succeeds it exits with code `1`. A failed execution or a corrupt archived payload needed by a selected method
+is an error. If other pairs succeed, the exit code is `4`
+and the successful results are kept. JSON includes each pair's status and
+summary counts, even when a completed campaign exits with an error.
+
+To save the combined request in a new bundle, run:
+
+```sh
+rustiq run h2.rustiq --post-scf samples/h2/sto-3g/postscf.toml --artifact h2-mp2.rustiq
+```
+
+The output contains successful calculations in input manifest order. Each
+entry combines the archived HF inputs and the applied MP2 settings in its
+`requested` snapshot. This snapshot matches an equivalent direct Nickel
+study, including normalized defaults. The output carries the archived
+HF solution, AO ERIs, and source provenance, including the post-SCF TOML.
+Publication copies only the artifacts required by MP2 and checks their
+integrity. MP2 energies are available in the campaign report only.
+
+To map exported entries back to their source indices, keep the JSON campaign
+report. Filter its calculations to entries with at least one successful
+method. The remaining `source_index` values map in order to exported entries
+starting at index zero. A future format revision could record that mapping
+in the bundle itself.
+Existing destinations are rejected, and a campaign with no successes leaves
+no output bundle. The source bundle stays in read-only use throughout the
+campaign.
 
 ## Rerun a saved calculation
 
@@ -216,21 +343,233 @@ defines the complete identity.
 | Add or change MP2 settings | Can remain compatible; MP2 runs again from the new HF result. |
 | Geometry, effective AO basis, or Schwarz screening | Incompatible; RustiQ checks the local cache, then recomputes if needed. |
 
-The bundle stores scientific input snapshots and optional AO ERIs. It does not
-store HF energies, convergence status, orbitals, density matrices, DIIS history,
-or MP2 results. Save the result JSON separately when those outputs matter.
+CLI-created bundles store scientific input snapshots and optional AO ERIs.
+They capture converged HF orbitals when available. Save the result JSON separately
+when reported results matter. Neither API stores density matrices, DIIS history,
+or MP2 results.
 Captured input and geometry bytes are provenance for inspection; they do not
 affect compatibility, and Nickel imports are not captured recursively.
 The same reconstruction is available to Rust callers; see the Rust API
 examples in the [persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#single-calculation-execution-apis).
 
+## Converged HF orbitals through Rust
+
+The library exposes `ConvergedHfArtifact` through `RustiQData::set` and `get`.
+`ConvergedHf::from_solution(&solution)` copies orbital data from a converged
+`AnyHfSolution`, retaining its originating calculation identity and no AO ERIs.
+The entry created by `RustiQData::from_calculation(&prepared)` must match that
+identity. `RustiQBundle` reads and writes these entries alongside existing AO ERIs;
+older V1 archives without HF remain readable.
+
+As with AO ERIs, `set::<ConvergedHfArtifact>(&value)` stages the artifact on disk
+immediately. Cloning an entry shares its stored payloads; replacing the artifact
+in one clone does not affect the others. Each `get::<ConvergedHfArtifact>()` reads
+and validates the payload again and returns an independently owned value.
+`ArtifactRef::new::<ConvergedHfArtifact>(&value)` also supports direct borrowed
+publication without staging. Republishing stored HF data streams its NPY files
+without retaining decoded orbital arrays.
+
+The only supported HF representation label is `rustiq-converged-hf-orbitals-v1`.
+
+Orbital arrays are stored as NumPy-compatible NPY files. For RHF, each
+calculation entry contains:
+
+```text
+orbitals/
+├── converged-hf.json
+├── coefficients.npy
+└── energies.npy
+```
+
+For UHF, the two spin channels have separate directories:
+
+```text
+orbitals/
+├── converged-hf.json
+├── coefficients/
+│   ├── alpha.npy
+│   └── beta.npy
+└── energies/
+    ├── alpha.npy
+    └── beta.npy
+```
+
+These paths are relative to `calculations/<id>/` inside the bundle, alongside
+`calculation.json`, `request.json`, and optional `arrays/integrals/ao-eri.npy`.
+`persistence::validate_matching_npy_shapes(alpha_reader, beta_reader)` compares
+the ranks and axis lengths in two NPY headers before loading values. This
+header-only check does not validate dtype, values, or payload integrity.
+
+The JSON metadata references each array by its fixed path, byte size, and SHA-256
+digest. Typed access checks every referenced payload. NPY arrays have no fixed
+byte-size ceiling; readers check their dimensions against the HF record.
+
+The read-only `HfOrbitals` enum carries distinct `RhfOrbitals` and
+`UhfOrbitals` types for shared spatial orbitals and separate alpha/beta channels.
+`UhfOrbitals::channels` uses `Spin<C>` and its shared payload save/load operations.
+Their serialized descriptor layout is unchanged; only RHF and UHF are supported. Coefficients use column-major storage: rows retain the
+original AO order, columns match orbital energies in Hartree, and occupied
+orbitals form a prefix. The number of columns is the retained overlap rank,
+which can be smaller than the AO row count. RHF occupied spatial orbitals carry
+two electrons each; UHF channels carry one electron per occupied orbital.
+
+Run the offline example from a checkout:
+
+```sh
+cargo run -p rustiq-chem-core --example persist_hf --no-default-features
+```
+
+The example writes into a temporary directory and verifies the restored RHF
+coefficients and MP2 correlation energy. The API checks context identity, dimensions, occupations, finite
+values, convergence metadata, and payload integrity on each typed access. These
+checks do not independently establish physical validity or orbital orthonormality.
+`hf_is_compatible` checks context compatibility without verifying the payload.
+Reading the artifact alone does not construct an executable solution. To restore
+one for MP2, the same calculation entry must also contain compatible AO ERIs.
+In Rust, `RustiQData::check::<A>()` checks one typed artifact and returns
+`Ok(false)` when it is absent. `RustiQBundle::check()` returns an
+`ArtifactCheckSummary` with the outcome of every declared artifact.
+
+The CLI `artifact verify` uses `RustiQBundle::check_archive()` to verify the
+archive and report individual artifact failures.
+
+### Restoring a solution for MP2
+
+The public `RestoreFromRustiQ` trait constructs an owned object from a
+`RustiQData` entry. `RustiQData::restore::<T>()` delegates to that trait.
+Converged `RhfSolution`, `UhfSolution`, and `AnyHfSolution` implement it:
+
+```rust,ignore
+use rustiq_core::{persistence::RustiQData, prelude::*};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let data = RustiQData::open("calculation.rustiq")?;
+let hf: RhfSolution = data.restore()?;
+// Equivalent: RhfSolution::restore_from_rustiq(&data)?
+let mp2 = hf.mp2(Mp2Config::default())?;
+println!("MP2 correlation energy: {} Hartree", mp2.correlation_energy);
+# Ok(())
+# }
+```
+
+Use `UhfSolution` for an unrestricted calculation. To let the archive select
+RHF or UHF, use the `resume_mp2` example. From the repository root, create a
+single calculation HF bundle, then run the example with two new file paths:
+
+```sh
+cargo run -- run samples/h2/sto-3g/calculation.toml --artifact h2-hf.rustiq
+cargo run -p rustiq-chem-core --no-default-features --example resume_mp2 -- h2-hf.rustiq h2-mp2.rustiq
+```
+
+The example prints the HF reference and both MP2 energies in Hartree.
+It writes a new bundle with the applied MP2 settings, the archived HF
+reference, the AO integrals, and the source provenance.
+`RustiQBundle::with_calculations` carries the input bundle's provenance into
+the new bundle.
+
+```rust,ignore
+{{#include ../../../crates/rustiq-core/examples/resume_mp2.rs}}
+```
+
+`PostScfMethod` gives each method a reference description, a converged
+solution type, and its own output and error types. Executor selection uses
+the description alone, so a method can decline a reference before the session
+loads scientific data. A method can also choose an execution function specific
+to the reference it accepts.
+
+`PostScfSession` uses the bundle's HF metadata and restores a converged
+`AnyHfSolution` on the first compatible request. It reuses that solution or
+the restoration error on later compatible requests. Method execution errors
+leave the shared reference available. A new HF-based method implements
+`PostScfMethod` with `ResolvedHfMethod` and `AnyHfSolution`, which automatically
+satisfies the session's `PostHfMethod` bound. MP2 requires no changes.
+
+A future reference can use its own description and converged solution type
+with `PostScfMethod`. Running that reference from an archive would also require
+persisted reference metadata, restoration and validation for its scientific
+data, and a caller that connects restoration to executor selection. SCF
+iteration takes place upstream of `ScfSolution`, the generic output model.
+The CLI uses the same session and handles method selection, reporting and bundle
+publication.
+
+Restoration validates the HF artifact, its context, and the compatible AO ERI
+payload. Missing, unsupported, incompatible, or corrupt required artifacts are
+errors; requesting RHF from a UHF entry, or vice versa, also returns an error.
+It does not run SCF or compute missing ERIs. It rebuilds the density from the
+occupied orbitals and recomputes the kinetic and nuclear-attraction integrals
+to reconstruct the energy decomposition. The electron-repulsion component is
+the stored electronic energy minus the reconstructed kinetic and nuclear-attraction
+components. Because final orbital and SCF densities can differ within the
+convergence tolerance, these components can differ from the original summary.
+Original HF energies and convergence diagnostics are retained; execution timings
+are not persisted and are zero in
+the restored summary. These checks trust the persisted convergence record;
+they do not independently certify orbital canonicality or physical validity.
+
+The restored solution owns its scientific data and remains usable after the
+bundle is closed. Restoration does not modify the source. The offline
+`persist_hf` example above saves both artifacts, reopens the bundle, restores
+RHF, and compares the resulting MP2 correlation energy with the original
+solution within `1e-12` Eh. It uses a temporary directory that is removed on
+exit, closes the bundle before MP2, and prints HF total, MP2 correlation, and
+MP2 total energies (HF total plus MP2 correlation). This checks the persistence
+round trip for the bundled H2/STO-3G case, rather than independent scientific
+accuracy. The CLI can restore stored HF explicitly with `--post-scf`. SCF and DIIS
+restart remain future work.
+
+## Export orbitals to Molden
+
+After saving a converged HF calculation to `h2.rustiq`, export it for use in
+software that reads the [Molden format](https://www.theochem.ru.nl/molden/molden_format.html).
+
+```sh
+rustiq artifact export h2.rustiq --format molden --calculation 0 -o h2.molden
+```
+
+Running from a repository checkout, use `cargo run --locked --` in place of
+`rustiq`. The index is zero-based in manifest order, as displayed by
+`artifact inspect`. You can omit it for a single-calculation bundle. For a
+bundle with multiple entries, choose one index per exported file. With
+`-o FILE` or `--output FILE`, RustiQ creates the destination and refuses to
+overwrite an existing file. Add `--force` to replace it. Omit the output option
+to write to standard output. The destination cannot point to the input bundle.
+File output is written to a temporary file beside the destination and
+replaces the destination atomically after writing succeeds.
+
+The exporter uses the saved orbitals, resolved geometry, and effective AO
+basis. It does not need the original basis file or AO ERIs, and it leaves
+the input bundle read-only. If the saved HF orbitals are missing or invalid,
+or the basis cannot be represented, RustiQ reports an error before opening the
+output file. Coordinates are in Bohr and orbital energies are in
+Hartree. Restricted HF writes one set of spatial orbitals with occupation 2
+for each occupied orbital. Unrestricted HF writes alpha and beta orbitals,
+each with occupation 1 for occupied orbitals. In both cases, virtual orbitals
+have occupation 0, and the export includes only orbital columns retained by HF.
+
+Supported shells are Cartesian s through g and real spherical d. The
+exporter checks that the stored AO components can be grouped into contracted
+shells, converts primitive coefficients to the Molden convention, and
+reorders the MO coefficient rows to match. It rejects mixed spherical and
+Cartesian representations of d and higher shells, as well as functions it
+cannot associate with distinct atomic centers. Orbital symmetry labels are
+written as `A` because the bundle does not store point-group assignments.
+The V1 bundle stores normalized AO components. Export therefore reconstructs
+contracted shells from the AO order and primitive patterns. Explicit shell
+metadata could remove this inference in a future format revision.
+
+Rust callers use the same exporter through
+`data.export(ExportFormat::Molden)?.write_to(writer)?`, with `ExportFormat`
+from `rustiq_core::persistence`. Call `export` to validate the selected
+`RustiQData` and load its saved orbitals, then call `write_to` to stream the
+result to any `std::io::Write` destination.
+
 ## Publication and failures
 
 `--artifact` publishes the current requested collection; it does not append to
-the source bundle. A new destination must not exist. An existing destination is
-accepted only when it resolves to the explicit `--reuse` source, in which case
-RustiQ replaces that bundle after producing a complete validated snapshot.
-Other existing destinations are left untouched.
+the source bundle. RustiQ replaces the explicit `--reuse` source when both
+options point to the same bundle. Pass `--force` to replace another existing
+destination. Post-SCF output requires a separate destination from the input
+bundle, even with `--force`.
 
 | Run outcome | Bundle behavior |
 | --- | --- |
@@ -244,3 +583,22 @@ later publication error is reported. See the [CLI reference](../reference/cli.md
 for exact exit and publication behavior and the
 [persistence V1 specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md)
 for the archive contract and the [EZFIO comparison](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio).
+
+
+The generic SCF persistence entry point is `ScfSolution<M, Converged>::to_artifact`,
+available when the method descriptor implements `PersistScf`. Its associated
+`Artifact` selects the versioned storage contract and value type. Each method
+owns its context identity, conversion and artifact validation; the generic layer
+requires no common orbital layout, HF summary, or retained AO integrals.
+RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
+`ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
+
+The generic NPY conversion handles owned nalgebra matrices with static or
+dynamic dimensions. Its expected shape is `(rows, columns)`, and its writer
+preserves both axes in Fortran order. The slice writer used for HF energies
+emits `(n,)` instead.
+
+Nalgebra `Vector` and `RowVector` types additionally accept one-dimensional
+NPY arrays `(n,)`, taking their orientation from the target type. Two-dimensional
+input must match the requested orientation exactly. General matrices, including
+`DMatrix` with one row or column, always require an exact two-dimensional shape.

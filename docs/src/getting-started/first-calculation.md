@@ -1,67 +1,89 @@
 # First H₂ calculation
 
-## Using an installed release
+Run a fixed-geometry Hartree–Fock calculation on neutral H₂ in STO-3G.
+Use the executable from [installation](installation.md). The commands assume
+`rustiq` is on your terminal's command search path (PATH).
 
-The following commands work after installing a release from a GitHub archive,
-Cargo, or Nix. Copy the following geometry into a file named `h2.xyz` in your
-working directory. It is the same geometry used by the checked-in sample:
+## Create the input files
+
+Open a terminal in a directory where you can create files and enter these
+commands one line at a time. The first creates a folder for the calculation.
+The second makes it your working directory.
+
+```sh
+mkdir rustiq-h2
+cd rustiq-h2
+```
+
+In a plain-text editor, save the following as `h2.xyz` in that folder.
+The first line is the atom count, the second is a comment, and each remaining
+line gives an element and three coordinates in Angstrom.
+
+<a id="example-h2-xyz"></a>
 
 ```text
 {{#include ../../../samples/h2/molecule.xyz}}
 ```
 
-The explicit download is needed because `run` does not fetch missing bases
-unless `--auto-download` or `RUSTIQ_AUTO_DOWNLOAD` enables downloading.
-Use `--no-auto-download` to explicitly prevent it. The release archive contains
-neither sample inputs nor basis files. To use an existing local basis file without
-network access, import it with `rustiq basis import /path/to/basis.json`.
-
-Create an input, download STO-3G, and run the calculation:
-
 ```sh
 rustiq init h2.xyz -o calculation.toml
+```
+
+`init` reads the geometry and writes `calculation.toml` beside it. Open that
+file to find the geometry path and the STO-3G basis name. For this input,
+the default charge is zero, `init` determines a singlet from the even
+electron count, and automatic HF selection resolves to RHF. This step
+creates the configuration without calculating energies or downloading a basis.
+
+## Obtain STO-3G and run
+
+With an online build and an internet connection, download STO-3G into
+RustiQ's local basis store. The second command reads the configuration
+and prints the calculation report in your terminal.
+
+```sh
 rustiq basis download sto-3g
 rustiq run calculation.toml
 ```
 
-> [!TIP]
-> With an online-enabled build and network access, you can replace the separate
-> download and run commands
-> with `rustiq run calculation.toml --auto-download` to fetch a missing basis.
+If STO-3G is already installed, you can go directly to `run`. For offline
+use, import a previously obtained Basis Set Exchange JSON file with
+`rustiq basis import /path/to/sto-3g.json` before running the calculation.
 
-## Reproducing the sample configuration without a checkout
+To print the same result as JSON, run:
 
-The checked-in configuration is included directly:
-
-```toml
-{{#include ../../../samples/h2/sto-3g/calculation.toml}}
+```sh
+rustiq run calculation.toml --format json
 ```
 
-You can also copy this configuration without a checkout: save the geometry
-shown above as `molecule.xyz` in a new working directory, create an `inputs`
-directory with `mkdir inputs`, and save the TOML as `inputs/h2.toml`. After
-obtaining STO-3G as described above, run `rustiq run inputs/h2.toml`. The
-`../molecule.xyz` path resolves relative to the runfile directory. This is an
-alternative to the `init` workflow; keep using `calculation.toml` from that
-workflow in subsequent guides.
+## Verify the calculation
 
-## Using the checked-in sample
+Find these lines in the terminal report:
 
-From a source checkout, run these commands from the repository root to import
-the checked-in fixture and run the example without installing RustiQ:
+```text
+SCF converged after 2 iterations.
+Total Energy (including nuclear repulsion): -1.116759 Hartree
+```
+
+The H₂ calculation uses two electrons and two STO-3G basis functions. The
+full-precision total HF energy is approximately −1.116759307506 Hartree, with an absolute smoke-test tolerance
+of 1e-9 Hartree.
+
+The run met the SCF stopping criteria and reported the total HF energy
+in Hartree. The default core-Hamiltonian guess makes this example
+deterministic. Continue with [interpreting the report](output.md) to see
+what you can conclude from the convergence and energy values. If the run
+stops early, see [what to check when a calculation fails](own-molecule.md#when-a-calculation-fails).
+
+## Optional checks for contributors
+
+From the repository root, import the checked-in basis fixture and run
+the checked-in configuration to reproduce the example from source.
 
 ```sh
 cargo run --locked -- basis import tests/data/sto-3g.json
 cargo run --locked -- run samples/h2/sto-3g/calculation.toml
 ```
-
-CLI tests import the same fixture into an isolated store.
-
-## Verifying the calculation
-
-Default input units are Angstrom; resolved coordinates are Bohr. The neutral
-singlet defaults resolve HF `Auto` to RHF. The core-Hamiltonian guess makes
-this example deterministic.
 
 The following verification commands are for users working from a source
 checkout; they are optional when using only the release binary. The existing CLI
@@ -70,11 +92,6 @@ SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.
 
 [CLI test source on GitHub](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
-
-```text
-SCF converged after 2 iterations.
-Total Energy (including nuclear repulsion): -1.116759 Hartree
-```
 
 Run that verification with:
 
@@ -100,11 +117,3 @@ archive alone does not include the reference harness.
 ```sh
 nix run .#pyscf-check -- -k 'h2-sto-3g-rhf and not mp2'
 ```
-
-These checks validate this case, not arbitrary chemistry.
-**Results remain experimental and require independent validation before research use.**
-Continue with [output interpretation](output.md).
-To save and reuse the calculation's AO ERIs, continue with the
-[portable bundle guide](../user-guide/portable-bundles.md).
-
-Explore more calculations and workflows in the [examples index](../user-guide/examples.md).

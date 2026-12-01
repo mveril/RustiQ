@@ -95,18 +95,31 @@ directory-backed ERI cache resolves folder storage internally, and the
 portable `.rustiq` API resolves ZIP/ZIP64 internally rather than exposing a
 generic storage backend. Internal readers load the bounded manifest first and
 open scientific artifacts on demand. `read_eri` validates and decodes the AO ERI
-NPY on first access and keeps the resulting `CompactEri` for subsequent accesses.
+NPY on every access, hashing the same buffered stream while decoding, and returns
+an owned `CompactEri`; decoded values are not retained by `RustiQData`. Reads accept an immutable reference, with ZIP cursor
+access synchronized internally.
 Unknown representations can be copied internally as verified byte streams without
 being decoded.
 
+`set` borrows, validates and immediately serializes the value into a
+`tempfile::TempDir`. Temporary payloads are indexed by artifact name.
+It retains no decoded value and can fail on temporary-storage I/O errors. A
+replacement becomes active only after its payload is written successfully; an
+error leaves the previous artifact available. Temporary storage is removed when
+replaced or when its last owner is dropped. Cloning `RustiQData` copies metadata
+and provenance but shares the source and staged disk payloads. Replacing an
+artifact in one clone leaves the others unchanged. Publication copies staged and
+unchanged source payloads as verified streams with bounded buffers, without
+decoding them. The original source archive is never changed by `set`.
+
 The public scientific API is typed: `set_eri` and `read_eri` operate on
 `CompactEri`. The generic `get::<AoEriArtifact>()` returns
-`Result<Option<&CompactEri>, ArtifactError>`, while
-`set::<AoEriArtifact>(value)` accepts only `CompactEri`; only declared artifact
+`Result<Option<CompactEri>, ArtifactError>`, while
+`set::<AoEriArtifact>(&value)` accepts only `&CompactEri`; only declared artifact
 marker types are accepted. Artifact access reports `ArtifactError`, while NPY
 format failures are represented by `NpyError`; storage, manifest, and persistence
 orchestration errors remain internal. A future known artifact gets its own marker,
-typed field, and accessors in `RustiQData`. NPY parsing and conversion remain
+typed metadata, and accessors in `RustiQData`. NPY parsing and conversion remain
 internal persistence details. Compact ERIs are decoded only with the
 basis-function count from their typed manifest attributes; the NPY length is never
 used to infer that scientific context. Matrix readers accept C and Fortran order
@@ -435,8 +448,9 @@ so reparsing a snapshot cannot change its canonical scientific identity.
 The resolved snapshot supports reconstructing a prepared calculation through
 `RustiQData::prepare_calculation` and rerunning it through `rustiq run FILE.rustiq`.
 These are fresh HF/MP2 executions that reuse compatible stored AO ERIs when
-present and compute them otherwise. Snapshots do not persist HF orbitals,
-partial SCF state, or DIIS history for restart.
+present and compute them otherwise. Optional HF artifacts persist converged
+orbitals through the Rust API, but execution does not yet consume them. Partial
+SCF state and DIIS history are not persisted for restart.
 
 ### Rust API
 
@@ -457,8 +471,8 @@ let entries = prepared_calculations.iter()
 let mut bundle = RustiQBundle::new(entries)?;
 bundle.add_source("batch.ncl", original_source_bytes)?;
 bundle.write("batch.rustiq")?;
-let mut reopened = RustiQBundle::open("batch.rustiq")?;
-for entry in reopened.calculations_mut() {
+let reopened = RustiQBundle::open("batch.rustiq")?;
+for entry in reopened.calculations() {
     println!("{:?}", entry.calculation().expect("portable context").hf_method());
 }
 ```
@@ -469,7 +483,7 @@ so callers cannot silently drop entries. Sources returned by `RustiQData::open`
 are the single bundle's shared provenance. Bundle entries use `bundle.sources()`.
 
 `RustiQData::from_calculation(&PreparedCalculation)` captures requested and resolved inputs
-without executing HF. `set_eri` / `set::<AoEriArtifact>` supply an owned
+without executing HF. `set_eri` / `set::<AoEriArtifact>` borrow a
 `CompactEri` whose dimension matches those inputs. The caller is responsible for
 supplying the ERIs computed for that calculation, rather than unrelated values
 of the same shape.
@@ -481,17 +495,17 @@ use rustiq_core::persistence::{CompactEri, RustiQData};
 let mut data = RustiQData::from_calculation(&prepared)?;
 // Optional: preserve exact source bytes separately from scientific state.
 data.add_source("calculation.toml", original_toml_bytes)?;
-data.set_eri(eri)?;
+data.set_eri(&eri)?;
 data.write("water.rustiq")?;
 
-let mut restored = RustiQData::open("water.rustiq")?;
+let restored = RustiQData::open("water.rustiq")?;
 let context = restored.calculation().expect("portable context");
 println!("{:?}: {} AOs", context.hf_method(), context.basis().len());
 for (name, representation) in restored.artifact_representations() {
     println!("{name}: {representation}");
 }
 if restored.eri_is_compatible(&prepared) {
-    let eri: &CompactEri = restored.read_eri()?;
+    let eri: CompactEri = restored.read_eri()?;
 }
 ```
 
@@ -614,8 +628,29 @@ let mut data = RustiQData::from_calculation(&prepared)?;
 data.write_with_eri("water.rustiq", hf.ao_eri())?;
 ```
 
-The writer borrows the retained AO ERI without cloning or recomputing it.
-`set_eri` remains available when the caller owns the tensor.
+For one publication, prefer `write_with_artifacts`: it streams a slice of typed
+borrowed values into the archive without temporary staging or payload cloning.
+`write_with_eri` is a convenience wrapper for a single borrowed AO ERI. The general
+API accepts one value per logical artifact name; duplicate names are rejected
+before writing. Supplied values replace matching source entries in the output
+only, while the remaining artifacts are copied as verified streams. The source
+data and caller-owned values remain unchanged.
+
+```rust,ignore
+use rustiq_core::persistence::{AoEriArtifact, ArtifactRef};
+
+let artifacts = [ArtifactRef::new::<AoEriArtifact>(hf.ao_eri())];
+data.write_with_artifacts("water.rustiq", &artifacts)?;
+```
+
+Currently the only known artifact marker is `AoEriArtifact`. As additional markers
+are implemented, their borrowed values can be included in the same slice without
+adding a publication method for each combination of artifact types. This API
+publishes one calculation; `RustiQBundle` remains the collection API.
+
+Use `set_eri` or `set` to stage artifacts before a later publication. These setters
+borrow their values too, but require temporary space and a subsequent read during
+publication. They remain useful when collecting or replacing artifacts over time.
 
 ```rust
 // .rustiq -> Calculation
@@ -652,13 +687,20 @@ the same resolver; those representations are not implemented yet.
 
 `CalculationEvent::ArtifactReuse` reports per-artifact reused, missing, or
 incompatible decisions. Its decision type also distinguishes intentionally ignored
-state for future selection policies. Computed and reused values are retained in a
-separate in-memory typed data facade for subsequent executions. Compact ERI clones
-share immutable storage; mutation detaches that storage. Neither ordinary reuse nor
-this memory retention rewrites the source snapshot or stores runtime scratch data.
+state for future selection policies. Execution reads compatible artifacts directly
+from the source without copying them to temporary storage. It never stages newly
+computed artifacts implicitly: repeated executions use the explicitly enabled
+local ERI cache or recompute missing values. Temporary staging belongs only to
+explicit `set` calls. An I/O error while publishing requested output can still
+fail publication, but HF execution does not depend on implicit temporary staging.
+The explicitly enabled ERI disk cache retains its own I/O policy.
+Compact ERI clones within an execution share immutable storage; mutation detaches
+that storage. The source snapshot is never rewritten by execution.
 
 For callers managing portable data explicitly, `take_compatible_eri` checks
-scientific compatibility before returning the tensor. The lower-level
+scientific compatibility before returning the tensor. It takes `&self`, as do
+`get`, `read_eri`, and `RustiQBundle::select_ao_eri`; inspecting or selecting
+artifacts does not require mutable data or mutable bundle entries. The lower-level
 `execute_with_eri` and `run_hf_with_eri` APIs accept a caller-supplied
 `CompactEri` and validate its expected element count, but cannot establish that
 the tensor came from matching geometry, AO ordering, or screening settings. The
@@ -686,7 +728,9 @@ The examples read and write archives in the ignored
 
 `run --artifact PATH` writes the current non-empty calculation collection using
 this V1 format. TOML and single Nickel inputs produce one entry; Nickel batches
-produce one entry per requested calculation. Exact main-input and geometry bytes
+produce one entry per requested calculation. The CLI stores AO ERIs
+for every result and a converged HF artifact when available, including the
+HF reference of a successful MP2 calculation. Exact main-input and geometry bytes
 are optional shared provenance, not scientific compatibility inputs. Imports are
 not recursively captured.
 
@@ -723,3 +767,135 @@ payloads; those checks are deferred until a calculation selects and reads a
 payload. Requested cache and terminal settings are not reconstructed because
 they are frontend policy, absent from the scientific snapshots. The CLI
 reference documents commands and JSON presentation.
+
+
+`RustiQData::check::<A>()` verifies a declared artifact without materializing
+its numerical arrays. `RustiQBundle::check()` reports a result for each
+declared artifact. It records unsupported representations and unknown names
+without reading their payloads. `RustiQBundle::check_archive()` opens an
+archive for verification and reports missing members and size mismatches
+as individual failures for supported artifacts. The CLI exposes these
+results through `artifact verify --format json` and its
+[JSON schema](../schemas/artifact-verification-v1.schema.json).
+
+
+## Converged HF artifact V1
+
+A portable calculation entry may contain `converged_hf`, with representation
+`rustiq-converged-hf-orbitals-v1` and entry-relative path `orbitals/converged-hf.json`.
+Readers accept only this HF representation identifier.
+The normal artifact manifest records its exact byte size and SHA-256 digest;
+`attributes` is an empty object. This optional addition leaves the outer format
+at V1. Existing archives with no HF artifact remain valid.
+
+The UTF-8 JSON object has the following fields, with no unknown fields accepted:
+
+| Field | V1 meaning |
+| --- | --- |
+| `version` | Integer `1`; other versions are rejected by typed access. |
+| `identity` | Lowercase SHA-256 digest of the resolved HF context encoding below. |
+| `basis_dimension`, `effective_rank` | Unsigned 64-bit AO row count and retained MO column count. |
+| `iterations` | Unsigned 64-bit completed SCF iteration count, positive and within the context limit. |
+| `electronic_energy`, `nuclear_repulsion_energy`, `total_energy` | Binary64 HF energies in Hartree. |
+| `delta_energy`, `residual_norm` | Final absolute energy change in Hartree and SCF residual norm; nonnegative and strictly below the resolved convergence threshold. |
+| `linear_dependency_threshold` | Exact overlap rank threshold from the context. |
+| `spin` | RHF: null; UHF: `[s_squared, ideal_s_squared, spin_contamination]`. |
+| `orbitals` | Reference-specific channels described below. |
+
+For RHF, `orbitals` is `{"reference":"rhf","shared":CHANNEL}`. For UHF it is
+`{"reference":"uhf","alpha":CHANNEL,"beta":CHANNEL}`. A channel has exactly
+`coefficients`, `energies`, and `occupied`. In the NPY representation, each
+array field is an object with exactly `path`, `size`, and `digest`, using the
+same byte-size and SHA-256 conventions as artifact manifest entries. Paths are
+entry-relative and fixed by the layout below. Every leaf is size- and digest-checked
+on typed access and when forwarding the artifact to a new bundle. NPY leaves have
+no fixed byte-size ceiling. These references are covered by the HF JSON digest.
+
+Coefficients are a binary64 NPY matrix with shape
+`(basis_dimension, effective_rank)`, retaining original AO row order. Writers
+use Fortran order; readers also support C order. Energies are a one-dimensional
+binary64 NPY array of length `effective_rank`, in Hartree.
+
+RHF stores `orbitals/coefficients.npy` and `orbitals/energies.npy`. UHF stores
+`orbitals/coefficients/alpha.npy`, `orbitals/energies/alpha.npy`, and the matching
+`beta.npy` files in those two directories. The metadata stays at `orbitals/converged-hf.json`.
+
+
+`occupied` is an unsigned 64-bit prefix count: doubly occupied spatial orbitals
+for RHF, singly occupied orbitals per spin for UHF. Unknown reference layouts
+are rejected. All numerical values must be finite. The rank must be positive,
+no greater than the AO count, and large enough for each occupied channel.
+Occupations must match the electron count derived from atomic numbers, charge,
+and multiplicity: RHF has N/2 occupied orbitals, UHF has
+(N + multiplicity - 1)/2 alpha and (N - multiplicity + 1)/2 beta orbitals.
+
+HF context identity V1 is separate from the manifest's AO ERI identity. It is
+SHA-256 of the ASCII domain prefix `rustiq-converged-hf-context-v1` followed by
+one zero byte and the compact JSON serialization of the explicit resolved
+`calculation.json` V1 wire record, with `mp2` set to null. Serialization follows
+wire declaration order: `format`, `version`, `units`, `atoms`, `charge`,
+`multiplicity`, `basis`, `hf`, `mp2`, `ao_eri_computation_version`; nested records
+follow their V1 declaration order. Binary64 values use serde_json's shortest
+round-trip decimal representation (including signed zero). This identity
+includes geometry, effective ordered AO components, charge, multiplicity,
+resolved reference, screening, overlap threshold, convergence threshold,
+iteration limit, DIIS settings, and the resolved guess including random seeds.
+Producer, source paths, presentation, resource budgets, and downstream MP2
+settings are excluded. It identifies compatible inputs, not a unique SCF
+stationary point or a promise of bitwise reproducibility across platforms.
+
+Solutions produced by `PreparedCalculation` retain this identity through typed
+and generic solution conversions. If their context cannot be represented by the
+portable V1 contract, conversion to an HF artifact returns an error. The public
+`ConvergedHf::from_solution` accepts only converged runtime HF solutions; it
+copies orbital arrays and convergence metrics without cloning or retaining the
+AO integral representation. Cloning the artifact shares its immutable backing.
+Use `set::<ConvergedHfArtifact>(&value)` on a matching entry to validate and
+stage the payload on disk. `get::<ConvergedHfArtifact>` returns an independently
+owned value with a reference-specific `HfOrbitals` view. Entry clones share
+stored payloads, and replacement affects only the modified entry.
+`ArtifactRef::new::<ConvergedHfArtifact>(&value)` supports direct publication
+without staging.
+The runnable offline example is `crates/rustiq-core/examples/persist_hf.rs`.
+
+Opening validates the entry context and declared payload size without decoding
+HF. Every typed access checks representation, JSON payload size (maximum 256 MiB),
+SHA-256, JSON version/layout, identity, dimensions, occupations, and convergence
+metadata without retaining the decoded value in the entry. Borrowed values are
+validated before publication. Forwarding stored HF artifacts streams their NPY
+leaves and verifies paths, sizes, and SHA-256 without decoding orbital arrays;
+semantic validation requires the typed getter. Existing AO ERIs are
+preserved independently. Tests in `persistence::data::hf_artifact::tests` cover
+RHF/UHF round trips, rank reduction, open-shell occupations, absent HF, integral
+preservation, invalid metadata, and corrupt payloads. No numerical method or
+energy tolerance is changed by this persistence addition.
+
+These structural checks do not recompute energies, overlap orthonormality,
+canonicality, or physical reliability. `RestoreFromRustiQ` reconstructs converged
+RHF/UHF solutions only when the same entry also supplies compatible AO ERIs.
+`RustiQData::restore::<T>()` delegates to this trait. Restoration validates both
+artifacts and the resolved context, rejects a mismatched requested reference,
+and fails on missing or corrupt data without running SCF or computing ERIs.
+It recomputes one-electron integrals and the occupied-orbital density to recover
+kinetic and nuclear-attraction components; the electron-repulsion component is
+the persisted electronic energy minus these terms. Reconstructed components can
+differ from the original summary because final orbital and SCF densities can
+differ within the convergence tolerance. Persisted HF energies and diagnostics
+are preserved. Unpersisted execution timings are zero. This requires no wire-format change.
+The CLI's `artifact export --format molden` reads the saved HF artifact and
+the resolved context without restoring an executable HF solution. It
+reconstructs representable contracted shells from the effective normalized AO
+components and reorders the orbital coefficient rows for Molden. This requires
+no extra fields in V1 and no AO ERIs. The original shell grouping and
+contraction provenance are still absent. See the
+[portable bundle guide](src/user-guide/portable-bundles.md#export-orbitals-to-molden)
+for supported shells and CLI selection. SCF and DIIS restart remain outside
+the V1 contract.
+
+The generic SCF persistence entry point is `ScfSolution<M, Converged>::to_artifact`,
+available when the method descriptor implements `PersistScf`. Its associated
+`Artifact` selects the versioned storage contract and value type. Each method
+owns its context identity, conversion and artifact validation; the generic layer
+requires no common orbital layout, HF summary, or retained AO integrals.
+RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
+`ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.

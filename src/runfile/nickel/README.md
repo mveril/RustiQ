@@ -51,7 +51,8 @@ Source spans are attached separately after fallible conversion to core types.
 An omitted HF section produces fully resolved HF defaults without source spans.
 
 For file inputs, relative geometry paths are resolved from the directory of the
-top-level input; absolute paths are retained. For stdin, relative paths are
+top-level input; absolute paths retain the host platform semantics. Prefer /
+separators in relative paths for portability. For stdin, relative paths are
 resolved from the current working directory. CLI cache-directory arguments stay
 relative to the caller's working directory. The process directory is never
 changed to resolve resources.
@@ -67,3 +68,7 @@ cargo clippy --offline --workspace --all-targets --all-features -- -D warnings
 
 The accepted `Random` density guess syntax remains unchanged: its distribution
 must be specified explicitly, as before the Nickel migration.
+
+Method-only TOML for `run --post-scf` reuses the MP2 contract in `mp2.ncl`.
+The Post-HF frontend resolves the method table independently of the full
+calculation contract.

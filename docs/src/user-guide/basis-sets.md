@@ -17,8 +17,8 @@ rustiq basis import sto-3g.json
 rustiq basis list
 ```
 
-The import itself is local and needs no network access; you must obtain the
-JSON file separately. On a connected computer, choose a basis and JSON format
+Import works offline. The [scientific tutorials](examples.md#shared-setup)
+provide local STO-3G and 6-31G JSON downloads. On a connected computer, choose a basis and JSON format
 from the [Basis Set Exchange](https://www.basissetexchange.org/), download the
 file, and transfer it to the calculation computer if needed. Then import it
 with the executable command above. In a source checkout, the checked-in STO-3G fixture is
@@ -99,3 +99,16 @@ agreement, basis quality, and physical validity are distinct checks; see
 See the [glossary](../glossary.md) for shared basis vocabulary.
 
 Next: [TOML configuration](configuration.md).
+
+The diagnostic `rustiq::basis::missing_offline` identifies a basis missing from
+the local store when automatic downloads are unavailable or disabled. For TOML
+input, it highlights the requested basis name.
+
+With online support, run `rustiq basis download <basis-name>` or rerun the
+calculation with `--auto-download`. Replace `--no-auto-download` if you used it
+in the original command.
+
+Every build can import a matching Basis Set Exchange JSON file with
+`rustiq basis import <file.json>`. The diagnostic directs offline builds to
+this option. Use `rustiq basis list` to check the names available in the
+local store.

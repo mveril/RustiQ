@@ -70,8 +70,25 @@ Expand-Archive rustiq-chem-<target>.zip -DestinationPath .\rustiq-chem
 
 Open a terminal in the extracted directory and run `./rustiq --help` on Linux
 or macOS, or `.\rustiq.exe --help` in PowerShell. This works without changing
-`PATH`. To run `rustiq` from any directory, add the directory containing
-`rustiq` or `rustiq.exe` to `PATH` and open a new terminal.
+`PATH`. To use `rustiq` from other directories in the same terminal session,
+add the extracted directory to `PATH`.
+
+On Linux or macOS, run this from the extracted directory:
+
+```sh
+export PATH="$PWD:$PATH"
+```
+
+In PowerShell, run this from the extracted directory:
+
+```powershell
+$env:Path = "$PWD;$env:Path"
+```
+
+These `PATH` changes apply only to the current terminal. Repeat the matching
+command in each new terminal, or add the extracted directory to your shell's
+startup configuration for permanent use. Tutorials that run commands from a
+separate working directory assume `rustiq` is on `PATH`.
 
 The Cargo package is named `rustiq-chem`; the executable is named `rustiq` (or
 `rustiq.exe` on Windows).
@@ -85,7 +102,7 @@ for platform prerequisites, but do not follow that page's checkout commands
 unless you intend to contribute.
 
 ```sh
-cargo install --locked rustiq-chem --version '=0.1.0-beta.1'
+cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
 rustiq --help
 ```
 
@@ -140,13 +157,13 @@ PDF export is future work and `--pdf` is not supported.
 
 ## After installation: obtain a basis and run a calculation
 
-Run `rustiq --version` to confirm the installation. Installed release packages
-do not include sample inputs or basis data. With network access, download a
-basis using `rustiq basis download sto-3g`. This command is available in online
-builds and requires network access. To work offline, import a local Basis Set
-Exchange JSON file with `rustiq basis import /path/to/basis.json`; import does
-not access the network. The [first calculation](first-calculation.md) works
-with an archive, Cargo, or Nix installation. See the
+Run `rustiq --version` to confirm the installation. The offline manual in
+a release archive includes the tutorial inputs. With network access and
+an online build, run `rustiq basis download sto-3g` to populate your local
+basis store. For offline use, obtain the Basis Set Exchange JSON in advance
+and run `rustiq basis import /path/to/sto-3g.json`.
+Continue with [the RustiQ workflow](workflow.md), then use
+the installed executable for the [first H₂ calculation](first-calculation.md). See the
 [basis-set guide](../user-guide/basis-sets.md) for basis-data details.
 
 ## Build and install from source

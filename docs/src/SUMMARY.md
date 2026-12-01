@@ -6,12 +6,17 @@
 
 - [Installation](getting-started/installation.md)
   - [Installing with Nix](getting-started/installation-nix.md)
+- [Understanding the RustiQ workflow](getting-started/workflow.md)
 - [First H₂ calculation](getting-started/first-calculation.md)
 - [Interpreting output](getting-started/output.md)
+- [Running your own molecule](getting-started/own-molecule.md)
 
 # User guides
 
 - [Examples](user-guide/examples.md)
+  - [Water — run MP2 from saved RHF orbitals](user-guide/examples/water.md)
+  - [Hydroxyl radical — inspect an unrestricted solution](user-guide/examples/hydroxyl-radical.md)
+  - [Benzene — export molecular orbitals](user-guide/examples/benzene.md)
 
 - [Calculation inputs and execution](user-guide/calculation-inputs.md)
 - [Geometry files and transformations](user-guide/geometry.md)
@@ -20,6 +25,7 @@
 - [Hartree–Fock calculations](user-guide/hartree-fock.md)
 - [MP2 calculations](user-guide/mp2.md)
 - [Nickel studies](user-guide/nickel-studies.md)
+- [Error messages and exit codes](user-guide/diagnostic-codes.md)
 - [JSON output](user-guide/json-output.md)
 - [Portable calculation bundles](user-guide/portable-bundles.md)
 
