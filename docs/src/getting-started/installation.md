@@ -102,7 +102,7 @@ for platform prerequisites, but do not follow that page's checkout commands
 unless you intend to contribute.
 
 ```sh
-cargo install --locked rustiq-chem --version '=0.1.0-beta.1'
+cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
 rustiq --help
 ```
 
@@ -158,12 +158,11 @@ PDF export is future work and `--pdf` is not supported.
 ## After installation: obtain a basis and run a calculation
 
 Run `rustiq --version` to confirm the installation. The offline manual in
-a release archive includes tutorial inputs and
-[downloadable basis JSON](../user-guide/examples.md#shared-setup). Copy the
-inputs and import the basis into your local store. With network access and
-an online build, you can also use `rustiq basis download sto-3g`.
-Use `rustiq basis import /path/to/basis.json` to import a local Basis Set
-Exchange file without networking. Continue with [the RustiQ workflow](workflow.md), then use
+a release archive includes the tutorial inputs. With network access and
+an online build, run `rustiq basis download sto-3g` to populate your local
+basis store. For offline use, obtain the Basis Set Exchange JSON in advance
+and run `rustiq basis import /path/to/sto-3g.json`.
+Continue with [the RustiQ workflow](workflow.md), then use
 the installed executable for the [first H₂ calculation](first-calculation.md). See the
 [basis-set guide](../user-guide/basis-sets.md) for basis-data details.
 
