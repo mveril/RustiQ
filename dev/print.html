@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5b06ab56.js";
+            window.path_to_searchindex_js = "searchindex-02ec2ae5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -359,12 +359,11 @@ and uses the online manual.</p>
 PDF export is future work and <code>--pdf</code> is not supported.</p>
 <h2 id="after-installation-obtain-a-basis-and-run-a-calculation"><a class="header" href="#after-installation-obtain-a-basis-and-run-a-calculation">After installation: obtain a basis and run a calculation</a></h2>
 <p>Run <code>rustiq --version</code> to confirm the installation. The offline manual in
-a release archive includes tutorial inputs and
-<a href="#shared-setup">downloadable basis JSON</a>. Copy the
-inputs and import the basis into your local store. With network access and
-an online build, you can also use <code>rustiq basis download sto-3g</code>.
-Use <code>rustiq basis import /path/to/basis.json</code> to import a local Basis Set
-Exchange file without networking. Continue with <a href="#understanding-the-rustiq-workflow">the RustiQ workflow</a>, then use
+a release archive includes the tutorial inputs. With network access and
+an online build, run <code>rustiq basis download sto-3g</code> to populate your local
+basis store. For offline use, obtain the Basis Set Exchange JSON in advance
+and run <code>rustiq basis import /path/to/sto-3g.json</code>.
+Continue with <a href="#understanding-the-rustiq-workflow">the RustiQ workflow</a>, then use
 the installed executable for the <a href="#first-h₂-calculation">first H₂ calculation</a>. See the
 <a href="#gaussian-basis-sets">basis-set guide</a> for basis-data details.</p>
 <h2 id="build-and-install-from-source"><a class="header" href="#build-and-install-from-source">Build and install from source</a></h2>
@@ -4075,12 +4074,9 @@ normalizes their raw coefficients for the new cases. The upstream
 was checked on 2026-10-21; its BSD redistribution conditions concern software
 and do not resolve separate contributed-data rights. The attribution and
 existing data-license limitation above continue to apply.</p>
-<p>The offline manual offers the same versioned STO-3G and 6-31G JSON snapshots
-as downloads. The book build copies the referenced files from
-<code>tests/data/reference/RustiQ/basis_sets/</code>. The STO-3G snapshot includes H, C,
-and O for the molecular tutorials. The 6-31G snapshot includes H for the
-Nickel study. The files retain their original metadata and carry the
-attribution and data-license limitations described above.</p>
+<p>The snapshots are stored in the repository for reference checks. For tutorial
+setup, download the required basis with an online build or import a Basis Set
+Exchange JSON file obtained in advance.</p>
 <p>The repository also contains byte-identical copies of STO-3G at
 <code>tests/data/sto-3g.json</code> and <code>crates/rustiq-core/tests/data/sto-3g.json</code>. Their
 SHA-256 is <code>db3478afbe34866ed9ee8720e1bf8513d4de16dea22e568e7c1e838fd1231e40</code>.
