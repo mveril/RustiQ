@@ -2,9 +2,15 @@
   "legacy_redirects": true,
   "legacy_source": "current-book-only",
   "development": "dev/",
-  "latest_beta": "v0.1.0-beta.1",
+  "latest_beta": "v0.1.0-beta.2",
   "latest_stable": null,
   "versions": [
+    {
+      "version": "v0.1.0-beta.2",
+      "url": "v0.1.0-beta.2/",
+      "channel": "beta",
+      "commit": "3c72325fc24e4f423fdb9b573702b407659482c7"
+    },
     {
       "version": "v0.1.0-beta.1",
       "url": "v0.1.0-beta.1/",
