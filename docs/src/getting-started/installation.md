@@ -102,7 +102,7 @@ for platform prerequisites, but do not follow that page's checkout commands
 unless you intend to contribute.
 
 ```sh
-cargo install --locked rustiq-chem --version '=0.1.0-beta.1'
+cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
 rustiq --help
 ```
 

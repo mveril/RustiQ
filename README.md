@@ -36,10 +36,10 @@ and [the first H₂ calculation](https://mveril.github.io/RustiQ/getting-started
 Release archives contain the executable and licenses; obtain basis data and
 create calculation inputs as shown in those guides.
 
-To install beta.1 from crates.io, use
-`cargo install --locked rustiq-chem --version '=0.1.0-beta.1'`, or install the
+To install beta.2 from crates.io, use
+`cargo install --locked rustiq-chem --version '=0.1.0-beta.2'`, or install the
 tagged flake’s default package with
-`nix profile install 'github:mveril/RustiQ/v0.1.0-beta.1'`.
+`nix profile install 'github:mveril/RustiQ/v0.1.0-beta.2'`.
 See the installation guide for prerequisites and supported Nix platforms.
 
 To build from source, install Git, Rust through [rustup](https://rustup.rs/), a
