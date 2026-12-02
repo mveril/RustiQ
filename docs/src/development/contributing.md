@@ -128,6 +128,15 @@ dependency locking, feature selection, and tests into one workflow. These
 engineering tools help make assumptions inspectable; they do not establish
 numerical correctness or a performance advantage over other languages.
 
+RHF and UHF use a shared internal SCF driver. It checks convergence, emits
+iteration progress, and counts physical density updates during final
+canonicalization against the same iteration limit. Each model owns its
+density and orbitals and supplies the effective operator, energy, residual,
+and canonical density. The model also handles DIIS and optimal damping during
+its update. Preparation passes the iteration limit and convergence threshold
+to the driver through the calculation, with guess and orthogonalization
+settings consumed during setup.
+
 UHF builds the alpha and beta Fock matrices in one pass over AO pairs. Each
 pair shares the Coulomb contribution from the total density and the integral
 loads, while retaining a separate exchange contribution for each spin density.
