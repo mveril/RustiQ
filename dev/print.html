@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-02ec2ae5.js";
+            window.path_to_searchindex_js = "searchindex-3b31ae05.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -315,7 +315,7 @@ checkout is needed. This builds RustiQ from source and requires Rust and Cargo,
 a C/C++ toolchain, and CMake; see <a href="#install-and-build">manual setup</a>
 for platform prerequisites, but do not follow that page’s checkout commands
 unless you intend to contribute.</p>
-<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.1'
+<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
 rustiq --help
 </code></pre>
 <p>Ensure Cargo’s binary directory is on <code>PATH</code>. Cargo-only installations use the
@@ -4689,6 +4689,13 @@ promoted, a registry publishing failure does not block the binary workflow.
 Neither workflow creates a release from a GitHub Release event; both are
 explicitly dispatched by promotion after a merge into <code>main</code>, and crates.io publication can also be
 started manually for an existing tag.</p>
+<h2 id="beta2-review"><a class="header" href="#beta2-review">Beta.2 review</a></h2>
+<p>Rehearse the integrated candidate after the scientific workflow, diagnostic,
+and onboarding changes have been reviewed. Exercise water HF followed by MP2
+from a saved bundle, along with an OH Molden export. Inspect the archive and
+its checksum and run the executable from a clean directory with an imported
+basis. Use the six-target release rehearsal to verify relocated offline
+manuals and platform archives before promotion.</p>
 <h2 id="binary-releases"><a class="header" href="#binary-releases">Binary releases</a></h2>
 <p>The repository-root <code>dist-workspace.toml</code> pins dist 0.34.0, selects only the
 <code>rustiq-chem</code> CLI package, and lists the six supported targets. Pull requests
