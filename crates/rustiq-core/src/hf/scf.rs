@@ -19,9 +19,10 @@ use super::orthogonalization::OrthogonalizationInfo;
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::DiisAccelerator,
+    scf_driver::{run_iterations, MeanFieldModel, ScfControls, ScfStep},
     scf_energy_details::ScfEnergyDetails,
     scf_iteration::ScfIteration,
-    scf_result::{ScfOutcome, ScfResult, ScfTermination, ScfTimings},
+    scf_result::{ScfOutcome, ScfResult, ScfTimings},
     scf_setup::{prepare_scf_setup, PreparedScfSetup, ScfPreparationError, ScfSetupStep},
 };
 use thiserror::Error;
@@ -43,10 +44,7 @@ where
 pub struct ScfCalculation<'a> {
     pub(crate) molecule: &'a Molecule,
     pub(crate) basis: &'a Basis,
-    /// Maximum number of iterations for SCF convergence.
-    pub(crate) max_iterations: usize,
-    /// Convergence threshold for the energy difference between two successive iterations.
-    pub(crate) convergence_threshold: f64,
+    controls: ScfControls,
     /// Current SCF energy.
     pub(crate) energy: f64,
     /// Molecular Orbital coefficients (matrix).
@@ -139,8 +137,10 @@ impl<'a> ScfCalculation<'a> {
         Self::new_with_prepared(
             molecule,
             basis,
-            max_iterations,
-            convergence_threshold,
+            ScfControls {
+                max_iterations,
+                convergence_threshold,
+            },
             density_guess_builder,
             prepared,
             progress,
@@ -158,8 +158,7 @@ impl<'a> ScfCalculation<'a> {
     pub(crate) fn new_with_prepared<G, F>(
         molecule: &'a Molecule,
         basis: &'a Basis,
-        max_iterations: usize,
-        convergence_threshold: f64,
+        controls: ScfControls,
         density_guess_builder: G,
         prepared: PreparedScfSetup,
         mut progress: F,
@@ -216,8 +215,7 @@ impl<'a> ScfCalculation<'a> {
         Ok(Self {
             molecule,
             basis,
-            max_iterations,
-            convergence_threshold,
+            controls,
             energy: 0.0,
             mo_coefficients,
             orbital_energies,
@@ -279,100 +277,9 @@ impl<'a> ScfCalculation<'a> {
     where
         O: FnMut(&ScfIteration),
     {
-        let mut energy_last = 0.0;
-        let mut termination = ScfTermination::Unconverged;
-        let mut iterations = 0;
-        let mut delta_energy = f64::INFINITY;
         let run_start = Instant::now();
         let iterations_start = Instant::now();
-
-        for i in 0..self.max_iterations {
-            iterations = i + 1;
-
-            // a. Update Fock matrix
-            if i == 0 {
-                self.update_fock_matrix();
-            }
-            // ODA also stabilizes uphill ordinary SCF steps when DIIS has no
-            // usable extrapolation. Never mix the Zero sentinel with N electrons.
-            let previous_state = self
-                .diis
-                .as_ref()
-                .filter(|_| self.density_has_required_population)
-                .map(|_| {
-                    (
-                        self.density_matrix.clone(),
-                        self.fock_matrix.clone(),
-                        self.calculate_total_energy_from_current_fock(),
-                    )
-                });
-            let diis_extrapolated = self.apply_diis_if_enabled();
-
-            // b. Solve Roothaan-Hall equation and update MO coefficients
-            self.solve_roothaan_hall_equation()?;
-
-            // c. Update density matrix
-            self.update_density_matrix();
-
-            // d. Build F(P) for the new density and calculate total energy
-            self.update_residual_norm_and_next_fock();
-
-            self.update_total_energy_from_current_fock();
-            let mut density_matches_orbitals = true;
-            if let Some((previous_density, previous_fock, previous_energy)) = previous_state {
-                let roundoff = 64.0 * f64::EPSILON * previous_energy.abs().max(1.0);
-                if self.energy > previous_energy + roundoff {
-                    // Charge sloshing can raise even an ordinary step's energy.
-                    // For DIIS, first recover the physical-Fock candidate;
-                    // otherwise that candidate is already available.
-                    self.diis
-                        .as_mut()
-                        .expect("DIIS is enabled during energy safeguarding")
-                        .clear();
-                    if diis_extrapolated {
-                        self.fock_matrix = previous_fock.clone();
-                        self.solve_roothaan_hall_equation()?;
-                        self.update_density_matrix();
-                        self.update_residual_norm_and_next_fock();
-                    }
-                    let fraction = self.apply_optimal_damping(&previous_density, &previous_fock)?;
-                    #[allow(
-                        clippy::float_cmp,
-                        reason = "Exactly one marks the undamped endpoint, not approximate numerical convergence"
-                    )]
-                    {
-                        density_matches_orbitals = fraction == 1.0;
-                    }
-                }
-            }
-            ensure_finite_value(self.energy, "SCF electronic energy")?;
-            ensure_finite_value(self.residual_norm, "SCF residual norm")?;
-
-            // e. Check for convergence
-            delta_energy = (self.energy - energy_last).abs();
-            ensure_finite_value(delta_energy, "SCF delta energy")?;
-            let iteration = ScfIteration {
-                iteration: iterations,
-                electronic_energy: self.energy,
-                delta_energy,
-                residual_norm: self.residual_norm,
-            };
-            observer(&iteration);
-
-            if density_matches_orbitals
-                && delta_energy < self.convergence_threshold
-                && self.residual_norm < self.convergence_threshold
-            {
-                termination = ScfTermination::Converged;
-                break;
-            }
-
-            energy_last = self.energy;
-        }
-        if matches!(termination, ScfTermination::Converged) {
-            delta_energy =
-                self.canonicalize_final_fock(delta_energy, &mut iterations, &mut observer)?;
-        }
+        let report = run_iterations(self, self.controls, &mut observer)?;
         self.timings.iterations = iterations_start.elapsed();
 
         // Calculate final energy including nuclear repulsion
@@ -383,12 +290,12 @@ impl<'a> ScfCalculation<'a> {
         self.timings.final_energy_details = final_energy_details_start.elapsed();
         self.timings.total = run_start.elapsed() + self.timings.setup.total;
 
-        Ok(termination.with_result(ScfResult {
-            iterations,
+        Ok(report.termination.with_result(ScfResult {
+            iterations: report.iterations,
             electronic_energy: self.energy,
             nuclear_repulsion_energy: nuclear_repulsion,
             total_energy,
-            delta_energy,
+            delta_energy: report.delta_energy,
             residual_norm: self.residual_norm,
             spin: None,
             energy_details,
@@ -451,51 +358,22 @@ impl<'a> ScfCalculation<'a> {
         Ok(())
     }
 
+    #[cfg(test)]
     fn canonicalize_final_fock<O: FnMut(&ScfIteration)>(
         &mut self,
-        mut delta_energy: f64,
+        delta_energy: f64,
         iterations: &mut usize,
         observer: &mut O,
     ) -> Result<f64, NumericalError> {
-        // Keep F, P, and C mutually consistent.  The main SCF loop leaves
-        // `fock_matrix` as F(P), but its coefficients were obtained from the
-        // preceding Fock matrix.  Diagonalizing F(P) is therefore necessary
-        // for canonical orbitals; if it changes the occupied projector, take
-        // another undamped SCF step before trying again.
-        loop {
-            self.solve_roothaan_hall_equation()?;
-            let canonical_density = self.calculate_density_matrix();
-
-            if (&canonical_density - &self.density_matrix).norm() < self.convergence_threshold
-                && delta_energy < self.convergence_threshold
-                && self.residual_norm < self.convergence_threshold
-            {
-                return Ok(delta_energy);
-            }
-
-            // A diagonalization that only verifies the final orbitals is not an
-            // SCF update. Any further density update uses the shared iteration budget.
-            if *iterations >= self.max_iterations {
-                return Err(NumericalError::FinalizationNotConverged {
-                    max_iterations: self.max_iterations,
-                });
-            }
-            let previous_energy = self.energy;
-            self.density_matrix = canonical_density;
-            self.update_residual_norm_and_next_fock();
-            self.update_total_energy_from_current_fock();
-            ensure_finite_value(self.energy, "SCF electronic energy")?;
-            ensure_finite_value(self.residual_norm, "SCF residual norm")?;
-            delta_energy = (self.energy - previous_energy).abs();
-            ensure_finite_value(delta_energy, "SCF delta energy")?;
-            *iterations += 1;
-            observer(&ScfIteration {
-                iteration: *iterations,
-                electronic_energy: self.energy,
-                delta_energy,
-                residual_norm: self.residual_norm,
-            });
-        }
+        let step = self.metrics(true)?;
+        super::scf_driver::canonicalize(
+            self,
+            self.controls,
+            step,
+            delta_energy,
+            iterations,
+            observer,
+        )
     }
 
     fn update_density_matrix(&mut self) {
@@ -619,6 +497,100 @@ impl<'a> ScfCalculation<'a> {
 
     fn calculate_nuclear_attraction_energy(&self) -> f64 {
         self.density_matrix.dot(&self.v_matrix)
+    }
+}
+
+impl ScfCalculation<'_> {
+    fn metrics(&self, density_matches_orbitals: bool) -> Result<ScfStep, NumericalError> {
+        ensure_finite_value(self.energy, "SCF electronic energy")?;
+        ensure_finite_value(self.residual_norm, "SCF residual norm")?;
+        Ok(ScfStep {
+            electronic_energy: self.energy,
+            residual_norm: self.residual_norm,
+            density_matches_orbitals,
+        })
+    }
+}
+
+impl MeanFieldModel for ScfCalculation<'_> {
+    const DELTA_ENERGY_CONTEXT: &'static str = "SCF delta energy";
+
+    fn initialize_operator(&mut self) {
+        self.update_fock_matrix();
+    }
+
+    fn step(&mut self) -> Result<ScfStep, NumericalError> {
+        // ODA also stabilizes uphill ordinary SCF steps when DIIS has no
+        // usable extrapolation. Never mix the Zero sentinel with N electrons.
+        let previous_state = self
+            .diis
+            .as_ref()
+            .filter(|_| self.density_has_required_population)
+            .map(|_| {
+                (
+                    self.density_matrix.clone(),
+                    self.fock_matrix.clone(),
+                    self.calculate_total_energy_from_current_fock(),
+                )
+            });
+        let diis_extrapolated = self.apply_diis_if_enabled();
+
+        // b. Solve Roothaan-Hall equation and update MO coefficients
+        self.solve_roothaan_hall_equation()?;
+
+        // c. Update density matrix
+        self.update_density_matrix();
+
+        // d. Build F(P) for the new density and calculate total energy
+        self.update_residual_norm_and_next_fock();
+
+        self.update_total_energy_from_current_fock();
+        let mut density_matches_orbitals = true;
+        if let Some((previous_density, previous_fock, previous_energy)) = previous_state {
+            let roundoff = 64.0 * f64::EPSILON * previous_energy.abs().max(1.0);
+            if self.energy > previous_energy + roundoff {
+                // Charge sloshing can raise even an ordinary step's energy.
+                // For DIIS, first recover the physical-Fock candidate;
+                // otherwise that candidate is already available.
+                self.diis
+                    .as_mut()
+                    .expect("DIIS is enabled during energy safeguarding")
+                    .clear();
+                if diis_extrapolated {
+                    self.fock_matrix = previous_fock.clone();
+                    self.solve_roothaan_hall_equation()?;
+                    self.update_density_matrix();
+                    self.update_residual_norm_and_next_fock();
+                }
+                let fraction = self.apply_optimal_damping(&previous_density, &previous_fock)?;
+                #[allow(
+                    clippy::float_cmp,
+                    reason = "Exactly one marks the undamped endpoint, not approximate numerical convergence"
+                )]
+                {
+                    density_matches_orbitals = fraction == 1.0;
+                }
+            }
+        }
+        self.metrics(density_matches_orbitals)
+    }
+
+    type Density = DMatrix<f64>;
+
+    fn canonical_density(&mut self) -> Result<Self::Density, NumericalError> {
+        self.solve_roothaan_hall_equation()?;
+        Ok(self.calculate_density_matrix())
+    }
+
+    fn density_change(&self, candidate: &Self::Density) -> f64 {
+        (candidate - &self.density_matrix).norm()
+    }
+
+    fn accept_density(&mut self, density: Self::Density) -> Result<ScfStep, NumericalError> {
+        self.density_matrix = density;
+        self.update_residual_norm_and_next_fock();
+        self.update_total_energy_from_current_fock();
+        self.metrics(true)
     }
 }
 
@@ -876,7 +848,7 @@ mod tests {
         );
         assert!(!scf.apply_diis_if_enabled());
 
-        scf.max_iterations = 100;
+        scf.controls.max_iterations = 100;
         let recovered = scf.run().unwrap();
         assert!(matches!(recovered, ScfOutcome::Converged(_)));
         assert_abs_diff_eq!(
@@ -1278,7 +1250,7 @@ mod tests {
             .unwrap();
         assert!(!observer.is_empty());
         assert_eq!(iterations, result.summary().iterations + observer.len());
-        assert!(iterations <= scf.max_iterations);
+        assert!(iterations <= scf.controls.max_iterations);
         for (offset, step) in observer.iter().enumerate() {
             assert_eq!(step.iteration, result.summary().iterations + offset + 1);
         }
@@ -1288,7 +1260,7 @@ mod tests {
         assert_eq!(last.residual_norm, scf.residual_norm);
 
         // An exhausted budget may verify orbitals, but cannot update density.
-        scf.max_iterations = iterations;
+        scf.controls.max_iterations = iterations;
         let count = observer.len();
         assert!(matches!(
             scf.canonicalize_final_fock(
@@ -1298,7 +1270,7 @@ mod tests {
             ),
             Err(NumericalError::FinalizationNotConverged { .. })
         ));
-        assert_eq!(iterations, scf.max_iterations);
+        assert_eq!(iterations, scf.controls.max_iterations);
         assert_eq!(observer.len(), count);
     }
 
