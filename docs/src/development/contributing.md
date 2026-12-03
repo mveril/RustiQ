@@ -128,14 +128,36 @@ dependency locking, feature selection, and tests into one workflow. These
 engineering tools help make assumptions inspectable; they do not establish
 numerical correctness or a performance advantage over other languages.
 
-RHF and UHF use a shared internal SCF driver. It checks convergence, emits
-iteration progress, and counts physical density updates during final
-canonicalization against the same iteration limit. Each model owns its
-density and orbitals and supplies the effective operator, energy, residual,
-and canonical density. The model also handles DIIS and optimal damping during
-its update. Preparation passes the iteration limit and convergence threshold
-to the driver through the calculation, with guess and orthogonalization
-settings consumed during setup.
+RHF and UHF use the same internal SCF driver. Each mean-field model
+initializes and updates its effective operator, owns its scientific state,
+and supplies the electronic energy and residual norm of the physical state.
+The driver checks convergence and publishes progress only after validating
+that the energy and its change are finite and the residual norm is finite and
+non-negative. Each model has its own error type, which the driver retains as
+the source of an operation failure. The driver reports invalid metrics and an
+exhausted finalization budget separately. The HF calculation boundary
+translates these errors into the existing numerical diagnostics.
+
+During finalization the model prepares canonical orbitals and occupations
+using the current physical operator. It returns their candidate density and
+measures its distance from the physical density. This distance must be finite
+and non-negative. Verification can finish at the iteration limit if the
+orbital, density, energy, and residual checks pass. Accepting a candidate
+rebuilds the physical operator and counts against the same iteration limit as
+a regular update. Convergence requires the final update to report consistency
+between the physical density and its orbitals and applicable occupations.
+That consistency can include fractional occupations and non-idempotent
+densities.
+
+The driver takes a resolved iteration limit and convergence threshold.
+Preparation handles the initial guess and orthogonalization settings, and
+each HF model makes its own DIIS and optimal damping decisions. The driver
+works with the model's density type and supplied energy and residual. A model
+can therefore define shared orbitals with separate spin densities, canonicalize
+within occupation subspaces, or evaluate a nonlinear energy with a fallible
+operator build. These boundaries accommodate requirements of future ROHF and
+molecular Kohn–Sham implementations. The implemented methods here are RHF and
+UHF.
 
 UHF builds the alpha and beta Fock matrices in one pass over AO pairs. Each
 pair shares the Coulomb contribution from the total density and the integral
