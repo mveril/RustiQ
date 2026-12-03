@@ -7,7 +7,7 @@ use std::time::Instant;
 use crate::{
     config::{validated::DiisSize, DiisConfig},
     eri::{index::PairIndex, CompactEri, EriError},
-    hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
+    hf::numerical_error::{ensure_finite_values, NumericalError},
 };
 use nalgebra::{DMatrix, DVector};
 use rayon::prelude::*;
@@ -279,7 +279,8 @@ impl<'a> ScfCalculation<'a> {
     {
         let run_start = Instant::now();
         let iterations_start = Instant::now();
-        let report = run_iterations(self, self.controls, &mut observer)?;
+        let report = run_iterations(self, self.controls, &mut observer)
+            .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rhf))?;
         self.timings.iterations = iterations_start.elapsed();
 
         // Calculate final energy including nuclear repulsion
@@ -365,7 +366,7 @@ impl<'a> ScfCalculation<'a> {
         iterations: &mut usize,
         observer: &mut O,
     ) -> Result<f64, NumericalError> {
-        let step = self.metrics(true)?;
+        let step = self.metrics(true);
         super::scf_driver::canonicalize(
             self,
             self.controls,
@@ -374,6 +375,7 @@ impl<'a> ScfCalculation<'a> {
             iterations,
             observer,
         )
+        .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rhf))
     }
 
     fn update_density_matrix(&mut self) {
@@ -501,22 +503,21 @@ impl<'a> ScfCalculation<'a> {
 }
 
 impl ScfCalculation<'_> {
-    fn metrics(&self, density_matches_orbitals: bool) -> Result<ScfStep, NumericalError> {
-        ensure_finite_value(self.energy, "SCF electronic energy")?;
-        ensure_finite_value(self.residual_norm, "SCF residual norm")?;
-        Ok(ScfStep {
+    fn metrics(&self, density_matches_orbitals: bool) -> ScfStep {
+        ScfStep {
             electronic_energy: self.energy,
             residual_norm: self.residual_norm,
             density_matches_orbitals,
-        })
+        }
     }
 }
 
 impl MeanFieldModel for ScfCalculation<'_> {
-    const DELTA_ENERGY_CONTEXT: &'static str = "SCF delta energy";
+    type Error = NumericalError;
 
-    fn initialize_operator(&mut self) {
+    fn initialize_operator(&mut self) -> Result<(), Self::Error> {
         self.update_fock_matrix();
+        Ok(())
     }
 
     fn step(&mut self) -> Result<ScfStep, NumericalError> {
@@ -572,7 +573,7 @@ impl MeanFieldModel for ScfCalculation<'_> {
                 }
             }
         }
-        self.metrics(density_matches_orbitals)
+        Ok(self.metrics(density_matches_orbitals))
     }
 
     type Density = DMatrix<f64>;
@@ -590,7 +591,7 @@ impl MeanFieldModel for ScfCalculation<'_> {
         self.density_matrix = density;
         self.update_residual_norm_and_next_fock();
         self.update_total_energy_from_current_fock();
-        self.metrics(true)
+        Ok(self.metrics(true))
     }
 }
 
@@ -1240,10 +1241,11 @@ mod tests {
 
         let mut observer = Vec::new();
         let mut iterations = result.summary().iterations;
-        // Force a refinement even though the preceding calculation converged.
+        // Equality with the threshold requires an update even after convergence.
+        let refinement_delta = scf.controls.convergence_threshold;
         let delta = scf
             .canonicalize_final_fock(
-                f64::INFINITY,
+                refinement_delta,
                 &mut iterations,
                 &mut |iteration: &ScfIteration| observer.push(iteration.clone()),
             )
@@ -1264,7 +1266,7 @@ mod tests {
         let count = observer.len();
         assert!(matches!(
             scf.canonicalize_final_fock(
-                f64::INFINITY,
+                refinement_delta,
                 &mut iterations,
                 &mut |iteration: &ScfIteration| observer.push(iteration.clone())
             ),
