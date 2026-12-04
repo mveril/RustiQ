@@ -393,15 +393,20 @@ compare the cache against independent quadrature, including the series boundary.
 Run `cargo test -p rustiq-chem-core math_utils::boys` and the affected
 [PySCF comparisons](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md) after changing this path.
 
-The `eri_timings` and `mp2_timings` benchmarks use Criterion and require
+The basis construction, `eri_timings`, and `mp2_timings` benchmarks use Criterion and require
 `bench`:
 
 ```sh
 cargo bench --bench mp2_timings --features bench
 cargo bench --bench eri_timings --features bench
+cargo bench --bench basis_construction --features bench
 cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 ```
+
+The basis construction benchmark prepares shells outside timed iterations and
+measures basis construction separately from parsing and integral evaluation.
+It covers spherical shells through angular momentum 10 and benzene/def2-TZVPD.
 
 The MP2 benchmark compares the dense AO-to-MO transformation and correlation
 energy evaluation with the production memory-blocked path on deterministic

@@ -20,6 +20,45 @@ use crate::molecules::Geometry;
 
 type AngularExpansion = Vec<Vec<(Vector3<u8>, f64)>>;
 
+#[cfg(test)]
+#[path = "harmonics_regression.rs"]
+mod harmonics_regression;
+
+const MAX_HARMONIC_ORDER: usize = 2 * super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize;
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "Orders are bounded by twice the supported angular momentum"
+)]
+const fn harmonic_factorials() -> [f64; MAX_HARMONIC_ORDER + 1] {
+    let mut values = [1.0; MAX_HARMONIC_ORDER + 1];
+    let mut n = 1;
+    while n <= MAX_HARMONIC_ORDER {
+        values[n] = values[n - 1] * n as f64;
+        n += 1;
+    }
+    values
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "Orders are bounded by twice the supported angular momentum"
+)]
+const fn harmonic_moments() -> [f64; MAX_HARMONIC_ORDER + 1] {
+    let mut values = [0.0; MAX_HARMONIC_ORDER + 1];
+    // sqrt(pi / 2), rounded to the same f64 as the runtime expression.
+    values[0] = 1.253_314_137_315_500_1;
+    let mut n = 2;
+    while n <= MAX_HARMONIC_ORDER {
+        values[n] = values[n - 2] * ((n - 1) as f64 / 4.0);
+        n += 2;
+    }
+    values
+}
+
+const HARMONIC_FACTORIALS: [f64; MAX_HARMONIC_ORDER + 1] = harmonic_factorials();
+const HARMONIC_MOMENTS: [f64; MAX_HARMONIC_ORDER + 1] = harmonic_moments();
+
 /// Structure representing a contracted Cartesian Gaussian basis set.
 ///
 /// A primitive centered at $\mathbf A$ has the form
@@ -657,17 +696,10 @@ fn generate_angular_momentum_combinations_vector(l: u8) -> Vec<Vector3<u8>> {
 // Negative m selects the imaginary part; positive m selects the real part.
 fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>> {
     fn factorial(n: u8) -> f64 {
-        (1..=n).map(f64::from).product()
+        HARMONIC_FACTORIALS[usize::from(n)]
     }
     fn moment(n: u8) -> f64 {
-        if n % 2 == 1 {
-            return 0.0;
-        }
-        let mut value = (PI / 2.0).sqrt();
-        for k in 1..=n / 2 {
-            value *= f64::from(2 * k - 1) / 4.0;
-        }
-        value
+        HARMONIC_MOMENTS[usize::from(n)]
     }
     if !pure || l <= 1 {
         return generate_angular_momentum_combinations_vector(l)
@@ -693,6 +725,10 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
         ];
     }
     let mut result = Vec::new();
+    // At fixed l, x and y uniquely determine z. Zero marks an unused entry;
+    // Gaussian normalization factors are strictly positive.
+    let mut cartesian_norms = [[0.0; super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
+        super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
     for signed_m in -i16::from(l)..=i16::from(l) {
         let m = u8::try_from(signed_m.unsigned_abs()).expect("magnetic quantum number fits in u8");
         let mut polynomial = std::collections::BTreeMap::<(u8, u8, u8), f64>::new();
@@ -731,11 +767,12 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
                 .into_iter()
                 .filter(|(_, c)| *c != 0.0)
                 .map(|((x, y, z), c)| {
-                    (
-                        Vector3::new(x, y, z),
-                        c / norm
-                            / gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z)),
-                    )
+                    let cartesian_norm = &mut cartesian_norms[usize::from(x)][usize::from(y)];
+                    if *cartesian_norm == 0.0 {
+                        *cartesian_norm =
+                            gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z));
+                    }
+                    (Vector3::new(x, y, z), c / norm / *cartesian_norm)
                 })
                 .collect(),
         );
@@ -948,6 +985,27 @@ mod tests {
     use proptest::prelude::*;
     use std::collections::{HashMap, HashSet};
 
+    #[test]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "Orders are bounded by twice the supported angular momentum"
+    )]
+    fn harmonic_tables_match_runtime_recurrences_bit_for_bit() {
+        for n in 0..=MAX_HARMONIC_ORDER {
+            let factorial: f64 = (1..=n).map(|k| k as f64).product();
+            assert_eq!(HARMONIC_FACTORIALS[n].to_bits(), factorial.to_bits());
+            let mut moment = (PI / 2.0).sqrt();
+            if n % 2 == 1 {
+                moment = 0.0;
+            } else {
+                for k in 1..=n / 2 {
+                    moment *= (2 * k - 1) as f64 / 4.0;
+                }
+            }
+            assert_eq!(HARMONIC_MOMENTS[n].to_bits(), moment.to_bits());
+        }
+    }
+
     fn analytic_diagonal_overlap(components: &[NormalizedComponent]) -> f64 {
         analytic_overlap(components, components)
     }
@@ -1089,6 +1147,36 @@ mod tests {
             assert_eq!(&basis.angular_components[..expected.len()], expected);
             assert_eq!(&basis.angular_components[expected.len()..], expected);
         }
+    }
+
+    #[test]
+    fn spherical_expansions_do_not_depend_on_shell_order_or_radial_data() {
+        let make_shell = |l, exponents, coefficients, center| {
+            Shell::new(
+                exponents,
+                vec![Contraction::new(l, true, coefficients)],
+                center,
+            )
+        };
+        let first = make_shell(3, vec![0.4, 1.1], vec![0.7, 0.3], Point3::origin());
+        let second = make_shell(
+            3,
+            vec![0.2, 1.7],
+            vec![-0.2, 0.8],
+            Point3::new(1.0, -2.0, 3.0),
+        );
+        let other = make_shell(4, vec![0.8], vec![1.0], Point3::origin());
+        let forward = Basis::new(vec![first.clone(), other.clone(), second.clone()]);
+        let reverse = Basis::new(vec![second, other, first]);
+        assert_eq!(forward.angular_components, reverse.angular_components);
+        assert_eq!(
+            &forward.normalized_components[..7],
+            &reverse.normalized_components[16..]
+        );
+        assert_eq!(
+            &forward.normalized_components[16..],
+            &reverse.normalized_components[..7]
+        );
     }
 
     #[test]

@@ -103,6 +103,51 @@ pub mod bench_support {
     use crate::eri::electron_repulsion_ints_timed_with_observer;
     use crate::molecules::Geometry;
 
+    /// Prepared shells for timing basis construction without parsing or I/O.
+    #[derive(Clone)]
+    pub struct BasisBenchInput {
+        shells: Vec<crate::basis::gaussian::shell::Shell>,
+    }
+
+    impl BasisBenchInput {
+        /// Creates one spherical shell for each specified angular momentum.
+        #[must_use]
+        pub fn spherical(angular_momenta: &[u8]) -> Self {
+            use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
+            Self {
+                shells: angular_momenta
+                    .iter()
+                    .map(|&l| {
+                        Shell::new(
+                            vec![0.4, 1.1],
+                            vec![Contraction::new(l, true, vec![0.7, 0.3])],
+                            nalgebra::Point3::origin(),
+                        )
+                    })
+                    .collect(),
+            }
+        }
+
+        /// Extracts prepared shells from a validated molecular basis.
+        ///
+        /// # Errors
+        /// Returns an error if the geometry or basis cannot be loaded.
+        pub fn load(
+            geometry_path: impl AsRef<Path>,
+            basis: &BasisFile,
+        ) -> Result<Self, EriBenchInputError> {
+            let geometry = Geometry::from_path(geometry_path.as_ref())?;
+            Ok(Self {
+                shells: Basis::try_load(basis, &geometry)?.shells,
+            })
+        }
+
+        /// Builds and consumes a basis from the prepared shells.
+        pub fn build(self) {
+            std::hint::black_box(Basis::new(self.shells));
+        }
+    }
+
     /// Builds a compact ERI buffer using the former Vec-then-Arc allocation path.
     ///
     /// # Panics
