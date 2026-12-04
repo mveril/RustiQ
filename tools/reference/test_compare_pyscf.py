@@ -103,6 +103,14 @@ def test_rustiq_matches_pyscf(
         )
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUSTIQ_TEST_HEAVY") != "1",
+    reason="set RUSTIQ_TEST_HEAVY=1 to run the benzene stress comparison",
+)
+def test_benzene_def2_tzvpd_rhf_matches_pyscf(rustiq_env: dict[str, str]) -> None:
+    test_rustiq_matches_pyscf(compare_pyscf.BENZENE_DEF2_TZVPD, rustiq_env)
+
+
 @pytest.mark.parametrize(
     "name", [case.name for case in compare_pyscf.CASES if case.frozen_core_reference]
 )
@@ -125,7 +133,6 @@ def test_workspace_budgets_select_different_blocks(
     tmp_path: Path,
     rustiq_env_without_pyscf: dict[str, str],
 ) -> None:
-    import os
     import re
 
     original = next(case for case in compare_pyscf.CASES if case.name == name)

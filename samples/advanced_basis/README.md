@@ -10,6 +10,7 @@ larger Gaussian basis sets:
 - `samples/ethanol/6-31g/calculation.toml`
 - `samples/ethanol/cc-pvdz/calculation.toml`
 - `samples/benzene/cc-pvdz/calculation.toml`
+- `samples/benzene/def2-tzvpd/calculation.toml`
 
 Run these commands from the repository root. Install the required basis files
 before running them; downloads require the CLI's `online` feature and network
@@ -39,3 +40,5 @@ heavy stress calculation. RustiQ uses compact, symmetry-packed AO ERI storage,
 whose size still grows as the fourth power of the basis dimension. Feasibility
 depends on available memory; these samples do not establish a memory-fit or
 performance guarantee. See the [scientific limitations](../../docs/src/scientific-scope.md).
+
+For benzene/def2-TZVPD, follow the [basis import and sample instructions](../../docs/src/user-guide/basis-sets.md#benzene-with-def2-tzvpd).

@@ -50,17 +50,17 @@ No NIST license is claimed or granted by this repository.
 
 ## Locally stored basis sets
 
-These are the basis-set datasets present in the repository's versioned
-reference store. No other basis-set dataset is listed here. The reference
-store README identifies them as unmodified files downloaded from the [Basis
-Set Exchange (BSE)](https://www.basissetexchange.org/) using RustiQ. Their
-embedded revision metadata is reproduced below.
+The versioned reference store contains unmodified JSON responses from the
+[Basis Set Exchange (BSE)](https://www.basissetexchange.org/). The def2-TZVPD
+response covers hydrogen and carbon. The table records the embedded revision
+metadata.
 
-| Basis set | Local source file | Embedded BSE revision metadata | Foundational reference |
+| Basis set | Local source file | Embedded BSE revision metadata | Source or foundational reference |
 | --- | --- | --- | --- |
 | STO-3G | `tests/data/reference/RustiQ/basis_sets/sto-3g.json` | `Data from Gaussian09`, revision date `2018-06-19`, version `1` | Hehre, Stewart, and Pople, “Self-consistent molecular-orbital methods. I. Use of Gaussian expansions of Slater-type atomic orbitals,” *J. Chem. Phys.* 51, 2657 (1969), [DOI 10.1063/1.1672392](https://doi.org/10.1063/1.1672392). |
 | 6-31G | `tests/data/reference/RustiQ/basis_sets/6-31g.json` | `Data from Gaussian 09/GAMESS`, revision date `2018-06-19`, version `1` | Hehre, Ditchfield, and Pople, “Self-Consistent Molecular Orbital Methods. XII. Further Extensions of Gaussian-Type Basis Sets for Use in Molecular Orbital Studies of Organic Molecules,” *J. Chem. Phys.* 56, 2257 (1972), [DOI 10.1063/1.1677527](https://doi.org/10.1063/1.1677527). |
 | cc-pVDZ | `tests/data/reference/RustiQ/basis_sets/cc-pvdz.json` | `Data from ccRepo/Grant Hill`, revision date `2018-10-03`, version `1` | Dunning, “Gaussian basis sets for use in correlated molecular calculations. I. The atoms boron through neon and hydrogen,” *J. Chem. Phys.* 90, 1007 (1989), [DOI 10.1063/1.456153](https://doi.org/10.1063/1.456153). |
+| def2-TZVPD (H and C) | `tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json` | `Data from Turbomole 7.3`, revision date `2018-09-07`, version `1` | [Basis Set Exchange JSON response](https://www.basissetexchange.org/api/basis/def2-tzvpd/format/json/?elements=1,6). |
 
 The BSE recommends citing its database papers when publishing work that uses
 the exchange: Pritchard et al., [“A New Basis Set Exchange: An Open, Up-to-date

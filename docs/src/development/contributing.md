@@ -610,3 +610,33 @@ interface and does not change default screening. Successful checks establish
 agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.
+
+## Benzene def2-TZVPD reference
+
+From the repository root, build the release binary and opt in to the benzene
+comparison.
+
+```sh
+cargo build --release --locked
+OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=8 \
+  RUSTIQ_TEST_HEAVY=1 RUSTIQ_BIN="$PWD/target/release/rustiq" \
+  uv run --locked pytest tools/reference/test_compare_pyscf.py -k benzene
+```
+
+Both programs use the same checked-in geometry and Basis Set Exchange
+contractions. PySCF independently builds the spherical basis and uses the full
+generalized eigenproblem. Its default absolute overlap cutoff would omit one
+direction that RustiQ retains with its relative cutoff. The sample starts from
+the core Hamiltonian and uses a convergence threshold of `1e-6` for the energy
+change and SCF residual. PySCF uses its MINAO guess, an energy convergence
+threshold of `1e-8` Hartree, and a gradient threshold of `1e-7`. The test requires both
+RHF calculations to converge and retain all 276 basis directions. It compares
+the total RHF energies, including nuclear repulsion, with an absolute tolerance
+of `1e-8` Hartree. The comparison exercises spherical f functions for this
+geometry and basis.
+
+RustiQ converged in 15 iterations to `-230.78423337920350` Hartree, and
+PySCF 2.15.0 converged in 11 iterations to `-230.78423337921848` Hartree. The absolute
+difference was `1.50e-11` Hartree. The RustiQ verification run reused the
+two-electron integrals from an earlier calculation on the same inputs for
+geometry, basis, and screening.

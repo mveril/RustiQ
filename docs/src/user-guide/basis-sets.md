@@ -98,6 +98,23 @@ agreement, basis quality, and physical validity are distinct checks; see
 [scientific scope](../scientific-scope.md).
 See the [glossary](../glossary.md) for shared basis vocabulary.
 
+## Benzene with def2-TZVPD
+
+The benzene example runs restricted Hartree–Fock on the checked-in geometry.
+Its 276 basis functions include 42 spherical f functions on carbon. The
+symmetry-packed two-electron integral array alone uses about 5.4 GiB.
+
+From the repository root, import the hydrogen and carbon basis data and run
+the sample with an optimized build.
+
+```sh
+cargo run --release --locked -- basis import tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json
+cargo run --release --locked -- run samples/benzene/def2-tzvpd/calculation.toml
+```
+
+The [PySCF comparison](../development/contributing.md#benzene-def2-tzvpd-reference)
+checks the converged total RHF energy on the same geometry and basis.
+
 Next: [TOML configuration](configuration.md).
 
 The diagnostic `rustiq::basis::missing_offline` identifies a basis missing from
