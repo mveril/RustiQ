@@ -1062,6 +1062,53 @@ mod tests {
     }
 
     #[test]
+    fn legacy_spherical_d_eri_identity_is_preserved() {
+        let geometry = Geometry::from_source("he.xyz", "1\nHelium\nHe 0 0 0\n").unwrap();
+        let shell = Shell::new(
+            vec![0.4, 1.1],
+            vec![Contraction::new(2, true, vec![0.7, 0.3])],
+            Point3::origin(),
+        );
+        let current = Basis::new(vec![shell.clone()]);
+        let root = 3.0_f64.sqrt() / 2.0;
+        let legacy_components = vec![
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), -0.5),
+                (Vector3::new(0, 2, 0), -0.5),
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), root),
+                (Vector3::new(0, 2, 0), -root),
+            ],
+        ];
+        let shell_ids = vec![0; legacy_components.len()];
+        let shells = vec![shell];
+        let legacy = Basis {
+            normalized_components: build_normalized_components(
+                &shells,
+                &shell_ids,
+                &legacy_components,
+            ),
+            angular_momenta: legacy_components
+                .iter()
+                .map(|components| components[0].0)
+                .collect(),
+            angular_components: legacy_components,
+            shell_ids,
+            shells,
+        };
+        assert_eq!(current.normalized_components, legacy.normalized_components);
+        assert_eq!(
+            crate::persistence::ao_eri_identity(&geometry, &current, None),
+            crate::persistence::ao_eri_identity(&geometry, &legacy, None),
+        );
+    }
+
+    #[test]
     fn spherical_solid_harmonics_have_zero_laplacian() {
         use std::collections::BTreeMap;
         for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {

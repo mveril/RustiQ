@@ -416,3 +416,60 @@ def test_molden_export_matches_pyscf(
     else:
         reference, _, _ = compare_pyscf.pyscf_result(case)
         assert reconstructed == pytest.approx(reference, abs=case.tolerance, rel=0)
+
+
+@pytest.mark.parametrize("l", [3, 4], ids=["f", "g"])
+def test_synthetic_helium_hf_matches_pyscf(l: int, tmp_path: Path) -> None:
+    """Check RHF in an s plus spherical f or g basis on helium."""
+    import json
+    import os
+
+    from pyscf import gto, scf
+
+    basis_name = f"synthetic-he-l{l}"
+    source = json.loads(
+        (
+            compare_pyscf.REPO_ROOT
+            / "tests/data/reference/RustiQ/basis_sets/sto-3g.json"
+        ).read_text()
+    )
+    shell = lambda angular, exponent: {
+        "function_type": "gto_spherical",
+        "region": "",
+        "angular_momentum": [angular],
+        "exponents": [str(exponent)],
+        "coefficients": [["1.0"]],
+    }
+    source["name"] = basis_name
+    source["names"] = [basis_name]
+    source["elements"] = {"2": {"electron_shells": [shell(0, 1.0), shell(l, 0.7)]}}
+    store = tmp_path / "basis"
+    store.mkdir()
+    (store / f"{basis_name}.json").write_text(json.dumps(source))
+    (tmp_path / "helium.xyz").write_text("1\nSynthetic helium\nHe 0 0 0\n")
+    runfile = tmp_path / "calculation.toml"
+    runfile.write_text(
+        f'[basis]\nname = "{basis_name}"\n[molecule]\ngeometry = "helium.xyz"\n'
+        '[method.hf]\nmethod = "Rhf"\nconvergence_threshold = 1e-10\n'
+    )
+    binary = os.environ.get("RUSTIQ_BIN")
+    prefix = [binary] if binary else ["cargo", "run", "--quiet", "--"]
+    env = dict(os.environ, RUSTIQ_DATA_BASIS=str(store), RUSTIQ_AUTO_DOWNLOAD="0")
+    result = json.loads(
+        compare_pyscf.run_command(
+            [*prefix, "run", str(runfile), "--format", "json"], env=env
+        )
+    )
+    hf = result["calculation"]["hf"]
+    mol = gto.M(
+        atom="He 0 0 0",
+        unit="Bohr",
+        basis={"He": [[0, [1.0, 1.0]], [l, [0.7, 1.0]]]},
+        verbose=0,
+    )
+    mf = scf.RHF(mol)
+    mf.conv_tol = 1e-12
+    energy = mf.kernel()
+    assert mf.converged and hf["converged"]
+    assert hf["orthogonalization"]["effective_rank"] == mol.nao == 2 * l + 2
+    assert hf["total_energy"] == pytest.approx(energy, abs=1e-10, rel=0)

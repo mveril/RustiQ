@@ -613,29 +613,35 @@ momenta, extreme exponents, arbitrary geometries, or basis completeness.
 
 ## Synthetic f and g integral comparisons
 
-The reference suite compares single-center helium f and g primitive shells with
+In the PySCF development environment described in the [reference README](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md),
+the reference suite compares single-center helium f and g primitive shells with
 PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
 repulsion integrals with absolute tolerance `10^-10`. It also compares AO
 values at three nonsymmetric points to check real-harmonic order and phases.
 Each shell uses the same exponent in both programs. These symmetric,
 single-center examples do not independently establish behavior for arbitrary
-multicenter geometries or angular momenta above g.
+multicenter geometries or angular momenta above g. Separate synthetic helium
+RHF cases combine one s primitive with one f or g shell and compare converged
+total energies and full overlap rank with PySCF to an absolute tolerance of
+`1e-10` Hartree.
 
 ```sh
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=2 \
-  uv run --locked pytest tools/reference/test_integrals.py -k synthetic
+  pytest tools/reference/test_integrals.py tools/reference/test_compare_pyscf.py -k synthetic
 ```
 
 ## Benzene def2-TZVPD reference
 
-From the repository root, build the release binary and opt in to the benzene
-comparison.
+From the repository root in the PySCF development environment, build the
+release binary and opt in to the benzene comparison. Outside that environment,
+prefix `pytest` with `uv run --locked` after installing uv and its Python
+dependencies as described in the reference README.
 
 ```sh
 cargo build --release --locked
 OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=8 \
   RUSTIQ_TEST_HEAVY=1 RUSTIQ_BIN="$PWD/target/release/rustiq" \
-  uv run --locked pytest tools/reference/test_compare_pyscf.py -k benzene
+  pytest tools/reference/test_compare_pyscf.py -k benzene
 ```
 
 Both programs use the same checked-in geometry and Basis Set Exchange
