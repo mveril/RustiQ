@@ -660,4 +660,6 @@ RustiQ converged in 15 iterations to `-230.78423337920350` Hartree, and
 PySCF 2.15.0 converged in 11 iterations to `-230.78423337921848` Hartree. The absolute
 difference was `1.50e-11` Hartree. The RustiQ verification run reused the
 two-electron integrals from an earlier calculation on the same inputs for
-geometry, basis, and screening.
+geometry, basis, and screening. A separate fresh run of the command above
+passed in 33 minutes 19 seconds on an Intel Core i7-8700, including PySCF and
+artifact writing. Runtime depends on hardware and thread settings.
