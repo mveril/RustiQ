@@ -62,3 +62,51 @@ def test_real_d_phases_and_normalization():
     np.testing.assert_allclose(
         gto.cart2sph(2), scales[:, None] * normalized_monomials, atol=3e-16, rtol=0
     )
+
+
+def test_synthetic_spherical_f_and_g_integrals(tmp_path, monkeypatch):
+    """Compare f and g shells in their common real-harmonic order."""
+    import os
+
+    from compare_pyscf import run_command
+    from pyscf import gto
+
+    monkeypatch.setenv("RUSTIQ_SYNTHETIC_OUTPUT", str(tmp_path))
+    run_command(
+        [
+            "cargo",
+            "test",
+            "-p",
+            "rustiq-chem-core",
+            "--lib",
+            "export_synthetic_spherical_integrals",
+        ],
+        env=dict(os.environ),
+    )
+    for l in (3, 4):
+        mol = gto.M(
+            atom="He 0 0 0",
+            unit="Bohr",
+            basis={"He": [[l, [0.7, 1.0]]]},
+            cart=False,
+            verbose=0,
+        )
+        actual = json.loads((tmp_path / f"l{l}.json").read_text())
+        n = 2 * l + 1
+        for key, operator in (
+            ("S", "int1e_ovlp"),
+            ("T", "int1e_kin"),
+            ("V", "int1e_nuc"),
+        ):
+            reference = mol.intor(operator)
+            np.testing.assert_allclose(
+                np.array(actual[key]).reshape((n, n), order="F"),
+                reference,
+                atol=1e-10,
+                rtol=0,
+                err_msg=f"l={l} {key}",
+            )
+        reference_eri = mol.intor("int2e", aosym="s8")
+        np.testing.assert_allclose(
+            actual["ERI"], reference_eri, atol=1e-10, rtol=0, err_msg=f"l={l} ERI"
+        )

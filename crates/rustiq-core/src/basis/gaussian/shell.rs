@@ -230,6 +230,21 @@ mod tests {
     }
 
     #[test]
+    fn rejects_contractions_beyond_supported_angular_momentum() {
+        for (l, pure) in [
+            (super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM + 1, true),
+            (super::super::MAX_CARTESIAN_ANGULAR_MOMENTUM + 1, false),
+        ] {
+            assert!(Shell::try_new(
+                vec![1.0],
+                vec![Contraction::new(l, pure, vec![1.0])],
+                Point3::origin(),
+            )
+            .is_err());
+        }
+    }
+
+    #[test]
     fn test_shell_renorm() {
         let alpha = vec![0.5, 1.0].into();
         let mut contr = vec![Contraction {

@@ -611,6 +611,20 @@ agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.
 
+## Synthetic f and g integral comparisons
+
+The reference suite compares single-center helium f and g primitive shells with
+PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
+repulsion integrals with absolute tolerance `10^-10`. Each shell uses the
+same exponent and the common real-harmonic order and phases. These symmetric,
+single-center examples do not independently establish behavior for arbitrary
+multicenter geometries or angular momenta above g.
+
+```sh
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=2 \
+  uv run --locked pytest tools/reference/test_integrals.py -k synthetic
+```
+
 ## Benzene def2-TZVPD reference
 
 From the repository root, build the release binary and opt in to the benzene

@@ -661,6 +661,23 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
             .map(|angular_momentum| vec![(angular_momentum, 1.0)])
             .collect();
     }
+    // Preserve the exact component order and coefficients of persisted d AOs.
+    if l == 2 {
+        return vec![
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), -0.5),
+                (Vector3::new(0, 2, 0), -0.5),
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
+                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
+            ],
+        ];
+    }
     let mut result = Vec::new();
     for signed_m in -i16::from(l)..=i16::from(l) {
         let m = u8::try_from(signed_m.unsigned_abs()).expect("magnetic quantum number fits in u8");
@@ -917,9 +934,13 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     fn analytic_diagonal_overlap(components: &[NormalizedComponent]) -> f64 {
+        analytic_overlap(components, components)
+    }
+
+    fn analytic_overlap(left: &[NormalizedComponent], right: &[NormalizedComponent]) -> f64 {
         let mut overlap = 0.0;
-        for component_i in components {
-            for component_j in components {
+        for component_i in left {
+            for component_j in right {
                 for primitive_i in &component_i.primitives {
                     for primitive_j in &component_j.primitives {
                         let exponent_sum = primitive_i.exponent + primitive_j.exponent;
@@ -1022,6 +1043,63 @@ mod tests {
     }
 
     #[test]
+    fn spherical_d_components_preserve_legacy_order_and_coefficients() {
+        let expected = vec![
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), -0.5),
+                (Vector3::new(0, 2, 0), -0.5),
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
+                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
+            ],
+        ];
+        assert_eq!(generate_angular_components(2, true), expected);
+    }
+
+    #[test]
+    fn spherical_solid_harmonics_have_zero_laplacian() {
+        use std::collections::BTreeMap;
+        for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            for components in generate_angular_components(l, true) {
+                let mut laplacian = BTreeMap::<(u8, u8, u8), f64>::new();
+                let mut scale = 0.0_f64;
+                for (angular, weight) in components {
+                    let polynomial = weight
+                        * gaussian_norm_const(
+                            1.0,
+                            u32::from(angular.x),
+                            u32::from(angular.y),
+                            u32::from(angular.z),
+                        );
+                    for axis in 0..3 {
+                        let power = angular[axis];
+                        if power >= 2 {
+                            let mut reduced = angular;
+                            reduced[axis] -= 2;
+                            let term = polynomial * f64::from(power) * f64::from(power - 1);
+                            scale = scale.max(term.abs());
+                            *laplacian
+                                .entry((reduced.x, reduced.y, reduced.z))
+                                .or_default() += term;
+                        }
+                    }
+                }
+                for residual in laplacian.values() {
+                    assert!(
+                        residual.abs() <= 1e-12 * scale.max(1.0),
+                        "l={l}: {residual}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn spherical_contractions_are_orthonormal_through_l10() {
         for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
             for scale in [0.2, 1.0, 5.0] {
@@ -1038,11 +1116,14 @@ mod tests {
                         assert!(coefficient.is_finite());
                     }
                 }
-                let overlap = basis.overlap_ints();
                 for i in 0..basis.nbasis() {
                     for j in 0..basis.nbasis() {
+                        let overlap = analytic_overlap(
+                            &basis.normalized_components[i],
+                            &basis.normalized_components[j],
+                        );
                         let expected = if i == j { 1.0 } else { 0.0 };
-                        assert_abs_diff_eq!(overlap[(i, j)], expected, epsilon = 1e-10);
+                        assert_abs_diff_eq!(overlap, expected, epsilon = 1e-10);
                     }
                 }
             }

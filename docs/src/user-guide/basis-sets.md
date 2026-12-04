@@ -80,6 +80,20 @@ not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
 [`basis.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs).
 
+Spherical s and p functions retain the Cartesian order s and z, y, x. For
+\\(l \\ge 2\\), the real solid harmonics follow magnetic quantum numbers
+\\(m=-l,\\ldots,l\\). Negative values use the imaginary part and positive
+values use the real part, with no Condon–Shortley phase. The d functions are
+ordered xy, yz, z², xz, and x²−y². The implementation uses regular solid
+harmonics expanded in normalized Cartesian Gaussian functions, as described by
+[Schlegel and Frisch](https://doi.org/10.1002/qua.560540202). The angular
+momentum bounds limit the range of polynomial coefficients and integral
+indices handled by this implementation. The limits do not establish numerical
+accuracy for every supported shell or exponent. Independent integral checks cover s, p, and d functions in molecular cases,
+and f and g functions in single-center synthetic cases. The benzene RHF
+comparison exercises f functions in one molecular calculation. Higher shells
+are covered by mathematical checks rather than independent integral comparisons.
+
 During basis construction, RustiQ normalizes each Cartesian primitive using its
 three angular momentum components, then normalizes the contraction for its
 shell. Spherical functions are formed from normalized Cartesian components.
