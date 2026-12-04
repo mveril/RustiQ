@@ -119,10 +119,12 @@ The benzene example runs restricted Hartree–Fock on the checked-in geometry.
 Its 276 basis functions include 42 spherical f functions on carbon. The
 symmetry-packed two-electron integral array alone uses about 5.4 GiB.
 
-From the repository root, import the hydrogen and carbon basis data and run
-the sample with an optimized build.
+From the repository root, use a fresh, isolated basis store to import the
+hydrogen and carbon fixture and run the sample with an optimized build. The
+fixture does not contain the other elements of the full def2-TZVPD basis.
 
 ```sh
+export RUSTIQ_DATA_BASIS="$(mktemp -d)"
 cargo run --release --locked -- basis import tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json
 cargo run --release --locked -- run samples/benzene/def2-tzvpd/calculation.toml
 ```

@@ -43,6 +43,11 @@ impl MoldenBasis {
                     })?
                     .angular_momentum();
                 let l: u32 = angular.into_iter().map(u32::from).sum();
+                if l >= 3 && ao.components().len() > 1 {
+                    return Err(ExportError::UnsupportedBasis(
+                        "spherical f and higher shells are not supported by Molden export".into(),
+                    ));
+                }
                 let cartesian = cartesian_components(l).ok_or_else(|| {
                     ExportError::UnsupportedBasis("angular momentum above g".into())
                 })?;

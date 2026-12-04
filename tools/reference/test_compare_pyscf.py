@@ -424,6 +424,7 @@ def test_synthetic_helium_hf_matches_pyscf(l: int, tmp_path: Path) -> None:
     import json
     import os
 
+    pytest.importorskip("pyscf")
     from pyscf import gto, scf
 
     basis_name = f"synthetic-he-l{l}"

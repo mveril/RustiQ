@@ -545,11 +545,29 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         mp2: None,
         cache_enabled: false,
     },
+    SampleExpectation {
+        path: "benzene/def2-tzvpd/calculation.toml",
+        geometry: "../benzene.xyz",
+        basis: "def2-tzvpd",
+        hf_method: HfMethod::Rhf,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 150,
+        convergence_threshold: 1e-6,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 10,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: None,
+        cache_enabled: false,
+    },
 ];
 
 #[rstest::rstest]
 #[case::anthracene(0)]
 #[case::benzene(1)]
+#[case::benzene_def2_tzvpd(26)]
 #[case::cholesterol(2)]
 #[case::ethanol_6_31g(3)]
 #[case::ethanol_cc_pvdz(4)]
@@ -673,9 +691,7 @@ fn valid_sample_set_matches_baseline_cases() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
     let mut actual_files = Vec::new();
     collect_toml_files(&root, &mut actual_files, &root);
-    actual_files.retain(|path| {
-        path != "invalid_diagnostics.toml" && path != "benzene/def2-tzvpd/calculation.toml"
-    });
+    actual_files.retain(|path| path != "invalid_diagnostics.toml");
     actual_files.sort();
     let mut covered_files: Vec<_> = SAMPLE_EXPECTATIONS
         .iter()

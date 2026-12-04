@@ -269,26 +269,21 @@ impl Basis {
     }
 
     pub(crate) fn new(shells: Vec<Shell>) -> Self {
+        Self::new_with_expansions(shells, &mut std::array::from_fn(|_| None))
+    }
+
+    fn new_with_expansions(shells: Vec<Shell>, expansions: &mut ExpansionCache) -> Self {
         let mut shell_ids = Vec::new();
         let mut angular_momenta = Vec::new();
         let mut angular_components = Vec::new();
         // Shells of the same kind share the angular expansion, independently
         // of their centers, exponents, and contraction coefficients.
-        let mut expansions: [Option<AngularExpansion>;
-            super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1] = std::array::from_fn(|_| None);
 
         for (shell_index, shell) in shells.iter().enumerate() {
             for contraction in &shell.contr {
                 let l = contraction.l;
 
-                let components = if contraction.pure && l >= 3 && usize::from(l) < expansions.len()
-                {
-                    expansions[usize::from(l)]
-                        .get_or_insert_with(|| generate_angular_components(l, true))
-                        .clone()
-                } else {
-                    generate_angular_components(l, contraction.pure)
-                };
+                let components = angular_expansion(l, contraction.pure, expansions);
                 for components in components {
                     shell_ids.push(shell_index);
                     angular_momenta.push(components[0].0);
@@ -318,6 +313,7 @@ impl Basis {
     pub fn try_load(basis_file: &BasisFile, mol: &Geometry) -> Result<Self, BasisError> {
         Self::validate(basis_file, mol)?;
         let mut shells = Vec::new();
+        let mut expansions: ExpansionCache = std::array::from_fn(|_| None);
         for atom in &mol.atoms {
             let element = &atom.element;
             let position = atom.position;
@@ -363,13 +359,14 @@ impl Basis {
                             element.atomic_number(),
                             shell_index,
                             coefficient_group,
+                            &mut expansions,
                         )?;
                         shells.push(shell);
                     }
                 }
             }
         }
-        Ok(Self::new(shells))
+        Ok(Self::new_with_expansions(shells, &mut expansions))
     }
 
     #[allow(
@@ -599,14 +596,28 @@ impl Basis {
     }
 }
 
+type ExpansionCache =
+    [Option<AngularExpansion>; super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
+
+fn angular_expansion(l: u8, pure: bool, cache: &mut ExpansionCache) -> AngularExpansion {
+    if pure && l >= 3 && usize::from(l) < cache.len() {
+        cache[usize::from(l)]
+            .get_or_insert_with(|| generate_angular_components(l, true))
+            .clone()
+    } else {
+        generate_angular_components(l, pure)
+    }
+}
+
 fn validate_normalized_primitives(
     shell: &Shell,
     atomic_number: u32,
     shell_index: usize,
     coefficient_group: usize,
+    expansions: &mut ExpansionCache,
 ) -> Result<(), BasisError> {
     for contraction in &shell.contr {
-        for components in generate_angular_components(contraction.l, contraction.pure) {
+        for components in angular_expansion(contraction.l, contraction.pure, expansions) {
             for (angular, factor) in components {
                 for (exponent_index, (&exponent, &coefficient)) in
                     shell.alpha.iter().zip(contraction.coeff.iter()).enumerate()
