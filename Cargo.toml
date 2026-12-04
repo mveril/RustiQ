@@ -147,6 +147,11 @@ harness = false
 required-features = ["bench"]
 
 [[bench]]
+name = "basis_construction"
+harness = false
+required-features = ["bench"]
+
+[[bench]]
 name = "eri_storage_allocation"
 harness = false
 required-features = ["bench"]

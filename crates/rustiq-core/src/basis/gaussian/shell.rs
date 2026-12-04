@@ -79,7 +79,12 @@ impl Shell {
         contr: &mut [Contraction],
     ) -> Result<DVector<f64>, InvalidContractionNorm> {
         for c in contr.iter_mut() {
-            if c.l > 15
+            if c.l
+                > if c.pure {
+                    super::MAX_SPHERICAL_ANGULAR_MOMENTUM
+                } else {
+                    super::MAX_CARTESIAN_ANGULAR_MOMENTUM
+                }
                 || alpha.len() != c.coeff.len()
                 || alpha.is_empty()
                 || alpha
@@ -221,6 +226,21 @@ mod tests {
                 Point3::origin(),
             ).unwrap();
             prop_assert!((&scaled.contr[0].coeff - &reference.contr[0].coeff).amax() < 1e-13);
+        }
+    }
+
+    #[test]
+    fn rejects_contractions_beyond_supported_angular_momentum() {
+        for (l, pure) in [
+            (super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM + 1, true),
+            (super::super::MAX_CARTESIAN_ANGULAR_MOMENTUM + 1, false),
+        ] {
+            assert!(Shell::try_new(
+                vec![1.0],
+                vec![Contraction::new(l, pure, vec![1.0])],
+                Point3::origin(),
+            )
+            .is_err());
         }
     }
 

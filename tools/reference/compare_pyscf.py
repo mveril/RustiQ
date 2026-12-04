@@ -2,7 +2,7 @@
 """Helpers and reference cases for RustiQ/PySCF pytest comparisons.
 
 The script is intended for development checks, not for the Rust test suite.
-It prepares an isolated store from basis files fetched through RustiQ from BSE.
+It prepares an isolated store from versioned Basis Set Exchange JSON files.
 """
 
 from __future__ import annotations
@@ -40,6 +40,10 @@ class ReferenceCase:
     frozen_orbitals: int = 0
     frozen_core_reference: bool = False
     bse_reference: bool = False
+    full_overlap_rank: bool = False
+    pyscf_guess: str = "1e"
+    pyscf_conv_tol: float | None = None
+    pyscf_conv_tol_grad: float = 1e-10
 
 
 class PyscfMp2Error(RuntimeError):
@@ -362,6 +366,25 @@ CASES += [
     ),
 ]
 
+BENZENE_DEF2_TZVPD = ReferenceCase(
+    name="benzene-def2-tzvpd-rhf",
+    runfile=REPO_ROOT / "samples/benzene/def2-tzvpd/calculation.toml",
+    xyz=REPO_ROOT / "samples/benzene/benzene.xyz",
+    basis="def2-tzvpd",
+    charge=0,
+    spin=0,
+    method="rhf",
+    conv_tol=1e-6,
+    max_cycle=150,
+    tolerance=1e-8,
+    ao_dimension=276,
+    bse_reference=True,
+    full_overlap_rank=True,
+    pyscf_guess="minao",
+    pyscf_conv_tol=1e-8,
+    pyscf_conv_tol_grad=1e-7,
+)
+
 FROZEN_CORE_MEMORY_BUDGETS = ("32 KiB", "512 MiB")
 RUSTIQ_SCHEMA_VERSION = 1
 
@@ -422,7 +445,7 @@ def prepare_rustiq_env() -> dict[str, str]:
     fixture_store = REPO_ROOT / "tests/data/reference/RustiQ/basis_sets"
     basis_store = data_home / "rustiq/basis_sets"
     basis_store.mkdir(parents=True)
-    for basis_name in sorted({case.basis for case in CASES}):
+    for basis_name in sorted({case.basis for case in (*CASES, BENZENE_DEF2_TZVPD)}):
         shutil.copyfile(
             fixture_store / f"{basis_name}.json",
             basis_store / f"{basis_name}.json",
@@ -601,9 +624,13 @@ def pyscf_result(
         raise ValueError(f"Unsupported PySCF method: {case.method}")
 
     if case.bse_reference:
-        mf.conv_tol_grad = 1e-10
-        mf.init_guess = "1e"
-    mf.conv_tol = case.conv_tol
+        mf.conv_tol_grad = case.pyscf_conv_tol_grad
+        mf.init_guess = case.pyscf_guess
+    if case.full_overlap_rank:
+        # PySCF's default absolute overlap cutoff would discard one direction
+        # that RustiQ retains. Use the full generalized eigenproblem.
+        mf.check_linear_dependency = lambda overlap, verbose=None: None
+    mf.conv_tol = case.pyscf_conv_tol or case.conv_tol
     mf.max_cycle = case.max_cycle
     energy = mf.kernel()
     if diagnostics is not None:
@@ -621,6 +648,8 @@ def pyscf_result(
             diagnostics["last_hf_total_energy_status"] = energy_state
     if not mf.converged:
         raise PyscfScfConvergenceError(f"PySCF did not converge for {case.name}.")
+    if case.full_overlap_rank:
+        assert mf.mo_coeff.shape[-1] == case.ao_dimension
     s_squared = float(mf.spin_square()[0]) if case.method == "uhf" else None
     mp2_correlation_energy = None
     if case.mp2:

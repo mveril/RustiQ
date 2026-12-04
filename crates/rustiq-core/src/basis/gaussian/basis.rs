@@ -18,6 +18,47 @@ use crate::basis::basis_file::BasisFile;
 use crate::basis::function_type::FunctionType;
 use crate::molecules::Geometry;
 
+type AngularExpansion = Vec<Vec<(Vector3<u8>, f64)>>;
+
+#[cfg(test)]
+#[path = "harmonics_regression.rs"]
+mod harmonics_regression;
+
+const MAX_HARMONIC_ORDER: usize = 2 * super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize;
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "Orders are bounded by twice the supported angular momentum"
+)]
+const fn harmonic_factorials() -> [f64; MAX_HARMONIC_ORDER + 1] {
+    let mut values = [1.0; MAX_HARMONIC_ORDER + 1];
+    let mut n = 1;
+    while n <= MAX_HARMONIC_ORDER {
+        values[n] = values[n - 1] * n as f64;
+        n += 1;
+    }
+    values
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "Orders are bounded by twice the supported angular momentum"
+)]
+const fn harmonic_moments() -> [f64; MAX_HARMONIC_ORDER + 1] {
+    let mut values = [0.0; MAX_HARMONIC_ORDER + 1];
+    // sqrt(pi / 2), rounded to the same f64 as the runtime expression.
+    values[0] = 1.253_314_137_315_500_1;
+    let mut n = 2;
+    while n <= MAX_HARMONIC_ORDER {
+        values[n] = values[n - 2] * ((n - 1) as f64 / 4.0);
+        n += 2;
+    }
+    values
+}
+
+const HARMONIC_FACTORIALS: [f64; MAX_HARMONIC_ORDER + 1] = harmonic_factorials();
+const HARMONIC_MOMENTS: [f64; MAX_HARMONIC_ORDER + 1] = harmonic_moments();
+
 /// Structure representing a contracted Cartesian Gaussian basis set.
 ///
 /// A primitive centered at $\mathbf A$ has the form
@@ -228,15 +269,22 @@ impl Basis {
     }
 
     pub(crate) fn new(shells: Vec<Shell>) -> Self {
+        Self::new_with_expansions(shells, &mut std::array::from_fn(|_| None))
+    }
+
+    fn new_with_expansions(shells: Vec<Shell>, expansions: &mut ExpansionCache) -> Self {
         let mut shell_ids = Vec::new();
         let mut angular_momenta = Vec::new();
         let mut angular_components = Vec::new();
+        // Shells of the same kind share the angular expansion, independently
+        // of their centers, exponents, and contraction coefficients.
 
         for (shell_index, shell) in shells.iter().enumerate() {
             for contraction in &shell.contr {
                 let l = contraction.l;
 
-                for components in generate_angular_components(l, contraction.pure) {
+                let components = angular_expansion(l, contraction.pure, expansions);
+                for components in components {
                     shell_ids.push(shell_index);
                     angular_momenta.push(components[0].0);
                     angular_components.push(components);
@@ -265,6 +313,7 @@ impl Basis {
     pub fn try_load(basis_file: &BasisFile, mol: &Geometry) -> Result<Self, BasisError> {
         Self::validate(basis_file, mol)?;
         let mut shells = Vec::new();
+        let mut expansions: ExpansionCache = std::array::from_fn(|_| None);
         for atom in &mol.atoms {
             let element = &atom.element;
             let position = atom.position;
@@ -310,13 +359,14 @@ impl Basis {
                             element.atomic_number(),
                             shell_index,
                             coefficient_group,
+                            &mut expansions,
                         )?;
                         shells.push(shell);
                     }
                 }
             }
         }
-        Ok(Self::new(shells))
+        Ok(Self::new_with_expansions(shells, &mut expansions))
     }
 
     #[allow(
@@ -415,9 +465,9 @@ impl Basis {
                 }
                 for &angular_momentum in &shell.angular_momentum {
                     let supported = if shell.function_type == FunctionType::GtoSpherical {
-                        angular_momentum <= 2
+                        angular_momentum <= super::MAX_SPHERICAL_ANGULAR_MOMENTUM
                     } else {
-                        angular_momentum <= 15
+                        angular_momentum <= super::MAX_CARTESIAN_ANGULAR_MOMENTUM
                     };
                     if !supported {
                         return Err(BasisError::UnsupportedAngularMomentum {
@@ -546,14 +596,28 @@ impl Basis {
     }
 }
 
+type ExpansionCache =
+    [Option<AngularExpansion>; super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
+
+fn angular_expansion(l: u8, pure: bool, cache: &mut ExpansionCache) -> AngularExpansion {
+    if pure && l >= 3 && usize::from(l) < cache.len() {
+        cache[usize::from(l)]
+            .get_or_insert_with(|| generate_angular_components(l, true))
+            .clone()
+    } else {
+        generate_angular_components(l, pure)
+    }
+}
+
 fn validate_normalized_primitives(
     shell: &Shell,
     atomic_number: u32,
     shell_index: usize,
     coefficient_group: usize,
+    expansions: &mut ExpansionCache,
 ) -> Result<(), BasisError> {
     for contraction in &shell.contr {
-        for components in generate_angular_components(contraction.l, contraction.pure) {
+        for components in angular_expansion(contraction.l, contraction.pure, expansions) {
             for (angular, factor) in components {
                 for (exponent_index, (&exponent, &coefficient)) in
                     shell.alpha.iter().zip(contraction.coeff.iter()).enumerate()
@@ -639,20 +703,24 @@ fn generate_angular_momentum_combinations_vector(l: u8) -> Vec<Vector3<u8>> {
     combinations
 }
 
-#[allow(
-    clippy::panic,
-    reason = "Basis::try_load rejects spherical angular momentum above 2 before this internal helper is called"
-)]
+// Expand real regular solid harmonics into normalized Cartesian Gaussians.
+// Negative m selects the imaginary part; positive m selects the real part.
 fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>> {
+    fn factorial(n: u8) -> f64 {
+        HARMONIC_FACTORIALS[usize::from(n)]
+    }
+    fn moment(n: u8) -> f64 {
+        HARMONIC_MOMENTS[usize::from(n)]
+    }
     if !pure || l <= 1 {
         return generate_angular_momentum_combinations_vector(l)
             .into_iter()
             .map(|angular_momentum| vec![(angular_momentum, 1.0)])
             .collect();
     }
-
-    match l {
-        2 => vec![
+    // Preserve the exact component order and coefficients of persisted d AOs.
+    if l == 2 {
+        return vec![
             vec![(Vector3::new(1, 1, 0), 1.0)],
             vec![(Vector3::new(0, 1, 1), 1.0)],
             vec![
@@ -665,9 +733,57 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
                 (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
                 (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
             ],
-        ],
-        _ => panic!("Spherical Gaussian functions with l > 2 are not supported yet"),
+        ];
     }
+    let mut result = Vec::new();
+    for signed_m in -i16::from(l)..=i16::from(l) {
+        let m = u8::try_from(signed_m.unsigned_abs()).expect("magnetic quantum number fits in u8");
+        let mut polynomial = std::collections::BTreeMap::<(u8, u8, u8), f64>::new();
+        // Associated Legendre expansion times (x + i y)^m. Overall
+        // phase and scale cancel during normalization; omit Condon–Shortley.
+        for k in 0..=(l - m) / 2 {
+            let prefactor = (-1.0_f64).powi(i32::from(k)) * factorial(2 * l - 2 * k)
+                / (factorial(k) * factorial(l - k) * factorial(l - m - 2 * k));
+            for y in 0..=m {
+                if (signed_m < 0 && y % 2 == 0) || (signed_m >= 0 && y % 2 == 1) {
+                    continue;
+                }
+                let phase = (-1.0_f64).powi(i32::from(y / 2));
+                let binomial = factorial(m) / (factorial(y) * factorial(m - y));
+                for a in 0..=k {
+                    for b in 0..=k - a {
+                        let c = k - a - b;
+                        let coefficient = prefactor * phase * binomial * factorial(k)
+                            / (factorial(a) * factorial(b) * factorial(c));
+                        *polynomial
+                            .entry((m - y + 2 * a, y + 2 * b, l - m - 2 * k + 2 * c))
+                            .or_default() += coefficient;
+                    }
+                }
+            }
+        }
+        let mut norm = 0.0;
+        for (&(x, y, z), &a) in &polynomial {
+            for (&(xx, yy, zz), &b) in &polynomial {
+                norm += a * b * moment(x + xx) * moment(y + yy) * moment(z + zz);
+            }
+        }
+        let norm = norm.sqrt();
+        result.push(
+            polynomial
+                .into_iter()
+                .filter(|(_, c)| *c != 0.0)
+                .map(|((x, y, z), c)| {
+                    (
+                        Vector3::new(x, y, z),
+                        c / norm
+                            / gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z)),
+                    )
+                })
+                .collect(),
+        );
+    }
+    result
 }
 
 pub fn gaussian_norm_const(alpha: f64, l: u32, m: u32, n: u32) -> f64 {
@@ -875,10 +991,35 @@ mod tests {
     use proptest::prelude::*;
     use std::collections::{HashMap, HashSet};
 
+    #[test]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "Orders are bounded by twice the supported angular momentum"
+    )]
+    fn harmonic_tables_match_runtime_recurrences_bit_for_bit() {
+        for n in 0..=MAX_HARMONIC_ORDER {
+            let factorial: f64 = (1..=n).map(|k| k as f64).product();
+            assert_eq!(HARMONIC_FACTORIALS[n].to_bits(), factorial.to_bits());
+            let mut moment = (PI / 2.0).sqrt();
+            if n % 2 == 1 {
+                moment = 0.0;
+            } else {
+                for k in 1..=n / 2 {
+                    moment *= (2 * k - 1) as f64 / 4.0;
+                }
+            }
+            assert_eq!(HARMONIC_MOMENTS[n].to_bits(), moment.to_bits());
+        }
+    }
+
     fn analytic_diagonal_overlap(components: &[NormalizedComponent]) -> f64 {
+        analytic_overlap(components, components)
+    }
+
+    fn analytic_overlap(left: &[NormalizedComponent], right: &[NormalizedComponent]) -> f64 {
         let mut overlap = 0.0;
-        for component_i in components {
-            for component_j in components {
+        for component_i in left {
+            for component_j in right {
                 for primitive_i in &component_i.primitives {
                     for primitive_j in &component_j.primitives {
                         let exponent_sum = primitive_i.exponent + primitive_j.exponent;
@@ -927,7 +1068,7 @@ mod tests {
             let basis = Basis::new(vec![Shell::new(
                 vec![exponents.0, exponents.1, exponents.2],
                 vec![Contraction::new(
-                    l, spherical && l <= 2,
+                    l, spherical && l <= 10,
                     vec![coefficients.0, coefficients.1, coefficients.2],
                 )],
                 Point3::origin(),
@@ -981,8 +1122,188 @@ mod tests {
     }
 
     #[test]
+    fn spherical_d_components_preserve_legacy_order_and_coefficients() {
+        let expected = vec![
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), -0.5),
+                (Vector3::new(0, 2, 0), -0.5),
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
+                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
+            ],
+        ];
+        assert_eq!(generate_angular_components(2, true), expected);
+    }
+
+    #[test]
+    fn repeated_spherical_shells_reuse_identical_angular_expansions() {
+        for l in 3..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            let shell = Shell::new(
+                vec![1.0],
+                vec![Contraction::new(l, true, vec![1.0])],
+                Point3::origin(),
+            );
+            let basis = Basis::new(vec![shell.clone(), shell]);
+            let expected = generate_angular_components(l, true);
+            assert_eq!(&basis.angular_components[..expected.len()], expected);
+            assert_eq!(&basis.angular_components[expected.len()..], expected);
+        }
+    }
+
+    #[test]
+    fn spherical_expansions_do_not_depend_on_shell_order_or_radial_data() {
+        let make_shell = |l, exponents, coefficients, center| {
+            Shell::new(
+                exponents,
+                vec![Contraction::new(l, true, coefficients)],
+                center,
+            )
+        };
+        let first = make_shell(3, vec![0.4, 1.1], vec![0.7, 0.3], Point3::origin());
+        let second = make_shell(
+            3,
+            vec![0.2, 1.7],
+            vec![-0.2, 0.8],
+            Point3::new(1.0, -2.0, 3.0),
+        );
+        let other = make_shell(4, vec![0.8], vec![1.0], Point3::origin());
+        let forward = Basis::new(vec![first.clone(), other.clone(), second.clone()]);
+        let reverse = Basis::new(vec![second, other, first]);
+        assert_eq!(forward.angular_components, reverse.angular_components);
+        assert_eq!(
+            &forward.normalized_components[..7],
+            &reverse.normalized_components[16..]
+        );
+        assert_eq!(
+            &forward.normalized_components[16..],
+            &reverse.normalized_components[..7]
+        );
+    }
+
+    #[test]
+    fn legacy_spherical_d_eri_identity_is_preserved() {
+        let geometry = Geometry::from_source("he.xyz", "1\nHelium\nHe 0 0 0\n").unwrap();
+        let shell = Shell::new(
+            vec![0.4, 1.1],
+            vec![Contraction::new(2, true, vec![0.7, 0.3])],
+            Point3::origin(),
+        );
+        let current = Basis::new(vec![shell.clone()]);
+        let root = 3.0_f64.sqrt() / 2.0;
+        let legacy_components = vec![
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), -0.5),
+                (Vector3::new(0, 2, 0), -0.5),
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
+            vec![
+                (Vector3::new(2, 0, 0), root),
+                (Vector3::new(0, 2, 0), -root),
+            ],
+        ];
+        let shell_ids = vec![0; legacy_components.len()];
+        let shells = vec![shell];
+        let legacy = Basis {
+            normalized_components: build_normalized_components(
+                &shells,
+                &shell_ids,
+                &legacy_components,
+            ),
+            angular_momenta: legacy_components
+                .iter()
+                .map(|components| components[0].0)
+                .collect(),
+            angular_components: legacy_components,
+            shell_ids,
+            shells,
+        };
+        assert_eq!(current.normalized_components, legacy.normalized_components);
+        assert_eq!(
+            crate::persistence::ao_eri_identity(&geometry, &current, None),
+            crate::persistence::ao_eri_identity(&geometry, &legacy, None),
+        );
+    }
+
+    #[test]
+    fn spherical_solid_harmonics_have_zero_laplacian() {
+        use std::collections::BTreeMap;
+        for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            for components in generate_angular_components(l, true) {
+                let mut laplacian = BTreeMap::<(u8, u8, u8), f64>::new();
+                let mut scale = 0.0_f64;
+                for (angular, weight) in components {
+                    let polynomial = weight
+                        * gaussian_norm_const(
+                            1.0,
+                            u32::from(angular.x),
+                            u32::from(angular.y),
+                            u32::from(angular.z),
+                        );
+                    for axis in 0..3 {
+                        let power = angular[axis];
+                        if power >= 2 {
+                            let mut reduced = angular;
+                            reduced[axis] -= 2;
+                            let term = polynomial * f64::from(power) * f64::from(power - 1);
+                            scale = scale.max(term.abs());
+                            *laplacian
+                                .entry((reduced.x, reduced.y, reduced.z))
+                                .or_default() += term;
+                        }
+                    }
+                }
+                for residual in laplacian.values() {
+                    assert!(
+                        residual.abs() <= 1e-12 * scale.max(1.0),
+                        "l={l}: {residual}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spherical_contractions_are_orthonormal_through_l10() {
+        for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            for scale in [0.2, 1.0, 5.0] {
+                let shell = Shell::new(
+                    vec![0.35 * scale, 1.4 * scale, 3.2 * scale],
+                    vec![Contraction::new(l, true, vec![0.6, -0.25, 0.8])],
+                    Point3::origin(),
+                );
+                let basis = Basis::new(vec![shell]);
+                assert_eq!(basis.nbasis(), 2 * usize::from(l) + 1);
+                for components in &basis.angular_components {
+                    for (angular, coefficient) in components {
+                        assert_eq!(angular.x + angular.y + angular.z, l);
+                        assert!(coefficient.is_finite());
+                    }
+                }
+                for i in 0..basis.nbasis() {
+                    for j in 0..basis.nbasis() {
+                        let overlap = analytic_overlap(
+                            &basis.normalized_components[i],
+                            &basis.normalized_components[j],
+                        );
+                        let expected = if i == j { 1.0 } else { 0.0 };
+                        assert_abs_diff_eq!(overlap, expected, epsilon = 1e-10);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn spherical_orbital_types_are_normalized() {
-        for l in 0..=2 {
+        for l in 0..=10 {
             let shell = Shell::new(
                 vec![1.0],
                 vec![Contraction::new(l, true, vec![1.0])],
@@ -1038,8 +1359,8 @@ mod tests {
     }
 
     #[test]
-    fn single_spd_primitives_have_unit_integral_overlap() {
-        for l in 0..=2 {
+    fn single_primitives_have_unit_integral_overlap() {
+        for l in 0..=10 {
             let shell = Shell::new(
                 vec![0.73],
                 vec![Contraction::new(l, false, vec![1.0])],
@@ -1262,13 +1583,13 @@ mod tests {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let shell = &mut basis_file.elements.get_mut(&1).unwrap().electron_shells[0];
         shell.function_type = FunctionType::GtoSpherical;
-        shell.angular_momentum = vec![3];
+        shell.angular_momentum = vec![11];
 
         assert!(matches!(
             Basis::try_load(&basis_file, &hydrogen_geometry()),
             Err(BasisError::UnsupportedAngularMomentum {
                 atomic_number: 1,
-                angular_momentum: 3,
+                angular_momentum: 11,
                 ..
             })
         ));
@@ -1280,7 +1601,7 @@ mod tests {
         let mut other_basis_file = test_utils::load_minimal_basis_file();
         let mut unused_element = other_basis_file.elements.remove(&1).unwrap();
         unused_element.electron_shells[0].function_type = FunctionType::GtoSpherical;
-        unused_element.electron_shells[0].angular_momentum = vec![3];
+        unused_element.electron_shells[0].angular_momentum = vec![11];
         basis_file.elements.insert(29, unused_element);
 
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
@@ -1325,33 +1646,27 @@ mod tests {
         let basis = Basis::new(vec![shell]);
 
         assert_eq!(basis.nbasis(), 5);
-        assert_eq!(
-            basis.angular_components[0],
-            vec![(Vector3::new(1, 1, 0), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[1],
-            vec![(Vector3::new(0, 1, 1), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[2],
+        let expected = [
+            vec![(Vector3::new(1, 1, 0), 1.0)],
+            vec![(Vector3::new(0, 1, 1), 1.0)],
             vec![
                 (Vector3::new(2, 0, 0), -0.5),
                 (Vector3::new(0, 2, 0), -0.5),
-                (Vector3::new(0, 0, 2), 1.0)
-            ]
-        );
-        assert_eq!(
-            basis.angular_components[3],
-            vec![(Vector3::new(1, 0, 1), 1.0)]
-        );
-        assert_eq!(
-            basis.angular_components[4],
+                (Vector3::new(0, 0, 2), 1.0),
+            ],
+            vec![(Vector3::new(1, 0, 1), 1.0)],
             vec![
                 (Vector3::new(2, 0, 0), 3.0_f64.sqrt() / 2.0),
-                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0)
-            ]
-        );
+                (Vector3::new(0, 2, 0), -3.0_f64.sqrt() / 2.0),
+            ],
+        ];
+        for (actual, expected) in basis.angular_components.iter().zip(expected) {
+            assert_eq!(actual.len(), expected.len());
+            for (powers, coefficient) in expected {
+                let actual = actual.iter().find(|(p, _)| *p == powers).unwrap().1;
+                assert_abs_diff_eq!(actual, coefficient, epsilon = 1e-14);
+            }
+        }
     }
 
     #[test]

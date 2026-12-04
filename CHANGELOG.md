@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Real spherical Gaussian functions through angular momentum 10. Cartesian
+  Gaussian shells remain supported through angular momentum 15.
+
 ## [0.1.0-beta.2] - 2026-12-01
 
 ### Added

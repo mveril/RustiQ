@@ -29,7 +29,7 @@ potential accuracy cost; setting it to zero disables Schwarz screening.
 The authoritative default is in the [Nickel schema](reference/index.md).
 
 Gaussian Cartesian and spherical functions are implemented, including spherical
-d functions. Spherical angular momentum above d and effective core potentials
+functions through angular momentum 10. Higher spherical angular momentum and effective core potentials
 (ECPs) are rejected by the current basis loader. The relevant implementation
 is linked below for inspection.
 

@@ -162,3 +162,44 @@ fn export_integral_validation(
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn export_synthetic_spherical_integrals() {
+    use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
+    use nalgebra::Point3;
+    let Some(directory) = std::env::var_os("RUSTIQ_SYNTHETIC_OUTPUT") else {
+        return;
+    };
+    let geometry = Geometry::new(
+        "Synthetic helium".into(),
+        vec![crate::molecules::Atom::new(
+            crate::Element::He,
+            Point3::origin(),
+        )],
+    );
+    let molecule = Molecule::try_new(geometry, Units::Bohr, 0, NonZeroU8::MIN).unwrap();
+    let center = Point3::origin();
+    for l in [3_u8, 4] {
+        let basis = Basis::new(vec![Shell::new(
+            vec![0.7],
+            vec![Contraction::new(l, true, vec![1.0])],
+            center,
+        )]);
+        let s = basis.overlap_ints();
+        let t = basis.kinetic_ints();
+        let v = nucl_attraction_ints(molecule.geometry(), &basis);
+        let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        let components: Vec<_> = basis.normalized_components.iter().map(|ao| {
+            ao.iter().map(|component| {
+                json!({"angular": [component.angular_momentum.x, component.angular_momentum.y, component.angular_momentum.z],
+                    "primitives": component.primitives.iter().map(|p| [p.exponent, p.coefficient]).collect::<Vec<_>>()})
+            }).collect::<Vec<_>>()
+        }).collect();
+        let result = json!({"S": s.as_slice(), "T": t.as_slice(), "V": v.as_slice(), "ERI": eri.ordered_values(), "components": components});
+        std::fs::write(
+            Path::new(&directory).join(format!("l{l}.json")),
+            serde_json::to_vec(&result).unwrap(),
+        )
+        .unwrap();
+    }
+}
