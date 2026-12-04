@@ -18,6 +18,8 @@ use crate::basis::basis_file::BasisFile;
 use crate::basis::function_type::FunctionType;
 use crate::molecules::Geometry;
 
+type AngularExpansion = Vec<Vec<(Vector3<u8>, f64)>>;
+
 /// Structure representing a contracted Cartesian Gaussian basis set.
 ///
 /// A primitive centered at $\mathbf A$ has the form
@@ -231,12 +233,24 @@ impl Basis {
         let mut shell_ids = Vec::new();
         let mut angular_momenta = Vec::new();
         let mut angular_components = Vec::new();
+        // Shells of the same kind share the angular expansion, independently
+        // of their centers, exponents, and contraction coefficients.
+        let mut expansions: [Option<AngularExpansion>;
+            super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1] = std::array::from_fn(|_| None);
 
         for (shell_index, shell) in shells.iter().enumerate() {
             for contraction in &shell.contr {
                 let l = contraction.l;
 
-                for components in generate_angular_components(l, contraction.pure) {
+                let components = if contraction.pure && l >= 3 && usize::from(l) < expansions.len()
+                {
+                    expansions[usize::from(l)]
+                        .get_or_insert_with(|| generate_angular_components(l, true))
+                        .clone()
+                } else {
+                    generate_angular_components(l, contraction.pure)
+                };
+                for components in components {
                     shell_ids.push(shell_index);
                     angular_momenta.push(components[0].0);
                     angular_components.push(components);
@@ -711,6 +725,7 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
                 norm += a * b * moment(x + xx) * moment(y + yy) * moment(z + zz);
             }
         }
+        let norm = norm.sqrt();
         result.push(
             polynomial
                 .into_iter()
@@ -718,7 +733,7 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
                 .map(|((x, y, z), c)| {
                     (
                         Vector3::new(x, y, z),
-                        c / norm.sqrt()
+                        c / norm
                             / gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z)),
                     )
                 })
@@ -1059,6 +1074,21 @@ mod tests {
             ],
         ];
         assert_eq!(generate_angular_components(2, true), expected);
+    }
+
+    #[test]
+    fn repeated_spherical_shells_reuse_identical_angular_expansions() {
+        for l in 3..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            let shell = Shell::new(
+                vec![1.0],
+                vec![Contraction::new(l, true, vec![1.0])],
+                Point3::origin(),
+            );
+            let basis = Basis::new(vec![shell.clone(), shell]);
+            let expected = generate_angular_components(l, true);
+            assert_eq!(&basis.angular_components[..expected.len()], expected);
+            assert_eq!(&basis.angular_components[expected.len()..], expected);
+        }
     }
 
     #[test]
