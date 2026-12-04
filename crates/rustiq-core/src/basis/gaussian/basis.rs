@@ -415,9 +415,9 @@ impl Basis {
                 }
                 for &angular_momentum in &shell.angular_momentum {
                     let supported = if shell.function_type == FunctionType::GtoSpherical {
-                        angular_momentum <= 10
+                        angular_momentum <= super::MAX_SPHERICAL_ANGULAR_MOMENTUM
                     } else {
-                        angular_momentum <= 15
+                        angular_momentum <= super::MAX_CARTESIAN_ANGULAR_MOMENTUM
                     };
                     if !supported {
                         return Err(BasisError::UnsupportedAngularMomentum {
@@ -1022,6 +1022,34 @@ mod tests {
     }
 
     #[test]
+    fn spherical_contractions_are_orthonormal_through_l10() {
+        for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
+            for scale in [0.2, 1.0, 5.0] {
+                let shell = Shell::new(
+                    vec![0.35 * scale, 1.4 * scale, 3.2 * scale],
+                    vec![Contraction::new(l, true, vec![0.6, -0.25, 0.8])],
+                    Point3::origin(),
+                );
+                let basis = Basis::new(vec![shell]);
+                assert_eq!(basis.nbasis(), 2 * usize::from(l) + 1);
+                for components in &basis.angular_components {
+                    for (angular, coefficient) in components {
+                        assert_eq!(angular.x + angular.y + angular.z, l);
+                        assert!(coefficient.is_finite());
+                    }
+                }
+                let overlap = basis.overlap_ints();
+                for i in 0..basis.nbasis() {
+                    for j in 0..basis.nbasis() {
+                        let expected = if i == j { 1.0 } else { 0.0 };
+                        assert_abs_diff_eq!(overlap[(i, j)], expected, epsilon = 1e-10);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn spherical_orbital_types_are_normalized() {
         for l in 0..=10 {
             let shell = Shell::new(
@@ -1079,7 +1107,7 @@ mod tests {
     }
 
     #[test]
-    fn single_spd_primitives_have_unit_integral_overlap() {
+    fn single_primitives_have_unit_integral_overlap() {
         for l in 0..=10 {
             let shell = Shell::new(
                 vec![0.73],

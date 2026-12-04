@@ -79,7 +79,12 @@ impl Shell {
         contr: &mut [Contraction],
     ) -> Result<DVector<f64>, InvalidContractionNorm> {
         for c in contr.iter_mut() {
-            if c.l > 15
+            if c.l
+                > if c.pure {
+                    super::MAX_SPHERICAL_ANGULAR_MOMENTUM
+                } else {
+                    super::MAX_CARTESIAN_ANGULAR_MOMENTUM
+                }
                 || alpha.len() != c.coeff.len()
                 || alpha.is_empty()
                 || alpha
