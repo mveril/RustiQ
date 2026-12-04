@@ -189,7 +189,13 @@ fn export_synthetic_spherical_integrals() {
         let t = basis.kinetic_ints();
         let v = nucl_attraction_ints(molecule.geometry(), &basis);
         let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
-        let result = json!({"S": s.as_slice(), "T": t.as_slice(), "V": v.as_slice(), "ERI": eri.ordered_values()});
+        let components: Vec<_> = basis.normalized_components.iter().map(|ao| {
+            ao.iter().map(|component| {
+                json!({"angular": [component.angular_momentum.x, component.angular_momentum.y, component.angular_momentum.z],
+                    "primitives": component.primitives.iter().map(|p| [p.exponent, p.coefficient]).collect::<Vec<_>>()})
+            }).collect::<Vec<_>>()
+        }).collect();
+        let result = json!({"S": s.as_slice(), "T": t.as_slice(), "V": v.as_slice(), "ERI": eri.ordered_values(), "components": components});
         std::fs::write(
             Path::new(&directory).join(format!("l{l}.json")),
             serde_json::to_vec(&result).unwrap(),

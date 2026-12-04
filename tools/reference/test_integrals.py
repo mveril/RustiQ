@@ -106,6 +106,25 @@ def test_synthetic_spherical_f_and_g_integrals(tmp_path, monkeypatch):
                 rtol=0,
                 err_msg=f"l={l} {key}",
             )
+        points = np.array([[0.3, -0.5, 0.7], [-0.8, 0.4, 0.2], [0.6, 0.9, -0.4]])
+        values = np.zeros((len(points), n))
+        for ao_index, components in enumerate(actual["components"]):
+            for component in components:
+                angular = component["angular"]
+                polynomial = np.prod(points**angular, axis=1)
+                for exponent, coefficient in component["primitives"]:
+                    values[:, ao_index] += (
+                        coefficient
+                        * polynomial
+                        * np.exp(-exponent * np.sum(points**2, axis=1))
+                    )
+        np.testing.assert_allclose(
+            values,
+            mol.eval_gto("GTOval_sph", points),
+            atol=1e-10,
+            rtol=0,
+            err_msg=f"l={l} AO phases",
+        )
         reference_eri = mol.intor("int2e", aosym="s8")
         np.testing.assert_allclose(
             actual["ERI"], reference_eri, atol=1e-10, rtol=0, err_msg=f"l={l} ERI"

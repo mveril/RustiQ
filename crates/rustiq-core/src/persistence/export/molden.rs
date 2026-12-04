@@ -289,3 +289,38 @@ fn cartesian_components(l: u32) -> Option<&'static [Angular]> {
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        basis::BasisFile, calculation::CalculationBuilder, molecules::Geometry,
+        persistence::RustiQData,
+    };
+    use serde_json::json;
+
+    #[test]
+    fn rejects_spherical_f_and_g_shells() {
+        let source = include_bytes!("../../../tests/data/sto-3g.json");
+        for l in [3, 4] {
+            let mut basis: serde_json::Value = serde_json::from_slice(source).unwrap();
+            basis["elements"]["1"]["electron_shells"] = json!([{
+                "function_type": "gto_spherical",
+                "region": "",
+                "angular_momentum": [l],
+                "exponents": ["0.7"],
+                "coefficients": [["1.0"]]
+            }]);
+            let basis: BasisFile = serde_json::from_value(basis).unwrap();
+            let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 0 0 1.4\n").unwrap();
+            let prepared = CalculationBuilder::new(&geometry, &basis)
+                .prepare()
+                .unwrap();
+            let data = RustiQData::from_calculation(&prepared).unwrap();
+            assert!(
+                matches!(MoldenBasis::from_context(data.calculation().unwrap()),
+                Err(ExportError::UnsupportedBasis(message)) if message == "spherical f and higher shells are not supported by Molden export")
+            );
+        }
+    }
+}

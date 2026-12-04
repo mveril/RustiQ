@@ -615,8 +615,9 @@ momenta, extreme exponents, arbitrary geometries, or basis completeness.
 
 The reference suite compares single-center helium f and g primitive shells with
 PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
-repulsion integrals with absolute tolerance `10^-10`. Each shell uses the
-same exponent and the common real-harmonic order and phases. These symmetric,
+repulsion integrals with absolute tolerance `10^-10`. It also compares AO
+values at three nonsymmetric points to check real-harmonic order and phases.
+Each shell uses the same exponent in both programs. These symmetric,
 single-center examples do not independently establish behavior for arbitrary
 multicenter geometries or angular momenta above g.
 
