@@ -725,10 +725,6 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
         ];
     }
     let mut result = Vec::new();
-    // At fixed l, x and y uniquely determine z. Zero marks an unused entry;
-    // Gaussian normalization factors are strictly positive.
-    let mut cartesian_norms = [[0.0; super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
-        super::MAX_SPHERICAL_ANGULAR_MOMENTUM as usize + 1];
     for signed_m in -i16::from(l)..=i16::from(l) {
         let m = u8::try_from(signed_m.unsigned_abs()).expect("magnetic quantum number fits in u8");
         let mut polynomial = std::collections::BTreeMap::<(u8, u8, u8), f64>::new();
@@ -767,12 +763,11 @@ fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
                 .into_iter()
                 .filter(|(_, c)| *c != 0.0)
                 .map(|((x, y, z), c)| {
-                    let cartesian_norm = &mut cartesian_norms[usize::from(x)][usize::from(y)];
-                    if *cartesian_norm == 0.0 {
-                        *cartesian_norm =
-                            gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z));
-                    }
-                    (Vector3::new(x, y, z), c / norm / *cartesian_norm)
+                    (
+                        Vector3::new(x, y, z),
+                        c / norm
+                            / gaussian_norm_const(1.0, u32::from(x), u32::from(y), u32::from(z)),
+                    )
                 })
                 .collect(),
         );
