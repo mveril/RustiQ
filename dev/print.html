@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3b1142ac.js";
+            window.path_to_searchindex_js = "searchindex-d34b093c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -1505,11 +1505,25 @@ s, p, and d functions. Cartesian and spherical describe two function forms
 that differ in how angular dependence is represented. For elements used by a
 molecule, the current loader accepts Gaussian-type and Cartesian Gaussian
 shells through angular momentum \(l=15\), and spherical Gaussian shells
-through \(l=2\). It rejects Slater-type shells and effective core
+through \(l=10\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
 <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs"><code>basis.rs</code></a>.</p>
+<p>Spherical s and p functions retain the Cartesian order s and z, y, x. For
+<code>l &gt;= 2</code>, the real solid harmonics follow magnetic quantum numbers
+<code>m = -l, ..., l</code>. Negative values use the imaginary part and positive
+values use the real part, with no Condon–Shortley phase. The d functions are
+ordered xy, yz, z², xz, and x²−y². The implementation uses regular solid
+harmonics expanded in normalized Cartesian Gaussian functions, as described by
+<a href="https://doi.org/10.1002/qua.560540202">Schlegel and Frisch</a>. The angular
+momentum bounds limit the range of polynomial coefficients and integral
+indices handled by this implementation. The limits do not establish numerical
+accuracy for every supported shell or exponent. Independent integral checks cover s, p, and d functions in molecular cases,
+and f and g functions in single-center synthetic cases, including helium RHF.
+The benzene RHF
+comparison exercises f functions in one molecular calculation. Higher shells
+are covered by mathematical checks rather than independent integral comparisons.</p>
 <p>During basis construction, RustiQ normalizes each Cartesian primitive using its
 three angular momentum components, then normalizes the contraction for its
 shell. Spherical functions are formed from normalized Cartesian components.
@@ -1526,6 +1540,19 @@ establish support for arbitrary extreme exponents throughout the integral engine
 agreement, basis quality, and physical validity are distinct checks; see
 <a href="#scientific-scope-and-limitations">scientific scope</a>.
 See the <a href="#glossary">glossary</a> for shared basis vocabulary.</p>
+<h2 id="benzene-with-def2-tzvpd"><a class="header" href="#benzene-with-def2-tzvpd">Benzene with def2-TZVPD</a></h2>
+<p>The benzene example runs restricted Hartree–Fock on the checked-in geometry.
+Its 276 basis functions include 42 spherical f functions on carbon. The
+symmetry-packed two-electron integral array alone uses about 5.4 GiB.</p>
+<p>From the repository root, use a fresh, isolated basis store to import the
+hydrogen and carbon fixture and run the sample with an optimized build. The
+fixture does not contain the other elements of the full def2-TZVPD basis.</p>
+<pre><code class="language-sh">export RUSTIQ_DATA_BASIS="$(mktemp -d)"
+cargo run --release --locked -- basis import tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json
+cargo run --release --locked -- run samples/benzene/def2-tzvpd/calculation.toml
+</code></pre>
+<p>The <a href="#benzene-def2-tzvpd-reference">PySCF comparison</a>
+checks the converged total RHF energy on the same geometry and basis.</p>
 <p>Next: <a href="#toml-calculation-configuration">TOML configuration</a>.</p>
 <p>The diagnostic <code>rustiq::basis::missing_offline</code> identifies a basis missing from
 the local store when automatic downloads are unavailable or disabled. For TOML
@@ -3046,7 +3073,7 @@ Increasing <code>integrals.schwarz_threshold</code> skips more small integrals a
 potential accuracy cost; setting it to zero disables Schwarz screening.
 The authoritative default is in the <a href="#authoritative-references">Nickel schema</a>.</p>
 <p>Gaussian Cartesian and spherical functions are implemented, including spherical
-d functions. Spherical angular momentum above d and effective core potentials
+functions through angular momentum 10. Higher spherical angular momentum and effective core potentials
 (ECPs) are rejected by the current basis loader. The relevant implementation
 is linked below for inspection.</p>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs">Basis loader source on GitHub</a>
@@ -4038,20 +4065,20 @@ exports and tables are not imported. The test geometries above intentionally
 use project-selected rounded distances instead of copied database records.
 No NIST license is claimed or granted by this repository.</p>
 <h2 id="locally-stored-basis-sets"><a class="header" href="#locally-stored-basis-sets">Locally stored basis sets</a></h2>
-<p>These are the basis-set datasets present in the repository’s versioned
-reference store. No other basis-set dataset is listed here. The reference
-store README identifies them as unmodified files downloaded from the <a href="https://www.basissetexchange.org/">Basis
-Set Exchange (BSE)</a> using RustiQ. Their
-embedded revision metadata is reproduced below.</p>
+<p>The versioned reference store contains unmodified JSON responses from the
+<a href="https://www.basissetexchange.org/">Basis Set Exchange (BSE)</a>. The def2-TZVPD
+response covers hydrogen and carbon. The table records the embedded revision
+metadata.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Basis set</th><th>Local source file</th><th>Embedded BSE revision metadata</th><th>Foundational reference</th></tr>
+<tr><th>Basis set</th><th>Local source file</th><th>Embedded BSE revision metadata</th><th>Source or foundational reference</th></tr>
 </thead>
 <tbody>
 <tr><td>STO-3G</td><td><code>tests/data/reference/RustiQ/basis_sets/sto-3g.json</code></td><td><code>Data from Gaussian09</code>, revision date <code>2018-06-19</code>, version <code>1</code></td><td>Hehre, Stewart, and Pople, “Self-consistent molecular-orbital methods. I. Use of Gaussian expansions of Slater-type atomic orbitals,” <em>J. Chem. Phys.</em> 51, 2657 (1969), <a href="https://doi.org/10.1063/1.1672392">DOI 10.1063/1.1672392</a>.</td></tr>
 <tr><td>6-31G</td><td><code>tests/data/reference/RustiQ/basis_sets/6-31g.json</code></td><td><code>Data from Gaussian 09/GAMESS</code>, revision date <code>2018-06-19</code>, version <code>1</code></td><td>Hehre, Ditchfield, and Pople, “Self-Consistent Molecular Orbital Methods. XII. Further Extensions of Gaussian-Type Basis Sets for Use in Molecular Orbital Studies of Organic Molecules,” <em>J. Chem. Phys.</em> 56, 2257 (1972), <a href="https://doi.org/10.1063/1.1677527">DOI 10.1063/1.1677527</a>.</td></tr>
 <tr><td>cc-pVDZ</td><td><code>tests/data/reference/RustiQ/basis_sets/cc-pvdz.json</code></td><td><code>Data from ccRepo/Grant Hill</code>, revision date <code>2018-10-03</code>, version <code>1</code></td><td>Dunning, “Gaussian basis sets for use in correlated molecular calculations. I. The atoms boron through neon and hydrogen,” <em>J. Chem. Phys.</em> 90, 1007 (1989), <a href="https://doi.org/10.1063/1.456153">DOI 10.1063/1.456153</a>.</td></tr>
+<tr><td>def2-TZVPD (H and C)</td><td><code>tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json</code></td><td><code>Data from Turbomole 7.3</code>, revision date <code>2018-09-07</code>, version <code>1</code></td><td>Rappoport and Furche, “Property-optimized Gaussian basis sets for molecular response calculations,” <em>J. Chem. Phys.</em> 133, 134105 (2010), <a href="https://doi.org/10.1063/1.3484283">DOI 10.1063/1.3484283</a>.</td></tr>
 </tbody>
 </table>
 </div>
@@ -5488,13 +5515,17 @@ definition or screening policy. The unit tests in
 compare the cache against independent quadrature, including the series boundary.
 Run <code>cargo test -p rustiq-chem-core math_utils::boys</code> and the affected
 <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
-<p>The <code>eri_timings</code> and <code>mp2_timings</code> benchmarks use Criterion and require
+<p>The basis construction, <code>eri_timings</code>, and <code>mp2_timings</code> benchmarks use Criterion and require
 <code>bench</code>:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench
 cargo bench --bench eri_timings --features bench
+cargo bench --bench basis_construction --features bench
 cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 </code></pre>
+<p>The basis construction benchmark prepares shells outside timed iterations and
+measures basis construction separately from parsing and integral evaluation.
+It covers spherical shells through angular momentum 10 and benzene/def2-TZVPD.</p>
 <p>The MP2 benchmark compares the dense AO-to-MO transformation and correlation
 energy evaluation with the production memory-blocked path on deterministic
 synthetic RHF inputs. Each blocked case is constrained to process occupied
@@ -5672,6 +5703,49 @@ interface and does not change default screening. Successful checks establish
 agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.</p>
+<h2 id="synthetic-f-and-g-integral-comparisons"><a class="header" href="#synthetic-f-and-g-integral-comparisons">Synthetic f and g integral comparisons</a></h2>
+<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">reference README</a>,
+the reference suite compares single-center helium f and g primitive shells with
+PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
+repulsion integrals with absolute tolerance <code>10^-10</code>. It also compares AO
+values at three nonsymmetric points to check real-harmonic order and phases.
+Each shell uses the same exponent in both programs. These symmetric,
+single-center examples do not independently establish behavior for arbitrary
+multicenter geometries or angular momenta above g. Separate synthetic helium
+RHF cases combine one s primitive with one f or g shell and compare converged
+total energies and full overlap rank with PySCF to an absolute tolerance of
+<code>1e-10</code> Hartree.</p>
+<pre><code class="language-sh">OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=2 \
+  pytest tools/reference/test_integrals.py tools/reference/test_compare_pyscf.py -k synthetic
+</code></pre>
+<h2 id="benzene-def2-tzvpd-reference"><a class="header" href="#benzene-def2-tzvpd-reference">Benzene def2-TZVPD reference</a></h2>
+<p>From the repository root in the PySCF development environment, build the
+release binary and opt in to the benzene comparison. Outside that environment,
+prefix <code>pytest</code> with <code>uv run --locked</code> after installing uv and its Python
+dependencies as described in the reference README.</p>
+<pre><code class="language-sh">cargo build --release --locked
+OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=8 \
+  RUSTIQ_TEST_HEAVY=1 RUSTIQ_BIN="$PWD/target/release/rustiq" \
+  pytest tools/reference/test_compare_pyscf.py -k benzene
+</code></pre>
+<p>Both programs use the same checked-in geometry and Basis Set Exchange
+contractions. PySCF independently builds the spherical basis and uses the full
+generalized eigenproblem. Its default absolute overlap cutoff would omit one
+direction that RustiQ retains with its relative cutoff. The sample starts from
+the core Hamiltonian and uses a convergence threshold of <code>1e-6</code> for the energy
+change and SCF residual. PySCF uses its MINAO guess, an energy convergence
+threshold of <code>1e-8</code> Hartree, and a gradient threshold of <code>1e-7</code>. The test requires both
+RHF calculations to converge and retain all 276 basis directions. It compares
+the total RHF energies, including nuclear repulsion, with an absolute tolerance
+of <code>1e-8</code> Hartree. The comparison exercises spherical f functions for this
+geometry and basis.</p>
+<p>RustiQ converged in 15 iterations to <code>-230.78423337920350</code> Hartree, and
+PySCF 2.15.0 converged in 11 iterations to <code>-230.78423337921848</code> Hartree. The absolute
+difference was <code>1.50e-11</code> Hartree. The RustiQ verification run reused the
+two-electron integrals from an earlier calculation on the same inputs for
+geometry, basis, and screening. A separate fresh run of the command above
+passed in 33 minutes 19 seconds on an Intel Core i7-8700, including PySCF and
+artifact writing. Runtime depends on hardware and thread settings.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="documentation-checks"><a class="header" href="#documentation-checks">Documentation checks</a></h1>
 <p>The manual uses mdBook, MathJax for equations, and

@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3b1142ac.js";
+            window.path_to_searchindex_js = "../searchindex-d34b093c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -236,20 +236,20 @@ exports and tables are not imported. The test geometries above intentionally
 use project-selected rounded distances instead of copied database records.
 No NIST license is claimed or granted by this repository.</p>
 <h2 id="locally-stored-basis-sets"><a class="header" href="#locally-stored-basis-sets">Locally stored basis sets</a></h2>
-<p>These are the basis-set datasets present in the repository’s versioned
-reference store. No other basis-set dataset is listed here. The reference
-store README identifies them as unmodified files downloaded from the <a href="https://www.basissetexchange.org/">Basis
-Set Exchange (BSE)</a> using RustiQ. Their
-embedded revision metadata is reproduced below.</p>
+<p>The versioned reference store contains unmodified JSON responses from the
+<a href="https://www.basissetexchange.org/">Basis Set Exchange (BSE)</a>. The def2-TZVPD
+response covers hydrogen and carbon. The table records the embedded revision
+metadata.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Basis set</th><th>Local source file</th><th>Embedded BSE revision metadata</th><th>Foundational reference</th></tr>
+<tr><th>Basis set</th><th>Local source file</th><th>Embedded BSE revision metadata</th><th>Source or foundational reference</th></tr>
 </thead>
 <tbody>
 <tr><td>STO-3G</td><td><code>tests/data/reference/RustiQ/basis_sets/sto-3g.json</code></td><td><code>Data from Gaussian09</code>, revision date <code>2018-06-19</code>, version <code>1</code></td><td>Hehre, Stewart, and Pople, “Self-consistent molecular-orbital methods. I. Use of Gaussian expansions of Slater-type atomic orbitals,” <em>J. Chem. Phys.</em> 51, 2657 (1969), <a href="https://doi.org/10.1063/1.1672392">DOI 10.1063/1.1672392</a>.</td></tr>
 <tr><td>6-31G</td><td><code>tests/data/reference/RustiQ/basis_sets/6-31g.json</code></td><td><code>Data from Gaussian 09/GAMESS</code>, revision date <code>2018-06-19</code>, version <code>1</code></td><td>Hehre, Ditchfield, and Pople, “Self-Consistent Molecular Orbital Methods. XII. Further Extensions of Gaussian-Type Basis Sets for Use in Molecular Orbital Studies of Organic Molecules,” <em>J. Chem. Phys.</em> 56, 2257 (1972), <a href="https://doi.org/10.1063/1.1677527">DOI 10.1063/1.1677527</a>.</td></tr>
 <tr><td>cc-pVDZ</td><td><code>tests/data/reference/RustiQ/basis_sets/cc-pvdz.json</code></td><td><code>Data from ccRepo/Grant Hill</code>, revision date <code>2018-10-03</code>, version <code>1</code></td><td>Dunning, “Gaussian basis sets for use in correlated molecular calculations. I. The atoms boron through neon and hydrogen,” <em>J. Chem. Phys.</em> 90, 1007 (1989), <a href="https://doi.org/10.1063/1.456153">DOI 10.1063/1.456153</a>.</td></tr>
+<tr><td>def2-TZVPD (H and C)</td><td><code>tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json</code></td><td><code>Data from Turbomole 7.3</code>, revision date <code>2018-09-07</code>, version <code>1</code></td><td>Rappoport and Furche, “Property-optimized Gaussian basis sets for molecular response calculations,” <em>J. Chem. Phys.</em> 133, 134105 (2010), <a href="https://doi.org/10.1063/1.3484283">DOI 10.1063/1.3484283</a>.</td></tr>
 </tbody>
 </table>
 </div>

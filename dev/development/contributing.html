@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3b1142ac.js";
+            window.path_to_searchindex_js = "../searchindex-d34b093c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -519,13 +519,17 @@ definition or screening policy. The unit tests in
 compare the cache against independent quadrature, including the series boundary.
 Run <code>cargo test -p rustiq-chem-core math_utils::boys</code> and the affected
 <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
-<p>The <code>eri_timings</code> and <code>mp2_timings</code> benchmarks use Criterion and require
+<p>The basis construction, <code>eri_timings</code>, and <code>mp2_timings</code> benchmarks use Criterion and require
 <code>bench</code>:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench
 cargo bench --bench eri_timings --features bench
+cargo bench --bench basis_construction --features bench
 cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 </code></pre>
+<p>The basis construction benchmark prepares shells outside timed iterations and
+measures basis construction separately from parsing and integral evaluation.
+It covers spherical shells through angular momentum 10 and benzene/def2-TZVPD.</p>
 <p>The MP2 benchmark compares the dense AO-to-MO transformation and correlation
 energy evaluation with the production memory-blocked path on deterministic
 synthetic RHF inputs. Each blocked case is constrained to process occupied
@@ -703,6 +707,49 @@ interface and does not change default screening. Successful checks establish
 agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.</p>
+<h2 id="synthetic-f-and-g-integral-comparisons"><a class="header" href="#synthetic-f-and-g-integral-comparisons">Synthetic f and g integral comparisons</a></h2>
+<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">reference README</a>,
+the reference suite compares single-center helium f and g primitive shells with
+PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
+repulsion integrals with absolute tolerance <code>10^-10</code>. It also compares AO
+values at three nonsymmetric points to check real-harmonic order and phases.
+Each shell uses the same exponent in both programs. These symmetric,
+single-center examples do not independently establish behavior for arbitrary
+multicenter geometries or angular momenta above g. Separate synthetic helium
+RHF cases combine one s primitive with one f or g shell and compare converged
+total energies and full overlap rank with PySCF to an absolute tolerance of
+<code>1e-10</code> Hartree.</p>
+<pre><code class="language-sh">OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=2 \
+  pytest tools/reference/test_integrals.py tools/reference/test_compare_pyscf.py -k synthetic
+</code></pre>
+<h2 id="benzene-def2-tzvpd-reference"><a class="header" href="#benzene-def2-tzvpd-reference">Benzene def2-TZVPD reference</a></h2>
+<p>From the repository root in the PySCF development environment, build the
+release binary and opt in to the benzene comparison. Outside that environment,
+prefix <code>pytest</code> with <code>uv run --locked</code> after installing uv and its Python
+dependencies as described in the reference README.</p>
+<pre><code class="language-sh">cargo build --release --locked
+OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=8 \
+  RUSTIQ_TEST_HEAVY=1 RUSTIQ_BIN="$PWD/target/release/rustiq" \
+  pytest tools/reference/test_compare_pyscf.py -k benzene
+</code></pre>
+<p>Both programs use the same checked-in geometry and Basis Set Exchange
+contractions. PySCF independently builds the spherical basis and uses the full
+generalized eigenproblem. Its default absolute overlap cutoff would omit one
+direction that RustiQ retains with its relative cutoff. The sample starts from
+the core Hamiltonian and uses a convergence threshold of <code>1e-6</code> for the energy
+change and SCF residual. PySCF uses its MINAO guess, an energy convergence
+threshold of <code>1e-8</code> Hartree, and a gradient threshold of <code>1e-7</code>. The test requires both
+RHF calculations to converge and retain all 276 basis directions. It compares
+the total RHF energies, including nuclear repulsion, with an absolute tolerance
+of <code>1e-8</code> Hartree. The comparison exercises spherical f functions for this
+geometry and basis.</p>
+<p>RustiQ converged in 15 iterations to <code>-230.78423337920350</code> Hartree, and
+PySCF 2.15.0 converged in 11 iterations to <code>-230.78423337921848</code> Hartree. The absolute
+difference was <code>1.50e-11</code> Hartree. The RustiQ verification run reused the
+two-electron integrals from an earlier calculation on the same inputs for
+geometry, basis, and screening. A separate fresh run of the command above
+passed in 33 minutes 19 seconds on an Intel Core i7-8700, including PySCF and
+artifact writing. Runtime depends on hardware and thread settings.</p>
 
                     </main>
 
