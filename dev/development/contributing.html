@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d34b093c.js";
+            window.path_to_searchindex_js = "../searchindex-26c33abd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -285,6 +285,34 @@ shared results. Enums model choices such as the HF method, while Cargo brings
 dependency locking, feature selection, and tests into one workflow. These
 engineering tools help make assumptions inspectable; they do not establish
 numerical correctness or a performance advantage over other languages.</p>
+<p>RHF and UHF use the same internal SCF driver. Each mean-field model
+initializes and updates its effective operator, owns its scientific state,
+and supplies the electronic energy and residual norm of the physical state.
+The driver checks convergence and publishes progress only after validating
+that the energy and its change are finite and the residual norm is finite and
+non-negative. Each model has its own error type, which the driver retains as
+the source of an operation failure. The driver reports invalid metrics and an
+exhausted finalization budget separately. The HF calculation boundary
+translates these errors into the existing numerical diagnostics.</p>
+<p>During finalization the model prepares canonical orbitals and occupations
+using the current physical operator. It returns their candidate density and
+measures its distance from the physical density. This distance must be finite
+and non-negative. Verification can finish at the iteration limit if the
+orbital, density, energy, and residual checks pass. Accepting a candidate
+rebuilds the physical operator and counts against the same iteration limit as
+a regular update. Convergence requires the final update to report consistency
+between the physical density and its orbitals and applicable occupations.
+That consistency can include fractional occupations and non-idempotent
+densities.</p>
+<p>The driver takes a resolved iteration limit and convergence threshold.
+Preparation handles the initial guess and orthogonalization settings, and
+each HF model makes its own DIIS and optimal damping decisions. The driver
+works with the model’s density type and supplied energy and residual. A model
+can therefore define shared orbitals with separate spin densities, canonicalize
+within occupation subspaces, or evaluate a nonlinear energy with a fallible
+operator build. These boundaries accommodate requirements of future ROHF and
+molecular Kohn–Sham implementations. The implemented methods here are RHF and
+UHF.</p>
 <p>UHF builds the alpha and beta Fock matrices in one pass over AO pairs. Each
 pair shares the Coulomb contribution from the total density and the integral
 loads, while retaining a separate exchange contribution for each spin density.
