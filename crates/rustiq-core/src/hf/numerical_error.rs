@@ -1,3 +1,5 @@
+use super::scf_driver::ScfDriverError;
+use crate::config::ResolvedHfMethod;
 use nalgebra::DVector;
 use thiserror::Error;
 
@@ -12,6 +14,8 @@ pub enum NumericalError {
     NonFiniteValues { values: &'static str },
     #[error("{value} is not finite")]
     NonFiniteScalar { value: &'static str },
+    #[error("{value} must be non-negative, got {norm}")]
+    NegativeNorm { value: &'static str, norm: f64 },
     #[error(
         "effective overlap rank {effective_rank} is smaller than the {occupied_orbitals} occupied orbitals"
     )]
@@ -23,6 +27,48 @@ pub enum NumericalError {
     InvalidLinearDependencyThreshold { threshold: f64 },
     #[error("final SCF canonicalization did not reproduce the converged density after {max_iterations} iterations")]
     FinalizationNotConverged { max_iterations: usize },
+}
+
+impl ScfDriverError<NumericalError> {
+    /// Preserves the HF error and its source chain at the execution boundary.
+    pub(super) fn into_hf_error(self, method: ResolvedHfMethod) -> NumericalError {
+        let (energy, delta_energy, residual) = match method {
+            ResolvedHfMethod::Rhf => (
+                "SCF electronic energy",
+                "SCF delta energy",
+                "SCF residual norm",
+            ),
+            ResolvedHfMethod::Uhf => (
+                "UHF electronic energy",
+                "UHF delta energy",
+                "UHF residual norm",
+            ),
+        };
+        let norm_error = |value, norm: f64| {
+            if norm.is_finite() {
+                NumericalError::NegativeNorm { value, norm }
+            } else {
+                NumericalError::NonFiniteScalar { value }
+            }
+        };
+        match self {
+            Self::Initialization(error)
+            | Self::Step(error)
+            | Self::Canonicalization(error)
+            | Self::DensityAcceptance(error) => error,
+            Self::NonFiniteEnergy => NumericalError::NonFiniteScalar { value: energy },
+            Self::NonFiniteEnergyChange => NumericalError::NonFiniteScalar {
+                value: delta_energy,
+            },
+            Self::InvalidResidualNorm { value } => norm_error(residual, value),
+            Self::InvalidDensityChange { value } => {
+                norm_error("SCF canonical density change", value)
+            }
+            Self::FinalizationNotConverged { max_iterations } => {
+                NumericalError::FinalizationNotConverged { max_iterations }
+            }
+        }
+    }
 }
 
 pub(crate) fn ensure_finite_values(

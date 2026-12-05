@@ -301,13 +301,16 @@ impl<'a> HfCalculation<'a> {
                 ScfPreparationError::Numerical(error) => error.into(),
             },
         })?;
+        let controls = crate::hf::scf_driver::ScfControls {
+            max_iterations: config.max_iterations.get(),
+            convergence_threshold: config.convergence_threshold.into_inner(),
+        };
         let state = match method {
             ResolvedHfMethod::Rhf => {
                 let mut scf = ScfCalculation::new_with_prepared(
                     molecule,
                     basis,
-                    config.max_iterations.get(),
-                    config.convergence_threshold.into_inner(),
+                    controls,
                     config.guess.into_inner(),
                     prepared,
                     progress,
@@ -324,8 +327,7 @@ impl<'a> HfCalculation<'a> {
                 let mut scf = UhfCalculation::new_with_prepared(
                     molecule,
                     basis,
-                    config.max_iterations.get(),
-                    config.convergence_threshold.into_inner(),
+                    controls,
                     config.guess.into_inner(),
                     prepared,
                     progress,

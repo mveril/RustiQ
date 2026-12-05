@@ -11,6 +11,7 @@ pub(crate) mod numerical_error;
 pub(crate) mod orthogonalization;
 pub(crate) mod reference;
 pub(crate) mod scf;
+pub(crate) mod scf_driver;
 pub(crate) mod scf_energy_details;
 pub(crate) mod scf_iteration;
 pub(crate) mod scf_result;
