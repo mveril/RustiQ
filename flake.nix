@@ -146,6 +146,7 @@
               || inProjectTree "samples"
               || inProjectTree "schemas"
               || inProjectTree "crates/rustiq-input/src/nickel"
+              || inProjectTree "crates/rustiq-input/tests/data"
               || inProjectTree "crates/rustiq-core/build"
               || inProjectTree "tests/data"
               || inProjectTree "crates/rustiq-core/tests/data";
