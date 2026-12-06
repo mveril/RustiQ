@@ -8,6 +8,7 @@ use crate::{
 use miette::{Diagnostic, Report};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{
+    ops::{Deref, DerefMut},
     slice::{Iter, IterMut},
     str::FromStr,
     vec::IntoIter,
@@ -167,6 +168,20 @@ impl TryFrom<ParsedInput> for ResolvedCalculationConfig {
             }
         })?;
         Ok(calculation)
+    }
+}
+
+impl Deref for ParsedInput {
+    type Target = [ResolvedCalculationConfig];
+
+    fn deref(&self) -> &Self::Target {
+        self.calculations()
+    }
+}
+
+impl DerefMut for ParsedInput {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.calculations_mut()
     }
 }
 

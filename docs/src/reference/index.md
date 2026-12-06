@@ -58,7 +58,8 @@ sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
 with an exact byte size and can be constructed from a checked `ByteSize`.
 
 A `ParsedInput` supports iteration by value, by shared reference, and by
-mutable reference. Use `TryFrom<Vec<_>>` to construct a nonempty batch or
+mutable reference. It dereferences to a slice, so callers can index, edit,
+and reorder calculations while keeping the batch length fixed. Use `TryFrom<Vec<_>>` to construct a nonempty batch or
 `TryFrom<ParsedInput>` to take ownership of its only calculation. A single
 resolved calculation converts into a one-item batch with `From`. Use
 `str::parse::<ResolvedCalculationConfig>()` to parse a single TOML or

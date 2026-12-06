@@ -215,6 +215,11 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
         ResolvedCalculationConfig::try_from(batch.clone()),
         Err(ResolutionError::UnsupportedBatch { count: 2 })
     ));
+    assert_eq!(batch.len(), 2);
+    batch.swap(0, 1);
+    assert_eq!(batch[0].basis.name, "cc-pvdz");
+    batch[0].molecule.charge = 2;
+    assert_eq!(batch[0].molecule.charge, 2);
     let records = Vec::from(batch);
     let restored = ParsedInput::try_from(records).into_diagnostic()?;
     let first = restored
