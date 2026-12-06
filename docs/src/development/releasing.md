@@ -327,7 +327,7 @@ failures block release eligibility. The check also runs:
 cargo publish --workspace --locked --dry-run
 ```
 
-Cargo packages and compiles both crates, including the unpublished core dependency.
+Cargo packages and compiles all three crates, including the unpublished core dependency.
 Keep package verification enabled. A failure blocks the merge. Update the branch
 with `main` before merging so checks apply to the prospective merged result.
 Every merge into `main`, including documentation changes, requires a fresh version.
@@ -358,14 +358,14 @@ Review these exceptions and upstream fixes before each release; see
 [dependency review](licensing.md#dependency-review).
 
 The crates.io workflow is **not blocked** by these exceptions. A merge into `main`
-can trigger publication of both crates while the upstream vulnerability remains
+can trigger publication of all three crates while the upstream vulnerability remains
 present. Decide whether to publish that version with the documented risk or
 hold the release pull request until Nickel publishes a compatible fix.
 
-`.github/workflows/publish-crates.yml` publishes both workspace crates when a
+`.github/workflows/publish-crates.yml` publishes all three workspace crates when a
 release is promoted from `main`. Cargo publishes workspace members in dependency
 order, so
-`rustiq-chem-core` is available before `rustiq-chem`. Before publishing, the
+`rustiq-chem-input` is published first, followed by `rustiq-chem-core` and `rustiq-chem`. Before publishing, the
 workflow uses the crates.io API to exclude package versions that already
 exist. If a run publishes the core crate and then fails while publishing the
 CLI, rerunning the same tag skips the existing core version and retries the

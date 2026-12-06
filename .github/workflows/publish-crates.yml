@@ -67,7 +67,7 @@ jobs:
           ' "$check_dir/metadata.json"
 
           excluded=()
-          for package in rustiq-chem-core rustiq-chem; do
+          for package in rustiq-chem-input rustiq-chem-core rustiq-chem; do
             status=$(curl --silent --show-error \
               --user-agent "RustiQ-release-check (https://github.com/mveril/RustiQ)" \
               --header "Accept: application/json" \
@@ -92,7 +92,7 @@ jobs:
           done
 
           printf 'excluded=%s\n' "${excluded[*]}" >> "$GITHUB_OUTPUT"
-          if [[ ${#excluded[@]} -eq 2 ]]; then
+          if [[ ${#excluded[@]} -eq 3 ]]; then
             echo 'all-published=true' >> "$GITHUB_OUTPUT"
           fi
 

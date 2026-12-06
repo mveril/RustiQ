@@ -83,6 +83,16 @@ pub enum MemoryLimit {
     Fixed(ByteSize),
 }
 
+#[cfg(feature = "input")]
+impl From<rustiq_input::MemoryLimit> for MemoryLimit {
+    fn from(limit: rustiq_input::MemoryLimit) -> Self {
+        match limit {
+            rustiq_input::MemoryLimit::Auto => Self::Auto,
+            rustiq_input::MemoryLimit::Fixed(size) => Self::Fixed(size),
+        }
+    }
+}
+
 impl MemoryLimit {
     /// Resolve once per MP2 calculation, before allocating transformation buffers.
     ///

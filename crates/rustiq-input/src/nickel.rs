@@ -98,16 +98,16 @@ impl Context {
     }
 }
 
-pub(crate) struct ConfigurationError {
-    pub(crate) kind: ConfigurationErrorKind,
-    pub(crate) path: Option<String>,
-    pub(crate) message: String,
-    pub(crate) span: Option<miette::SourceSpan>,
-    pub(crate) details: Vec<super::diagnostics::NickelDiagnosticDetail>,
+pub struct ConfigurationError {
+    pub kind: ConfigurationErrorKind,
+    pub path: Option<String>,
+    pub message: String,
+    pub span: Option<miette::SourceSpan>,
+    pub details: Vec<super::diagnostics::NickelDiagnosticDetail>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConfigurationErrorKind {
+pub enum ConfigurationErrorKind {
     TomlSyntax,
     Contract,
     Domain,
@@ -165,10 +165,18 @@ fn evaluate_input_with_context(
 }
 
 /// Resolves the closed Post-HF TOML contract without creating a calculation.
-pub(crate) fn resolve_post_scf(
+/// Resolve the optional MP2 settings for an existing HF calculation.
+///
+/// # Errors
+///
+/// Returns an error if the input cannot be represented or violates the contract.
+pub fn resolve_post_scf(
     name: &str,
     toml: &str,
-) -> miette::Result<super::resolved::PostScfMethods> {
+) -> miette::Result<(
+    Option<super::resolved::ResolvedMp2Config>,
+    super::source_map::TomlSourceMap,
+)> {
     let (mut context, locations) = toml_context(name, toml)
         .map_err(|errors| super::parser::configuration_report(name, toml, None, errors))?;
     let rebuild = include_str!("nickel/rebuild-data.ncl");
@@ -199,12 +207,7 @@ pub(crate) fn resolve_post_scf(
             details: Vec::new(),
         }])
     })?;
-    let mut config = config.into_methods();
-    if let Some(mp2) = &mut config.mp2 {
-        mp2.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
-        mp2.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
-    }
-    Ok(config)
+    Ok((config.method.mp2, locations))
 }
 
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
@@ -264,12 +267,22 @@ pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderErr
     export(&value)
 }
 
-pub(crate) fn resolve_toml(toml: &str) -> Result<ResolvedInput, Vec<ConfigurationError>> {
+/// Resolve TOML with a default diagnostic source name.
+///
+/// # Errors
+///
+/// Returns an error if the input cannot be represented or violates the contract.
+pub fn resolve_toml(toml: &str) -> Result<ResolvedInput, Vec<ConfigurationError>> {
     let (context, _) = toml_context("<input.toml>", toml)?;
     evaluate_input_with_context("Input", context)
 }
 
-pub(crate) fn resolve_nickel(source_name: &str, source: &str) -> miette::Result<ResolvedInput> {
+/// Resolve Nickel with the given diagnostic name and import origin.
+///
+/// # Errors
+///
+/// Returns an error if the input cannot be represented or violates the contract.
+pub fn resolve_nickel(source_name: &str, source: &str) -> miette::Result<ResolvedInput> {
     let mut context = Context::new();
     let id = context.vm.import_resolver.sources.add_string(
         SourcePath::Path(source_name.into(), InputFormat::Nickel),
@@ -361,7 +374,7 @@ fn toml_context(
     Ok((context, locations))
 }
 
-pub(crate) fn resolve_toml_with_locations(
+pub fn resolve_toml_with_locations(
     source_name: &str,
     toml: &str,
 ) -> (
@@ -462,7 +475,7 @@ fn collect_errors(
                 .eq(["calculations", "method", "mp2", "memory_limit"])
             {
                 if let Some(text) = value.as_string().map(|text| text.as_str()) {
-                    if let Err(message) = crate::config::MemoryLimit::parse(text) {
+                    if let Err(message) = crate::MemoryLimit::parse(text) {
                         errors.push(ConfigurationError {
                             kind: ConfigurationErrorKind::Domain,
                             path: Some("method.mp2.memory_limit".to_owned()),
@@ -539,9 +552,6 @@ fn nickel_defaults_and_batches_are_resolved() {
     assert_eq!(result.calculations()[1].basis.name, "6-31g");
     assert!(result.calculations()[0].method.mp2.is_none());
     assert!(result.calculations()[1].method.mp2.is_some());
-    for calculation in result.calculations() {
-        calculation.hf_config().unwrap();
-    }
     assert!(evaluate("[]").is_err());
 }
 
@@ -555,7 +565,6 @@ fn rebuilt_nested_json_preserves_values_and_validation() {
     .unwrap();
     assert!(input.calculations()[0].method.hf.diis.enabled);
     assert_eq!(input.calculations()[0].method.hf.diis.max_history, 8);
-    input.calculations()[0].hf_config().unwrap();
     for invalid in [
         valid.replace("\"max_history\":8", "\"max_history\":\"wrong\""),
         valid.replace("\"enabled\":true", "\"enabled\":true,\"unknown\":1"),
@@ -582,8 +591,7 @@ fn production_toml_frontend_accepts_tagged_and_optional_settings() {
         "[molecule]\nunits = 'Bohr'\ncharge = -1\nmultiplicity = 2\n",
     ] {
         let source = format!("[basis]\nname = 'sto-3g'\n{settings}");
-        let parsed = super::parser::parse_runfile("parity.toml", &source).unwrap();
-        parsed.hf_config.unwrap();
+        crate::parse_toml("parity.toml", &source).unwrap();
     }
 }
 
@@ -591,10 +599,7 @@ fn production_toml_frontend_accepts_tagged_and_optional_settings() {
 fn geometry_paths_accept_relative_and_native_absolute_forms() {
     for path in ["molecule.xyz", "../data/molecule.xyz", "data/molecule.xyz"] {
         let toml = format!("[basis]\nname = 'sto-3g'\n[molecule]\ngeometry = '{path}'\n");
-        assert!(
-            super::parser::parse_runfile("input.toml", &toml).is_ok(),
-            "{path}"
-        );
+        assert!(crate::parse_toml("input.toml", &toml).is_ok(), "{path}");
         let nickel = format!(
             "{{ basis.name = \"sto-3g\", molecule.geometry = {} }}",
             serde_json::to_string(path).unwrap()
@@ -610,10 +615,7 @@ fn geometry_paths_accept_relative_and_native_absolute_forms() {
         r"\\server\share\molecule.xyz",
     ] {
         let toml = format!("[basis]\nname = 'sto-3g'\n[molecule]\ngeometry = '{path}'\n");
-        assert!(
-            super::parser::parse_runfile("input.toml", &toml).is_ok(),
-            "{path}"
-        );
+        assert!(crate::parse_toml("input.toml", &toml).is_ok(), "{path}");
         let nickel = format!(
             "{{ basis.name = \"sto-3g\", molecule.geometry = {} }}",
             serde_json::to_string(path).unwrap()
