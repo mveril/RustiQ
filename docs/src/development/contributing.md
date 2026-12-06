@@ -188,10 +188,11 @@ shows how to combine them with the calculation prelude.
 ## Architecture and calculation lifecycle
 
 The root CLI package owns terminal reports, application directories, and
-`src/runfile/`, which resolves TOML/Nickel through the embedded Nickel schema.
-The library owns scientific configuration and calculations without a Nickel
-dependency. This boundary lets a different frontend supply scientific options
-without embedding its input syntax or terminal behavior into numerical code.
+resource loading. It uses `rustiq-chem-input` to resolve TOML and Nickel
+through the embedded Nickel contracts. The `rustiq-chem-core` library owns
+scientific options and calculations. Its optional `input` feature adds
+conversions from resolved records. Builds of the core without `input` have
+no Nickel dependency.
 
 Within the core, `molecules` owns geometry, units, charge and electron counts;
 `basis` constructs Gaussian functions; `eri` computes and stores electron
