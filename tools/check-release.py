@@ -85,8 +85,16 @@ def main():
         if args.check_availability:
             available(version, args.repository)
         if args.dry_run:
+            # Cargo workspace verification may fail to resolve checksums for
+            # packages staged in its temporary registry. Build the workspace
+            # separately and verify each package during ordered publication.
             subprocess.run(
-                ["cargo", "publish", "--workspace", "--locked", "--dry-run"], check=True
+                ["cargo", "check", "--workspace", "--all-targets", "--all-features", "--locked"],
+                check=True,
+            )
+            subprocess.run(
+                ["cargo", "package", "--workspace", "--locked", "--no-verify"],
+                check=True,
             )
         print(f"v{version}")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

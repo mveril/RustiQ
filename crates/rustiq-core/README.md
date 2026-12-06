@@ -19,3 +19,9 @@ quantum chemistry packages before using them for research conclusions.
 RustiQ-authored source is licensed under MIT OR Apache-2.0. See the
 [distribution terms](https://github.com/mveril/RustiQ/blob/main/DISTRIBUTION.md)
 for third-party licensing information.
+
+Enable the optional `input` feature to build a calculation from resolved
+runfile settings. Run `cargo run -p rustiq-chem-core --features input --example
+parse_input` from the workspace root. The example uses geometry and basis
+fixtures included in the core package and prepares a calculation without
+executing it.

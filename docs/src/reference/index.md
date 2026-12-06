@@ -43,3 +43,8 @@ Enable the core crate's `input` feature to convert these records into
 scientific options. The application supplies resources and decides which
 calculations to prepare or run. From the repository root, run the builder
 example with `cargo run -p rustiq-chem-core --features input --example parse_input`.
+
+For parsing and serialization without the core, run
+`cargo run -p rustiq-chem-input --example round_trip` from the repository root.
+Run `cargo run -p rustiq-chem-input --example nickel_batch` to resolve and
+inspect a Nickel study.

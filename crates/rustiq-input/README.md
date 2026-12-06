@@ -4,3 +4,11 @@ Resolve TOML or Nickel runfiles using the same contracts as the RustiQ CLI.
 The resulting records describe calculations and resource paths. Applications
 supply the geometry and basis and decide whether to prepare and run each
 calculation.
+
+Run these examples from the workspace root:
+
+- `cargo run -p rustiq-chem-input --example round_trip` parses a named TOML
+  source, resolves its geometry reference, and exports a semantic round trip
+  through Nickel.
+- `cargo run -p rustiq-chem-input --example nickel_batch` evaluates a study and
+  inspects the resolved calculation list without executing it.

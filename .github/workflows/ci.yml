@@ -89,6 +89,9 @@ jobs:
         run: |
           cargo check -p rustiq-chem-core --no-default-features
           cargo check -p rustiq-chem-input --locked
+          cargo run -p rustiq-chem-input --locked --example round_trip
+          cargo run -p rustiq-chem-input --locked --example nickel_batch
+          cargo run -p rustiq-chem-core --locked --features input --example parse_input
           cargo check -p rustiq-chem-core --features input --examples --locked
           cargo tree -p rustiq-chem-core --no-default-features --edges normal,build --prefix none > core-dependencies.txt
           if rg "^nickel-lang-core " core-dependencies.txt; then exit 1; fi
