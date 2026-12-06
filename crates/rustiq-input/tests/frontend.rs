@@ -154,6 +154,6 @@ fn structured_locations_are_byte_ranges() {
     assert!(locations.span(&["molecule", "geometry"]).is_none());
 
     let error = parse_toml("bad.toml", "[basis]\nname = 17\n").unwrap_err();
-    let diagnostic = error.as_ref();
+    let diagnostic: &dyn miette::Diagnostic = error.as_ref();
     assert!(diagnostic.labels().is_some() || diagnostic.related().is_some());
 }
