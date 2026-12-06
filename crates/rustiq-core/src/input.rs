@@ -1,8 +1,8 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
 use rustiq_input::resolved::{
-    Distribution, Guess, HfMethod, ResolutionError, ResolvedCalculationConfig, ResolvedMp2Config,
-    Units,
+    Distribution, Guess, HfMethod, ResolutionError, ResolvedCalculationConfig, ResolvedHfConfig,
+    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config, Units,
 };
 pub use rustiq_input::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file};
 
@@ -32,37 +32,62 @@ pub trait CalculationConfigExt {
 }
 
 impl CalculationConfigExt for ResolvedCalculationConfig {
-    fn molecule_config(&self) -> rustiq_core::config::MoleculeConfig {
+    fn molecule_config(&self) -> crate::config::MoleculeConfig {
+        (&self.molecule).into()
+    }
+
+    fn integral_config(&self) -> Result<crate::config::IntegralConfig, ResolutionError> {
+        (&self.integrals).try_into()
+    }
+
+    fn hf_config(&self) -> Result<crate::config::HfConfig, ResolutionError> {
+        (&self.method.hf).try_into()
+    }
+
+    fn mp2_config(&self) -> Option<rustiq_core::config::Mp2Config> {
+        self.method.mp2.as_ref().map(crate::config::Mp2Config::from)
+    }
+}
+
+impl From<&ResolvedMoleculeConfig> for crate::config::MoleculeConfig {
+    fn from(value: &ResolvedMoleculeConfig) -> Self {
         use rustiq_core::molecules::Units as CoreUnits;
         rustiq_core::config::MoleculeConfig {
-            units: match self.molecule.units {
+            units: match value.units {
                 Units::Bohr => CoreUnits::Bohr,
                 Units::Angstrom => CoreUnits::Angstrom,
             },
-            charge: self.molecule.charge.into(),
-            multiplicity: self.molecule.multiplicity.into(),
+            charge: value.charge.into(),
+            multiplicity: value.multiplicity.into(),
         }
     }
+}
 
-    fn integral_config(&self) -> Result<rustiq_core::config::IntegralConfig, ResolutionError> {
+impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {
+    type Error = ResolutionError;
+
+    fn try_from(value: &ResolvedIntegralConfig) -> Result<Self, Self::Error> {
         let mut config = rustiq_core::config::IntegralConfig::default();
-        config.schwarz_threshold = if self.integrals.schwarz_threshold == 0.0 {
+        config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
             None
         } else {
             Some(
-                rustiq_core::config::PositiveFiniteF64::try_new(self.integrals.schwarz_threshold)
+                rustiq_core::config::PositiveFiniteF64::try_new(value.schwarz_threshold)
                     .map_err(|e| drift("integrals.schwarz_threshold", e))?,
             )
         }
         .into();
         Ok(config)
     }
+}
 
-    fn hf_config(&self) -> Result<rustiq_core::config::HfConfig, ResolutionError> {
+impl TryFrom<&ResolvedHfConfig> for crate::config::HfConfig {
+    type Error = ResolutionError;
+
+    fn try_from(hf: &ResolvedHfConfig) -> Result<Self, Self::Error> {
         use rustiq_core::config::{
             self as core, DiisSize, NonNegativeFiniteF64, PositiveFiniteF64,
         };
-        let hf = &self.method.hf;
         let perturbation = |value: &Option<Distribution>| -> Result<_, ResolutionError> {
             value
                 .as_ref()
@@ -119,10 +144,6 @@ impl CalculationConfigExt for ResolvedCalculationConfig {
                 .into();
         config.orthogonalization = orthogonalization;
         Ok(config)
-    }
-
-    fn mp2_config(&self) -> Option<rustiq_core::config::Mp2Config> {
-        self.method.mp2.as_ref().map(crate::config::Mp2Config::from)
     }
 }
 

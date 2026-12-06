@@ -1,7 +1,7 @@
 #![cfg(feature = "input")]
 
 use rustiq_core::{
-    config::{MemoryLimit, Mp2Config},
+    config::{HfConfig, IntegralConfig, MemoryLimit, Mp2Config},
     input::{parse_toml, CalculationConfigExt},
 };
 
@@ -17,8 +17,8 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
     )?;
     let calculation = input.single_calculation()?;
     assert_eq!(calculation.molecule_config().charge.value, 1);
-    calculation.hf_config()?;
-    calculation.integral_config()?;
+    HfConfig::try_from(&calculation.method.hf)?;
+    IntegralConfig::try_from(&calculation.integrals)?;
     let mp2 = calculation.method.mp2.as_ref().ok_or("missing MP2")?;
     assert_eq!(
         Mp2Config::from(mp2).memory_limit.value,
