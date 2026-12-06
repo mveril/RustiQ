@@ -125,7 +125,7 @@ pub struct ResolvedOrthogonalizationConfig {
     pub linear_dependency_threshold: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedMp2Config {
     pub frozen_orbitals: usize,

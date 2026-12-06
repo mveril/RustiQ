@@ -1,7 +1,7 @@
 //! Resolve a runfile and configure a calculation using application-owned resources.
 mod common;
 
-use rustiq_core::{calculation::CalculationBuilder, input::CalculationConfigExt};
+use rustiq_core::calculation::CalculationBuilder;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = "[basis]\nname = 'sto-3g'\n[method.mp2]\n";
@@ -11,10 +11,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (geometry, basis) = common::h2_inputs()?;
     let builder = CalculationBuilder::new(&geometry, &basis)
         .with_basis_label(&config.basis.name)
-        .with_molecule_config(config.molecule_config())
-        .with_hf(config.hf_config()?)
-        .with_integrals(config.integral_config()?)
-        .with_mp2(config.mp2_config());
+        .with_molecule_config(rustiq_core::config::MoleculeConfig::from(&config.molecule))
+        .with_hf(rustiq_core::config::HfConfig::try_from(&config.method.hf)?)
+        .with_integrals(rustiq_core::config::IntegralConfig::try_from(
+            &config.integrals,
+        )?)
+        .with_mp2(
+            config
+                .method
+                .mp2
+                .as_ref()
+                .map(rustiq_core::config::Mp2Config::from),
+        );
     let _prepared = builder.prepare()?;
     Ok(())
 }

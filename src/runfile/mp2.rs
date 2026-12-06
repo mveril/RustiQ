@@ -1,17 +1,10 @@
-use serde::{Deserialize, Serialize};
-
-pub use crate::config::MemoryLimit;
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub struct Mp2Config {
-    pub frozen_orbitals: usize,
-    pub memory_limit: MemoryLimit,
-}
+pub use rustiq_input::resolved::ResolvedMp2Config as Mp2Config;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use bytesize::ByteSize;
+    use rustiq_input::MemoryLimit;
 
     fn parse_mp2(source: &str) -> miette::Result<Mp2Config> {
         super::super::parse_section("method.mp2", source).map(|runfile| runfile.method.mp2.unwrap())

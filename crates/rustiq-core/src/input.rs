@@ -1,8 +1,8 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
 use rustiq_input::resolved::{
-    Distribution, Guess, HfMethod, ResolutionError, ResolvedCalculationConfig, ResolvedHfConfig,
-    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config, Units,
+    Distribution, Guess, HfMethod, ResolutionError, ResolvedHfConfig, ResolvedIntegralConfig,
+    ResolvedMoleculeConfig, ResolvedMp2Config, Units,
 };
 pub use rustiq_input::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file};
 
@@ -10,42 +10,6 @@ fn drift(field: &'static str, error: impl std::fmt::Display) -> ResolutionError 
     ResolutionError::ContractDrift {
         field,
         message: error.to_string(),
-    }
-}
-
-/// Scientific options derived from a resolved calculation.
-pub trait CalculationConfigExt {
-    fn molecule_config(&self) -> crate::config::MoleculeConfig;
-    /// Convert integral settings.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid screening threshold.
-    fn integral_config(&self) -> Result<crate::config::IntegralConfig, ResolutionError>;
-    /// Convert Hartree–Fock settings.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the record contains invalid numerical options.
-    fn hf_config(&self) -> Result<crate::config::HfConfig, ResolutionError>;
-    fn mp2_config(&self) -> Option<crate::config::Mp2Config>;
-}
-
-impl CalculationConfigExt for ResolvedCalculationConfig {
-    fn molecule_config(&self) -> crate::config::MoleculeConfig {
-        (&self.molecule).into()
-    }
-
-    fn integral_config(&self) -> Result<crate::config::IntegralConfig, ResolutionError> {
-        (&self.integrals).try_into()
-    }
-
-    fn hf_config(&self) -> Result<crate::config::HfConfig, ResolutionError> {
-        (&self.method.hf).try_into()
-    }
-
-    fn mp2_config(&self) -> Option<rustiq_core::config::Mp2Config> {
-        self.method.mp2.as_ref().map(crate::config::Mp2Config::from)
     }
 }
 
@@ -200,5 +164,18 @@ impl TryFrom<&Distribution> for crate::config::RandomConfig {
         let mut config = core::RandomConfig::new(distribution);
         config.seed = seed;
         Ok(config)
+    }
+}
+impl TryFrom<&crate::config::Mp2Config> for ResolvedMp2Config {
+    type Error = ResolutionError;
+
+    fn try_from(value: &crate::config::Mp2Config) -> Result<Self, Self::Error> {
+        Ok(Self {
+            frozen_orbitals: value.frozen_orbitals.value,
+            memory_limit: match value.memory_limit.value {
+                crate::config::MemoryLimit::Auto => rustiq_input::MemoryLimit::Auto,
+                crate::config::MemoryLimit::Fixed(size) => rustiq_input::MemoryLimit::Fixed(size),
+            },
+        })
     }
 }

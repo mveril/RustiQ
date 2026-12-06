@@ -1,5 +1,5 @@
 //! Explicit conversions between CLI TOML representations and scientific options.
-use super::{hf, integrals, molecule, mp2, random_config};
+use super::{hf, integrals, molecule, random_config};
 use rustiq_core::config as core;
 
 #[derive(Debug, thiserror::Error)]
@@ -69,19 +69,6 @@ impl From<&hf::HfConfig> for core::HfConfig {
         config.guess = core::DensityGuessConfig::from(value.guess).into();
         config.diis = (&value.diis).into();
         config.orthogonalization = (&value.orthogonalization).into();
-        config
-    }
-}
-
-impl From<&mp2::Mp2Config> for core::Mp2Config {
-    fn from(value: &mp2::Mp2Config) -> Self {
-        let mut config = Self::default();
-        config.frozen_orbitals = value.frozen_orbitals.into();
-        config.memory_limit = match value.memory_limit {
-            crate::config::MemoryLimit::Auto => core::MemoryLimit::Auto,
-            crate::config::MemoryLimit::Fixed(size) => core::MemoryLimit::Fixed(size),
-        }
-        .into();
         config
     }
 }
@@ -256,21 +243,6 @@ impl TryFrom<core::RandomConfig> for random_config::RandomConfig {
     }
 }
 
-impl TryFrom<&core::Mp2Config> for mp2::Mp2Config {
-    type Error = UnsupportedCoreVariant;
-
-    fn try_from(value: &core::Mp2Config) -> Result<Self, Self::Error> {
-        Ok(Self {
-            frozen_orbitals: value.frozen_orbitals.value,
-            memory_limit: match value.memory_limit.value {
-                core::MemoryLimit::Auto => crate::config::MemoryLimit::Auto,
-                core::MemoryLimit::Fixed(size) => crate::config::MemoryLimit::Fixed(size),
-                _ => return Err(UnsupportedCoreVariant("MP2 memory limit")),
-            },
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use rustiq_core::config::{DensityGuessConfig, RandomGuessConfig};
@@ -292,9 +264,9 @@ mod tests {
             json(super::hf::HfConfig::try_from(&rustiq_core::config::HfConfig::default()).unwrap()),
         );
         assert_eq!(
-            json(super::mp2::Mp2Config::try_from(parsed.mp2_config.as_ref().unwrap()).unwrap(),),
+            json(crate::runfile::mp2::Mp2Config::try_from(parsed.mp2_config.as_ref().unwrap()).unwrap(),),
             json(
-                super::mp2::Mp2Config::try_from(&rustiq_core::config::Mp2Config::default())
+                crate::runfile::mp2::Mp2Config::try_from(&rustiq_core::config::Mp2Config::default())
                     .unwrap(),
             ),
         );

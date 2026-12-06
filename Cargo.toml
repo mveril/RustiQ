@@ -117,7 +117,6 @@ bat = { workspace = true, features = ["paging"] }
 cfg-if = "1"
 same-file = "1.0.6"
 tempfile.workspace = true
-toml_edit = "0.25"
 clap_complete = { version = "4.6.11", optional = true }
 clap_mangen = { version = "0.3.3", optional = true }
 clap_complete_nushell = { version = "4.6.2", optional = true }
@@ -126,6 +125,7 @@ webbrowser = "1"
 ctrlc = "3.5.4"
 
 [dev-dependencies]
+toml_edit = "0.25"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 vergen-gix = { version = "10", features = ["cargo", "rustc"] }
 approx.workspace = true

@@ -6,7 +6,6 @@ pub(crate) struct PostScfMethods {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustiq_core::input::CalculationConfigExt;
 
     fn resolved() -> ResolvedCalculationConfig {
         super::super::parser::parse_runfile("input.toml", "[basis]\nname = \"sto-3g\"\n")
@@ -26,12 +25,12 @@ mod tests {
     fn core_conversion_reports_contract_drift() {
         let mut calculation = resolved();
         calculation.method.hf.convergence_threshold = f64::NAN;
-        assert!(calculation.hf_config().is_err());
+        assert!(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).is_err());
         calculation = resolved();
         calculation.method.hf.diis.max_history = 1;
-        assert!(calculation.hf_config().is_err());
+        assert!(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).is_err());
         calculation.integrals.schwarz_threshold = -1.0;
-        assert!(calculation.integral_config().is_err());
+        assert!(rustiq_core::config::IntegralConfig::try_from(&calculation.integrals).is_err());
         calculation = resolved();
         calculation.method.hf.guess = Guess::Random {
             distribution: Distribution::Uniform {
@@ -40,7 +39,7 @@ mod tests {
                 seed: None,
             },
         };
-        assert!(calculation.hf_config().is_err());
+        assert!(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).is_err());
     }
 
     #[test]

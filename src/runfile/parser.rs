@@ -3,7 +3,6 @@ use crate::runfile::RunFile;
 use miette::IntoDiagnostic;
 
 pub(crate) use super::nickel::resolve_nickel;
-use rustiq_core::input::CalculationConfigExt;
 
 pub(crate) fn resolve_post_scf(
     name: &str,
@@ -35,28 +34,31 @@ pub struct ParsedRunFile {
 pub fn parsed_calculation(
     calculation: super::resolved::ResolvedCalculationConfig,
 ) -> miette::Result<ParsedRunFile> {
-    let hf_config = calculation.hf_config().into_diagnostic()?;
-    let mp2_config = calculation.mp2_config();
+    let hf_config =
+        rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?;
+    let mp2_config = calculation
+        .method
+        .mp2
+        .as_ref()
+        .map(rustiq_core::config::Mp2Config::from);
     #[cfg(test)]
     let runfile = {
         let hf = crate::runfile::hf::HfConfig::try_from(&hf_config).into_diagnostic()?;
-        let mp2 = mp2_config
-            .as_ref()
-            .map(crate::runfile::mp2::Mp2Config::try_from)
-            .transpose()
-            .into_diagnostic()?;
+        let mp2 = calculation.method.mp2;
         super::RunFile {
             molecule: super::molecule::MoleculeConfig {
                 geometry: calculation.molecule.geometry.clone(),
                 charge: calculation.molecule.charge,
                 multiplicity: calculation.molecule.multiplicity,
-                units: calculation.molecule_config().units,
+                units: rustiq_core::config::MoleculeConfig::from(&calculation.molecule).units,
             },
             basis: super::basis::BasisConfig {
                 name: calculation.basis.name.clone(),
             },
             method: super::method::MethodConfig { hf: Some(hf), mp2 },
-            integrals: (&calculation.integral_config().into_diagnostic()?).into(),
+            integrals: (&rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
+                .into_diagnostic()?)
+                .into(),
             cache: super::cache::CacheConfig {
                 enabled: calculation.cache.enabled,
             },
@@ -68,8 +70,9 @@ pub fn parsed_calculation(
         basis_name_span: None,
         hf_config: Some(hf_config),
         mp2_config,
-        molecule_config: calculation.molecule_config(),
-        integral_config: calculation.integral_config().into_diagnostic()?,
+        molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
+        integral_config: rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
+            .into_diagnostic()?,
         resolved: super::resolved::ResolvedInput::new(vec![calculation]).into_diagnostic()?,
     })
 }
@@ -91,10 +94,16 @@ pub fn parse_runfile(
     })?;
     let source_map = source_map.expect("successfully parsed input has source locations");
     let calculation = resolved.single_calculation().into_diagnostic()?;
-    let mut hf_config = Some(calculation.hf_config().into_diagnostic()?);
-    let mut mp2_config = calculation.mp2_config();
-    let mut molecule_config = calculation.molecule_config();
-    let mut integral_config = calculation.integral_config().into_diagnostic()?;
+    let mut hf_config =
+        Some(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?);
+    let mut mp2_config = calculation
+        .method
+        .mp2
+        .as_ref()
+        .map(rustiq_core::config::Mp2Config::from);
+    let mut molecule_config = rustiq_core::config::MoleculeConfig::from(&calculation.molecule);
+    let mut integral_config =
+        rustiq_core::config::IntegralConfig::try_from(&calculation.integrals).into_diagnostic()?;
 
     #[cfg(test)]
     let runfile_hf_config = hf_config
@@ -102,13 +111,6 @@ pub fn parse_runfile(
         .map(crate::runfile::hf::HfConfig::try_from)
         .transpose()
         .into_diagnostic()?;
-    #[cfg(test)]
-    let runfile_mp2_config = mp2_config
-        .as_ref()
-        .map(crate::runfile::mp2::Mp2Config::try_from)
-        .transpose()
-        .into_diagnostic()?;
-
     #[cfg(test)]
     let runfile = RunFile {
         molecule: super::molecule::MoleculeConfig {
@@ -122,7 +124,7 @@ pub fn parse_runfile(
         },
         method: super::method::MethodConfig {
             hf: source_map.span(&["method", "hf"]).and(runfile_hf_config),
-            mp2: runfile_mp2_config,
+            mp2: calculation.method.mp2,
         },
         integrals: (&integral_config).into(),
         cache: super::cache::CacheConfig {
