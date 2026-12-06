@@ -2,8 +2,13 @@ use super::{
     ResolvedBasisConfig, ResolvedCacheConfig, ResolvedIntegralConfig, ResolvedMethodConfig,
     ResolvedMoleculeConfig,
 };
+use crate::ParsedInput;
+use miette::{IntoDiagnostic, Report};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -22,5 +27,14 @@ impl ResolvedCalculationConfig {
             .and_then(Path::parent)
             .unwrap_or_else(|| Path::new("."));
         base.join(&self.molecule.geometry)
+    }
+}
+
+impl FromStr for ResolvedCalculationConfig {
+    type Err = Report;
+
+    /// Parse one calculation from TOML without a named source.
+    fn from_str(source: &str) -> Result<Self, Self::Err> {
+        ParsedInput::from_str(source)?.try_into().into_diagnostic()
     }
 }

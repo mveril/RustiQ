@@ -172,11 +172,59 @@ fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Re
         source.parse::<ParsedInput>()?,
         parse_toml("input.toml", source)?
     );
+    let record = source.parse::<rustiq_input::resolved::ResolvedCalculationConfig>()?;
+    let parsed = source.parse::<ParsedInput>()?;
+    assert_eq!(&record, parsed.single_calculation().into_diagnostic()?);
     let limit = "513 B"
         .parse::<MemoryLimit>()
         .map_err(std::io::Error::other)
         .into_diagnostic()?;
     assert_eq!(limit, MemoryLimit::Fixed(bytesize::ByteSize::b(513)));
+    assert_eq!(limit.to_string(), "513 B");
+    assert!(MemoryLimit::try_from(bytesize::ByteSize::b(0)).is_err());
     assert!("0 B".parse::<MemoryLimit>().is_err());
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify public collection traits"
+)]
+fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
+
+    assert!(matches!(
+        ParsedInput::try_from(Vec::new()),
+        Err(ResolutionError::EmptyInput)
+    ));
+    let mut batch = parse_nickel(
+        "study.ncl",
+        r#"[{ basis.name = "sto-3g" }, { basis.name = "cc-pvdz" }]"#,
+    )?;
+    assert_eq!(IntoIterator::into_iter(&batch).len(), 2);
+    for calculation in &mut batch {
+        calculation.molecule.charge = 1;
+    }
+    assert!(batch
+        .as_ref()
+        .iter()
+        .all(|record| record.molecule.charge == 1));
+    assert!(matches!(
+        ResolvedCalculationConfig::try_from(batch.clone()),
+        Err(ResolutionError::UnsupportedBatch { count: 2 })
+    ));
+    let records = Vec::from(batch);
+    let restored = ParsedInput::try_from(records).into_diagnostic()?;
+    let first = restored
+        .into_iter()
+        .next()
+        .ok_or_else(|| miette::miette!("missing record"))?;
+    let singleton = ParsedInput::from(first.clone());
+    assert_eq!(
+        ResolvedCalculationConfig::try_from(singleton).into_diagnostic()?,
+        first
+    );
     Ok(())
 }

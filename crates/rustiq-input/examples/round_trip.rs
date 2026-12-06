@@ -8,6 +8,9 @@ fn main() -> miette::Result<()> {
         "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '64 MiB'\n",
     )?;
     let calculation = input.single_calculation().into_diagnostic()?;
+    if let Some(mp2) = &calculation.method.mp2 {
+        println!("MP2 memory: {}", mp2.memory_limit);
+    }
     let geometry = calculation.resource_path(Some(std::path::Path::new("cases/h2.toml")));
     println!("Geometry reference: {}", geometry.display());
     let nickel = input.to_nickel().into_diagnostic()?;

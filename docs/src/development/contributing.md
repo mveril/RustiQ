@@ -194,6 +194,20 @@ scientific options and calculations. Its optional `input` feature adds
 conversions from resolved records. Builds of the core without `input` have
 no Nickel dependency.
 
+The arrows point from a crate to its dependencies. The dashed arrow is
+enabled only by the core's `input` feature, which the CLI enables.
+
+```mermaid
+flowchart TD
+    CLI["rustiq-chem (CLI)<br/>Commands, resource loading, execution orchestration, reports"]
+    CORE["rustiq-chem-core<br/>Scientific options, calculation preparation and execution, results"]
+    INPUT["rustiq-chem-input<br/>TOML and Nickel parsing, defaults, validation, serialization"]
+
+    CLI --> CORE
+    CLI --> INPUT
+    CORE -. optional input feature .-> INPUT
+```
+
 Within the core, `molecules` owns geometry, units, charge and electron counts;
 `basis` constructs Gaussian functions; `eri` computes and stores electron
 repulsion integrals; `hf` solves RHF/UHF; and `mp2` consumes HF orbitals.

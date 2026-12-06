@@ -6,7 +6,7 @@ fn main() -> miette::Result<()> {
           ["sto-3g", "cc-pvdz"]
     "#;
     let input = rustiq_input::parse_nickel("study.ncl", source)?;
-    for calculation in input.calculations() {
+    for calculation in &input {
         println!("Basis: {}", calculation.basis.name);
     }
     Ok(())

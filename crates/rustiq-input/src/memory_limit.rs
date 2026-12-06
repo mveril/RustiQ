@@ -1,6 +1,9 @@
 use bytesize::ByteSize;
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
+use std::{
+    fmt::{self, Display, Formatter},
+    str::FromStr,
+};
 
 /// Memory limit selected for an MP2 calculation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -38,23 +41,39 @@ impl MemoryLimit {
     /// Format a limit without losing any fixed bytes.
     #[must_use]
     pub fn exact(self) -> String {
+        self.to_string()
+    }
+}
+
+impl Display for MemoryLimit {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         let Self::Fixed(size) = self else {
-            return "auto".into();
+            return formatter.write_str("auto");
         };
         let bytes = size.as_u64();
         for (unit, scale) in [("GiB", 1u64 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)] {
             if bytes % scale == 0 {
-                return format!("{} {unit}", bytes / scale);
+                return write!(formatter, "{} {unit}", bytes / scale);
             }
         }
-        format!("{bytes} B")
+        write!(formatter, "{bytes} B")
+    }
+}
+
+impl TryFrom<ByteSize> for MemoryLimit {
+    type Error = &'static str;
+
+    fn try_from(size: ByteSize) -> Result<Self, Self::Error> {
+        let limit = Self::Fixed(size);
+        limit.validate()?;
+        Ok(limit)
     }
 }
 
 impl Serialize for MemoryLimit {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.validate().map_err(serde::ser::Error::custom)?;
-        serializer.serialize_str(&self.exact())
+        serializer.collect_str(self)
     }
 }
 
@@ -76,8 +95,6 @@ impl FromStr for MemoryLimit {
             return Err("MP2 memory limit requires a unit, for example 512 MiB".into());
         }
         let size = text.parse::<ByteSize>().map_err(|error| error.clone())?;
-        let limit = Self::Fixed(size);
-        limit.validate()?;
-        Ok(limit)
+        Self::try_from(size).map_err(str::to_owned)
     }
 }

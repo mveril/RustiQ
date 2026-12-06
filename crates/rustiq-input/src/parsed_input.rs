@@ -6,7 +6,11 @@ use crate::{
 };
 use miette::Report;
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
-use std::{str::FromStr, vec::IntoIter};
+use std::{
+    slice::{Iter, IterMut},
+    str::FromStr,
+    vec::IntoIter,
+};
 
 /// A nonempty collection of calculations parsed from a runfile or assembled in Rust.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -20,12 +24,9 @@ impl ParsedInput {
     ///
     /// # Errors
     ///
-    /// Returns an error if the input cannot be represented or violates the contract.
+    /// Returns an error if the collection is empty.
     pub fn new(calculations: Vec<ResolvedCalculationConfig>) -> Result<Self, ResolutionError> {
-        if calculations.is_empty() {
-            return Err(ResolutionError::EmptyInput);
-        }
-        Ok(Self { calculations })
+        calculations.try_into()
     }
 
     #[must_use]
@@ -37,6 +38,16 @@ impl ParsedInput {
     /// Changes are checked when exported.
     pub fn calculations_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
         &mut self.calculations
+    }
+
+    /// Iterate over the calculations in input order.
+    pub fn iter(&self) -> Iter<'_, ResolvedCalculationConfig> {
+        self.calculations.iter()
+    }
+
+    /// Edit calculations in input order without changing the batch length.
+    pub fn iter_mut(&mut self) -> IterMut<'_, ResolvedCalculationConfig> {
+        self.calculations.iter_mut()
     }
 
     /// Serialize a single calculation as TOML.
@@ -117,6 +128,74 @@ impl<'de> Deserialize<'de> for ParsedInput {
         }
         let transport = Transport::deserialize(deserializer)?;
         Self::new(transport.calculations).map_err(D::Error::custom)
+    }
+}
+
+impl From<ResolvedCalculationConfig> for ParsedInput {
+    fn from(calculation: ResolvedCalculationConfig) -> Self {
+        Self {
+            calculations: vec![calculation],
+        }
+    }
+}
+
+impl TryFrom<Vec<ResolvedCalculationConfig>> for ParsedInput {
+    type Error = ResolutionError;
+
+    fn try_from(calculations: Vec<ResolvedCalculationConfig>) -> Result<Self, Self::Error> {
+        if calculations.is_empty() {
+            return Err(ResolutionError::EmptyInput);
+        }
+        Ok(Self { calculations })
+    }
+}
+
+impl From<ParsedInput> for Vec<ResolvedCalculationConfig> {
+    fn from(input: ParsedInput) -> Self {
+        input.calculations
+    }
+}
+
+impl TryFrom<ParsedInput> for ResolvedCalculationConfig {
+    type Error = ResolutionError;
+
+    fn try_from(input: ParsedInput) -> Result<Self, Self::Error> {
+        let [calculation] = <[Self; 1]>::try_from(input.calculations).map_err(|calculations| {
+            ResolutionError::UnsupportedBatch {
+                count: calculations.len(),
+            }
+        })?;
+        Ok(calculation)
+    }
+}
+
+impl AsRef<[ResolvedCalculationConfig]> for ParsedInput {
+    fn as_ref(&self) -> &[ResolvedCalculationConfig] {
+        self.calculations()
+    }
+}
+
+impl AsMut<[ResolvedCalculationConfig]> for ParsedInput {
+    fn as_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
+        self.calculations_mut()
+    }
+}
+
+impl<'a> IntoIterator for &'a ParsedInput {
+    type Item = &'a ResolvedCalculationConfig;
+    type IntoIter = Iter<'a, ResolvedCalculationConfig>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut ParsedInput {
+    type Item = &'a mut ResolvedCalculationConfig;
+    type IntoIter = IterMut<'a, ResolvedCalculationConfig>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
     }
 }
 
