@@ -112,8 +112,9 @@ jobs:
             echo "The crates.io Trusted Publishing action did not return a token." >&2
             exit 1
           fi
-          exclusions=()
-          for package in $EXCLUDED_PACKAGES; do
-            exclusions+=(--exclude "$package")
+          for package in rustiq-chem-input rustiq-chem-core rustiq-chem; do
+            case " $EXCLUDED_PACKAGES " in
+              *" $package "*) continue ;;
+            esac
+            cargo publish --locked -p "$package"
           done
-          cargo publish --workspace --locked "${exclusions[@]}"
