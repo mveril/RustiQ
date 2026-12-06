@@ -203,7 +203,7 @@ impl Runnable for InitCommand {
                 }),
                 mp2: self.mp2.then(Mp2Config::default),
             },
-            integrals: IntegralConfig::default(),
+            integrals: IntegralConfig::from(&rustiq_core::config::IntegralConfig::default()),
             cache: CacheConfig::default(),
         };
         let document = run.output(Defaults::Omit);

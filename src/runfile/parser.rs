@@ -56,9 +56,7 @@ pub fn parsed_calculation(
                 name: calculation.basis.name.clone(),
             },
             method: super::method::MethodConfig { hf: Some(hf), mp2 },
-            integrals: (&rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
-                .into_diagnostic()?)
-                .into(),
+            integrals: calculation.integrals.clone(),
             cache: super::cache::CacheConfig {
                 enabled: calculation.cache.enabled,
             },
@@ -126,7 +124,7 @@ pub fn parse_runfile(
             hf: source_map.span(&["method", "hf"]).and(runfile_hf_config),
             mp2: calculation.method.mp2,
         },
-        integrals: (&integral_config).into(),
+        integrals: calculation.integrals.clone(),
         cache: super::cache::CacheConfig {
             enabled: calculation.cache.enabled,
         },

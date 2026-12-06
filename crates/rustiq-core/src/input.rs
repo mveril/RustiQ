@@ -179,3 +179,14 @@ impl TryFrom<&crate::config::Mp2Config> for ResolvedMp2Config {
         })
     }
 }
+
+impl From<&crate::config::IntegralConfig> for ResolvedIntegralConfig {
+    fn from(value: &crate::config::IntegralConfig) -> Self {
+        Self {
+            schwarz_threshold: value
+                .schwarz_threshold
+                .value
+                .map_or(0.0, crate::config::PositiveFiniteF64::into_inner),
+        }
+    }
+}

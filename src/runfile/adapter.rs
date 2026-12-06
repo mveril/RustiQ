@@ -1,5 +1,5 @@
 //! Explicit conversions between CLI TOML representations and scientific options.
-use super::{hf, integrals, molecule, random_config};
+use super::{hf, molecule, random_config};
 use rustiq_core::config as core;
 
 #[derive(Debug, thiserror::Error)]
@@ -73,14 +73,6 @@ impl From<&hf::HfConfig> for core::HfConfig {
     }
 }
 
-impl From<&integrals::IntegralConfig> for core::IntegralConfig {
-    fn from(value: &integrals::IntegralConfig) -> Self {
-        let mut config = Self::default();
-        config.schwarz_threshold = value.schwarz_threshold.into();
-        config
-    }
-}
-
 impl From<hf::DensityGuessConfig> for core::DensityGuessConfig {
     fn from(value: hf::DensityGuessConfig) -> Self {
         match value {
@@ -150,14 +142,6 @@ impl TryFrom<&core::HfConfig> for hf::HfConfig {
             diis: (&value.diis).into(),
             orthogonalization: (&value.orthogonalization).into(),
         })
-    }
-}
-
-impl From<&core::IntegralConfig> for integrals::IntegralConfig {
-    fn from(value: &core::IntegralConfig) -> Self {
-        Self {
-            schwarz_threshold: value.schwarz_threshold.value,
-        }
     }
 }
 
@@ -271,10 +255,10 @@ mod tests {
             ),
         );
         assert_eq!(
-            json(super::integrals::IntegralConfig::from(
+            json(crate::runfile::integrals::IntegralConfig::from(
                 &parsed.integral_config
             )),
-            json(super::integrals::IntegralConfig::from(
+            json(crate::runfile::integrals::IntegralConfig::from(
                 &rustiq_core::config::IntegralConfig::default(),
             )),
         );
