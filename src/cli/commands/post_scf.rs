@@ -119,7 +119,7 @@ pub(super) fn run(
         .into_diagnostic()
         .wrap_err_with(|| format!("could not read Post-HF configuration {}", config.display()))
         .map_err(|report| with_code(report, "rustiq::post_scf::config_read_failed"))?;
-    let settings = crate::runfile::parser::resolve_post_scf(&config.to_string_lossy(), &source)?;
+    let settings = crate::runfile::parser::parse_post_scf(&config.to_string_lossy(), &source)?;
     let requests = Request::select(&settings, methods)?;
     let bundle = RustiQBundle::open_for_restore(input)
         .into_diagnostic()

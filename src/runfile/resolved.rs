@@ -6,6 +6,7 @@ pub(crate) struct PostScfMethods {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustiq_input::ParsedInput;
 
     fn resolved() -> ResolvedCalculationConfig {
         super::super::parser::parse_runfile("input.toml", "[basis]\nname = \"sto-3g\"\n")
@@ -17,8 +18,8 @@ mod tests {
 
     #[test]
     fn empty_inputs_cannot_cross_boundary() {
-        assert!(ResolvedInput::new(vec![]).is_err());
-        assert!(serde_json::from_str::<ResolvedInput>(r#"{"calculations":[]}"#).is_err());
+        assert!(ParsedInput::new(vec![]).is_err());
+        assert!(serde_json::from_str::<ParsedInput>(r#"{"calculations":[]}"#).is_err());
     }
 
     #[test]
@@ -66,7 +67,7 @@ mod tests {
             super::super::parser::parse_runfile("input.toml", "[basis]\nname = 'sto-3g'\n")
                 .unwrap();
         let calculation = parsed.resolved.single_calculation().unwrap().clone();
-        let batch = ResolvedInput::new(vec![calculation.clone(), calculation]).unwrap();
+        let batch = ParsedInput::new(vec![calculation.clone(), calculation]).unwrap();
         assert!(matches!(
             batch.single_calculation(),
             Err(ResolutionError::UnsupportedBatch { count: 2 })

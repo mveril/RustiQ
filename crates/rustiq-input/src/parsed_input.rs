@@ -1,0 +1,140 @@
+use crate::{
+    nickel::export_nickel,
+    output::{Defaults, RenderError, TomlOutput},
+    parse_nickel, parse_toml,
+    resolved::{ResolutionError, ResolvedCalculationConfig},
+};
+use miette::Report;
+use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
+use std::{str::FromStr, vec::IntoIter};
+
+/// A nonempty collection of calculations parsed from a runfile or assembled in Rust.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParsedInput {
+    calculations: Vec<ResolvedCalculationConfig>,
+}
+
+impl ParsedInput {
+    /// Construct a nonempty collection of calculations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input cannot be represented or violates the contract.
+    pub fn new(calculations: Vec<ResolvedCalculationConfig>) -> Result<Self, ResolutionError> {
+        if calculations.is_empty() {
+            return Err(ResolutionError::EmptyInput);
+        }
+        Ok(Self { calculations })
+    }
+
+    #[must_use]
+    pub fn calculations(&self) -> &[ResolvedCalculationConfig] {
+        &self.calculations
+    }
+
+    /// Edit calculation records while preserving the nonempty batch.
+    /// Changes are checked when exported.
+    pub fn calculations_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
+        &mut self.calculations
+    }
+
+    /// Serialize a single calculation as TOML.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a batch or a value that cannot be serialized.
+    pub fn to_toml(&self, defaults: Defaults) -> Result<String, RenderError> {
+        let calculation = self
+            .single_calculation()
+            .map_err(|error| RenderError(error.to_string()))?;
+        let output = TomlOutput::new(calculation, defaults).render()?;
+        let restored =
+            parse_toml("<export.toml>", &output).map_err(|error| RenderError(error.to_string()))?;
+        self.check_round_trip(&restored)?;
+        Ok(output)
+    }
+
+    /// Serialize calculations as a Nickel array, preserving their order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a value cannot be serialized.
+    pub fn to_nickel(&self) -> Result<String, RenderError> {
+        self.to_nickel_with_defaults(Defaults::Include)
+    }
+
+    /// Serialize a Nickel batch with the given default inclusion policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the exported data does not resolve to the original values.
+    pub fn to_nickel_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
+        let data = self
+            .calculations()
+            .iter()
+            .map(|record| TomlOutput::new(record, defaults).data())
+            .collect::<Result<Vec<_>, _>>()?;
+        let json = serde_json::to_string(&data).map_err(|error| RenderError(error.to_string()))?;
+        let output = export_nickel(&json);
+        let restored = parse_nickel("<export.ncl>", &output)
+            .map_err(|error| RenderError(error.to_string()))?;
+        self.check_round_trip(&restored)?;
+        Ok(output)
+    }
+
+    fn check_round_trip(&self, restored: &Self) -> Result<(), RenderError> {
+        if self != restored {
+            return Err(RenderError(
+                "the exported input does not preserve the original configuration".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Return the only calculation in this input.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input cannot be represented or violates the contract.
+    pub fn single_calculation(&self) -> Result<&ResolvedCalculationConfig, ResolutionError> {
+        match self.calculations() {
+            [calculation] => Ok(calculation),
+            calculations => Err(ResolutionError::UnsupportedBatch {
+                count: calculations.len(),
+            }),
+        }
+    }
+}
+
+// Keep the invariant even when the embedded evaluator crosses the Serde boundary.
+impl<'de> Deserialize<'de> for ParsedInput {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Transport {
+            calculations: Vec<ResolvedCalculationConfig>,
+        }
+        let transport = Transport::deserialize(deserializer)?;
+        Self::new(transport.calculations).map_err(D::Error::custom)
+    }
+}
+
+impl IntoIterator for ParsedInput {
+    type Item = ResolvedCalculationConfig;
+    type IntoIter = IntoIter<ResolvedCalculationConfig>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.calculations.into_iter()
+    }
+}
+
+impl FromStr for ParsedInput {
+    type Err = Report;
+
+    /// Parse TOML without a filename. For Nickel or source-aware diagnostics, use
+    /// the named parsing functions.
+    fn from_str(source: &str) -> Result<Self, Self::Err> {
+        parse_toml("<input.toml>", source)
+    }
+}

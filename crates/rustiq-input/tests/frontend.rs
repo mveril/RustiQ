@@ -1,4 +1,4 @@
-use rustiq_input::{output::Defaults, parse_nickel, parse_toml};
+use rustiq_input::{output::Defaults, parse_nickel, parse_toml, ParsedInput};
 
 #[test]
 #[allow(
@@ -50,7 +50,7 @@ fn round_trip_nickel_batch() -> miette::Result<()> {
     reason = "The fixtures and programmatic edits are expected to be valid"
 )]
 fn edited_guesses_and_special_paths_round_trip() {
-    use rustiq_input::resolved::{Distribution, Guess, HfMethod, ResolvedInput};
+    use rustiq_input::resolved::{Distribution, Guess, HfMethod};
     let defaults = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
     let normal = Distribution::Normal {
         mean: f64::MIN_POSITIVE,
@@ -83,7 +83,7 @@ fn edited_guesses_and_special_paths_round_trip() {
             record.method.hf.method = method;
             record.method.hf.guess = guess.clone();
             record.integrals.schwarz_threshold = 0.0;
-            let input = ResolvedInput::new(vec![record]).unwrap();
+            let input = ParsedInput::new(vec![record]).unwrap();
             for defaults in [Defaults::Include, Defaults::Omit] {
                 assert!(
                     input.to_toml(defaults).is_ok(),
@@ -102,7 +102,7 @@ fn edited_guesses_and_special_paths_round_trip() {
     reason = "Construct valid fixtures before applying deliberately invalid edits"
 )]
 fn invalid_edits_do_not_export() {
-    use rustiq_input::resolved::{ResolvedCalculationConfig, ResolvedInput};
+    use rustiq_input::resolved::ResolvedCalculationConfig;
     let parsed = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
     let original = parsed.single_calculation().unwrap();
     for edit in [
@@ -119,7 +119,7 @@ fn invalid_edits_do_not_export() {
     ] {
         let mut record = original.clone();
         edit(&mut record);
-        let input = ResolvedInput::new(vec![record]).unwrap();
+        let input = ParsedInput::new(vec![record]).unwrap();
         assert!(input.to_toml(Defaults::Omit).is_err());
         assert!(input.to_nickel().is_err());
     }
@@ -156,4 +156,27 @@ fn structured_locations_are_byte_ranges() {
     let error = parse_toml("bad.toml", "[basis]\nname = 17\n").unwrap_err();
     let diagnostic: &dyn miette::Diagnostic = error.as_ref();
     assert!(diagnostic.labels().is_some() || diagnostic.related().is_some());
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify standard parsing traits"
+)]
+fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    use rustiq_input::MemoryLimit;
+
+    let source = "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n";
+    assert_eq!(
+        source.parse::<ParsedInput>()?,
+        parse_toml("input.toml", source)?
+    );
+    let limit = "513 B"
+        .parse::<MemoryLimit>()
+        .map_err(std::io::Error::other)
+        .into_diagnostic()?;
+    assert_eq!(limit, MemoryLimit::Fixed(bytesize::ByteSize::b(513)));
+    assert!("0 B".parse::<MemoryLimit>().is_err());
+    Ok(())
 }

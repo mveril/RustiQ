@@ -49,6 +49,12 @@ For parsing and serialization without the core, run
 Run `cargo run -p rustiq-chem-input --example nickel_batch` to resolve and
 inspect a Nickel study.
 
+The frontend returns a `ParsedInput` containing resolved calculations.
+Use `str::parse::<ParsedInput>()` for in-memory TOML when a diagnostic source
+name is unnecessary. Use the named parsers for file names, source locations,
+or Nickel evaluation. `str::parse::<MemoryLimit>()` accepts the same byte
+sizes and `auto` setting as runfiles.
+
 The named TOML parser can also return source locations for fields that were
 explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
 structured labels and related diagnostics through `miette::Diagnostic`.

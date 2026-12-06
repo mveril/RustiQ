@@ -5,6 +5,9 @@ The resulting records describe calculations and resource paths. Applications
 supply the geometry and basis and decide whether to prepare and run each
 calculation.
 
+For unnamed TOML, use `text.parse::<rustiq_input::ParsedInput>()`.
+Use the named parsing functions for Nickel or to label diagnostics.
+
 Run these examples from the workspace root:
 
 - `cargo run -p rustiq-chem-input --example round_trip` parses a named TOML

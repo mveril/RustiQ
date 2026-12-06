@@ -1,5 +1,24 @@
 //! Embedded Nickel configuration frontend.
-use super::resolved::ResolvedInput;
+use crate::{
+    diagnostics::{group_nickel_errors, nickel_error, NickelDiagnosticDetail},
+    output::RenderError,
+    parser::configuration_report,
+    resolved::ResolvedMp2Config,
+    MemoryLimit, ParsedInput, TomlSourceMap,
+};
+use serde::Deserialize;
+use std::io::sink;
+
+#[derive(Deserialize)]
+struct PostScfConfig {
+    method: PostScfMethods,
+}
+
+#[derive(Deserialize)]
+struct PostScfMethods {
+    mp2: Option<ResolvedMp2Config>,
+}
+
 use nickel_lang_core::{
     cache::{CacheHub, InputFormat, SourcePath},
     error::{Error, IntoDiagnostics, NullReporter},
@@ -21,7 +40,7 @@ struct Context {
 impl Context {
     fn new() -> Self {
         Self {
-            vm: VmContext::new(CacheHub::new(), std::io::sink(), NullReporter {}),
+            vm: VmContext::new(CacheHub::new(), sink(), NullReporter {}),
             input_id: None,
         }
     }
@@ -57,7 +76,7 @@ impl Context {
                 }
             }
             if sources.is_empty() {
-                details.push(super::diagnostics::NickelDiagnosticDetail {
+                details.push(NickelDiagnosticDetail {
                     message: diagnostic.message.clone(),
                     source_code: None,
                     labels: Vec::new(),
@@ -77,7 +96,7 @@ impl Context {
                         )
                     })
                     .collect();
-                details.push(super::diagnostics::NickelDiagnosticDetail {
+                details.push(NickelDiagnosticDetail {
                     message: diagnostic.message.clone(),
                     source_code: Some(miette::NamedSource::new(
                         files.name(id).to_string_lossy(),
@@ -103,7 +122,7 @@ pub struct ConfigurationError {
     pub path: Option<String>,
     pub message: String,
     pub span: Option<miette::SourceSpan>,
-    pub details: Vec<super::diagnostics::NickelDiagnosticDetail>,
+    pub details: Vec<NickelDiagnosticDetail>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -116,7 +135,7 @@ pub enum ConfigurationErrorKind {
 fn evaluate_input_with_context(
     expression: &str,
     mut context: Context,
-) -> Result<ResolvedInput, Vec<ConfigurationError>> {
+) -> Result<ParsedInput, Vec<ConfigurationError>> {
     // Inline the maintained schema so evaluation does not depend on an
     // installed Nickel CLI or runtime paths to package sources.
     let schema = include_str!("nickel/calculation.ncl")
@@ -170,21 +189,18 @@ fn evaluate_input_with_context(
 /// # Errors
 ///
 /// Returns an error if the input cannot be represented or violates the contract.
-pub fn resolve_post_scf(
+pub fn parse_post_scf_toml(
     name: &str,
     toml: &str,
-) -> miette::Result<(
-    Option<super::resolved::ResolvedMp2Config>,
-    super::source_map::TomlSourceMap,
-)> {
+) -> miette::Result<(Option<ResolvedMp2Config>, TomlSourceMap)> {
     let (mut context, locations) = toml_context(name, toml)
-        .map_err(|errors| super::parser::configuration_report(name, toml, None, errors))?;
+        .map_err(|errors| configuration_report(name, toml, None, errors))?;
     let rebuild = include_str!("nickel/rebuild-data.ncl");
     let mp2 = include_str!("nickel/mp2.ncl");
     let source = format!(
         "(({rebuild}) Input) | {{ method | {{ mp2 | {mp2} | optional }} | default = {{}} }}"
     );
-    let report = |errors| super::parser::configuration_report(name, toml, Some(&locations), errors);
+    let report = |errors| configuration_report(name, toml, Some(&locations), errors);
     let expr = context
         .eval(&source, true)
         .map_err(|error| report(vec![context.configuration_error(None, error)]))?;
@@ -198,7 +214,7 @@ pub fn resolve_post_scf(
             error.with_pos_table(context.vm.pos_table.clone()).into(),
         )])
     })?;
-    let config: super::resolved::PostScfConfig = serde_json::from_str(&json).map_err(|error| {
+    let config: PostScfConfig = serde_json::from_str(&json).map_err(|error| {
         report(vec![ConfigurationError {
             kind: ConfigurationErrorKind::Domain,
             path: Some("method.mp2.memory_limit".to_owned()),
@@ -222,7 +238,7 @@ pub(crate) fn export_nickel(json: &str) -> String {
 }
 
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
-pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderError> {
+pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
     let mut context = Context::new();
     let rebuild = include_str!("nickel/rebuild-data.ncl");
     // Preserve literal interpolation markers in the Nickel string carrying JSON.
@@ -232,16 +248,16 @@ pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderErr
             .expect("serializing a string cannot fail")
             .replace("%{", "\\%{")
     );
-    let value = context.eval(&source, true).map_err(|error| {
-        super::output::RenderError(context.configuration_error(None, error).message)
-    })?;
+    let value = context
+        .eval(&source, true)
+        .map_err(|error| RenderError(context.configuration_error(None, error).message))?;
     let export = |value: &NickelValue| {
         nickel_lang_core::serialize::to_string(
             nickel_lang_core::serialize::ExportFormat::Toml,
             value,
         )
         .map_err(|error| {
-            super::output::RenderError(
+            RenderError(
                 context
                     .configuration_error(
                         None,
@@ -283,7 +299,7 @@ pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderErr
 /// # Errors
 ///
 /// Returns an error if the input cannot be represented or violates the contract.
-pub fn resolve_toml(toml: &str) -> Result<ResolvedInput, Vec<ConfigurationError>> {
+pub fn parse_toml(toml: &str) -> Result<ParsedInput, Vec<ConfigurationError>> {
     let (context, _) = toml_context("<input.toml>", toml)?;
     evaluate_input_with_context("Input", context)
 }
@@ -293,7 +309,7 @@ pub fn resolve_toml(toml: &str) -> Result<ResolvedInput, Vec<ConfigurationError>
 /// # Errors
 ///
 /// Returns an error if the input cannot be represented or violates the contract.
-pub fn resolve_nickel(source_name: &str, source: &str) -> miette::Result<ResolvedInput> {
+pub fn parse_nickel(source_name: &str, source: &str) -> miette::Result<ParsedInput> {
     let mut context = Context::new();
     let id = context.vm.import_resolver.sources.add_string(
         SourcePath::Path(source_name.into(), InputFormat::Nickel),
@@ -302,27 +318,25 @@ pub fn resolve_nickel(source_name: &str, source: &str) -> miette::Result<Resolve
     context.input_id = Some(id);
     if let Err(error) = context.vm.prepare_eval(id) {
         let error = context.configuration_error(None, error);
-        return Err(super::diagnostics::group_nickel_errors(vec![
-            super::diagnostics::nickel_error(
-                source_name,
-                source,
-                error.message,
-                "invalid Nickel input".to_owned(),
-                error.span,
-            )
-            .with_details(error.details),
-        ]));
+        return Err(group_nickel_errors(vec![nickel_error(
+            source_name,
+            source,
+            error.message,
+            "invalid Nickel input".to_owned(),
+            error.span,
+        )
+        .with_details(error.details)]));
     }
     context.vm = context.vm.with_extend_env(vec![(
         Ident::new("Input"),
         NickelValue::term_posless(Term::ResolvedImport(id)),
     )]);
     evaluate_input_with_context("Input", context).map_err(|errors| {
-        super::diagnostics::group_nickel_errors(
+        group_nickel_errors(
             errors
                 .into_iter()
                 .map(|error| {
-                    super::diagnostics::nickel_error(
+                    nickel_error(
                         source_name,
                         source,
                         error.message,
@@ -339,7 +353,7 @@ pub fn resolve_nickel(source_name: &str, source: &str) -> miette::Result<Resolve
 fn toml_context(
     source_name: &str,
     toml: &str,
-) -> Result<(Context, super::source_map::TomlSourceMap), Vec<ConfigurationError>> {
+) -> Result<(Context, TomlSourceMap), Vec<ConfigurationError>> {
     // Nickel's TOML importer cannot represent TOML's non-finite numbers.
     // This guard covers every internal import entry point; Nickel remains
     // authoritative for configuration structure and validation.
@@ -377,7 +391,7 @@ fn toml_context(
         .terms
         .get_owned(id)
         .expect("parsed input is cached");
-    let locations = super::source_map::TomlSourceMap::from_value(&value, &context.vm.pos_table);
+    let locations = TomlSourceMap::from_value(&value, &context.vm.pos_table);
     context.vm = context.vm.with_extend_env(vec![(
         Ident::new("Input"),
         NickelValue::term_posless(Term::ResolvedImport(id)),
@@ -385,12 +399,12 @@ fn toml_context(
     Ok((context, locations))
 }
 
-pub fn resolve_toml_with_locations(
+pub fn parse_toml_with_locations(
     source_name: &str,
     toml: &str,
 ) -> (
-    Result<ResolvedInput, Vec<ConfigurationError>>,
-    Option<super::source_map::TomlSourceMap>,
+    Result<ParsedInput, Vec<ConfigurationError>>,
+    Option<TomlSourceMap>,
 ) {
     match toml_context(source_name, toml) {
         Ok((context, locations)) => (
@@ -461,14 +475,12 @@ fn non_finite_item_value(
 }
 
 #[cfg(test)]
-pub(crate) fn source_locations(
-    toml: &str,
-) -> Result<super::source_map::TomlSourceMap, Vec<ConfigurationError>> {
+pub(crate) fn source_locations(toml: &str) -> Result<TomlSourceMap, Vec<ConfigurationError>> {
     toml_context("<input.toml>", toml).map(|(_, locations)| locations)
 }
 
 #[cfg(test)]
-fn evaluate_input(expression: &str) -> Result<ResolvedInput, Vec<ConfigurationError>> {
+fn evaluate_input(expression: &str) -> Result<ParsedInput, Vec<ConfigurationError>> {
     evaluate_input_with_context(expression, Context::new())
 }
 
@@ -486,7 +498,7 @@ fn collect_errors(
                 .eq(["calculations", "method", "mp2", "memory_limit"])
             {
                 if let Some(text) = value.as_string().map(|text| text.as_str()) {
-                    if let Err(message) = crate::MemoryLimit::parse(text) {
+                    if let Err(message) = MemoryLimit::parse(text) {
                         errors.push(ConfigurationError {
                             kind: ConfigurationErrorKind::Domain,
                             path: Some("method.mp2.memory_limit".to_owned()),
@@ -530,7 +542,7 @@ fn collect_errors(
 }
 
 #[cfg(test)]
-fn evaluate(expression: &str) -> Result<ResolvedInput, String> {
+fn evaluate(expression: &str) -> Result<ParsedInput, String> {
     evaluate_input(expression).map_err(|errors| {
         errors
             .into_iter()

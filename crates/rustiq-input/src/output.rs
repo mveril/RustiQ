@@ -1,8 +1,9 @@
 //! Formatting policies and low-level renderers for application-owned records.
 //!
-//! Use the export methods on [`crate::resolved::ResolvedInput`] for checked
+//! Use the export methods on [`crate::ParsedInput`] for checked
 //! runfile serialization. The generic renderer does not validate its schema.
 
+use crate::nickel::{export_toml, parse_toml};
 use serde::Serialize;
 use std::fmt::Write;
 
@@ -38,7 +39,7 @@ pub fn to_string(value: &impl Serialize) -> Result<String, RenderError> {
     let mut value = serde_json::to_value(value).map_err(|error| RenderError(error.to_string()))?;
     remove_null_fields(&mut value);
     let json = serde_json::to_string(&value).map_err(|error| RenderError(error.to_string()))?;
-    format_floats(&super::nickel::export_toml(&json)?)
+    format_floats(&export_toml(&json)?)
 }
 
 /// Normalize float representations in a TOML document.
@@ -174,17 +175,16 @@ impl<'a, T: Serialize> TomlOutput<'a, T> {
             return Ok(item);
         }
         // Nickel supplies one resolved default tree for field comparisons.
-        let defaults =
-            super::nickel::resolve_toml("[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n")
-                .map_err(|errors| {
-                    RenderError(
-                        errors
-                            .into_iter()
-                            .map(|error| error.message)
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    )
-                })?;
+        let defaults = parse_toml("[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n")
+            .map_err(|errors| {
+                RenderError(
+                    errors
+                        .into_iter()
+                        .map(|error| error.message)
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                )
+            })?;
         let defaults =
             serde_json::to_value(defaults).map_err(|error| RenderError(error.to_string()))?;
         let defaults = defaults

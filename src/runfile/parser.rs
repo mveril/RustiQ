@@ -1,10 +1,11 @@
 #[cfg(test)]
 use crate::runfile::RunFile;
 use miette::IntoDiagnostic;
+use rustiq_input::ParsedInput;
 
-pub(crate) use rustiq_input::parse_nickel as resolve_nickel;
+pub(crate) use rustiq_input::parse_nickel;
 
-pub(crate) fn resolve_post_scf(
+pub(crate) fn parse_post_scf(
     name: &str,
     toml: &str,
 ) -> miette::Result<super::resolved::PostScfMethods> {
@@ -27,7 +28,7 @@ pub struct ParsedRunFile {
     #[cfg(test)]
     pub runfile: RunFile,
     pub basis_name_span: Option<miette::SourceSpan>,
-    pub resolved: super::resolved::ResolvedInput,
+    pub resolved: ParsedInput,
     /// Scientific options with locations in the original input, not the formatted output.
     pub hf_config: Option<rustiq_core::config::HfConfig>,
     pub mp2_config: Option<rustiq_core::config::Mp2Config>,
@@ -77,7 +78,7 @@ pub fn parsed_calculation(
         molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
         integral_config: rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
             .into_diagnostic()?,
-        resolved: super::resolved::ResolvedInput::new(vec![calculation]).into_diagnostic()?,
+        resolved: ParsedInput::new(vec![calculation]).into_diagnostic()?,
     })
 }
 
@@ -167,7 +168,7 @@ mod tests {
 
     #[test]
     fn computed_nickel_configuration_has_no_scientific_spans() {
-        let input = super::resolve_nickel(
+        let input = super::parse_nickel(
             "input.ncl",
             r#"
             let iterations = 50 + 50 in {

@@ -1,10 +1,17 @@
+use crate::{
+    diagnostics::{group_nickel_errors, humanized_runfile_error, nickel_error},
+    nickel::ConfigurationError,
+    TomlSourceMap,
+};
+use miette::Report;
+
 #[must_use]
 pub fn configuration_report(
     source_name: &str,
     toml_content: &str,
-    source_map: Option<&super::source_map::TomlSourceMap>,
-    errors: Vec<super::nickel::ConfigurationError>,
-) -> miette::Report {
+    source_map: Option<&TomlSourceMap>,
+    errors: Vec<ConfigurationError>,
+) -> Report {
     let diagnostics = errors
         .into_iter()
         .map(|error| {
@@ -19,15 +26,11 @@ pub fn configuration_report(
                 .lines()
                 .next()
                 .unwrap_or("invalid configuration");
-            let (message, label) = super::diagnostics::humanized_runfile_error(
-                error.kind,
-                path.as_deref(),
-                &error.message,
-                default_label,
-            );
-            super::diagnostics::nickel_error(source_name, toml_content, message, label, span)
+            let (message, label) =
+                humanized_runfile_error(error.kind, path.as_deref(), &error.message, default_label);
+            nickel_error(source_name, toml_content, message, label, span)
                 .with_details(error.details)
         })
         .collect();
-    super::diagnostics::group_nickel_errors(diagnostics)
+    group_nickel_errors(diagnostics)
 }

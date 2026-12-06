@@ -285,7 +285,7 @@ mod tests {
             "[molecule]\ngeometry = \"molecule.xyz\"\n[basis]\nname = \"sto-3g\"\n[method.hf]\n";
         let run = parse_runfile("input.toml", source).unwrap();
         let nickel = run.runfile.output(Defaults::Omit).render_nickel().unwrap();
-        let resolved = crate::runfile::parser::resolve_nickel("input.ncl", &nickel).unwrap();
+        let resolved = crate::runfile::parser::parse_nickel("input.ncl", &nickel).unwrap();
         assert_eq!(resolved.calculations().len(), 1);
     }
 
@@ -299,7 +299,7 @@ mod tests {
         let content = fs::read_to_string(output).unwrap();
         assert!(content.trim_start().starts_with('['));
         assert!(content.trim_end().ends_with(']'));
-        let resolved = crate::runfile::parser::resolve_nickel("calculation.ncl", &content).unwrap();
+        let resolved = crate::runfile::parser::parse_nickel("calculation.ncl", &content).unwrap();
         assert_eq!(resolved.calculations().len(), 1);
         let run = &resolved.calculations()[0];
         assert_eq!(run.molecule.geometry, Path::new("molecule.xyz"));
