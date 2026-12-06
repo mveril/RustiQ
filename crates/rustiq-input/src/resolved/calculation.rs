@@ -33,7 +33,8 @@ impl ResolvedCalculationConfig {
 impl FromStr for ResolvedCalculationConfig {
     type Err = Report;
 
-    /// Parse one calculation from TOML without a named source.
+    /// Parse one calculation from trusted TOML or Nickel. See [`ParsedInput`]
+    /// for the format selection and import policy.
     fn from_str(source: &str) -> Result<Self, Self::Err> {
         ParsedInput::from_str(source)?.try_into().into_diagnostic()
     }

@@ -1,4 +1,7 @@
 //! Parse and serialize RustiQ runfiles independently of scientific execution.
+//!
+//! String parsing via [`ParsedInput`] accepts trusted TOML or Nickel. Use the
+//! named functions when the format or source origin is known.
 mod diagnostics;
 mod memory_limit;
 mod nickel;

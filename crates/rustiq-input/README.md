@@ -5,8 +5,9 @@ The resulting records describe calculations and resource paths. Applications
 supply the geometry and basis and decide whether to prepare and run each
 calculation.
 
-For unnamed TOML, use `text.parse::<rustiq_input::ParsedInput>()`.
-Use the named parsing functions for Nickel or to label diagnostics.
+For trusted TOML or Nickel, use `text.parse::<rustiq_input::ParsedInput>()`.
+Nickel is tried after a TOML syntax error and can read files through imports.
+Use the named parsing functions to select the format or set the source origin.
 
 Run these examples from the workspace root:
 

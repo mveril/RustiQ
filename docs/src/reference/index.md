@@ -50,9 +50,10 @@ Run `cargo run -p rustiq-chem-input --example nickel_batch` to resolve and
 inspect a Nickel study.
 
 The frontend returns a `ParsedInput` containing resolved calculations.
-Use `str::parse::<ParsedInput>()` for in-memory TOML when a diagnostic source
-name is unnecessary. Use the named parsers for file names, source locations,
-or Nickel evaluation. `str::parse::<MemoryLimit>()` accepts the same byte
+Use `str::parse::<ParsedInput>()` for trusted in-memory TOML or Nickel.
+It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
+configuration produces TOML diagnostics. Use the named parsers to select
+a format, provide an import origin, or obtain TOML source locations. `str::parse::<MemoryLimit>()` accepts the same byte
 sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
 with an exact byte size and can be constructed from a checked `ByteSize`.
 
@@ -60,8 +61,8 @@ A `ParsedInput` supports iteration by value, by shared reference, and by
 mutable reference. Use `TryFrom<Vec<_>>` to construct a nonempty batch or
 `TryFrom<ParsedInput>` to take ownership of its only calculation. A single
 resolved calculation converts into a one-item batch with `From`. Use
-`str::parse::<ResolvedCalculationConfig>()` to parse a single TOML
-calculation directly.
+`str::parse::<ResolvedCalculationConfig>()` to parse a single TOML or
+Nickel calculation directly.
 
 The named TOML parser can also return source locations for fields that were
 explicitly supplied. Offsets and lengths are in bytes. Parse errors expose

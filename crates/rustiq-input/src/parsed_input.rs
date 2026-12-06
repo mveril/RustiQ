@@ -1,10 +1,11 @@
 use crate::{
-    nickel::export_nickel,
+    nickel::{self, export_nickel, ConfigurationErrorKind},
     output::{Defaults, RenderError, TomlOutput},
     parse_nickel, parse_toml,
+    parser::configuration_report,
     resolved::{ResolutionError, ResolvedCalculationConfig},
 };
-use miette::Report;
+use miette::{Diagnostic, Report};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{
     slice::{Iter, IterMut},
@@ -208,12 +209,39 @@ impl IntoIterator for ParsedInput {
     }
 }
 
+#[derive(Debug, thiserror::Error, Diagnostic)]
+#[error("input could not be parsed as TOML or Nickel")]
+struct UnrecognizedInput {
+    #[related]
+    attempts: Vec<Box<dyn Diagnostic + Send + Sync>>,
+}
+
 impl FromStr for ParsedInput {
     type Err = Report;
 
-    /// Parse TOML without a filename. For Nickel or source-aware diagnostics, use
-    /// the named parsing functions.
+    /// Parse unnamed TOML or Nickel. Nickel is tried only if TOML has a syntax
+    /// error. Nickel imports can read files, so only parse trusted sources
+    /// through this trait. Use a named parser to specify a format or file origin.
     fn from_str(source: &str) -> Result<Self, Self::Err> {
-        parse_toml("<input.toml>", source)
+        const TOML_NAME: &str = "<input.toml>";
+        let (toml, locations) = nickel::parse_toml_with_locations(TOML_NAME, source);
+        let errors = match toml {
+            Ok(input) => return Ok(input),
+            Err(errors) => errors,
+        };
+        let try_nickel = errors
+            .iter()
+            .any(|error| error.kind == ConfigurationErrorKind::TomlSyntax);
+        let toml_error = || configuration_report(TOML_NAME, source, locations.as_ref(), errors);
+        if !try_nickel {
+            return Err(toml_error());
+        }
+
+        parse_nickel("<input.ncl>", source).map_err(|nickel_error| {
+            UnrecognizedInput {
+                attempts: vec![toml_error().into(), nickel_error.into()],
+            }
+            .into()
+        })
     }
 }

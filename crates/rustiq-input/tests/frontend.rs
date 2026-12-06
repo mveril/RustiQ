@@ -228,3 +228,43 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
     );
     Ok(())
 }
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify format detection and diagnostics"
+)]
+fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
+    use rustiq_input::resolved::ResolvedCalculationConfig;
+
+    let single = r#"let name = "sto-3g" in { basis.name = name }"#;
+    let batch = r#"[{ basis.name = "sto-3g" }, { basis.name = "cc-pvdz" }]"#;
+    assert_eq!(
+        single.parse::<ParsedInput>()?,
+        parse_nickel("single.ncl", single)?
+    );
+    let list = batch.parse::<ParsedInput>()?;
+    assert_eq!(list.as_ref().len(), 2);
+    assert_eq!(
+        single.parse::<ResolvedCalculationConfig>()?.basis.name,
+        "sto-3g"
+    );
+    assert!(batch.parse::<ResolvedCalculationConfig>().is_err());
+
+    let invalid_toml = "[basis]\nname = 17\n";
+    assert_eq!(
+        invalid_toml
+            .parse::<ParsedInput>()
+            .expect_err("invalid input must fail")
+            .to_string(),
+        parse_toml("<input.toml>", invalid_toml)
+            .expect_err("invalid input must fail")
+            .to_string(),
+    );
+    let invalid = "{"
+        .parse::<ParsedInput>()
+        .expect_err("invalid input must fail");
+    let diagnostic: &dyn miette::Diagnostic = invalid.as_ref();
+    assert_eq!(diagnostic.related().map(Iterator::count), Some(2));
+    Ok(())
+}
