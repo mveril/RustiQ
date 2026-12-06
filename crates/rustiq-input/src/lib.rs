@@ -1,12 +1,13 @@
 //! Resolve and serialize RustiQ runfiles independently of scientific execution.
 mod diagnostics;
-pub mod nickel;
+mod nickel;
 pub mod output;
-pub mod parser;
+mod parser;
 pub mod resolved;
-pub mod source_map;
+mod source_map;
 use bytesize::ByteSize;
 use serde::{Deserialize, Serialize};
+pub use source_map::TomlSourceMap;
 
 /// Memory limit selected for an MP2 calculation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -20,7 +21,6 @@ pub enum MemoryLimit {
 
 impl MemoryLimit {
     /// Parse `auto` or a positive byte size with an explicit unit.
-    /// Parse the input memory setting.
     ///
     /// # Errors
     ///
@@ -34,10 +34,22 @@ impl MemoryLimit {
             return Err("MP2 memory limit requires a unit, for example 512 MiB".into());
         }
         let size = text.parse::<ByteSize>().map_err(|error| error.clone())?;
-        if size.as_u64() == 0 || size.as_u64() > isize::MAX as u64 {
-            return Err("MP2 memory limit must be positive and fit the addressable range".into());
+        let limit = Self::Fixed(size);
+        limit.validate()?;
+        Ok(limit)
+    }
+
+    /// Check that a fixed size is positive and fits the addressable range.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for zero or a size greater than `isize::MAX`.
+    pub fn validate(self) -> Result<(), &'static str> {
+        if matches!(self, Self::Fixed(size) if size.as_u64() == 0 || size.as_u64() > isize::MAX as u64)
+        {
+            return Err("MP2 memory limit must be positive and fit the addressable range");
         }
-        Ok(Self::Fixed(size))
+        Ok(())
     }
 
     /// Format a limit without losing any fixed bytes.
@@ -58,6 +70,7 @@ impl MemoryLimit {
 
 impl Serialize for MemoryLimit {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.validate().map_err(serde::ser::Error::custom)?;
         serializer.serialize_str(&self.exact())
     }
 }
@@ -77,13 +90,38 @@ impl<'de> Deserialize<'de> for MemoryLimit {
 ///
 /// Returns a report containing syntax or configuration diagnostics.
 pub fn parse_toml(name: &str, source: &str) -> miette::Result<resolved::ResolvedInput> {
-    let (result, locations) = nickel::resolve_toml_with_locations(name, source);
-    result.map_err(|errors| parser::configuration_report(name, source, locations.as_ref(), errors))
+    parse_toml_with_locations(name, source).map(|(input, _)| input)
 }
+
+/// Resolve named TOML and return byte spans for explicitly supplied fields.
+///
+/// # Errors
+///
+/// Returns structured diagnostics for invalid input.
+pub fn parse_toml_with_locations(
+    name: &str,
+    source: &str,
+) -> miette::Result<(resolved::ResolvedInput, TomlSourceMap)> {
+    let (result, locations) = nickel::resolve_toml_with_locations(name, source);
+    let input = result
+        .map_err(|errors| parser::configuration_report(name, source, locations.as_ref(), errors))?;
+    let locations = locations.ok_or_else(|| miette::miette!("missing TOML source locations"))?;
+    Ok((input, locations))
+}
+
+/// Read the optional MP2 settings from named TOML for an existing HF result.
+/// Other calculation sections are not used by this operation.
+///
+/// # Errors
+///
+/// Returns structured diagnostics for invalid TOML or MP2 settings.
+pub use nickel::resolve_post_scf as parse_post_scf_toml;
 
 /// Resolve a named Nickel source. Relative imports follow Nickel's filesystem
 /// resolution from the source path and then from each importing file.
-/// Use trusted Nickel sources when filesystem imports are allowed.
+/// This entry point allows filesystem imports using the process's permissions
+/// and must be used only for trusted input. An in-memory source name is not
+/// an import boundary. There is currently no restricted or disabled mode.
 ///
 /// # Errors
 ///

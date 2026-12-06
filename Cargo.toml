@@ -125,7 +125,6 @@ webbrowser = "1"
 ctrlc = "3.5.4"
 
 [dev-dependencies]
-toml_edit = "0.25"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 vergen-gix = { version = "10", features = ["cargo", "rustc"] }
 approx.workspace = true

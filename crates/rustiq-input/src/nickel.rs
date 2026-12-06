@@ -210,6 +210,17 @@ pub fn resolve_post_scf(
     Ok((config.method.mp2, locations))
 }
 
+// Nickel 0.19 has no Nickel export format. Its pretty-printer does not
+// guarantee round trips for data, so emit an expression using its JSON importer.
+pub(crate) fn export_nickel(json: &str) -> String {
+    format!(
+        "std.deserialize 'Json {}\n",
+        serde_json::to_string(json)
+            .expect("serializing a string cannot fail")
+            .replace("%{", "\\%{")
+    )
+}
+
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
 pub(crate) fn export_toml(json: &str) -> Result<String, super::output::RenderError> {
     let mut context = Context::new();

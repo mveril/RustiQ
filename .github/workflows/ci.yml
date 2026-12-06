@@ -86,6 +86,7 @@ jobs:
           cargo test -p rustiq-chem --test generation_cli --no-default-features --features completions
 
       - name: Check the standalone core
+        shell: bash
         run: |
           cargo check -p rustiq-chem-core --no-default-features
           cargo check -p rustiq-chem-input --locked
@@ -94,7 +95,7 @@ jobs:
           cargo run -p rustiq-chem-core --locked --features input --example parse_input
           cargo check -p rustiq-chem-core --features input --examples --locked
           cargo tree -p rustiq-chem-core --no-default-features --edges normal,build --prefix none > core-dependencies.txt
-          if rg "^nickel-lang-core " core-dependencies.txt; then exit 1; fi
+          if grep -E "^(rustiq-chem-input|nickel-lang-core) " core-dependencies.txt; then exit 1; fi
           cargo test -p rustiq-chem-core --no-default-features
 
   uv:

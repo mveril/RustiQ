@@ -1,9 +1,16 @@
+//! Formatting policies and low-level renderers for application-owned records.
+//!
+//! Use the export methods on [`crate::resolved::ResolvedInput`] for checked
+//! runfile serialization. The generic renderer does not validate its schema.
+
 use serde::Serialize;
 use std::fmt::Write;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Defaults {
+    /// Retain explicit settings, including those equal to their defaults.
     Include,
+    /// Omit fields whose values can be restored by the Nickel defaults.
     Omit,
 }
 
@@ -39,7 +46,7 @@ pub fn to_string(value: &impl Serialize) -> Result<String, RenderError> {
 /// # Errors
 ///
 /// Returns an error if the input cannot be represented or violates the contract.
-pub fn format_floats(toml: &str) -> Result<String, RenderError> {
+fn format_floats(toml: &str) -> Result<String, RenderError> {
     let mut document = toml
         .parse::<toml_edit::DocumentMut>()
         .map_err(|error| RenderError(error.to_string()))?;
@@ -160,7 +167,7 @@ impl<'a, T: Serialize> TomlOutput<'a, T> {
         Ok(format!("{}\n", render(&self.data()?, 0)))
     }
 
-    fn data(&self) -> Result<serde_json::Value, RenderError> {
+    pub(crate) fn data(&self) -> Result<serde_json::Value, RenderError> {
         let mut item =
             serde_json::to_value(self.value).map_err(|error| RenderError(error.to_string()))?;
         if self.defaults == Defaults::Include {
@@ -243,4 +250,70 @@ fn remove_field(item: &mut serde_json::Value, path: &[String]) -> bool {
         .try_fold(item, |item, key| item.get_mut(key))
         .and_then(serde_json::Value::as_object_mut)
         .is_some_and(|table| table.remove(key).is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_floats;
+
+    #[test]
+    fn scientific_notation_preserves_toml_layout_and_non_float_values() {
+        let source = r#"# Keep decimal-looking text intact.
+text = "0.00000001"
+multiline = """
+threshold = 0.00000001
+"""
+iterations = 1000000
+zero = 0.0
+negative_zero = -0.0
+ordinary = 0.01
+threshold = 0.00000001 # convergence
+values = [0.000000000001, -0.00000001, { threshold = 0.000001 }]
+
+[nested]
+threshold = 0.000000000001
+
+[[calculations]]
+threshold = 0.00000001
+"#;
+        let expected = source
+            .replace("threshold = 0.00000001 #", "threshold = 1e-8 #")
+            .replace(
+                "[0.000000000001, -0.00000001, { threshold = 0.000001 }]",
+                "[1e-12, -1e-8, { threshold = 1e-6 }]",
+            )
+            .replace(
+                "[nested]\nthreshold = 0.000000000001",
+                "[nested]\nthreshold = 1e-12",
+            )
+            .replace(
+                "[[calculations]]\nthreshold = 0.00000001",
+                "[[calculations]]\nthreshold = 1e-8",
+            );
+        assert_eq!(format_floats(source).unwrap(), expected);
+    }
+
+    #[test]
+    fn scientific_notation_preserves_float_bits() {
+        for number in [
+            f64::MIN_POSITIVE,
+            f64::from_bits(1),
+            f64::MAX,
+            1e-12,
+            -1e-8,
+            1.234_567_890_123_456_7e-12,
+            1.234_567_890_123_456_7e20,
+            0.01,
+            0.0,
+            -0.0,
+        ] {
+            let source = format!("number = {}\n", toml_edit::Value::from(number));
+            let output = format_floats(&source).unwrap();
+            let parsed = output.parse::<toml_edit::DocumentMut>().unwrap();
+            assert_eq!(
+                parsed["number"].as_float().unwrap().to_bits(),
+                number.to_bits()
+            );
+        }
+    }
 }

@@ -43,3 +43,117 @@ fn round_trip_nickel_batch() -> miette::Result<()> {
     assert_eq!(parse_nickel("export.ncl", &exported)?, input);
     Ok(())
 }
+
+#[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "The fixtures and programmatic edits are expected to be valid"
+)]
+fn edited_guesses_and_special_paths_round_trip() {
+    use rustiq_input::resolved::{Distribution, Guess, HfMethod, ResolvedInput};
+    let defaults = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
+    let normal = Distribution::Normal {
+        mean: f64::MIN_POSITIVE,
+        std_dev: 0.003,
+        seed: Some(19),
+    };
+    let uniform = Distribution::Uniform {
+        min: -0.02,
+        max: 0.03,
+        seed: Some(42),
+    };
+    for guess in [
+        Guess::Zero,
+        Guess::CoreHamiltonian {
+            perturbation: Some(normal.clone()),
+        },
+        Guess::OneElectron {
+            perturbation: Some(uniform.clone()),
+        },
+        Guess::Random {
+            distribution: normal,
+        },
+        Guess::Random {
+            distribution: uniform,
+        },
+    ] {
+        for method in [HfMethod::Rhf, HfMethod::Uhf] {
+            let mut record = defaults.single_calculation().unwrap().clone();
+            record.molecule.geometry = "folder\\quoted\"%{literal}\t.xyz".into();
+            record.method.hf.method = method;
+            record.method.hf.guess = guess.clone();
+            record.integrals.schwarz_threshold = 0.0;
+            let input = ResolvedInput::new(vec![record]).unwrap();
+            for defaults in [Defaults::Include, Defaults::Omit] {
+                assert!(
+                    input.to_toml(defaults).is_ok(),
+                    "{:?}",
+                    input.to_toml(defaults)
+                );
+            }
+            assert!(input.to_nickel().is_ok(), "{:?}", input.to_nickel());
+        }
+    }
+}
+
+#[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "Construct valid fixtures before applying deliberately invalid edits"
+)]
+fn invalid_edits_do_not_export() {
+    use rustiq_input::resolved::{ResolvedCalculationConfig, ResolvedInput};
+    let parsed = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
+    let original = parsed.single_calculation().unwrap();
+    for edit in [
+        (|c: &mut ResolvedCalculationConfig| c.method.hf.convergence_threshold = f64::NAN)
+            as fn(&mut ResolvedCalculationConfig),
+        |c| c.method.hf.convergence_threshold = 0.0,
+        |c| c.method.hf.diis.max_history = 1,
+        |c| c.basis.name = "  ".into(),
+        |c| c.molecule.geometry.clear(),
+        |c| {
+            c.method.mp2.as_mut().unwrap().memory_limit =
+                rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
+        },
+    ] {
+        let mut record = original.clone();
+        edit(&mut record);
+        let input = ResolvedInput::new(vec![record]).unwrap();
+        assert!(input.to_toml(Defaults::Omit).is_err());
+        assert!(input.to_nickel().is_err());
+    }
+}
+
+#[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "Verify explicit post-SCF settings and source spans"
+)]
+fn parse_post_scf_with_locations() {
+    let source = "[method.mp2]\nmemory_limit = '513 B'\n";
+    let (mp2, locations) = rustiq_input::parse_post_scf_toml("post.toml", source).unwrap();
+    assert_eq!(mp2.unwrap().memory_limit.exact(), "513 B");
+    let span = locations.span(&["method", "mp2", "memory_limit"]).unwrap();
+    assert_eq!(
+        &source[span.offset()..span.offset() + span.len()],
+        "'513 B'"
+    );
+}
+
+#[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "The test checks the offsets for a known source and error"
+)]
+fn structured_locations_are_byte_ranges() {
+    let text = "# café\n[basis]\nname = 'sto-3g'\n";
+    let (_, locations) = rustiq_input::parse_toml_with_locations("test.toml", text).unwrap();
+    let span = locations.span(&["basis", "name"]).unwrap();
+    assert_eq!(span.offset(), text.find("'sto-3g'").unwrap());
+    assert!(locations.span(&["molecule", "geometry"]).is_none());
+
+    let error = parse_toml("bad.toml", "[basis]\nname = 17\n").unwrap_err();
+    let diagnostic = error.as_ref();
+    assert!(diagnostic.labels().is_some() || diagnostic.related().is_some());
+}

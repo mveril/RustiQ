@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from urllib.error import HTTPError
@@ -85,15 +86,8 @@ def main():
         if args.check_availability:
             available(version, args.repository)
         if args.dry_run:
-            # Cargo workspace verification may fail to resolve checksums for
-            # packages staged in its temporary registry. Build the workspace
-            # separately and verify each package during ordered publication.
             subprocess.run(
-                ["cargo", "check", "--workspace", "--all-targets", "--all-features", "--locked"],
-                check=True,
-            )
-            subprocess.run(
-                ["cargo", "package", "--workspace", "--locked", "--no-verify"],
+                [sys.executable, str(Path(__file__).with_name("verify-package-archives.py"))],
                 check=True,
             )
         print(f"v{version}")

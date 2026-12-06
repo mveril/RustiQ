@@ -386,6 +386,15 @@ publisher with these values.
 | Workflow filename | `publish-crates.yml` |
 | Environment | Leave blank |
 
+The release rehearsal builds the actual extracted crate archives with
+`tools/verify-package-archives.py`. Cargo 1.99.1 can fail workspace package
+verification with a missing checksum for the locally staged core package
+when it verifies the CLI. The rehearsal builds the normalized manifests
+from the archives and resolves their RustiQ dependencies against the other
+extracted archives. This checks packaged sources and assets without using
+Cargo's temporary staging registry for the builds. Individual packages
+are verified again by Cargo during ordered publication.
+
 For the first release of `rustiq-chem-input`, configure the GitHub Actions
 repository secret `CRATES_IO_INPUT_BOOTSTRAP_TOKEN` before merging the release
 into `main`. Use a crates.io API token with `publish-new` permission. Promotion

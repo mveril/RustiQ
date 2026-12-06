@@ -6,6 +6,7 @@ use nickel_lang_core::{
 };
 use std::collections::BTreeMap;
 
+/// Byte ranges for values explicitly supplied in a TOML document.
 pub struct TomlSourceMap {
     locations: BTreeMap<String, SourceSpan>,
 }

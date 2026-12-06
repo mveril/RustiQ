@@ -77,6 +77,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_absolute_geometry_ignores_input_drive() {
+        use std::path::PathBuf;
         let mut calculation = resolved();
         for geometry in [
             r"D:\data\molecule.xyz",

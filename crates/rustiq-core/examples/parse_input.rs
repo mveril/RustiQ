@@ -21,7 +21,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .method
                 .mp2
                 .as_ref()
-                .map(rustiq_core::config::Mp2Config::from),
+                .map(rustiq_core::config::Mp2Config::try_from)
+                .transpose()?,
         );
     let _prepared = builder.prepare()?;
     Ok(())

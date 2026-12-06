@@ -2,19 +2,23 @@
 use crate::runfile::RunFile;
 use miette::IntoDiagnostic;
 
-pub(crate) use super::nickel::resolve_nickel;
+pub(crate) use rustiq_input::parse_nickel as resolve_nickel;
 
 pub(crate) fn resolve_post_scf(
     name: &str,
     toml: &str,
 ) -> miette::Result<super::resolved::PostScfMethods> {
-    let (mp2, locations) = super::nickel::resolve_post_scf(name, toml)?;
-    let mp2 = mp2.as_ref().map(|options| {
-        let mut config = rustiq_core::config::Mp2Config::from(options);
-        config.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
-        config.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
-        config
-    });
+    let (mp2, locations) = rustiq_input::parse_post_scf_toml(name, toml)?;
+    let mp2 = mp2
+        .as_ref()
+        .map(|options| {
+            let mut config = rustiq_core::config::Mp2Config::try_from(options)?;
+            config.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
+            config.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
+            Ok::<_, rustiq_input::resolved::ResolutionError>(config)
+        })
+        .transpose()
+        .into_diagnostic()?;
     Ok(super::resolved::PostScfMethods { mp2 })
 }
 
@@ -40,7 +44,9 @@ pub fn parsed_calculation(
         .method
         .mp2
         .as_ref()
-        .map(rustiq_core::config::Mp2Config::from);
+        .map(rustiq_core::config::Mp2Config::try_from)
+        .transpose()
+        .into_diagnostic()?;
     #[cfg(test)]
     let runfile = {
         let hf = crate::runfile::hf::HfConfig::try_from(&hf_config).into_diagnostic()?;
@@ -81,16 +87,7 @@ pub fn parse_runfile(
 ) -> miette::Result<ParsedRunFile> {
     let source_name = source_name.into();
     let (resolved, source_map) =
-        super::nickel::resolve_toml_with_locations(&source_name, toml_content);
-    let resolved = resolved.map_err(|errors| {
-        rustiq_input::parser::configuration_report(
-            &source_name,
-            toml_content,
-            source_map.as_ref(),
-            errors,
-        )
-    })?;
-    let source_map = source_map.expect("successfully parsed input has source locations");
+        rustiq_input::parse_toml_with_locations(&source_name, toml_content)?;
     let calculation = resolved.single_calculation().into_diagnostic()?;
     let mut hf_config =
         Some(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?);
@@ -98,7 +95,9 @@ pub fn parse_runfile(
         .method
         .mp2
         .as_ref()
-        .map(rustiq_core::config::Mp2Config::from);
+        .map(rustiq_core::config::Mp2Config::try_from)
+        .transpose()
+        .into_diagnostic()?;
     let mut molecule_config = rustiq_core::config::MoleculeConfig::from(&calculation.molecule);
     let mut integral_config =
         rustiq_core::config::IntegralConfig::try_from(&calculation.integrals).into_diagnostic()?;

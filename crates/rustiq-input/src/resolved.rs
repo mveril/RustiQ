@@ -1,4 +1,8 @@
-//! Fully resolved frontend values, independent of input syntax and source locations.
+//! Editable frontend records, independent of input syntax and source locations.
+//!
+//! Parsers apply the Nickel contracts. Direct construction and Serde access
+//! are for editing or transport. Use the runfile exporters to validate edited
+//! records against the contracts before sharing them.
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU8, path::PathBuf};
 
@@ -42,7 +46,7 @@ pub fn validate_geometry_path(path: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub enum Units {
     Angstrom,
     Bohr,
@@ -66,13 +70,14 @@ pub struct ResolvedMethodConfig {
 pub struct ResolvedHfConfig {
     pub method: HfMethod,
     pub max_iterations: std::num::NonZeroUsize,
+    #[serde(serialize_with = "serialize_finite")]
     pub convergence_threshold: f64,
     pub guess: Guess,
     pub diis: ResolvedDiisConfig,
     pub orthogonalization: ResolvedOrthogonalizationConfig,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub enum HfMethod {
     Auto,
     Rhf,
@@ -101,12 +106,16 @@ pub enum Guess {
 #[serde(tag = "distribution", deny_unknown_fields)]
 pub enum Distribution {
     Normal {
+        #[serde(serialize_with = "serialize_finite")]
         mean: f64,
+        #[serde(serialize_with = "serialize_finite")]
         std_dev: f64,
         seed: Option<u64>,
     },
     Uniform {
+        #[serde(serialize_with = "serialize_finite")]
         min: f64,
+        #[serde(serialize_with = "serialize_finite")]
         max: f64,
         seed: Option<u64>,
     },
@@ -122,6 +131,7 @@ pub struct ResolvedDiisConfig {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedOrthogonalizationConfig {
+    #[serde(serialize_with = "serialize_finite")]
     pub linear_dependency_threshold: f64,
 }
 
@@ -135,6 +145,7 @@ pub struct ResolvedMp2Config {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedIntegralConfig {
+    #[serde(serialize_with = "serialize_finite")]
     pub schwarz_threshold: f64,
 }
 
@@ -154,10 +165,10 @@ pub struct ResolvedInput {
 pub enum ResolutionError {
     #[error("at least one calculation is required")]
     EmptyInput,
-    #[error("execution of {count} calculations is not yet supported")]
+    #[error("expected one calculation, found {count}")]
     UnsupportedBatch { count: usize },
-    #[error("resolved frontend contract drift at {field}: {message}")]
-    ContractDrift {
+    #[error("invalid configuration value at {field}: {message}")]
+    InvalidValue {
         field: &'static str,
         message: String,
     },
@@ -181,6 +192,12 @@ impl ResolvedInput {
         &self.calculations
     }
 
+    /// Edit calculation records while preserving the nonempty batch.
+    /// Changes are checked when exported.
+    pub fn calculations_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
+        &mut self.calculations
+    }
+
     /// Serialize a single calculation as TOML.
     ///
     /// # Errors
@@ -193,7 +210,11 @@ impl ResolvedInput {
         let calculation = self
             .single_calculation()
             .map_err(|error| crate::output::RenderError(error.to_string()))?;
-        crate::output::TomlOutput::new(calculation, defaults).render()
+        let output = crate::output::TomlOutput::new(calculation, defaults).render()?;
+        let restored = crate::parse_toml("<export.toml>", &output)
+            .map_err(|error| crate::output::RenderError(error.to_string()))?;
+        self.check_round_trip(&restored)?;
+        Ok(output)
     }
 
     /// Serialize calculations as a Nickel array, preserving their order.
@@ -202,8 +223,39 @@ impl ResolvedInput {
     ///
     /// Returns an error if a value cannot be serialized.
     pub fn to_nickel(&self) -> Result<String, crate::output::RenderError> {
-        crate::output::TomlOutput::new(&self.calculations(), crate::output::Defaults::Include)
-            .render_nickel()
+        self.to_nickel_with_defaults(crate::output::Defaults::Include)
+    }
+
+    /// Serialize a Nickel batch with the given default inclusion policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the exported data does not resolve to the original values.
+    pub fn to_nickel_with_defaults(
+        &self,
+        defaults: crate::output::Defaults,
+    ) -> Result<String, crate::output::RenderError> {
+        let data = self
+            .calculations()
+            .iter()
+            .map(|record| crate::output::TomlOutput::new(record, defaults).data())
+            .collect::<Result<Vec<_>, _>>()?;
+        let json = serde_json::to_string(&data)
+            .map_err(|error| crate::output::RenderError(error.to_string()))?;
+        let output = crate::nickel::export_nickel(&json);
+        let restored = crate::parse_nickel("<export.ncl>", &output)
+            .map_err(|error| crate::output::RenderError(error.to_string()))?;
+        self.check_round_trip(&restored)?;
+        Ok(output)
+    }
+
+    fn check_round_trip(&self, restored: &Self) -> Result<(), crate::output::RenderError> {
+        if self != restored {
+            return Err(crate::output::RenderError(
+                "the exported input does not preserve the original configuration".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Return the only calculation in this input.
@@ -261,4 +313,17 @@ pub(super) struct PostScfConfig {
 #[derive(Deserialize)]
 pub(crate) struct ResolvedPostScfMethods {
     pub(crate) mp2: Option<ResolvedMp2Config>,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde serializer callbacks receive references"
+)]
+fn serialize_finite<S: serde::Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    if !value.is_finite() {
+        return Err(serde::ser::Error::custom(
+            "configuration numbers must be finite",
+        ));
+    }
+    serializer.serialize_f64(*value)
 }

@@ -10,7 +10,6 @@ pub mod integrals;
 pub mod method;
 pub mod molecule;
 pub mod mp2;
-use rustiq_input::nickel;
 pub mod output;
 pub mod parser;
 pub mod random_config;

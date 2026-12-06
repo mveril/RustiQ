@@ -48,3 +48,22 @@ For parsing and serialization without the core, run
 `cargo run -p rustiq-chem-input --example round_trip` from the repository root.
 Run `cargo run -p rustiq-chem-input --example nickel_batch` to resolve and
 inspect a Nickel study.
+
+The named TOML parser can also return source locations for fields that were
+explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
+structured labels and related diagnostics through `miette::Diagnostic`.
+RustiQ retains the existing span type while issue [#295] reviews that boundary.
+
+Resolved records can be edited in place. Direct Serde access is a transport
+interface. Use the checked runfile exports to validate edited records against
+the Nickel contracts and detect changes caused by format limits. Core
+conversions independently check scientific values such as convergence
+thresholds and distribution parameters.
+
+The Nickel API is for trusted inputs. The embedded evaluation path uses
+Nickel 0.19's filesystem resolver throughout the import graph; the source
+name does not restrict filesystem access. A reliable no-import or restricted
+directory mode needs a separately reviewed resolver integration. Such a
+mode would only govern imports and would not be an execution sandbox.
+
+[#295]: https://github.com/mveril/RustiQ/issues/295
