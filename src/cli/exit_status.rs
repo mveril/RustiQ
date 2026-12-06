@@ -40,7 +40,19 @@ pub(crate) fn is_non_convergence(error: &Report) -> bool {
     })
 }
 
+pub(crate) fn is_cancelled(error: &Report) -> bool {
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<CalculationError>(),
+            Some(CalculationError::Cancelled(_))
+        )
+    })
+}
+
 pub(crate) fn for_error(error: &Report) -> ExitCode {
+    if is_cancelled(error) {
+        return ExitCode::from(130);
+    }
     if error.is::<IncompleteVerification>() {
         return ExitCode::from(5);
     }

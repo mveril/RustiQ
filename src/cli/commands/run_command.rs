@@ -25,7 +25,7 @@ use crate::cli::{
 use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
     basis::{BasisFile, BasisStore},
-    calculation::{CalculationBuilder, CalculationExecution},
+    calculation::CalculationBuilder,
     molecules::Geometry,
     persistence::{EriCache, RustiQBundle, RustiQData},
 };
@@ -303,6 +303,7 @@ impl RunCommand {
 
 impl Runnable for RunCommand {
     fn run(&self) -> CommandResult {
+        crate::cancellation::install()?;
         if let Some(config) = &self.post_scf {
             return super::post_scf::run(
                 self.input.as_deref(),
@@ -435,6 +436,7 @@ impl RunCommand {
         if json_output {
             json_output::print_calculation(&result, self.pretty)?;
         }
+        crate::cancellation::check()?;
         Self::check_convergence(&result)
     }
 
@@ -480,10 +482,11 @@ impl RunCommand {
         {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome = prepared.execute_with_events(|event| {
-                collector.on_event(&event);
-                reporter.on_event(event);
-            });
+            let outcome =
+                prepared.execute_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
+                    collector.on_event(&event);
+                    reporter.on_event(event);
+                });
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -522,6 +525,7 @@ impl RunCommand {
             json_output::print_calculation(&result, self.pretty)?;
         }
         publication?;
+        crate::cancellation::check()?;
         Self::check_convergence(&result)
     }
 
@@ -558,16 +562,17 @@ impl RunCommand {
         I: IntoIterator<Item = Item>,
         Item: Executable<Output = CalculationSummary, Error = CalculationExecutionError>,
     {
-        let campaign = batch_orchestration::execute_batch(tasks)
+        let campaign = batch_orchestration::execute_batch(tasks, &crate::cancellation::TOKEN)
             .map_err(CalculationExecutionError::into_report)?;
         let summary = campaign.summary();
-        let publication = if summary.failed == 0 {
+        let publication = if summary.failed == 0 || crate::cancellation::TOKEN.is_cancelled() {
             artifacts.map_or(Ok(()), ArtifactSession::publish)
         } else {
             Ok(())
         };
         self.report_campaign(&campaign, json_output)?;
         publication?;
+        crate::cancellation::check()?;
         if summary.failed + summary.non_converged > 0 {
             let general_errors = campaign.results.iter().filter(|outcome| {
                 matches!(outcome, Err(error) if !exit_status::is_non_convergence(error.report()))
@@ -598,8 +603,13 @@ impl RunCommand {
                 CalculationExecutionError::report,
             );
         }
+        let mut cancelled = 0;
         for (index, outcome) in campaign.results.iter().enumerate() {
             if let Err(error) = outcome {
+                if exit_status::is_cancelled(error.report()) {
+                    cancelled += 1;
+                    continue;
+                }
                 writeln!(
                     io::stderr().lock(),
                     "Calculation {}: {:?}",
@@ -610,14 +620,19 @@ impl RunCommand {
             }
         }
         let summary = campaign.summary();
-        writeln!(
-            cli::color::stdout(),
+        let mut stdout = cli::color::stdout().lock();
+        write!(
+            stdout,
             "\nBatch: {} succeeded, {} non-converged, {} failed",
             summary.succeeded,
             summary.non_converged,
-            summary.failed
+            summary.failed - cancelled
         )
-        .into_diagnostic()
+        .into_diagnostic()?;
+        if cancelled > 0 {
+            write!(stdout, ", {cancelled} cancelled").into_diagnostic()?;
+        }
+        writeln!(stdout).into_diagnostic()
     }
 }
 
@@ -708,7 +723,10 @@ impl RunCommand {
         let prepared = {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let prepared = calculation.prepare_with_events(|event| reporter.on_event(event));
+            let prepared =
+                calculation.prepare_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
+                    reporter.on_event(event);
+                });
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -760,13 +778,14 @@ impl RunCommand {
         let result = {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome = prepared.execute_with_events(|event| {
-                collector.on_event(&event);
-                if let Some(report) = &mut artifact_report {
-                    report.on_event(&event);
-                }
-                reporter.on_event(event);
-            });
+            let outcome =
+                prepared.execute_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
+                    collector.on_event(&event);
+                    if let Some(report) = &mut artifact_report {
+                        report.on_event(&event);
+                    }
+                    reporter.on_event(event);
+                });
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }

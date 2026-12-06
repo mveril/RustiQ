@@ -325,6 +325,12 @@ manage entries from a run that used a custom cache root.
 
 ### Exit status and diagnostics
 
+During `rustiq run`, Ctrl+C requests an orderly stop. The current calculation
+stops at its next cancellation checkpoint and the run exits with status
+`130`. Completed calculations in a batch can still be reported and saved.
+Press Ctrl+C again to exit immediately with status `130` and skip cleanup.
+
+
 See [Error messages and exit codes](../user-guide/diagnostic-codes.md) for
 troubleshooting steps and the diagnostic code catalog.
 

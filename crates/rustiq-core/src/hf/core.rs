@@ -10,6 +10,16 @@ use crate::{
 };
 
 pub fn nucl_attraction_ints(mol: &Geometry, basis: &Basis) -> DMatrix<f64> {
+    nucl_attraction_ints_cancellable(mol, basis, &crate::cancellation::CancellationToken::new())
+        .expect("fresh token cannot be cancelled")
+}
+
+pub(crate) fn nucl_attraction_ints_cancellable(
+    mol: &Geometry,
+    basis: &Basis,
+    token: &crate::cancellation::CancellationToken,
+) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+    token.check()?;
     let n = basis.nbasis();
     let mut result = DMatrix::<f64>::zeros(n, n);
 
@@ -21,6 +31,7 @@ pub fn nucl_attraction_ints(mol: &Geometry, basis: &Basis) -> DMatrix<f64> {
             (j <= i).then_some((i, j))
         })
         .map(|(i, j)| {
+            token.check()?;
             let shell_i = &basis.shells[basis.shell_ids[i]];
             let shell_j = &basis.shells[basis.shell_ids[j]];
             let mut integral = 0.0;
@@ -97,16 +108,16 @@ pub fn nucl_attraction_ints(mol: &Geometry, basis: &Basis) -> DMatrix<f64> {
                     }
                 }
             }
-            (i, j, integral)
+            Ok((i, j, integral))
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
 
     for (i, j, integral) in values {
         result[(i, j)] = integral;
         result[(j, i)] = integral; // Symmetry
     }
 
-    result
+    Ok(result)
 }
 
 pub fn kinetic_ints(_mol: &Geometry, basis: &Basis) -> DMatrix<f64> {

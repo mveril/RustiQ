@@ -2,7 +2,10 @@
 use miette::miette;
 use rustiq_core::{
     config::{Mp2Config, ResolvedHfMethod},
-    persistence::{PortableError, PostScfError, PostScfMp2Result, PostScfSession, RustiQData},
+    persistence::{
+        CancellablePostScfMp2, PortableError, PostScfError, PostScfMp2Result, PostScfSession,
+        RustiQData,
+    },
 };
 
 use super::{Outcome, RestoreError, Skip};
@@ -95,7 +98,14 @@ impl Request {
 
     pub(super) fn execute(&self, session: &mut PostScfSession<'_>) -> Outcome {
         match self {
-            Self::Mp2(config) => outcome(session.run(config).map(ScientificResult::Mp2)),
+            Self::Mp2(config) => outcome(
+                session
+                    .run(&CancellablePostScfMp2 {
+                        config: *config,
+                        token: &crate::cancellation::TOKEN,
+                    })
+                    .map(ScientificResult::Mp2),
+            ),
             #[cfg(test)]
             Self::RestrictedProbe => outcome(session.run(&RestrictedProbe)),
         }

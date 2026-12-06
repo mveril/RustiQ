@@ -61,6 +61,19 @@ imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
 
+A prepared calculation also offers `execute_cancellable_with_events()` with a
+shared `cancellation::CancellationToken`. A token starts clear and can be
+cancelled once, including from another thread; use `Arc` when threads need
+independent ownership. Cancellation is cooperative: this entry point checks at
+stage boundaries, between SCF iterations and canonicalization updates, and
+within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
+individual integral batch or matrix operation can finish before the next
+checkpoint. Acknowledgement returns `CalculationError::Cancelled` without
+a calculation completion event. Applications can inspect
+`CalculationExecutionError::cause()` to distinguish cancellation from
+scientific failures. Use `prepare_cancellable_with_events()` to share the
+same token with basis preparation.
+
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and
 `calculation` for execution and results. `Located<T>` remains available from

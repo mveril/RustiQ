@@ -191,6 +191,27 @@ pub(super) fn energy(
     sector: Mp2Sector,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    energy_cancellable(
+        left,
+        right,
+        eri,
+        budget,
+        sector,
+        report,
+        &crate::cancellation::CancellationToken::new(),
+    )
+}
+
+pub(super) fn energy_cancellable(
+    left: Mp2SpinInput<'_>,
+    right: Mp2SpinInput<'_>,
+    eri: &CompactEri,
+    budget: u64,
+    sector: Mp2Sector,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: &crate::cancellation::CancellationToken,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     if budget == 0 {
         return Err(Mp2Error::InvalidMemoryLimit);
     }
@@ -240,13 +261,17 @@ pub(super) fn energy(
         dense_workspace_bytes: d.dense()?,
         resident_input_bytes: bytes(resident)?,
     });
+    token.check()?;
     let staged = StagedCoefficients::new(left, right);
     let mut total = 0.0;
     for start in (0..d.left).step_by(block_size) {
+        token.check()?;
         let b = block_size.min(d.left - start);
-        let (integrals, actual_payload) = transform(left, &staged, eri, d, start, b);
+        let (integrals, actual_payload) =
+            transform_cancellable(left, &staged, eri, d, start, b, token)?;
         debug_assert!(actual_payload <= workspace_bytes);
         for i in 0..b {
+            token.check()?;
             let ii = left.frozen_orbitals + start + i;
             for j in 0..d.right {
                 let jj = right.frozen_orbitals + j;
@@ -321,6 +346,27 @@ fn transform(
     start: usize,
     b: usize,
 ) -> (DMatrix<f64>, u64) {
+    transform_cancellable(
+        left,
+        staged,
+        eri,
+        d,
+        start,
+        b,
+        &crate::cancellation::CancellationToken::new(),
+    )
+    .expect("fresh token cannot be cancelled")
+}
+
+fn transform_cancellable(
+    left: Mp2SpinInput<'_>,
+    staged: &StagedCoefficients<'_>,
+    eri: &CompactEri,
+    d: Dimensions,
+    start: usize,
+    b: usize,
+    token: &crate::cancellation::CancellationToken,
+) -> Result<(DMatrix<f64>, u64), Mp2Error> {
     let Dimensions {
         n,
         right: o,
@@ -342,6 +388,7 @@ fn transform(
         let mut panel = DMatrix::zeros(n, n);
         peak = coefficients + t1.len() + panel.len();
         for sigma in 0..n {
+            token.check()?;
             for lambda in 0..=sigma {
                 // Compact ERIs are symmetric in the first AO pair. Expand
                 // both triangles from one lookup without changing GEMM order.
@@ -374,15 +421,18 @@ fn transform(
     t2.as_mut_slice()
         .par_chunks_mut(b * n * o)
         .enumerate()
-        .for_each(|(sigma, output)| {
+        .try_for_each(|(sigma, output)| {
+            token.check()?;
             let panel = DMatrixView::from_slice(&t1.as_slice()[sigma * b * n * n..], b * n, n);
             DMatrixViewMut::from_slice(output, b * n, o).gemm(1.0, &panel, cj, 0.0);
-        });
+            Ok::<_, crate::cancellation::Cancelled>(())
+        })?;
     drop(t1);
     // a, i, j, sigma: a small transposed view avoids a full tensor permutation.
     let mut t3 = DMatrix::zeros(va * b * o, n);
     peak = peak.max(coefficients + t2.len() + t3.len() + n * b);
     for sigma in 0..n {
+        token.check()?;
         for j in 0..o {
             let panel = DMatrixView::from_slice(&t2.as_slice()[(j + o * sigma) * b * n..], b, n);
             let mut output = DMatrixViewMut::from_slice(
@@ -397,7 +447,8 @@ fn transform(
     let mut t4 = DMatrix::zeros(va * b * o, vb);
     peak = peak.max(coefficients + t3.len() + t4.len());
     t4.gemm(1.0, &t3, cb, 0.0);
-    (t4, (peak * size_of::<f64>()) as u64)
+    token.check()?;
+    Ok((t4, (peak * size_of::<f64>()) as u64))
 }
 
 #[cfg(test)]

@@ -43,6 +43,7 @@ pub use crate::{
         PreparedCalculation, Restricted, RestrictedMethod, RhfSolution, ScfMethod, ScfSolution,
         Spin, UhfSolution, Unconverged, Unrestricted, UnrestrictedMethod,
     },
+    cancellation::{CancellationToken, Cancelled},
     config::{HfConfig, HfMethod, IntegralConfig, Located, MoleculeConfig, Mp2Config},
     molecules::{Atom, Geometry, GeometryParseError, Units},
     persistence::RestoreFromRustiQ,

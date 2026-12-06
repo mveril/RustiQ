@@ -191,8 +191,21 @@ impl CalculationBuilder<'_> {
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
     pub fn prepare_with_events(
         &self,
+        events: impl FnMut(CalculationEvent<'_>),
+    ) -> Result<PreparedCalculation, CalculationError> {
+        self.prepare_cancellable_with_events(&crate::cancellation::CancellationToken::new(), events)
+    }
+
+    /// Prepares scientific inputs, checking for cancellation around basis construction.
+    ///
+    /// # Errors
+    /// Returns an error if preparation fails or cancellation is acknowledged.
+    pub fn prepare_cancellable_with_events(
+        &self,
+        token: &crate::cancellation::CancellationToken,
         mut events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<PreparedCalculation, CalculationError> {
+        token.check()?;
         let request = self.normalized_request();
         let mut requested_geometry = self.geometry.clone();
         requested_geometry.comment.clear();
@@ -203,12 +216,14 @@ impl CalculationBuilder<'_> {
         resolve_random_seeds(&mut execution_hf);
         let hf = (execution_hf, method);
         events(CalculationEvent::BasisStarted);
+        token.check()?;
         let start = Instant::now();
         let basis = Basis::try_load(self.basis_file, &molecule)?;
         events(CalculationEvent::BasisReady {
             basis: &basis,
             elapsed: start.elapsed(),
         });
+        token.check()?;
         Ok(PreparedCalculation {
             request,
             molecule,
@@ -291,6 +306,32 @@ pub(super) fn normalized_hf_config(config: &HfConfig) -> HfConfig {
                 .value
                 .into(),
         },
+    }
+}
+
+impl CalculationBuilder<'_> {
+    /// Executes the requested calculation with a shared cancellation flag.
+    ///
+    /// # Errors
+    /// Returns an error when the calculation fails or cancellation is acknowledged.
+    pub fn execute_cancellable(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<CalculationResult, CalculationExecutionError> {
+        self.execute_cancellable_with_events(token, |_| {})
+    }
+
+    /// Prepares and executes with a single shared cancellation flag.
+    ///
+    /// # Errors
+    /// Returns an error when preparation or execution fails or is cancelled.
+    pub fn execute_cancellable_with_events(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+        mut events: impl FnMut(CalculationEvent<'_>),
+    ) -> Result<CalculationResult, CalculationExecutionError> {
+        self.prepare_cancellable_with_events(token, &mut events)?
+            .execute_cancellable_with_events(token, events)
     }
 }
 

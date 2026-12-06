@@ -159,6 +159,41 @@ impl CompactEri {
         })
     }
 
+    pub(crate) fn from_cancellable_values(
+        size: usize,
+        token: &crate::cancellation::CancellationToken,
+        value: impl Fn(usize) -> f64 + Sync,
+    ) -> Result<Self, crate::cancellation::Cancelled> {
+        token.check()?;
+        let len = Self::storage_len(size);
+        let built = Self::from_exact_len_with(len, |slots| {
+            // Tiny tensors are cheaper to fill locally than to schedule in Rayon.
+            if len <= 6 {
+                for (index, slot) in slots.iter_mut().enumerate() {
+                    slot.write(value(index));
+                }
+                return len;
+            }
+            let result = slots
+                .par_chunks_mut(32)
+                .enumerate()
+                .try_for_each(|(batch, slots)| {
+                    token.check()?;
+                    for (offset, slot) in slots.iter_mut().enumerate() {
+                        slot.write(value(batch * 32 + offset));
+                    }
+                    Ok::<_, crate::cancellation::Cancelled>(())
+                });
+            if result.is_ok() {
+                len
+            } else {
+                0
+            }
+        });
+        token.check()?;
+        Ok(built.expect("all ERI slots were initialized"))
+    }
+
     #[allow(
         unsafe_code,
         reason = "Completing the in-place allocation after every slot was initialized avoids a second ERI buffer"
@@ -219,6 +254,25 @@ impl IndexMut<(usize, usize, usize, usize)> for CompactEri {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cancellation_from_a_parallel_batch_discards_partial_storage() {
+        let token = crate::cancellation::CancellationToken::new();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .build()
+            .unwrap();
+        let result = pool.install(|| {
+            super::CompactEri::from_cancellable_values(16, &token, |index| {
+                assert!(rayon::current_thread_index().is_some());
+                if index == 0 {
+                    token.cancel();
+                }
+                1.0
+            })
+        });
+        assert!(matches!(result, Err(crate::cancellation::Cancelled)));
+    }
+
     use super::*;
     use crate::eri::index::PairIndex;
     use ndarray::Array4;

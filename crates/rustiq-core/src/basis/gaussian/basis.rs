@@ -484,7 +484,20 @@ impl Basis {
     }
 
     #[must_use]
+    #[allow(
+        clippy::missing_panics_doc,
+        reason = "The locally owned token cannot be cancelled"
+    )]
     pub fn overlap_ints(&self) -> DMatrix<f64> {
+        self.overlap_ints_cancellable(&crate::cancellation::CancellationToken::new())
+            .expect("fresh token cannot be cancelled")
+    }
+
+    pub(crate) fn overlap_ints_cancellable(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        token.check()?;
         let n = self.angular_momenta.len();
         let mut result = DMatrix::<f64>::zeros(n, n);
 
@@ -496,6 +509,7 @@ impl Basis {
                 (j <= i).then_some((i, j))
             })
             .map(|(i, j)| {
+                token.check()?;
                 let shell_i = &self.shells[self.shell_ids[i]];
                 let origin_i = shell_i.origin;
                 let shell_j = &self.shells[self.shell_ids[j]];
@@ -522,9 +536,9 @@ impl Basis {
                     }
                 }
 
-                (i, j, s_ij)
+                Ok((i, j, s_ij))
             })
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
 
         for (i, j, s_ij) in values {
             result[(i, j)] = s_ij;
@@ -533,11 +547,24 @@ impl Basis {
             }
         }
 
-        result
+        Ok(result)
     }
 
     #[must_use]
+    #[allow(
+        clippy::missing_panics_doc,
+        reason = "The locally owned token cannot be cancelled"
+    )]
     pub fn kinetic_ints(&self) -> DMatrix<f64> {
+        self.kinetic_ints_cancellable(&crate::cancellation::CancellationToken::new())
+            .expect("fresh token cannot be cancelled")
+    }
+
+    pub(crate) fn kinetic_ints_cancellable(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        token.check()?;
         let n: usize = self.angular_momenta.len();
         let mut result = DMatrix::<f64>::zeros(n, n);
 
@@ -549,6 +576,7 @@ impl Basis {
                 (j <= i).then_some((i, j))
             })
             .map(|(i, j)| {
+                token.check()?;
                 let shell_i = &self.shells[self.shell_ids[i]];
                 let origin_i = shell_i.origin;
                 let shell_j = &self.shells[self.shell_ids[j]];
@@ -575,9 +603,9 @@ impl Basis {
                     }
                 }
 
-                (i, j, t_ij)
+                Ok((i, j, t_ij))
             })
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
 
         for (i, j, t_ij) in values {
             result[(i, j)] = t_ij;
@@ -586,7 +614,7 @@ impl Basis {
             }
         }
 
-        result
+        Ok(result)
     }
 
     /// Returns the total number of basis functions.

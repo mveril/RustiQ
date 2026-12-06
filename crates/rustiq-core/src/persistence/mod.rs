@@ -67,6 +67,6 @@ pub use restore::RestoreFromRustiQ;
 
 mod post_scf;
 pub use post_scf::{
-    PostHfMethod, PostScfError, PostScfExecutor, PostScfMethod, PostScfMp2Error, PostScfMp2Result,
-    PostScfSession,
+    CancellablePostScfMp2, PostHfMethod, PostScfError, PostScfExecutor, PostScfMethod,
+    PostScfMp2Error, PostScfMp2Result, PostScfSession,
 };

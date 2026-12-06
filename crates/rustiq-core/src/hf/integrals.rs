@@ -4,12 +4,12 @@ use crate::calculation::{EriCacheAction, EriCacheEvent};
 use crate::{
     basis::gaussian::basis::Basis,
     config::validated::PositiveFiniteF64,
-    eri::{electron_repulsion_ints_with_threshold, CompactEri, EriError},
+    eri::{electron_repulsion_ints_cancellable, CompactEri, EriError},
     molecules::Molecule,
     persistence::EriCache,
 };
 
-use super::core::core_hamiltonian_ints;
+use super::core::nucl_attraction_ints_cancellable;
 
 /// Integral data shared by restricted and unrestricted SCF calculations.
 pub(crate) struct ScfIntegrals {
@@ -42,17 +42,34 @@ impl<'a> IntegralBuilder<'a> {
         }
     }
 
-    pub(crate) fn core_hamiltonian(&self) -> (DMatrix<f64>, DMatrix<f64>) {
-        core_hamiltonian_ints(self.molecule, self.basis)
+    pub(crate) fn core_hamiltonian(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<(DMatrix<f64>, DMatrix<f64>), crate::cancellation::Cancelled> {
+        Ok((
+            self.basis.kinetic_ints_cancellable(token)?,
+            nucl_attraction_ints_cancellable(self.molecule, self.basis, token)?,
+        ))
     }
 
-    pub(crate) fn overlap(&self) -> DMatrix<f64> {
-        self.basis.overlap_ints()
+    pub(crate) fn overlap(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        self.basis.overlap_ints_cancellable(token)
     }
 
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
+        self.electron_repulsion_cancellable(&crate::cancellation::CancellationToken::new())
+    }
+
+    pub(crate) fn electron_repulsion_cancellable(
+        &self,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
+        token.check()?;
         if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {
             cache.load_with_reference(self.molecule, self.basis, self.eri_schwarz_threshold)
         }) {
@@ -65,7 +82,8 @@ impl<'a> IntegralBuilder<'a> {
                 }),
             ));
         }
-        let eri = electron_repulsion_ints_with_threshold(self.basis, self.eri_schwarz_threshold)?;
+        let eri =
+            electron_repulsion_ints_cancellable(self.basis, self.eri_schwarz_threshold, token)?;
         if let Some(cache) = self.eri_cache {
             // Caching is an optimization: cache I/O never invalidates a calculation.
             let event = cache

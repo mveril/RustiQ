@@ -151,13 +151,44 @@ impl PostScfMethod for Mp2Config {
     }
 }
 
+/// A stored-reference MP2 request with a cooperative cancellation token.
+pub struct CancellablePostScfMp2<'a> {
+    pub config: Mp2Config,
+    pub token: &'a crate::cancellation::CancellationToken,
+}
+
+impl PostScfMethod for CancellablePostScfMp2<'_> {
+    type ReferenceKind = ResolvedHfMethod;
+    type Reference = AnyHfSolution;
+    type Output = PostScfMp2Result;
+    type Error = PostScfMp2Error;
+
+    fn executor(&self, _: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
+        Some(|request, reference| {
+            execute_mp2_cancellable(&request.config, reference, request.token)
+        })
+    }
+}
+
 fn execute_mp2(
     config: &Mp2Config,
     reference: &AnyHfSolution,
 ) -> Result<PostScfMp2Result, PostScfMp2Error> {
+    execute_mp2_cancellable(
+        config,
+        reference,
+        &crate::cancellation::CancellationToken::new(),
+    )
+}
+
+fn execute_mp2_cancellable(
+    config: &Mp2Config,
+    reference: &AnyHfSolution,
+    token: &crate::cancellation::CancellationToken,
+) -> Result<PostScfMp2Result, PostScfMp2Error> {
     let result = match reference {
-        AnyHfSolution::Restricted(hf) => hf.mp2(*config),
-        AnyHfSolution::Unrestricted(hf) => hf.mp2(*config),
+        AnyHfSolution::Restricted(hf) => hf.mp2_cancellable(*config, token),
+        AnyHfSolution::Unrestricted(hf) => hf.mp2_cancellable(*config, token),
     }
     .map_err(crate::calculation::CalculationExecutionError::into_cause)?;
     let nuclear_repulsion_energy = reference.summary().scf.nuclear_repulsion_energy;

@@ -149,6 +149,7 @@ pub(super) fn run(
     });
     campaign.emit_diagnostics((config, &source))?;
     publication?;
+    crate::cancellation::check()?;
     status
 }
 
@@ -202,10 +203,12 @@ fn execute<'a>(
 ) -> Campaign {
     let mut summary = Summary::default();
     let calculations = entries
+        .take_while(|_| !crate::cancellation::TOKEN.is_cancelled())
         .map(|(source_index, data)| {
             let mut session = PostScfSession::new(data);
             let methods = requests
                 .iter()
+                .take_while(|_| !crate::cancellation::TOKEN.is_cancelled())
                 .map(|request| {
                     let outcome = request.execute(&mut session);
                     match &outcome {
