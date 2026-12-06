@@ -9,18 +9,13 @@ use clap::{Args, ValueEnum};
 use miette::{miette, IntoDiagnostic, WrapErr};
 
 use super::{CommandResult, Runnable};
-use crate::runfile::{
-    basis::BasisConfig,
-    cache::CacheConfig,
-    hf::{HfConfig, HfMethod},
-    integrals::IntegralConfig,
-    method::MethodConfig,
-    molecule::MoleculeConfig,
-    mp2::Mp2Config,
-    output::Defaults,
-    RunFile,
-};
+use crate::runfile::hf::HfMethod;
 use rustiq_core::molecules::{Geometry, Molecule, Units};
+use rustiq_input::{
+    output::{render_toml_fragment, Defaults},
+    parse_toml,
+    resolved::Units as InputUnits,
+};
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]
 enum Method {
@@ -186,44 +181,33 @@ impl Runnable for InitCommand {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).into_diagnostic(),
         }
-        let run = RunFile {
-            molecule: MoleculeConfig {
-                geometry: relative_geometry(&input, &directory)?,
-                charge: self.charge,
-                multiplicity,
-                units,
+        let mut method_options = serde_json::json!({ "hf": { "method": method } });
+        if self.mp2 {
+            method_options["mp2"] = serde_json::json!({});
+        }
+        let geometry = relative_geometry(&input, &directory)?;
+        let geometry = geometry
+            .to_str()
+            .ok_or_else(|| miette!("The geometry path cannot be represented as UTF-8"))?;
+        let record = serde_json::json!({
+            "molecule": {
+                "geometry": geometry,
+                "charge": self.charge,
+                "multiplicity": multiplicity,
+                "units": InputUnits::from(units),
             },
-            basis: BasisConfig {
-                name: self.basis.clone(),
-            },
-            method: MethodConfig {
-                hf: Some(HfConfig {
-                    method,
-                    ..HfConfig::default()
-                }),
-                mp2: self.mp2.then(Mp2Config::default),
-            },
-            integrals: IntegralConfig::from(&rustiq_core::config::IntegralConfig::default()),
-            cache: CacheConfig::default(),
-        };
-        let document = run.output(Defaults::Omit);
+            "basis": { "name": self.basis },
+            "method": method_options,
+        });
+        let source = render_toml_fragment(&record).into_diagnostic()?;
+        let parsed = parse_toml("<init>", &source)?;
         let content = if output
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("ncl"))
         {
-            document.render_nickel().map(|record| {
-                format!(
-                    "[\n{}\n]\n",
-                    record
-                        .trim_end()
-                        .lines()
-                        .map(|line| format!("  {line}"))
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                )
-            })
+            parsed.to_nickel_with_defaults(Defaults::Omit)
         } else {
-            document.render()
+            parsed.to_toml(Defaults::Omit)
         }
         .into_diagnostic()?;
         let mut temporary = tempfile::NamedTempFile::new_in(&directory).into_diagnostic()?;
@@ -284,9 +268,12 @@ mod tests {
         let source =
             "[molecule]\ngeometry = \"molecule.xyz\"\n[basis]\nname = \"sto-3g\"\n[method.hf]\n";
         let run = parse_runfile("input.toml", source).unwrap();
-        let nickel = run.runfile.output(Defaults::Omit).render_nickel().unwrap();
+        let nickel = run
+            .resolved
+            .to_nickel_with_defaults(Defaults::Omit)
+            .unwrap();
         let resolved = crate::runfile::parser::parse_nickel("input.ncl", &nickel).unwrap();
-        assert_eq!(resolved.calculations().len(), 1);
+        assert_eq!(resolved.len(), 1);
     }
 
     #[test]
@@ -300,10 +287,16 @@ mod tests {
         assert!(content.trim_start().starts_with('['));
         assert!(content.trim_end().ends_with(']'));
         let resolved = crate::runfile::parser::parse_nickel("calculation.ncl", &content).unwrap();
-        assert_eq!(resolved.calculations().len(), 1);
-        let run = &resolved.calculations()[0];
+        assert_eq!(resolved.len(), 1);
+        let run = &resolved[0];
         assert_eq!(run.molecule.geometry, Path::new("molecule.xyz"));
         assert!(run.method.mp2.is_some());
+        assert_eq!(
+            content,
+            resolved.to_nickel_with_defaults(Defaults::Omit).unwrap()
+        );
+        assert!(content.contains("basis = {"));
+        assert!(!content.contains("std.deserialize"));
     }
     #[test]
     fn relative_geometry_uses_shared_directory_prefix() {
@@ -368,7 +361,7 @@ mod tests {
         command(&input, &output, &["--mp2"]).run().unwrap();
         let content = fs::read_to_string(&output).unwrap();
         let parsed = parse_runfile("calculation.toml", &content).unwrap();
-        let expanded = parsed.runfile.output(Defaults::Include).render().unwrap();
+        let expanded = parsed.resolved.to_toml(Defaults::Include).unwrap();
         for field in [
             "charge =",
             "multiplicity =",

@@ -11,8 +11,7 @@ mod tests {
     fn resolved() -> ResolvedCalculationConfig {
         super::super::parser::parse_runfile("input.toml", "[basis]\nname = \"sto-3g\"\n")
             .unwrap()
-            .resolved
-            .calculations()[0]
+            .resolved[0]
             .clone()
     }
 
@@ -72,7 +71,7 @@ mod tests {
             batch.single_calculation(),
             Err(ResolutionError::UnsupportedBatch { count: 2 })
         ));
-        assert_eq!(batch.calculations().len(), 2);
+        assert_eq!(batch.len(), 2);
     }
 
     #[cfg(windows)]

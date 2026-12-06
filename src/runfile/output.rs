@@ -1,10 +1,4 @@
 pub use rustiq_input::output::*;
-impl super::RunFile {
-    pub fn output(&self, defaults: Defaults) -> TomlOutput<'_, Self> {
-        TomlOutput::new(self, defaults)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -14,8 +8,8 @@ mod tests {
     fn output_context_controls_defaults_without_changing_the_model() {
         let source = "[molecule]\n[basis]\nname = \"sto-3g\"\n[method.hf]\n[method.mp2]\n";
         let parsed = parse_runfile("test", source).unwrap();
-        let full = parsed.runfile.output(Defaults::Include).render().unwrap();
-        let compact = parsed.runfile.output(Defaults::Omit).render().unwrap();
+        let full = parsed.resolved.to_toml(Defaults::Include).unwrap();
+        let compact = parsed.resolved.to_toml(Defaults::Omit).unwrap();
         assert!(full.contains("convergence_threshold = 1e-8"));
         assert!(full.contains("schwarz_threshold = 1e-12"));
         for field in [
@@ -41,14 +35,8 @@ mod tests {
         assert!(compact.contains("[method.hf]"));
         assert!(compact.contains("[method.mp2]"));
         let restored = parse_runfile("compact", &compact).unwrap();
-        assert_eq!(
-            full,
-            restored.runfile.output(Defaults::Include).render().unwrap()
-        );
-        assert_eq!(
-            full,
-            parsed.runfile.output(Defaults::Include).render().unwrap()
-        );
+        assert_eq!(full, restored.resolved.to_toml(Defaults::Include).unwrap());
+        assert_eq!(full, parsed.resolved.to_toml(Defaults::Include).unwrap());
     }
 
     #[test]
@@ -82,11 +70,11 @@ std_dev = 0.01
 frozen_orbitals = 1
 "#;
         let parsed = parse_runfile("test", source).unwrap();
-        let compact = parsed.runfile.output(Defaults::Omit).render().unwrap();
+        let compact = parsed.resolved.to_toml(Defaults::Omit).unwrap();
         let restored = parse_runfile("compact", &compact).unwrap();
         assert_eq!(
-            to_string(&parsed.runfile).unwrap(),
-            to_string(&restored.runfile).unwrap()
+            render_toml_fragment(&parsed.runfile).unwrap(),
+            render_toml_fragment(&restored.runfile).unwrap()
         );
         assert!(compact.contains("OneElectron"));
         assert!(!compact.contains("linear_dependency_threshold"));
@@ -104,7 +92,7 @@ frozen_orbitals = 1
         )
         .unwrap();
         assert!(parsed.integral_config.schwarz_threshold.value.is_none());
-        let compact = parsed.runfile.output(Defaults::Omit).render().unwrap();
+        let compact = parsed.resolved.to_toml(Defaults::Omit).unwrap();
         assert!(compact.contains("schwarz_threshold = 0"));
         let restored = parse_runfile("compact.toml", &compact).unwrap();
         assert!(restored.integral_config.schwarz_threshold.value.is_none());

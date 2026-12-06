@@ -18,12 +18,18 @@ pub mod resolved;
 mod units;
 pub mod validated;
 
+#[cfg(test)]
 use basis::BasisConfig;
+#[cfg(test)]
 use cache::CacheConfig;
+#[cfg(test)]
 use integrals::IntegralConfig;
+#[cfg(test)]
 use method::MethodConfig;
+#[cfg(test)]
 use molecule::MoleculeConfig;
 
+#[cfg(test)]
 #[derive(Debug, serde::Serialize)]
 pub struct RunFile {
     pub molecule: MoleculeConfig,

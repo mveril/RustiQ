@@ -5,8 +5,9 @@ It explores how Rust's strong typing, memory safety, and modularity can support
 quantum chemistry software, alongside numerical validation and performance.
 
 The library provides molecular and basis data, scientific configuration,
-calculation execution, and persistence. Runfile parsing and terminal output
-belong to the RustiQ application. The Cargo package is `rustiq-chem-core`;
+calculation execution, and persistence. The optional `input` feature exposes
+runfile parsing through `rustiq_core::input::frontend`; terminal output stays
+with the application. The Cargo package is `rustiq-chem-core`;
 its Rust import name is `rustiq_core`.
 
 RustiQ is experimental. Independently validate results against established

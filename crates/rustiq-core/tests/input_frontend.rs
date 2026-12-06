@@ -40,7 +40,7 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_input::{output::Defaults, resolved::ResolvedHfConfig};
     let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?;
-    let record = &mut input.calculations_mut()[0];
+    let record = &mut input[0];
     let mut hf = HfConfig::try_from(&record.method.hf)?;
     hf.method.value = rustiq_core::config::HfMethod::Uhf;
     record.method.hf = ResolvedHfConfig::try_from(&hf)?;
@@ -52,5 +52,55 @@ fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::
         parse_toml("edited.toml", &input.to_toml(Defaults::Omit)?)?,
         input
     );
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify scientific conversion failures"
+)]
+fn edited_values_still_have_to_satisfy_scientific_invariants(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use rustiq_core::input::frontend::{
+        resolved::{Distribution, Guess},
+        ParsedInput,
+    };
+
+    let mut input: ParsedInput = "[basis]\nname = 'sto-3g'\n".parse()?;
+    let hf = &mut input[0].method.hf;
+    let threshold = hf.convergence_threshold;
+    hf.convergence_threshold = f64::NAN;
+    assert!(HfConfig::try_from(&*hf).is_err());
+    hf.convergence_threshold = threshold;
+    let history = hf.diis.max_history;
+    hf.diis.max_history = 1;
+    assert!(HfConfig::try_from(&*hf).is_err());
+    hf.diis.max_history = history;
+    for distribution in [
+        Distribution::Normal {
+            mean: f64::INFINITY,
+            std_dev: 0.1,
+            seed: None,
+        },
+        Distribution::Normal {
+            mean: 0.0,
+            std_dev: 0.0,
+            seed: None,
+        },
+        Distribution::Uniform {
+            min: 1.0,
+            max: 1.0,
+            seed: None,
+        },
+        Distribution::Uniform {
+            min: -f64::MAX,
+            max: f64::MAX,
+            seed: None,
+        },
+    ] {
+        hf.guess = Guess::Random { distribution };
+        assert!(HfConfig::try_from(&*hf).is_err());
+    }
     Ok(())
 }

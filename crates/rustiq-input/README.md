@@ -9,6 +9,12 @@ For trusted TOML or Nickel, use `text.parse::<rustiq_input::ParsedInput>()`.
 Nickel is tried after a TOML syntax error and can read files through imports.
 Use the named parsing functions to select the format or set the source origin.
 
+Use `ParsedInput` as a slice to inspect, edit, or reorder calculations without
+changing the batch length. Checked exports produce TOML or human-readable
+Nickel and verify the result against the runfile contracts. The generic
+`output::render_toml_fragment` function is for formatting fragments that
+do not represent an entire runfile.
+
 Run these examples from the workspace root:
 
 - `cargo run -p rustiq-chem-input --example round_trip` parses a named TOML

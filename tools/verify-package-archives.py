@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -21,7 +22,7 @@ def main():
         ["cargo", "package", "--workspace", "--locked", "--no-verify"], check=True
     )
     with tempfile.TemporaryDirectory(prefix="rustiq-packages-") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
         archives = {name: root / f"{name}-{versions[name]}" for name in packages}
         for path in archives.values():
             with tarfile.open(target / "package" / f"{path.name}.crate") as archive:
@@ -48,6 +49,43 @@ def main():
                 env=env,
                 check=True,
             )
+
+        verify_consumers(root, archives, versions, overrides, env)
+
+
+def verify_consumers(root, archives, versions, overrides, env):
+    input_package = "rustiq-chem-input"
+    core_package = "rustiq-chem-core"
+    sources = Path(__file__).with_name("package-consumers")
+    env = {**env, "RUSTIQ_ARCHIVE_CORE": str(archives[core_package])}
+    for variant, dependency, features, forbidden in (
+        ("input", input_package, "[]", (core_package,)),
+        ("core", core_package, "[]", (input_package, "nickel-lang-core")),
+        ("core_input", core_package, '["input"]', ()),
+    ):
+        project = root / f"consumer-{variant}"
+        (project / "src").mkdir(parents=True)
+        shutil.copyfile(sources / f"{variant}.rs", project / "src/main.rs")
+        (project / "Cargo.toml").write_text(
+            f'[package]\nname = "archive-consumer-{variant}"\n'
+            'version = "0.0.0"\nedition = "2021"\n'
+            f'[dependencies.{dependency}]\n'
+            f'version = "={versions[dependency]}"\n'
+            f'path = {json.dumps(str(archives[dependency]))}\n'
+            f'default-features = false\nfeatures = {features}\n',
+            encoding="utf-8",
+        )
+        subprocess.run(["cargo", "run", *overrides], cwd=project, env=env, check=True)
+        metadata = json.loads(subprocess.check_output(
+            ["cargo", "metadata", *overrides, "--format-version", "1"],
+            cwd=project, env=env,
+        ))
+        for package in metadata["packages"]:
+            name = package["name"]
+            if name in forbidden:
+                raise ValueError(f"{variant} unexpectedly depends on {name}")
+            if name in archives and Path(package["manifest_path"]).parent.resolve() != archives[name]:
+                raise ValueError(f"{variant} resolved {name} outside the package archives")
 
 
 if __name__ == "__main__":

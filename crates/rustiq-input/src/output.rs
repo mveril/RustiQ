@@ -5,7 +5,7 @@
 
 use crate::nickel::{export_toml, parse_toml};
 use serde::Serialize;
-use std::fmt::Write;
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Defaults {
@@ -30,12 +30,15 @@ fn remove_null_fields(value: &mut serde_json::Value) {
     }
 }
 
-/// Serialize a runfile record as TOML.
+/// Render a generic Serde value as a TOML fragment.
+///
+/// This low-level formatter omits null object fields and does not apply the
+/// runfile contracts. Use [`crate::ParsedInput::to_toml`] for checked exports.
 ///
 /// # Errors
 ///
-/// Returns an error if the input cannot be represented or violates the contract.
-pub fn to_string(value: &impl Serialize) -> Result<String, RenderError> {
+/// Returns an error if the value cannot be serialized or represented as TOML.
+pub fn render_toml_fragment(value: &impl Serialize) -> Result<String, RenderError> {
     let mut value = serde_json::to_value(value).map_err(|error| RenderError(error.to_string()))?;
     remove_null_fields(&mut value);
     let json = serde_json::to_string(&value).map_err(|error| RenderError(error.to_string()))?;
@@ -103,115 +106,81 @@ fn format_value(value: &mut toml_edit::Value) -> Result<(), RenderError> {
     Ok(())
 }
 
-pub struct TomlOutput<'a, T> {
-    value: &'a T,
-    defaults: Defaults,
+mod nickel_source;
+pub(crate) use nickel_source::render as render_nickel;
+
+pub(crate) struct RunfileData {
+    defaults: Option<Value>,
 }
-impl<'a, T: Serialize> TomlOutput<'a, T> {
-    /// Select how defaults appear when rendering a calculation record.
-    pub fn new(value: &'a T, defaults: Defaults) -> Self {
-        Self { value, defaults }
+
+impl RunfileData {
+    pub(crate) fn new(policy: Defaults) -> Result<Self, RenderError> {
+        let defaults = if policy == Defaults::Omit {
+            let input = parse_toml("[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n")
+                .map_err(|errors| {
+                    RenderError(
+                        errors
+                            .into_iter()
+                            .map(|error| error.message)
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )
+                })?;
+            let record = input
+                .single_calculation()
+                .map_err(|error| RenderError(error.to_string()))?;
+            Some(serde_json::to_value(record).map_err(|error| RenderError(error.to_string()))?)
+        } else {
+            None
+        };
+        Ok(Self { defaults })
     }
 
-    /// Render the record as TOML.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the input cannot be represented or violates the contract.
-    pub fn render(&self) -> Result<String, RenderError> {
-        to_string(&self.data()?)
-    }
-
-    /// Render the record as Nickel.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the input cannot be represented or violates the contract.
-    pub fn render_nickel(&self) -> Result<String, RenderError> {
-        fn render(value: &serde_json::Value, depth: usize) -> String {
-            match value {
-                serde_json::Value::Object(fields) => {
-                    let mut text = String::from("{\n");
-                    for (key, value) in fields.iter().filter(|(_, value)| !value.is_null()) {
-                        writeln!(
-                            text,
-                            "{}{} = {},",
-                            "  ".repeat(depth + 1),
-                            key,
-                            render(value, depth + 1)
-                        )
-                        .expect("writing to a String cannot fail");
-                    }
-                    write!(text, "{}}}", "  ".repeat(depth))
-                        .expect("writing to a String cannot fail");
-                    text
-                }
-                serde_json::Value::String(value) => format!(
-                    "\"{}\"",
-                    value
-                        .replace('\\', "\\\\")
-                        .replace("%{", "\\%{")
-                        .replace('\"', "\\\"")
-                        .replace('\n', "\\n")
-                        .replace('\r', "\\r")
-                ),
-                serde_json::Value::Array(items) => {
-                    let items = items
-                        .iter()
-                        .map(|item| render(item, depth))
-                        .collect::<Vec<_>>();
-                    format!("[{}]", items.join(", "))
-                }
-                _ => value.to_string(),
-            }
-        }
-        Ok(format!("{}\n", render(&self.data()?, 0)))
-    }
-
-    pub(crate) fn data(&self) -> Result<serde_json::Value, RenderError> {
+    pub(crate) fn record(&self, value: &impl Serialize) -> Result<Value, RenderError> {
         let mut item =
-            serde_json::to_value(self.value).map_err(|error| RenderError(error.to_string()))?;
-        if self.defaults == Defaults::Include {
-            return Ok(item);
+            serde_json::to_value(value).map_err(|error| RenderError(error.to_string()))?;
+        if let Some(defaults) = &self.defaults {
+            omit_defaults(&mut item, defaults);
         }
-        // Nickel supplies one resolved default tree for field comparisons.
-        let defaults = parse_toml("[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n")
-            .map_err(|errors| {
-                RenderError(
-                    errors
-                        .into_iter()
-                        .map(|error| error.message)
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                )
-            })?;
-        let defaults =
-            serde_json::to_value(defaults).map_err(|error| RenderError(error.to_string()))?;
-        let defaults = defaults
-            .pointer("/calculations/0")
-            .expect("Nickel resolves a RunFile to one calculation");
-        let mut paths = Vec::new();
-        collect_fields(&item, &mut Vec::new(), &mut paths);
-        for path in paths {
-            // Preserve explicitly requested calculation sections in canonical output.
-            if path == ["method"] || path == ["method", "hf"] || path == ["method", "mp2"] {
-                continue;
-            }
-            // basis.name is required by the Nickel schema and has no default.
-            if path == ["basis"] || path == ["basis", "name"] {
-                continue;
-            }
-            let Some(default) = path.iter().try_fold(defaults, |value, key| value.get(key)) else {
-                continue;
-            };
-            let Some(value) = path.iter().try_fold(&item, |value, key| value.get(key)) else {
-                continue;
-            };
-            if matches_default(value, default) {
-                remove_field(&mut item, &path);
-            }
-        }
+        // Runfile null fields represent absent options. The checked export
+        // verifies that omission restores the same options on readback.
+        remove_null_fields(&mut item);
         Ok(item)
+    }
+
+    pub(crate) fn batch(
+        &self,
+        records: &[crate::resolved::ResolvedCalculationConfig],
+    ) -> Result<Value, RenderError> {
+        records
+            .iter()
+            .map(|record| self.record(record))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array)
+    }
+}
+
+fn omit_defaults(item: &mut Value, defaults: &Value) {
+    let mut paths = Vec::new();
+    collect_fields(item, &mut Vec::new(), &mut paths);
+    for path in paths {
+        // Preserve explicitly requested calculation sections in canonical output.
+        if path == ["method"] || path == ["method", "hf"] || path == ["method", "mp2"] {
+            continue;
+        }
+        // basis.name is required by the Nickel schema and has no default.
+        if path == ["basis"] || path == ["basis", "name"] {
+            continue;
+        }
+        let Some(default) = path.iter().try_fold(defaults, |value, key| value.get(key)) else {
+            continue;
+        };
+        let Some(value) = path.iter().try_fold(&*item, |value, key| value.get(key)) else {
+            continue;
+        };
+        if matches_default(value, default) {
+            remove_field(item, &path);
+        }
     }
 }
 

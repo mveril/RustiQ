@@ -181,7 +181,7 @@ mod tests {
         "#,
         )
         .unwrap();
-        let parsed = super::parsed_calculation(input.calculations()[0].clone()).unwrap();
+        let parsed = super::parsed_calculation(input[0].clone()).unwrap();
         let hf = parsed.hf_config.as_ref().unwrap();
         assert!(hf.method.span.is_none());
         assert!(hf.guess.span.is_none());
@@ -196,9 +196,8 @@ mod tests {
             .span
             .is_none());
         let canonical = parsed
-            .runfile
-            .output(super::super::output::Defaults::Include)
-            .render()
+            .resolved
+            .to_toml(super::super::output::Defaults::Include)
             .unwrap();
         let replay = parse_runfile("canonical.toml", &canonical).unwrap();
         assert_eq!(parsed.resolved, replay.resolved);

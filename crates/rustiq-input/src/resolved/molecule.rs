@@ -28,6 +28,9 @@ pub fn validate_geometry_path(path: &str) -> Result<(), &'static str> {
     if path.is_empty() {
         return Err("molecule.geometry must be a non-empty file path");
     }
+    if path.contains('\0') {
+        return Err("molecule.geometry must not contain a NUL character");
+    }
     Ok(())
 }
 

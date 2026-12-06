@@ -391,7 +391,9 @@ The release rehearsal builds the actual extracted crate archives with
 verification with a missing checksum for the locally staged core package
 when it verifies the CLI. The rehearsal builds the normalized manifests
 from the archives and resolves their RustiQ dependencies against the other
-extracted archives. This checks packaged sources and assets without using
+extracted archives. The rehearsal also runs three independent Cargo
+consumers against those archives: the frontend alone, core alone, and core
+with its frontend re-export enabled. This checks packaged sources and assets without using
 Cargo's temporary staging registry for the builds. Individual packages
 are verified again by Cargo during ordered publication.
 

@@ -1,6 +1,6 @@
 use crate::{
-    nickel::{self, export_nickel, ConfigurationErrorKind},
-    output::{Defaults, RenderError, TomlOutput},
+    nickel::{self, ConfigurationErrorKind},
+    output::{render_nickel, render_toml_fragment, Defaults, RenderError, RunfileData},
     parse_nickel, parse_toml,
     parser::configuration_report,
     resolved::{ResolutionError, ResolvedCalculationConfig},
@@ -15,6 +15,9 @@ use std::{
 };
 
 /// A nonempty collection of calculations parsed from a runfile or assembled in Rust.
+///
+/// Dereferences to a slice so callers can edit and reorder records without
+/// changing the batch length. Checked exports apply the frontend contracts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ParsedInput {
@@ -31,27 +34,6 @@ impl ParsedInput {
         calculations.try_into()
     }
 
-    #[must_use]
-    pub fn calculations(&self) -> &[ResolvedCalculationConfig] {
-        &self.calculations
-    }
-
-    /// Edit calculation records while preserving the nonempty batch.
-    /// Changes are checked when exported.
-    pub fn calculations_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
-        &mut self.calculations
-    }
-
-    /// Iterate over the calculations in input order.
-    pub fn iter(&self) -> Iter<'_, ResolvedCalculationConfig> {
-        self.calculations.iter()
-    }
-
-    /// Edit calculations in input order without changing the batch length.
-    pub fn iter_mut(&mut self) -> IterMut<'_, ResolvedCalculationConfig> {
-        self.calculations.iter_mut()
-    }
-
     /// Serialize a single calculation as TOML.
     ///
     /// # Errors
@@ -61,7 +43,7 @@ impl ParsedInput {
         let calculation = self
             .single_calculation()
             .map_err(|error| RenderError(error.to_string()))?;
-        let output = TomlOutput::new(calculation, defaults).render()?;
+        let output = render_toml_fragment(&RunfileData::new(defaults)?.record(calculation)?)?;
         let restored =
             parse_toml("<export.toml>", &output).map_err(|error| RenderError(error.to_string()))?;
         self.check_round_trip(&restored)?;
@@ -83,13 +65,8 @@ impl ParsedInput {
     ///
     /// Returns an error if the exported data does not resolve to the original values.
     pub fn to_nickel_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
-        let data = self
-            .calculations()
-            .iter()
-            .map(|record| TomlOutput::new(record, defaults).data())
-            .collect::<Result<Vec<_>, _>>()?;
-        let json = serde_json::to_string(&data).map_err(|error| RenderError(error.to_string()))?;
-        let output = export_nickel(&json);
+        let data = RunfileData::new(defaults)?.batch(self)?;
+        let output = render_nickel(&data)?;
         let restored = parse_nickel("<export.ncl>", &output)
             .map_err(|error| RenderError(error.to_string()))?;
         self.check_round_trip(&restored)?;
@@ -111,7 +88,7 @@ impl ParsedInput {
     ///
     /// Returns an error if the input cannot be represented or violates the contract.
     pub fn single_calculation(&self) -> Result<&ResolvedCalculationConfig, ResolutionError> {
-        match self.calculations() {
+        match &**self {
             [calculation] => Ok(calculation),
             calculations => Err(ResolutionError::UnsupportedBatch {
                 count: calculations.len(),
@@ -175,25 +152,25 @@ impl Deref for ParsedInput {
     type Target = [ResolvedCalculationConfig];
 
     fn deref(&self) -> &Self::Target {
-        self.calculations()
+        &self.calculations
     }
 }
 
 impl DerefMut for ParsedInput {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.calculations_mut()
+        &mut self.calculations
     }
 }
 
 impl AsRef<[ResolvedCalculationConfig]> for ParsedInput {
     fn as_ref(&self) -> &[ResolvedCalculationConfig] {
-        self.calculations()
+        self
     }
 }
 
 impl AsMut<[ResolvedCalculationConfig]> for ParsedInput {
     fn as_mut(&mut self) -> &mut [ResolvedCalculationConfig] {
-        self.calculations_mut()
+        self
     }
 }
 
@@ -235,7 +212,7 @@ impl FromStr for ParsedInput {
     type Err = Report;
 
     /// Parse unnamed TOML or Nickel. Nickel is tried only if TOML has a syntax
-    /// error. Nickel imports can read files, so only parse trusted sources
+    /// error. If both formats accept the syntax, TOML takes precedence. Nickel imports can read files, so only parse trusted sources
     /// through this trait. Use a named parser to specify a format or file origin.
     fn from_str(source: &str) -> Result<Self, Self::Err> {
         const TOML_NAME: &str = "<input.toml>";

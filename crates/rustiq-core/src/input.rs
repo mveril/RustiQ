@@ -1,11 +1,13 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
+pub use frontend::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file};
+/// Runfile parsing, editable records, and checked serialization.
+pub use rustiq_input as frontend;
 use rustiq_input::resolved::{
     Distribution, Guess, HfMethod, ResolutionError, ResolvedDiisConfig, ResolvedHfConfig,
     ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
     ResolvedOrthogonalizationConfig, Units,
 };
-pub use rustiq_input::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file};
 
 fn invalid(field: &'static str, error: impl std::fmt::Display) -> ResolutionError {
     ResolutionError::InvalidValue {

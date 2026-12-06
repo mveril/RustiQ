@@ -226,17 +226,6 @@ pub fn parse_post_scf_toml(
     Ok((config.method.mp2, locations))
 }
 
-// Nickel 0.19 has no Nickel export format. Its pretty-printer does not
-// guarantee round trips for data, so emit an expression using its JSON importer.
-pub(crate) fn export_nickel(json: &str) -> String {
-    format!(
-        "std.deserialize 'Json {}\n",
-        serde_json::to_string(json)
-            .expect("serializing a string cannot fail")
-            .replace("%{", "\\%{")
-    )
-}
-
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
 pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
     let mut context = Context::new();
@@ -498,7 +487,7 @@ fn collect_errors(
                 .eq(["calculations", "method", "mp2", "memory_limit"])
             {
                 if let Some(text) = value.as_string().map(|text| text.as_str()) {
-                    if let Err(message) = MemoryLimit::parse(text) {
+                    if let Err(message) = text.parse::<MemoryLimit>() {
                         errors.push(ConfigurationError {
                             kind: ConfigurationErrorKind::Domain,
                             path: Some("method.mp2.memory_limit".to_owned()),
@@ -570,11 +559,11 @@ fn nickel_rejects_invalid_contracts() {
 #[test]
 fn nickel_defaults_and_batches_are_resolved() {
     let result = evaluate(r#"[{ basis.name = "sto-3g", method.hf.guess = { type = "OneElectron", perturbation = {seed = 42} } }, { basis.name = "6-31g", method.mp2 = {} }]"#).unwrap();
-    assert_eq!(result.calculations().len(), 2);
-    assert_eq!(result.calculations()[0].basis.name, "sto-3g");
-    assert_eq!(result.calculations()[1].basis.name, "6-31g");
-    assert!(result.calculations()[0].method.mp2.is_none());
-    assert!(result.calculations()[1].method.mp2.is_some());
+    assert_eq!(result.len(), 2);
+    assert_eq!(result[0].basis.name, "sto-3g");
+    assert_eq!(result[1].basis.name, "6-31g");
+    assert!(result[0].method.mp2.is_none());
+    assert!(result[1].method.mp2.is_some());
     assert!(evaluate("[]").is_err());
 }
 
@@ -586,8 +575,8 @@ fn rebuilt_nested_json_preserves_values_and_validation() {
         serde_json::to_string(valid).unwrap()
     ))
     .unwrap();
-    assert!(input.calculations()[0].method.hf.diis.enabled);
-    assert_eq!(input.calculations()[0].method.hf.diis.max_history, 8);
+    assert!(input[0].method.hf.diis.enabled);
+    assert_eq!(input[0].method.hf.diis.max_history, 8);
     for invalid in [
         valid.replace("\"max_history\":8", "\"max_history\":\"wrong\""),
         valid.replace("\"enabled\":true", "\"enabled\":true,\"unknown\":1"),

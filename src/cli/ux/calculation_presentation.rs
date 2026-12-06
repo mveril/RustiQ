@@ -158,12 +158,12 @@ pub(crate) fn portable_requested_calculation(
 
 fn render_calculation_toml(configuration: CalculationToml) -> Result<String, RenderError> {
     let cache = configuration.cache;
-    let mut toml = crate::runfile::output::to_string(&CalculationToml {
+    let mut toml = crate::runfile::output::render_toml_fragment(&CalculationToml {
         cache: None,
         ..configuration
     })?;
     if let Some(cache) = cache {
-        let cache_toml = crate::runfile::output::to_string(&cache)?;
+        let cache_toml = crate::runfile::output::render_toml_fragment(&cache)?;
         toml.push_str("\n[cache]\n");
         toml.push_str(&cache_toml);
     }

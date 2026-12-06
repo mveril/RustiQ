@@ -16,15 +16,6 @@ pub enum MemoryLimit {
 }
 
 impl MemoryLimit {
-    /// Parse `auto` or a positive byte size with an explicit unit.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the input cannot be represented or violates the contract.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        text.parse()
-    }
-
     /// Check that a fixed size is positive and fits the addressable range.
     ///
     /// # Errors
@@ -36,12 +27,6 @@ impl MemoryLimit {
             return Err("MP2 memory limit must be positive and fit the addressable range");
         }
         Ok(())
-    }
-
-    /// Format a limit without losing any fixed bytes.
-    #[must_use]
-    pub fn exact(self) -> String {
-        self.to_string()
     }
 }
 
@@ -79,7 +64,9 @@ impl Serialize for MemoryLimit {
 
 impl<'de> Deserialize<'de> for MemoryLimit {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::parse(&String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+        String::deserialize(deserializer)?
+            .parse()
+            .map_err(serde::de::Error::custom)
     }
 }
 

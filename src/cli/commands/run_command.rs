@@ -361,7 +361,7 @@ impl Runnable for RunCommand {
             );
         }
         let resolved = crate::runfile::parser::parse_nickel(&source_name, &source_content)?;
-        if resolved.calculations().len() == 1 {
+        if resolved.len() == 1 {
             let calculation = resolved.into_iter().next().ok_or_else(|| {
                 miette!(
                     code = "rustiq::run::empty_study",
@@ -541,7 +541,7 @@ impl RunCommand {
         json_output: bool,
         artifacts: &ArtifactSession,
     ) -> CommandResult {
-        let total = resolved.calculations().len();
+        let total = resolved.len();
         let tasks = resolved
             .into_iter()
             .enumerate()

@@ -36,8 +36,8 @@ fn round_trip_nickel_batch() -> miette::Result<()> {
         "batch.ncl",
         r#"[{ basis.name = "sto-3g" }, { basis.name = "cc-pvdz" }]"#,
     )?;
-    assert_eq!(input.calculations()[0].basis.name, "sto-3g");
-    assert_eq!(input.calculations()[1].basis.name, "cc-pvdz");
+    assert_eq!(input[0].basis.name, "sto-3g");
+    assert_eq!(input[1].basis.name, "cc-pvdz");
     assert!(input.single_calculation().is_err());
     let exported = input.to_nickel().into_diagnostic()?;
     assert_eq!(parse_nickel("export.ncl", &exported)?, input);
@@ -112,6 +112,8 @@ fn invalid_edits_do_not_export() {
         |c| c.method.hf.diis.max_history = 1,
         |c| c.basis.name = "  ".into(),
         |c| c.molecule.geometry.clear(),
+        |c| c.molecule.geometry = "bad\0path.xyz".into(),
+        |c| c.method.hf.convergence_threshold = f64::INFINITY,
         |c| {
             c.method.mp2.as_mut().unwrap().memory_limit =
                 rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
@@ -133,7 +135,7 @@ fn invalid_edits_do_not_export() {
 fn parse_post_scf_with_locations() {
     let source = "[method.mp2]\nmemory_limit = '513 B'\n";
     let (mp2, locations) = rustiq_input::parse_post_scf_toml("post.toml", source).unwrap();
-    assert_eq!(mp2.unwrap().memory_limit.exact(), "513 B");
+    assert_eq!(mp2.unwrap().memory_limit.to_string(), "513 B");
     let span = locations.span(&["method", "mp2", "memory_limit"]).unwrap();
     assert_eq!(
         &source[span.offset()..span.offset() + span.len()],
@@ -271,5 +273,77 @@ fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
         .expect_err("invalid input must fail");
     let diagnostic: &dyn miette::Diagnostic = invalid.as_ref();
     assert_eq!(diagnostic.related().map(Iterator::count), Some(2));
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify format-specific limits"
+)]
+fn checked_nickel_retains_large_seeds_and_mp2_intent() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    let input = parse_nickel(
+        "study.ncl",
+        r#"[
+            {
+                basis.name = "sto-3g",
+                method.hf.guess = {
+                    type = "Random", distribution = "Normal",
+                    mean = 0, std_dev = 0.01, seed = 18446744073709551615,
+                },
+            },
+            { basis.name = "sto-3g", method.mp2 = {} },
+        ]"#,
+    )?;
+    let compact = input
+        .to_nickel_with_defaults(Defaults::Omit)
+        .into_diagnostic()?;
+    assert!(compact.contains("18446744073709551615"));
+    assert_eq!(compact.matches("mp2 =").count(), 1);
+    assert_eq!(compact.parse::<ParsedInput>()?, input);
+    let single = ParsedInput::from(input[0].clone());
+    assert!(single.to_toml(Defaults::Include).is_err());
+    Ok(())
+}
+
+#[test]
+fn ambiguous_syntax_prefers_toml() {
+    // Nickel parses this as an array expression; TOML parses it as a table.
+    let source = "[basis]";
+    let expected = parse_toml("<input.toml>", source).expect_err("missing basis name");
+    assert_eq!(
+        source
+            .parse::<ParsedInput>()
+            .expect_err("missing basis name")
+            .to_string(),
+        expected.to_string(),
+    );
+    assert!(parse_nickel("input.ncl", source).is_err());
+    assert!(parse_toml("input.toml", "{ basis.name = \"sto-3g\" }").is_err());
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify escaping across the control-character range"
+)]
+fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    let sample = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n")?;
+    let original = sample.single_calculation().into_diagnostic()?;
+    // Check the whole C0 and C1 range in one batch to keep evaluator cost low.
+    let calculations = (0..=0x9f)
+        .filter_map(char::from_u32)
+        .filter(|value| value.is_control())
+        .map(|control| {
+            let mut record = original.clone();
+            record.basis.name = format!("雪\\\"%{{literal}}{control}end");
+            record
+        })
+        .collect::<Vec<_>>();
+    let input = ParsedInput::try_from(calculations).into_diagnostic()?;
+    let output = input.to_nickel().into_diagnostic()?;
+    assert_eq!(parse_nickel("control-characters.ncl", &output)?, input);
     Ok(())
 }

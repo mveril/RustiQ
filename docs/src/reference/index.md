@@ -53,17 +53,23 @@ The frontend returns a `ParsedInput` containing resolved calculations.
 Use `str::parse::<ParsedInput>()` for trusted in-memory TOML or Nickel.
 It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
 configuration produces TOML diagnostics. Use the named parsers to select
-a format, provide an import origin, or obtain TOML source locations. `str::parse::<MemoryLimit>()` accepts the same byte
-sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
+a format, provide an import origin, or obtain TOML source locations. If
+both syntaxes accept the text, TOML takes precedence.
+`str::parse::<MemoryLimit>()` accepts the same byte sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
 with an exact byte size and can be constructed from a checked `ByteSize`.
 
 A `ParsedInput` supports iteration by value, by shared reference, and by
 mutable reference. It dereferences to a slice, so callers can index, edit,
-and reorder calculations while keeping the batch length fixed. Use `TryFrom<Vec<_>>` to construct a nonempty batch or
+and reorder calculations while keeping the batch length fixed. Use
+`TryFrom<Vec<_>>` to construct a nonempty batch or
 `TryFrom<ParsedInput>` to take ownership of its only calculation. A single
 resolved calculation converts into a one-item batch with `From`. Use
 `str::parse::<ResolvedCalculationConfig>()` to parse a single TOML or
 Nickel calculation directly.
+
+Applications using the core's optional `input` feature can access the
+complete frontend as `rustiq_core::input::frontend`. This is the same API
+available directly from `rustiq_input`.
 
 The named TOML parser can also return source locations for fields that were
 explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
@@ -74,12 +80,19 @@ Resolved records can be edited in place. Direct Serde access is a transport
 interface. Use the checked runfile exports to validate edited records against
 the Nickel contracts and detect changes caused by format limits. Core
 conversions independently check scientific values such as convergence
-thresholds and distribution parameters.
+thresholds and distribution parameters. Nickel exports write editable
+records and arrays and are checked by reading the generated input back.
+`Defaults::Omit` keeps an explicitly requested MP2 section even if it has
+no nondefault settings. The low-level `output::render_toml_fragment`
+formats a generic Serde value without applying the runfile contracts.
 
 The Nickel API is for trusted inputs. The embedded evaluation path uses
 Nickel 0.19's filesystem resolver throughout the import graph; the source
 name does not restrict filesystem access. A reliable no-import or restricted
-directory mode needs a separately reviewed resolver integration. Such a
+directory mode needs a separately reviewed resolver integration
+([#300]). Such a
 mode would only govern imports and would not be an execution sandbox.
 
 [#295]: https://github.com/mveril/RustiQ/issues/295
+
+[#300]: https://github.com/mveril/RustiQ/issues/300
