@@ -88,6 +88,10 @@ jobs:
       - name: Check the standalone core
         run: |
           cargo check -p rustiq-chem-core --no-default-features
+          cargo check -p rustiq-chem-input --locked
+          cargo check -p rustiq-chem-core --features input --examples --locked
+          cargo tree -p rustiq-chem-core --no-default-features --edges normal,build --prefix none > core-dependencies.txt
+          if rg "^nickel-lang-core " core-dependencies.txt; then exit 1; fi
           cargo test -p rustiq-chem-core --no-default-features
 
   uv:

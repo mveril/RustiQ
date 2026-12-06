@@ -112,7 +112,7 @@ also enforces scientific invariants for direct API consumers.
 
 The nested-record contract workaround discovered during the migration remains
 private to the frontend. Its current rationale and removal conditions are
-maintained in the [Nickel schema README](src/runfile/nickel/README.md).
+maintained in the [Nickel schema README](crates/rustiq-input/src/nickel/README.md).
 
 ### Portable artifacts in execution and the CLI — delivered (#108)
 

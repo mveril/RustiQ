@@ -18,7 +18,7 @@ These documents remain the sources of truth:
 - [Post-HF campaign JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json).
 - [Artifact inspection JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json).
 - [Artifact verification JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json).
-- [Embedded Nickel schema](https://github.com/mveril/RustiQ/tree/main/src/runfile/nickel):
+- [Embedded Nickel schema](https://github.com/mveril/RustiQ/tree/main/crates/rustiq-input/src/nickel):
   input defaults and validation.
 - [Rustdoc](../development/contributing.md): public Rust API reference.
 - [CONTRIBUTING.md](https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md):
@@ -31,3 +31,15 @@ These documents remain the sources of truth:
 The directory-backed local AO ERI cache is disposable, machine-local storage.
 A portable `.rustiq` bundle is a deliberate scientific snapshot accessed by
 the CLI and Rust APIs. A cache directory is not a portable bundle.
+
+The `rustiq-chem-input` crate resolves TOML and Nickel using the same contracts
+as the CLI. Its named-source and file APIs return one or more resolved records
+without loading geometry or basis data. Relative Nickel imports use the
+source path and then each importing file as their origin. Resolve relative
+geometry paths against the top-level input file's directory, or the working
+directory for an input with no file path.
+
+Enable the core crate's `input` feature to convert these records into
+scientific options. The application supplies resources and decides which
+calculations to prepare or run. From the repository root, run the builder
+example with `cargo run -p rustiq-chem-core --features input --example parse_input`.

@@ -3,18 +3,19 @@
 mod adapter;
 pub mod basis;
 pub mod cache;
+#[cfg(test)]
 mod diagnostics;
 pub mod hf;
 pub mod integrals;
 pub mod method;
 pub mod molecule;
 pub mod mp2;
-mod nickel;
+use rustiq_input::nickel;
 pub mod output;
 pub mod parser;
 pub mod random_config;
 pub mod resolved;
-mod source_map;
+
 mod units;
 pub mod validated;
 
