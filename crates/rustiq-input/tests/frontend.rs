@@ -347,3 +347,19 @@ fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
     assert_eq!(parse_nickel("control-characters.ncl", &output)?, input);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify that invalid path encoding is not lost"
+)]
+fn checked_exports_reject_non_utf8_paths() -> miette::Result<()> {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n")?;
+    input[0].molecule.geometry = OsString::from_vec(b"invalid-\xff.xyz".to_vec()).into();
+    assert!(input.to_toml(Defaults::Include).is_err());
+    assert!(input.to_nickel().is_err());
+    Ok(())
+}

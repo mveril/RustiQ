@@ -75,7 +75,6 @@ def verify_consumers(root, archives, versions, overrides, env):
             f'default-features = false\nfeatures = {features}\n',
             encoding="utf-8",
         )
-        subprocess.run(["cargo", "run", *overrides], cwd=project, env=env, check=True)
         metadata = json.loads(subprocess.check_output(
             ["cargo", "metadata", *overrides, "--format-version", "1"],
             cwd=project, env=env,
@@ -86,6 +85,11 @@ def verify_consumers(root, archives, versions, overrides, env):
                 raise ValueError(f"{variant} unexpectedly depends on {name}")
             if name in archives and Path(package["manifest_path"]).parent.resolve() != archives[name]:
                 raise ValueError(f"{variant} resolved {name} outside the package archives")
+        # Cargo metadata has now locked the verified package graph. In
+        # particular, do not build or run a consumer with a registry copy.
+        subprocess.run(
+            ["cargo", "run", "--locked", *overrides], cwd=project, env=env, check=True
+        )
 
 
 if __name__ == "__main__":
