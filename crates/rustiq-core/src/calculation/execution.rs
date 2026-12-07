@@ -4,8 +4,8 @@ use std::time::Duration;
 use super::{CalculationExecutionError, HfOutcome, ScfSetupStep};
 use crate::{
     basis::Basis,
-    cancellation::CancellationToken,
     calculation::{ScfIteration, ScfResult},
+    cancellation::CancellationToken,
     config::{HfConfig, ResolvedHfMethod},
     mp2::Mp2Result,
 };

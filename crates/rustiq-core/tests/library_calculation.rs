@@ -113,7 +113,8 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
                             saw_iteration = true;
                             token.cancel();
                         }
-                        CalculationEvent::HfCompleted(_) | CalculationEvent::CalculationCompleted(_) => {
+                        CalculationEvent::HfCompleted(_)
+                        | CalculationEvent::CalculationCompleted(_) => {
                             panic!("cancelled SCF must not complete");
                         }
                         _ => {}
@@ -145,7 +146,8 @@ fn cancellation_at_mp2_plan_retains_completed_hf() {
                     CalculationEvent::Mp2Planned(_) => std::thread::scope(|scope| {
                         scope.spawn(|| token.cancel()).join().unwrap();
                     }),
-                    CalculationEvent::Mp2Completed { .. } | CalculationEvent::CalculationCompleted(_) => {
+                    CalculationEvent::Mp2Completed { .. }
+                    | CalculationEvent::CalculationCompleted(_) => {
                         panic!("cancelled MP2 must not complete");
                     }
                     _ => {}
@@ -158,7 +160,10 @@ fn cancellation_at_mp2_plan_retains_completed_hf() {
 }
 
 #[test]
-#[allow(deprecated, reason = "Verify the legacy observer entry points remain compatible")]
+#[allow(
+    deprecated,
+    reason = "Verify the legacy observer entry points remain compatible"
+)]
 fn legacy_observer_api_still_executes() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -204,7 +209,9 @@ fn supplied_eri_respects_context_cancellation() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    let prepared = CalculationBuilder::new(&geometry, &basis).prepare().unwrap();
+    let prepared = CalculationBuilder::new(&geometry, &basis)
+        .prepare()
+        .unwrap();
     let hf = prepared.run_hf().unwrap();
     let eri = hf.ao_eri().clone();
     let token = CancellationToken::new();
@@ -217,10 +224,7 @@ fn supplied_eri_respects_context_cancellation() {
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     let error = prepared
-        .run_hf_with_eri_and_context(
-            eri,
-            ExecutionContext::builder().with_token(&token).build(),
-        )
+        .run_hf_with_eri_and_context(eri, ExecutionContext::builder().with_token(&token).build())
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
 }

@@ -333,8 +333,8 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
                 ExecutionContext::builder()
                     .with_event(|event| {
                         if let CalculationEvent::HfStarted { method, config } = event {
-                            observed_auto =
-                                method == ResolvedHfMethod::Rhf && config.method.value == HfMethod::Auto;
+                            observed_auto = method == ResolvedHfMethod::Rhf
+                                && config.method.value == HfMethod::Auto;
                             event_seed = Some(seed(config.guess.value));
                         }
                     })
