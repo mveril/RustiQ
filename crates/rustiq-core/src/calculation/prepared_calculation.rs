@@ -200,7 +200,11 @@ impl PreparedCalculation {
     /// # Errors
     ///
     /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
-    #[deprecated(note = "Use run_hf_with_context with an ExecutionContext instead")]
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use run_hf_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn run_hf_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),

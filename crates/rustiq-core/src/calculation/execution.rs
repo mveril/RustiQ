@@ -229,7 +229,11 @@ pub trait CalculationExecution {
     ///
     /// # Errors
     /// Returns an error if preparation, HF execution, or a requested MP2 calculation fails.
-    #[deprecated(note = "Use execute_with_context with an ExecutionContext instead")]
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use execute_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     fn execute_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),

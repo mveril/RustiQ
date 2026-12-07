@@ -189,7 +189,11 @@ impl CalculationBuilder<'_> {
     /// # Errors
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
-    #[deprecated(note = "Use prepare_with_context with an ExecutionContext instead")]
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use prepare_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn prepare_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),

@@ -77,6 +77,8 @@ scientific failures. Use `prepare_with_context()` to share the same token
 with basis preparation, or `run_hf_with_context()` to run HF alone.
 The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
 construct a context internally and are deprecated.
+All three legacy observer entry points are deprecated since `0.1.0-beta.3`
+and are scheduled for removal in `0.1.0-beta.4`.
 
 ```rust,ignore
 let token = CancellationToken::new();
