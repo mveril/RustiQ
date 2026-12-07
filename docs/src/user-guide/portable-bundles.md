@@ -485,7 +485,8 @@ to share a cancellation token and receive method-specific progress events.
 Executors receive the context and check cancellation before committing success.
 A method can identify its acknowledged cancellation errors through
 `PostScfMethod::cancellation`; the session preserves other errors even if a
-cancellation request is pending. A new HF-based method implements
+cancellation request is pending. Use `PostScfError::is_cancelled()` to identify
+acknowledged cancellation. A new HF-based method implements
 `PostScfMethod` with `ResolvedHfMethod` and `AnyHfSolution`, which automatically
 satisfies the session's `PostHfMethod` bound. MP2 requires no changes.
 

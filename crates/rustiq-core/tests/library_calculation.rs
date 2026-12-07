@@ -270,11 +270,7 @@ fn execution_context_builder_supports_independent_optional_controls() {
 
 #[test]
 fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
-    use rustiq_core::prelude::*;
-
-    let geometry =
-        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
-    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    use rustiq_core::prelude::{AnyHfSolution, CalculationEvent, CancellationToken, Mp2Calculation};
 
     fn check_mp2(solution: &impl Mp2Calculation) {
         let token = CancellationToken::new();
@@ -316,11 +312,12 @@ fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
         assert_eq!(completed, 1);
     }
 
+    let geometry =
+        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
-        let config = HfConfig {
-            method: method.into(),
-            ..HfConfig::default()
-        };
+        let mut config = HfConfig::default();
+        config.method = method.into();
         let hf = CalculationBuilder::new(&geometry, &basis)
             .with_hf(config)
             .prepare()
@@ -332,6 +329,7 @@ fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
         match hf {
             AnyHfSolution::Restricted(hf) => check_mp2(&hf),
             AnyHfSolution::Unrestricted(hf) => check_mp2(&hf),
+            _ => panic!("unexpected HF reference"),
         }
     }
 }
