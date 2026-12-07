@@ -357,7 +357,9 @@ mod tests {
                 .with_mp2(mp2.then(Mp2Config::default));
             let result = calculation
                 .execute_with_context(
-                    ExecutionContext::default().with_observer(|event| collector.on_event(&event)),
+                    ExecutionContext::builder()
+                        .with_event(|event| collector.on_event(&event))
+                        .build(),
                 )
                 .unwrap();
             assert_eq!(result.hf.is_converged(), max_iterations > 1);
@@ -471,7 +473,9 @@ mod tests {
             crate::cli::commands::calculation_result::CalculationSummaryCollector::default();
         CalculationBuilder::new(&geometry, &basis)
             .execute_with_context(
-                ExecutionContext::default().with_observer(|event| collector.on_event(&event)),
+                ExecutionContext::builder()
+                    .with_event(|event| collector.on_event(&event))
+                    .build(),
             )
             .unwrap();
         let mut summary = collector.finish();

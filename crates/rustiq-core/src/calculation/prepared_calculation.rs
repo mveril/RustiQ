@@ -205,7 +205,7 @@ impl PreparedCalculation {
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_with_context(ExecutionContext::default().with_observer(events))
+        self.run_hf_with_context(ExecutionContext::builder().with_event(events).build())
     }
 
     /// Runs HF with progress notifications and a cooperative cancellation flag.

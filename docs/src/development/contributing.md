@@ -61,11 +61,11 @@ imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
 
-Use `ExecutionContext::new(&token).with_observer(observer)` with
+Use `ExecutionContext::builder().with_token(&token).with_event(observer).build()` with
 `execute_with_context()` to share a `cancellation::CancellationToken` and observe
-progress. `ExecutionContext::default().with_observer(observer)` is the migration
-path for the deprecated `execute_with_events()` convenience method. A token starts clear and can be
-cancelled once, including from another thread; use `Arc` when threads need
+progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
+path for the deprecated `execute_with_events()` convenience method. A token starts
+clear and can be cancelled once, including from another thread; use `Arc` when threads need
 independent ownership. Cancellation is cooperative: this entry point checks at
 stage boundaries, between SCF iterations and canonicalization updates, and
 within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
@@ -81,7 +81,10 @@ construct a context internally and are deprecated.
 ```rust,ignore
 let token = CancellationToken::new();
 let result = calculation.execute_with_context(
-    ExecutionContext::new(&token).with_observer(|event| println!("{event:?}")),
+    ExecutionContext::builder()
+        .with_token(&token)
+        .with_event(|event| println!("{event:?}"))
+        .build(),
 )?;
 ```
 

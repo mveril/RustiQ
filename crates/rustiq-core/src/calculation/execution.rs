@@ -108,8 +108,8 @@ pub enum CalculationEvent<'a> {
 /// Runtime controls for a calculation, independent of scientific configuration.
 ///
 /// The default context owns a fresh cancellation token and reports no events.
-/// Use `new` to borrow a token shared with a controller, and `with_observer`
-/// to install a synchronous, statically dispatched observer.
+/// Use [`ExecutionContext::builder`] to provide a shared token, an event
+/// observer, or both.
 #[must_use]
 pub struct ExecutionContext<'a, O = fn(CalculationEvent<'_>)> {
     token: ExecutionToken<'a>,
@@ -121,37 +121,20 @@ enum ExecutionToken<'a> {
     Borrowed(&'a CancellationToken),
 }
 
-impl<'a> ExecutionContext<'a> {
-    /// Creates a context borrowing an externally controlled cancellation token.
-    pub fn new(token: &'a CancellationToken) -> Self {
-        Self {
-            token: ExecutionToken::Borrowed(token),
-            observer: |_| {},
-        }
+impl ExecutionContext<'_> {
+    /// Starts building a context with default runtime controls.
+    pub fn builder() -> ExecutionContextBuilder<'static> {
+        ExecutionContextBuilder::new()
     }
 }
 
 impl Default for ExecutionContext<'_> {
     fn default() -> Self {
-        Self {
-            token: ExecutionToken::Owned(CancellationToken::new()),
-            observer: |_| {},
-        }
+        ExecutionContextBuilder::new().build()
     }
 }
 
-impl<'a, O> ExecutionContext<'a, O> {
-    /// Replaces the observer without changing cancellation ownership.
-    pub fn with_observer<F>(self, observer: F) -> ExecutionContext<'a, F>
-    where
-        F: FnMut(CalculationEvent<'_>),
-    {
-        ExecutionContext {
-            token: self.token,
-            observer,
-        }
-    }
-
+impl<O> ExecutionContext<'_, O> {
     /// Borrows the cancellation token and observer for an execution stage.
     pub fn split(&mut self) -> (&CancellationToken, &mut O) {
         let token: &CancellationToken = match &self.token {
@@ -159,6 +142,76 @@ impl<'a, O> ExecutionContext<'a, O> {
             ExecutionToken::Borrowed(token) => token,
         };
         (token, &mut self.observer)
+    }
+}
+
+/// Configures the runtime controls of an execution.
+///
+/// Both options are independent and optional. The observer retains its
+/// concrete type, so no heap allocation or dynamic dispatch is required
+/// for a caller-provided observer.
+///
+/// ```
+/// use rustiq_core::prelude::*;
+///
+/// let token = CancellationToken::new();
+/// let context = ExecutionContext::builder()
+///     .with_token(&token)
+///     .with_event(|event| println!("{event:?}"))
+///     .build();
+/// ```
+#[must_use]
+pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
+    token: Option<&'a CancellationToken>,
+    observer: O,
+}
+
+impl<'a> ExecutionContextBuilder<'a> {
+    /// Creates a builder with no external token or event observer.
+    pub fn new() -> Self {
+        Self {
+            token: None,
+            observer: |_| {},
+        }
+    }
+}
+
+impl Default for ExecutionContextBuilder<'_> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<'a, O> ExecutionContextBuilder<'a, O> {
+    /// Borrows a token shared with an external controller.
+    pub fn with_token(self, token: &CancellationToken) -> ExecutionContextBuilder<'_, O> {
+        ExecutionContextBuilder {
+            token: Some(token),
+            observer: self.observer,
+        }
+    }
+
+    /// Replaces the synchronous event observer, preserving the token.
+    pub fn with_event<F>(self, observer: F) -> ExecutionContextBuilder<'a, F>
+    where
+        F: FnMut(CalculationEvent<'_>),
+    {
+        ExecutionContextBuilder {
+            token: self.token,
+            observer,
+        }
+    }
+
+    /// Builds the context, creating a fresh token if none was supplied.
+    pub fn build(self) -> ExecutionContext<'a, O> {
+        let token = match self.token {
+            Some(token) => ExecutionToken::Borrowed(token),
+            None => ExecutionToken::Owned(CancellationToken::new()),
+        };
+        ExecutionContext {
+            token,
+            observer: self.observer,
+        }
     }
 }
 
@@ -181,7 +234,7 @@ pub trait CalculationExecution {
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_with_context(ExecutionContext::default().with_observer(events))
+        self.execute_with_context(ExecutionContext::builder().with_event(events).build())
     }
 
     /// Executes the calculation with shared runtime controls and progress reporting.

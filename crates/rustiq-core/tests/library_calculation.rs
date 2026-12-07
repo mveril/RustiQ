@@ -88,7 +88,12 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     token.cancel();
     let mut events = 0;
     let error = prepared
-        .execute_with_context(ExecutionContext::new(&token).with_observer(|_| events += 1))
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(&token)
+                .with_event(|_| events += 1)
+                .build(),
+        )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     assert_eq!(events, 0);
@@ -100,16 +105,21 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
         let token = CancellationToken::new();
         let mut saw_iteration = false;
         let error = builder
-            .execute_with_context(ExecutionContext::new(&token).with_observer(|event| match event {
-                CalculationEvent::ScfIteration(_) => {
-                    saw_iteration = true;
-                    token.cancel();
-                }
-                CalculationEvent::HfCompleted(_) | CalculationEvent::CalculationCompleted(_) => {
-                    panic!("cancelled SCF must not complete");
-                }
-                _ => {}
-            }))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_token(&token)
+                    .with_event(|event| match event {
+                        CalculationEvent::ScfIteration(_) => {
+                            saw_iteration = true;
+                            token.cancel();
+                        }
+                        CalculationEvent::HfCompleted(_) | CalculationEvent::CalculationCompleted(_) => {
+                            panic!("cancelled SCF must not complete");
+                        }
+                        _ => {}
+                    })
+                    .build(),
+            )
             .unwrap_err();
         assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
         assert!(saw_iteration);
@@ -128,15 +138,20 @@ fn cancellation_at_mp2_plan_retains_completed_hf() {
     let token = CancellationToken::new();
     let result = CalculationBuilder::new(&geometry, &basis)
         .with_mp2(Mp2Config::default())
-        .execute_with_context(ExecutionContext::new(&token).with_observer(|event| match event {
-            CalculationEvent::Mp2Planned(_) => std::thread::scope(|scope| {
-                scope.spawn(|| token.cancel()).join().unwrap();
-            }),
-            CalculationEvent::Mp2Completed { .. } | CalculationEvent::CalculationCompleted(_) => {
-                panic!("cancelled MP2 must not complete");
-            }
-            _ => {}
-        }));
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(&token)
+                .with_event(|event| match event {
+                    CalculationEvent::Mp2Planned(_) => std::thread::scope(|scope| {
+                        scope.spawn(|| token.cancel()).join().unwrap();
+                    }),
+                    CalculationEvent::Mp2Completed { .. } | CalculationEvent::CalculationCompleted(_) => {
+                        panic!("cancelled MP2 must not complete");
+                    }
+                    _ => {}
+                })
+                .build(),
+        );
     let error = result.unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     assert!(error.hf().unwrap().as_converged().is_some());
@@ -167,12 +182,15 @@ fn cancellation_after_final_stage_does_not_undo_completion() {
         let builder =
             CalculationBuilder::new(&geometry, &basis).with_mp2(mp2.then(Mp2Config::default));
         let mut completions = 0;
-        let context = ExecutionContext::new(&token).with_observer(|event| match event {
-            CalculationEvent::HfCompleted(_) if !mp2 => token.cancel(),
-            CalculationEvent::Mp2Completed { .. } if mp2 => token.cancel(),
-            CalculationEvent::CalculationCompleted(_) => completions += 1,
-            _ => {}
-        });
+        let context = ExecutionContext::builder()
+            .with_token(&token)
+            .with_event(|event| match event {
+                CalculationEvent::HfCompleted(_) if !mp2 => token.cancel(),
+                CalculationEvent::Mp2Completed { .. } if mp2 => token.cancel(),
+                CalculationEvent::CalculationCompleted(_) => completions += 1,
+                _ => {}
+            })
+            .build();
         let result = builder.execute_with_context(context).unwrap();
         assert_eq!(completions, 1);
         assert!(token.is_cancelled());
@@ -192,11 +210,53 @@ fn supplied_eri_respects_context_cancellation() {
     let token = CancellationToken::new();
     token.cancel();
     let error = prepared
-        .execute_with_eri_and_context(eri.clone(), ExecutionContext::new(&token))
+        .execute_with_eri_and_context(
+            eri.clone(),
+            ExecutionContext::builder().with_token(&token).build(),
+        )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     let error = prepared
-        .run_hf_with_eri_and_context(eri, ExecutionContext::new(&token))
+        .run_hf_with_eri_and_context(
+            eri,
+            ExecutionContext::builder().with_token(&token).build(),
+        )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
+}
+
+#[test]
+fn execution_context_builder_supports_independent_optional_controls() {
+    use rustiq_core::{
+        calculation::{CalculationEvent, ExecutionContextBuilder},
+        cancellation::CancellationToken,
+    };
+
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let mut default_context = ExecutionContextBuilder::new().build();
+    assert!(!default_context.split().0.is_cancelled());
+
+    let mut token_only = ExecutionContext::builder().with_token(&token).build();
+    assert!(std::ptr::eq(token_only.split().0, &token));
+
+    let mut events = 0;
+    let mut context = ExecutionContext::builder()
+        .with_event(|_: CalculationEvent<'_>| events += 1)
+        .with_token(&token)
+        .build();
+    let (shared_token, observer) = context.split();
+    assert!(std::ptr::eq(shared_token, &token));
+    observer(CalculationEvent::BasisStarted);
+    assert_eq!(events, 1);
+
+    let mut events = 0;
+    let mut context = ExecutionContextBuilder::default()
+        .with_event(|_: CalculationEvent<'_>| events += 1)
+        .build();
+    let (default_token, observer) = context.split();
+    assert!(!default_token.is_cancelled());
+    observer(CalculationEvent::BasisStarted);
+    assert_eq!(events, 1);
 }

@@ -194,7 +194,7 @@ impl CalculationBuilder<'_> {
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<PreparedCalculation, CalculationError> {
-        self.prepare_with_context(ExecutionContext::default().with_observer(events))
+        self.prepare_with_context(ExecutionContext::builder().with_event(events).build())
     }
 
     /// Prepares scientific inputs, checking for cancellation around basis construction.
@@ -316,7 +316,17 @@ impl CalculationExecution for CalculationBuilder<'_> {
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
         let (token, events) = context.split();
-        self.prepare_with_context(ExecutionContext::new(token).with_observer(&mut *events))?
-            .execute_with_context(ExecutionContext::new(token).with_observer(events))
+        self.prepare_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(&mut *events)
+                .build(),
+        )?
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(events)
+                .build(),
+        )
     }
 }

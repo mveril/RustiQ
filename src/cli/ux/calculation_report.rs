@@ -240,16 +240,20 @@ mod tests {
         let mut reporter = CalculationReporter::new(FailingWriter(0), true, true);
         let mut completed = false;
         let result = CalculationBuilder::new(&geometry, &basis)
-            .execute_with_context(ExecutionContext::default().with_observer(|event| {
-                // Exercise the error path formerly owned by ScfReporter first.
-                if matches!(
-                    event,
-                    CalculationEvent::ScfIteration(_) | CalculationEvent::HfCompleted(_)
-                ) {
-                    completed |= matches!(event, CalculationEvent::HfCompleted(_));
-                    reporter.on_event(event);
-                }
-            }))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        // Exercise the error path formerly owned by ScfReporter first.
+                        if matches!(
+                            event,
+                            CalculationEvent::ScfIteration(_) | CalculationEvent::HfCompleted(_)
+                        ) {
+                            completed |= matches!(event, CalculationEvent::HfCompleted(_));
+                            reporter.on_event(event);
+                        }
+                    })
+                    .build(),
+            )
             .unwrap();
         assert!(matches!(
             result.hf,

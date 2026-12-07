@@ -116,7 +116,9 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
             .clone()
             .with_mp2(insufficient_memory)
             .execute_with_context(
-                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
             )
             .unwrap_err();
         assert!(observer.events.contains(&"hf_complete"));
@@ -136,13 +138,17 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
             rustiq_core::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
         builder
             .with_mp2(enough_memory)
-            .execute_with_context(ExecutionContext::default().with_observer(|event| {
-                if let CalculationEvent::Mp2Planned(plan) = event {
-                    assert_eq!(plan.budget_bytes, 1024);
-                    assert!(plan.workspace_bytes <= 1024);
-                    planned = true;
-                }
-            }))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::Mp2Planned(plan) = event {
+                            assert_eq!(plan.budget_bytes, 1024);
+                            assert!(plan.workspace_bytes <= 1024);
+                            planned = true;
+                        }
+                    })
+                    .build(),
+            )
             .unwrap();
         assert!(planned);
     }
@@ -194,7 +200,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         let mut observer = WorkflowObserver::default();
         let result = builder
             .execute_with_context(
-                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
             )
             .unwrap();
         assert_eq!(
@@ -247,7 +255,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         observer.events.clear();
         let prepared = builder
             .prepare_with_context(
-                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
             )
             .unwrap();
         assert_eq!(observer.events, ["basis_start", "basis_ready"]);
@@ -258,7 +268,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         observer.events.clear();
         let repeated = prepared
             .execute_with_context(
-                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
             )
             .unwrap();
         assert_eq!(observer.events.first(), Some(&"hf_start"));
@@ -317,13 +329,17 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
         let mut observed_auto = false;
         let mut event_seed = None;
         prepared
-            .run_hf_with_context(ExecutionContext::default().with_observer(|event| {
-                if let CalculationEvent::HfStarted { method, config } = event {
-                    observed_auto =
-                        method == ResolvedHfMethod::Rhf && config.method.value == HfMethod::Auto;
-                    event_seed = Some(seed(config.guess.value));
-                }
-            }))
+            .run_hf_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::HfStarted { method, config } = event {
+                            observed_auto =
+                                method == ResolvedHfMethod::Rhf && config.method.value == HfMethod::Auto;
+                            event_seed = Some(seed(config.guess.value));
+                        }
+                    })
+                    .build(),
+            )
             .unwrap();
         assert!(observed_auto);
         assert_eq!(event_seed, Some(Some(resolved_seed)));
@@ -404,7 +420,9 @@ fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     assert!(builder.get_mp2().is_none());
     let result = builder
         .execute_with_context(
-            ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            ExecutionContext::builder()
+                .with_event(|event| observer.on_event(event))
+                .build(),
         )
         .unwrap();
     assert_eq!(result.hf.summary().method, ResolvedHfMethod::Uhf);
@@ -429,7 +447,9 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     assert!(matches!(
         builder
             .execute_with_context(
-                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
             )
             .unwrap_err()
             .cause(),
@@ -705,11 +725,15 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
 
         let error = CalculationBuilder::new(&geometry, &file)
             .with_hf(config)
-            .execute_with_context(ExecutionContext::default().with_observer(|event| {
-                if let CalculationEvent::ScfSetup(step) = event {
-                    setup_steps.push(step);
-                }
-            }))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::ScfSetup(step) = event {
+                            setup_steps.push(step);
+                        }
+                    })
+                    .build(),
+            )
             .unwrap_err();
 
         assert!(matches!(

@@ -26,12 +26,16 @@ fn portable_workflow_combines_prelude_with_explicit_storage_imports() {
         .unwrap();
     let mut reused = false;
     let result = restored
-        .execute_with_context(ExecutionContext::default().with_observer(|event| {
-            if let CalculationEvent::ArtifactReuse(event) = event {
-                reused = event.decision == ArtifactReuseDecision::Reused;
-                assert_eq!(event.artifact, "ao_eri");
-            }
-        }))
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| {
+                    if let CalculationEvent::ArtifactReuse(event) = event {
+                        reused = event.decision == ArtifactReuseDecision::Reused;
+                        assert_eq!(event.artifact, "ao_eri");
+                    }
+                })
+                .build(),
+        )
         .unwrap();
     assert!(reused);
     let _: &HfOutcome = &result.hf;
