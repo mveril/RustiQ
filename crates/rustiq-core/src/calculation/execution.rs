@@ -166,7 +166,7 @@ pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
     observer: O,
 }
 
-impl<'a> ExecutionContextBuilder<'a> {
+impl ExecutionContextBuilder<'_> {
     /// Creates a builder with no external token or event observer.
     pub fn new() -> Self {
         Self {

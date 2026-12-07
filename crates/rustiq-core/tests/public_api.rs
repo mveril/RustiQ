@@ -161,6 +161,13 @@ struct WorkflowObserver {
 }
 
 impl WorkflowObserver {
+    fn completion_count(&self) -> usize {
+        self.events
+            .iter()
+            .filter(|&&event| event == "calculation_complete")
+            .count()
+    }
+
     #[allow(
         clippy::needless_pass_by_value,
         reason = "Match the owned calculation-event callback contract exercised by the integration test"
@@ -205,14 +212,7 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
                     .build(),
             )
             .unwrap();
-        assert_eq!(
-            observer
-                .events
-                .iter()
-                .filter(|&&event| event == "calculation_complete")
-                .count(),
-            1
-        );
+        assert_eq!(observer.completion_count(), 1);
         assert_abs_diff_eq!(
             result.hf.summary().scf.total_energy,
             -1.116_759_307_506_361_3,
@@ -276,14 +276,7 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         assert_eq!(observer.events.first(), Some(&"hf_start"));
         assert!(!observer.events.contains(&"basis_start"));
         assert_eq!(observer.events.last(), Some(&"calculation_complete"));
-        assert_eq!(
-            observer
-                .events
-                .iter()
-                .filter(|&&event| event == "calculation_complete")
-                .count(),
-            1
-        );
+        assert_eq!(observer.completion_count(), 1);
         assert_abs_diff_eq!(
             repeated.hf.summary().scf.total_energy,
             result.hf.summary().scf.total_energy,

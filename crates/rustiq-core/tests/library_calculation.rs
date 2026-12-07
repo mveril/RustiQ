@@ -243,7 +243,10 @@ fn execution_context_builder_supports_independent_optional_controls() {
     assert!(!default_context.split().0.is_cancelled());
 
     let mut token_only = ExecutionContext::builder().with_token(&token).build();
-    assert!(std::ptr::eq(token_only.split().0, &token));
+    assert!(std::ptr::eq(
+        token_only.split().0,
+        std::ptr::from_ref(&token)
+    ));
 
     let mut events = 0;
     let mut context = ExecutionContext::builder()
@@ -251,7 +254,7 @@ fn execution_context_builder_supports_independent_optional_controls() {
         .with_token(&token)
         .build();
     let (shared_token, observer) = context.split();
-    assert!(std::ptr::eq(shared_token, &token));
+    assert!(std::ptr::eq(shared_token, std::ptr::from_ref(&token)));
     observer(CalculationEvent::BasisStarted);
     assert_eq!(events, 1);
 
