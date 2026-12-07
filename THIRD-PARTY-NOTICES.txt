@@ -1,5 +1,5 @@
-Cargo.lock SHA-256: bde77626bb102009ac6ee473e1b79de4f8c53d3b8d82a98b8b6ba1e25c632282
-Notice inputs SHA-256: db847aa9d3dc8ac236fc3ac2596cff5ba867bc0c4f9ebe36beb6e39d411fa5ad
+Cargo.lock SHA-256: 275082e98afe7895f7475fb311fd7602f3b4c985f070e6c851eb832125b5357b
+Notice inputs SHA-256: 4cf5177e568eec8a392b54435c4a2f4d489e783bff7d969a38746f0cc2187e90
 Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.3.dev/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
@@ -10075,7 +10075,7 @@ Used by:
   serde 1.0.229 — https://github.com/serde-rs/serde
   serde_core 1.0.229 — https://github.com/serde-rs/serde
   serde_derive 1.0.229 — https://github.com/serde-rs/serde
-  serde_json 1.0.154 — https://github.com/serde-rs/json
+  serde_json 1.0.157 — https://github.com/serde-rs/json
   serde_yaml 0.9.34+deprecated — https://github.com/dtolnay/serde-yaml
   shlex 2.0.1 — https://github.com/comex/rust-shlex
   simdutf8 0.1.5 — https://github.com/rusticstuff/simdutf8
@@ -44442,7 +44442,7 @@ Identical text reproduced above: allocator-api2 0.2.21 / LICENSE-APACHE
 FILE: LICENSE-MIT
 Identical text reproduced above: adler2 2.0.1 / LICENSE-MIT
 
-PACKAGE: serde_json 1.0.154
+PACKAGE: serde_json 1.0.157
 Declared license: MIT OR Apache-2.0
 Repository: https://github.com/serde-rs/json
 Authors: (not declared)
