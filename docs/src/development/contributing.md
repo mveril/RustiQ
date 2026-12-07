@@ -56,13 +56,15 @@ of duplicating item-level documentation in the book.
 
 Use `rustiq_core::prelude::*` for direct calculations. It includes
 `CalculationExecution`, the trait providing `execute()` and
-`execute_with_events()` for builders and prepared calculations. With explicit
+`execute_with_context()` for builders and prepared calculations. With explicit
 imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
 
-A prepared calculation also offers `execute_cancellable_with_events()` with a
-shared `cancellation::CancellationToken`. A token starts clear and can be
+Use `ExecutionContext::new(&token).with_observer(observer)` with
+`execute_with_context()` to share a `cancellation::CancellationToken` and observe
+progress. `ExecutionContext::default().with_observer(observer)` is the migration
+path for the deprecated `execute_with_events()` convenience method. A token starts clear and can be
 cancelled once, including from another thread; use `Arc` when threads need
 independent ownership. Cancellation is cooperative: this entry point checks at
 stage boundaries, between SCF iterations and canonicalization updates, and
@@ -71,8 +73,21 @@ individual integral batch or matrix operation can finish before the next
 checkpoint. Acknowledgement returns `CalculationError::Cancelled` without
 a calculation completion event. Applications can inspect
 `CalculationExecutionError::cause()` to distinguish cancellation from
-scientific failures. Use `prepare_cancellable_with_events()` to share the
-same token with basis preparation.
+scientific failures. Use `prepare_with_context()` to share the same token
+with basis preparation, or `run_hf_with_context()` to run HF alone.
+The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
+construct a context internally and are deprecated.
+
+```rust,ignore
+let token = CancellationToken::new();
+let result = calculation.execute_with_context(
+    ExecutionContext::new(&token).with_observer(|event| println!("{event:?}")),
+)?;
+```
+
+A cancellation request from a final stage completion callback does not undo
+that completed calculation. If MP2 is still pending, cancellation after HF
+completion stops MP2 and retains the HF result.
 
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and

@@ -166,15 +166,15 @@ impl CompactEri {
     ) -> Result<Self, crate::cancellation::Cancelled> {
         token.check()?;
         let len = Self::storage_len(size);
-        let built = Self::from_exact_len_with(len, |slots| {
+        Self::try_initialize_storage(len, |slots| {
             // Tiny tensors are cheaper to fill locally than to schedule in Rayon.
             if len <= 6 {
                 for (index, slot) in slots.iter_mut().enumerate() {
                     slot.write(value(index));
                 }
-                return len;
+                return token.check();
             }
-            let result = slots
+            slots
                 .par_chunks_mut(32)
                 .enumerate()
                 .try_for_each(|(batch, slots)| {
@@ -183,40 +183,43 @@ impl CompactEri {
                         slot.write(value(batch * 32 + offset));
                     }
                     Ok::<_, crate::cancellation::Cancelled>(())
+                })?;
+            token.check()
+        })
+    }
+
+    fn from_exact_len_with(
+        storage_len: usize,
+        initialize: impl FnOnce(&mut [MaybeUninit<f64>]) -> usize,
+    ) -> Result<Self, CompactEriBuildError> {
+        Self::try_initialize_storage(storage_len, |slots| {
+            let actual = initialize(slots);
+            if actual != storage_len {
+                return Err(CompactEriBuildError::InvalidLength {
+                    expected: storage_len,
+                    actual,
                 });
-            if result.is_ok() {
-                len
-            } else {
-                0
             }
-        });
-        token.check()?;
-        Ok(built.expect("all ERI slots were initialized"))
+            Ok(())
+        })
     }
 
     #[allow(
         unsafe_code,
         reason = "Completing the in-place allocation after every slot was initialized avoids a second ERI buffer"
     )]
-    fn from_exact_len_with(
+    fn try_initialize_storage<E>(
         storage_len: usize,
-        initialize: impl FnOnce(&mut [MaybeUninit<f64>]) -> usize,
-    ) -> Result<Self, CompactEriBuildError> {
+        initialize: impl FnOnce(&mut [MaybeUninit<f64>]) -> Result<(), E>,
+    ) -> Result<Self, E> {
         let mut storage = Arc::<[f64]>::new_uninit_slice(storage_len);
         let slots =
             Arc::get_mut(&mut storage).expect("newly allocated ERI storage must be uniquely owned");
-        let actual = initialize(slots);
-        if actual != storage_len {
-            return Err(CompactEriBuildError::InvalidLength {
-                expected: storage_len,
-                actual,
-            });
-        }
+        initialize(slots)?;
 
-        // SAFETY: The initializer reports one completed write for every slot.
-        // Each slot is writable only once through the mutable slice, so an
-        // equal count proves every slot was initialized. A panic or short
-        // iterator drops Arc<[MaybeUninit<f64>]> without assuming it initialized.
+        // SAFETY: The private initializers return Ok only after writing every
+        // slot. An error or panic drops Arc<[MaybeUninit<f64>]> without assuming
+        // initialization, including a partially cancelled parallel fill.
         let storage = unsafe { storage.assume_init() };
         Ok(Self { storage })
     }

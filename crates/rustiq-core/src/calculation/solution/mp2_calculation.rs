@@ -1,4 +1,7 @@
-use crate::{calculation::CalculationExecutionError, config::Mp2Config, mp2::Mp2Result};
+use crate::{
+    calculation::CalculationExecutionError, cancellation::CancellationToken, config::Mp2Config,
+    mp2::Mp2Result,
+};
 
 /// Runs MP2 for a converged reference with an implemented MP2 formulation.
 ///
@@ -60,5 +63,17 @@ pub trait Mp2Calculation {
     /// # Errors
     /// Returns an error retaining the reference solution if the MP2 inputs or computation are
     /// invalid.
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError>;
+    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
+        self.mp2_cancellable(config, &CancellationToken::new())
+    }
+
+    /// Evaluates MP2 with cooperative cancellation.
+    ///
+    /// # Errors
+    /// Returns an error retaining the reference if MP2 fails or is cancelled.
+    fn mp2_cancellable(
+        &self,
+        config: Mp2Config,
+        token: &CancellationToken,
+    ) -> Result<Mp2Result, CalculationExecutionError>;
 }

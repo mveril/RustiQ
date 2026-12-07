@@ -663,7 +663,7 @@ let eri = result.hf.ao_eri();
 `prepare_calculation` consumes the data facade and restores the resolved molecule,
 AO basis, and scientific options. It retains the archive as a read-only artifact
 source. Payloads are decoded lazily when execution needs them. Compatible AO ERIs
-are verified and reused automatically by `execute`, `execute_with_events`, and
+are verified and reused automatically by `execute`, `execute_with_context`, and
 `run_hf`; missing or incompatible artifacts fall back to the enabled local cache
 and then computation. Corrupt or unsupported compatible payloads fail explicitly.
 The source archive is never modified.

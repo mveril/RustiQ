@@ -25,7 +25,7 @@ use crate::cli::{
 use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
     basis::{BasisFile, BasisStore},
-    calculation::CalculationBuilder,
+    calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
     molecules::Geometry,
     persistence::{EriCache, RustiQBundle, RustiQData},
 };
@@ -482,11 +482,11 @@ impl RunCommand {
         {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome =
-                prepared.execute_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
-                    collector.on_event(&event);
-                    reporter.on_event(event);
-                });
+            let context = ExecutionContext::new(&crate::cancellation::TOKEN).with_observer(|event| {
+                collector.on_event(&event);
+                reporter.on_event(event);
+            });
+            let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -723,10 +723,10 @@ impl RunCommand {
         let prepared = {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let prepared =
-                calculation.prepare_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
-                    reporter.on_event(event);
-                });
+            let context = ExecutionContext::new(&crate::cancellation::TOKEN).with_observer(|event| {
+                reporter.on_event(event);
+            });
+            let prepared = calculation.prepare_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -778,14 +778,14 @@ impl RunCommand {
         let result = {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome =
-                prepared.execute_cancellable_with_events(&crate::cancellation::TOKEN, |event| {
-                    collector.on_event(&event);
-                    if let Some(report) = &mut artifact_report {
-                        report.on_event(&event);
-                    }
-                    reporter.on_event(event);
-                });
+            let context = ExecutionContext::new(&crate::cancellation::TOKEN).with_observer(|event| {
+                collector.on_event(&event);
+                if let Some(report) = &mut artifact_report {
+                    report.on_event(&event);
+                }
+                reporter.on_event(event);
+            });
+            let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }

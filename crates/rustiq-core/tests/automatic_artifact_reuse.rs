@@ -6,6 +6,7 @@ use rustiq_core::{
     basis::BasisFile,
     calculation::{
         ArtifactReuseDecision, CalculationBuilder, CalculationEvent, CalculationExecution,
+        ExecutionContext,
     },
     config::Mp2Config,
     molecules::Geometry,
@@ -47,12 +48,12 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         .unwrap();
     let mut decisions = Vec::new();
     let result = restored
-        .execute_with_events(|event| {
+        .execute_with_context(ExecutionContext::default().with_observer(|event| {
             if let CalculationEvent::ArtifactReuse(event) = event {
                 assert_eq!(event.artifact, "ao_eri");
                 decisions.push(event.decision);
             }
-        })
+        }))
         .unwrap();
     assert_eq!(decisions, [ArtifactReuseDecision::Reused]);
     assert_eq!(
@@ -106,11 +107,11 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
     let mut decisions = Vec::new();
     let mut execute = || {
         restored
-            .execute_with_events(|event| {
+            .execute_with_context(ExecutionContext::default().with_observer(|event| {
                 if let CalculationEvent::ArtifactReuse(event) = event {
                     decisions.push(event.decision);
                 }
-            })
+            }))
             .unwrap()
     };
     let first = execute();
@@ -169,11 +170,11 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
     let mut decisions = Vec::new();
     let mut cache_events = Vec::new();
     let result = calculation
-        .execute_with_events(|event| match event {
+        .execute_with_context(ExecutionContext::default().with_observer(|event| match event {
             CalculationEvent::ArtifactReuse(event) => decisions.push(event.decision),
             CalculationEvent::EriCache(event) => cache_events.push(event.action),
             _ => {}
-        })
+        }))
         .unwrap();
     assert_eq!(decisions, [ArtifactReuseDecision::Incompatible]);
     assert_eq!(
@@ -329,11 +330,11 @@ fn execution_does_not_need_temporary_artifact_storage() {
         for attempt in 0..2 {
             let mut decisions = Vec::new();
             let result = prepared
-                .execute_with_events(|event| {
+                .execute_with_context(ExecutionContext::default().with_observer(|event| {
                     if let CalculationEvent::ArtifactReuse(event) = event {
                         decisions.push(event.decision);
                     }
-                })
+                }))
                 .unwrap();
             assert!(result.hf.is_converged());
             assert_eq!(decisions, [expected]);

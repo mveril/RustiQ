@@ -224,7 +224,7 @@ impl HfSolution<Restricted, Converged> {
         config: Mp2Config,
         token: &crate::cancellation::CancellationToken,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {}, token)
+        Mp2Calculation::mp2_cancellable(self, config, token)
     }
 
     pub(in crate::calculation) fn mp2_with_report(
@@ -276,7 +276,7 @@ impl HfSolution<Unrestricted, Converged> {
         config: Mp2Config,
         token: &crate::cancellation::CancellationToken,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {}, token)
+        Mp2Calculation::mp2_cancellable(self, config, token)
     }
 
     pub(in crate::calculation) fn mp2_with_report(
@@ -321,22 +321,22 @@ impl HfSolution<Unrestricted, Converged> {
 }
 
 impl Mp2Calculation for HfSolution<Restricted, Converged> {
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(
-            config,
-            &mut |_| {},
-            &crate::cancellation::CancellationToken::new(),
-        )
+    fn mp2_cancellable(
+        &self,
+        config: Mp2Config,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        self.mp2_with_report(config, &mut |_| {}, token)
     }
 }
 
 impl Mp2Calculation for HfSolution<Unrestricted, Converged> {
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(
-            config,
-            &mut |_| {},
-            &crate::cancellation::CancellationToken::new(),
-        )
+    fn mp2_cancellable(
+        &self,
+        config: Mp2Config,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        self.mp2_with_report(config, &mut |_| {}, token)
     }
 }
 

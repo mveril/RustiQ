@@ -114,7 +114,8 @@ pub use crate::{
 pub use builder::CalculationBuilder;
 pub use execution::{
     ArtifactReuseDecision, ArtifactReuseEvent, CalculationEvent, CalculationExecution,
-    CalculationResult, EriCacheAction, EriCacheEvent, HfCalculationResult, Mp2MemoryPlan,
+    CalculationResult, EriCacheAction, EriCacheEvent, ExecutionContext, HfCalculationResult,
+    Mp2MemoryPlan,
 };
 pub use prepared_calculation::PreparedCalculation;
 pub use request::CalculationRequest;

@@ -215,7 +215,7 @@ mod tests {
     fn iteration_write_error_stops_output_but_not_calculation() {
         use rustiq_core::{
             basis::BasisFile,
-            calculation::{CalculationBuilder, CalculationExecution},
+            calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
             molecules::Geometry,
         };
         struct FailingWriter(usize);
@@ -240,7 +240,7 @@ mod tests {
         let mut reporter = CalculationReporter::new(FailingWriter(0), true, true);
         let mut completed = false;
         let result = CalculationBuilder::new(&geometry, &basis)
-            .execute_with_events(|event| {
+            .execute_with_context(ExecutionContext::default().with_observer(|event| {
                 // Exercise the error path formerly owned by ScfReporter first.
                 if matches!(
                     event,
@@ -249,7 +249,7 @@ mod tests {
                     completed |= matches!(event, CalculationEvent::HfCompleted(_));
                     reporter.on_event(event);
                 }
-            })
+            }))
             .unwrap();
         assert!(matches!(
             result.hf,

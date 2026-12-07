@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use super::{
     CalculationError, CalculationEvent, CalculationExecution, CalculationExecutionError,
-    CalculationRequest, CalculationResult, PreparedCalculation,
+    CalculationRequest, CalculationResult, ExecutionContext, PreparedCalculation,
 };
 
 /// Configure a calculation from explicitly loaded inputs.
@@ -181,7 +181,7 @@ impl CalculationBuilder<'_> {
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
     pub fn prepare(&self) -> Result<PreparedCalculation, CalculationError> {
-        self.prepare_with_events(|_| {})
+        self.prepare_with_context(ExecutionContext::default())
     }
 
     /// Prepares reusable scientific inputs while reporting setup events.
@@ -189,22 +189,23 @@ impl CalculationBuilder<'_> {
     /// # Errors
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
+    #[deprecated(note = "Use prepare_with_context with an ExecutionContext instead")]
     pub fn prepare_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<PreparedCalculation, CalculationError> {
-        self.prepare_cancellable_with_events(&crate::cancellation::CancellationToken::new(), events)
+        self.prepare_with_context(ExecutionContext::default().with_observer(events))
     }
 
     /// Prepares scientific inputs, checking for cancellation around basis construction.
     ///
     /// # Errors
     /// Returns an error if preparation fails or cancellation is acknowledged.
-    pub fn prepare_cancellable_with_events(
+    pub fn prepare_with_context(
         &self,
-        token: &crate::cancellation::CancellationToken,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<PreparedCalculation, CalculationError> {
+        let (token, events) = context.split();
         token.check()?;
         let request = self.normalized_request();
         let mut requested_geometry = self.geometry.clone();
@@ -309,38 +310,13 @@ pub(super) fn normalized_hf_config(config: &HfConfig) -> HfConfig {
     }
 }
 
-impl CalculationBuilder<'_> {
-    /// Executes the requested calculation with a shared cancellation flag.
-    ///
-    /// # Errors
-    /// Returns an error when the calculation fails or cancellation is acknowledged.
-    pub fn execute_cancellable(
-        &self,
-        token: &crate::cancellation::CancellationToken,
-    ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_cancellable_with_events(token, |_| {})
-    }
-
-    /// Prepares and executes with a single shared cancellation flag.
-    ///
-    /// # Errors
-    /// Returns an error when preparation or execution fails or is cancelled.
-    pub fn execute_cancellable_with_events(
-        &self,
-        token: &crate::cancellation::CancellationToken,
-        mut events: impl FnMut(CalculationEvent<'_>),
-    ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.prepare_cancellable_with_events(token, &mut events)?
-            .execute_cancellable_with_events(token, events)
-    }
-}
-
 impl CalculationExecution for CalculationBuilder<'_> {
-    fn execute_with_events(
+    fn execute_with_context(
         &self,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.prepare_with_events(&mut events)?
-            .execute_with_events(events)
+        let (token, events) = context.split();
+        self.prepare_with_context(ExecutionContext::new(token).with_observer(&mut *events))?
+            .execute_with_context(ExecutionContext::new(token).with_observer(events))
     }
 }

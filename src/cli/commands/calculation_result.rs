@@ -87,7 +87,7 @@ mod tests {
     use super::*;
     use rustiq_core::{
         basis::BasisFile,
-        calculation::{CalculationBuilder, CalculationExecution},
+        calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
         config::{HfConfig, Mp2Config},
         molecules::Geometry,
     };
@@ -111,14 +111,14 @@ mod tests {
                     updated_config
                 })
                 .with_mp2(mp2.then(Mp2Config::default))
-                .execute_with_events(|event| {
+                .execute_with_context(ExecutionContext::default().with_observer(|event| {
                     if let CalculationEvent::CalculationCompleted(result) = &event {
                         assert_eq!(result.mp2.is_some(), mp2);
                         assert_eq!(result.hf.is_converged(), iterations > 1);
                         completions += 1;
                     }
                     collector.on_event(&event);
-                });
+                }));
             if iterations == 1 && mp2 {
                 assert!(result.is_err());
                 assert_eq!(completions, 0);

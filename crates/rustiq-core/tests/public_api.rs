@@ -13,8 +13,8 @@ use nalgebra::Point3;
 use rustiq_core::{
     basis::BasisFile,
     calculation::{
-        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution, HfSetupError,
-        Mp2Error, NumericalError, ScfSetupStep,
+        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution,
+        ExecutionContext, HfSetupError, Mp2Error, NumericalError, ScfSetupStep,
     },
     config::{
         DensityGuessConfig, DiisConfig, DistributionConfig, GuessPerturbationConfig, HfConfig,
@@ -115,7 +115,9 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
         let error = builder
             .clone()
             .with_mp2(insufficient_memory)
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            )
             .unwrap_err();
         assert!(observer.events.contains(&"hf_complete"));
         assert!(!observer.events.contains(&"mp2_complete"));
@@ -134,13 +136,13 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
             rustiq_core::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
         builder
             .with_mp2(enough_memory)
-            .execute_with_events(|event| {
+            .execute_with_context(ExecutionContext::default().with_observer(|event| {
                 if let CalculationEvent::Mp2Planned(plan) = event {
                     assert_eq!(plan.budget_bytes, 1024);
                     assert!(plan.workspace_bytes <= 1024);
                     planned = true;
                 }
-            })
+            }))
             .unwrap();
         assert!(planned);
     }
@@ -191,7 +193,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
             .with_mp2(Mp2Config::default());
         let mut observer = WorkflowObserver::default();
         let result = builder
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            )
             .unwrap();
         assert_eq!(
             observer
@@ -242,7 +246,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
 
         observer.events.clear();
         let prepared = builder
-            .prepare_with_events(|event| observer.on_event(event))
+            .prepare_with_context(
+                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            )
             .unwrap();
         assert_eq!(observer.events, ["basis_start", "basis_ready"]);
         assert_eq!(prepared.get_molecule().unit(), Units::Bohr);
@@ -251,7 +257,9 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         assert_eq!(geometry.atoms[0].position.z, -0.37);
         observer.events.clear();
         let repeated = prepared
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            )
             .unwrap();
         assert_eq!(observer.events.first(), Some(&"hf_start"));
         assert!(!observer.events.contains(&"basis_start"));
@@ -309,13 +317,13 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
         let mut observed_auto = false;
         let mut event_seed = None;
         prepared
-            .run_hf_with_events(|event| {
+            .run_hf_with_context(ExecutionContext::default().with_observer(|event| {
                 if let CalculationEvent::HfStarted { method, config } = event {
                     observed_auto =
                         method == ResolvedHfMethod::Rhf && config.method.value == HfMethod::Auto;
                     event_seed = Some(seed(config.guess.value));
                 }
-            })
+            }))
             .unwrap();
         assert!(observed_auto);
         assert_eq!(event_seed, Some(Some(resolved_seed)));
@@ -395,7 +403,9 @@ fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     assert_eq!(builder.get_hf().method.value, HfMethod::Uhf);
     assert!(builder.get_mp2().is_none());
     let result = builder
-        .execute_with_events(|event| observer.on_event(event))
+        .execute_with_context(
+            ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+        )
         .unwrap();
     assert_eq!(result.hf.summary().method, ResolvedHfMethod::Uhf);
     assert!(result.mp2.is_none());
@@ -418,7 +428,9 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     let mut observer = WorkflowObserver::default();
     assert!(matches!(
         builder
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::default().with_observer(|event| observer.on_event(event)),
+            )
             .unwrap_err()
             .cause(),
         CalculationError::HfNotConverged { iterations: 1 }
@@ -693,11 +705,11 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
 
         let error = CalculationBuilder::new(&geometry, &file)
             .with_hf(config)
-            .execute_with_events(|event| {
+            .execute_with_context(ExecutionContext::default().with_observer(|event| {
                 if let CalculationEvent::ScfSetup(step) = event {
                     setup_steps.push(step);
                 }
-            })
+            }))
             .unwrap_err();
 
         assert!(matches!(

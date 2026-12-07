@@ -38,8 +38,8 @@ pub use crate::{
     calculation::{
         AnyHfSolution, CalculationBuilder, CalculationError, CalculationEvent,
         CalculationExecution, CalculationExecutionError, CalculationResult, Converged,
-        HfMethodDescriptor, HfOutcome, HfReference, HfReferenceKind, HfReferenceMismatch,
-        HfSolution, MoCoefficients, Mp2Calculation, Occupations, OrbitalEnergies,
+        ExecutionContext, HfMethodDescriptor, HfOutcome, HfReference, HfReferenceKind,
+        HfReferenceMismatch, HfSolution, MoCoefficients, Mp2Calculation, Occupations, OrbitalEnergies,
         PreparedCalculation, Restricted, RestrictedMethod, RhfSolution, ScfMethod, ScfSolution,
         Spin, UhfSolution, Unconverged, Unrestricted, UnrestrictedMethod,
     },

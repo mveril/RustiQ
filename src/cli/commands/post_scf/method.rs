@@ -1,11 +1,9 @@
 //! Method identifiers, prerequisites and typed dispatch for the campaign.
 use miette::miette;
 use rustiq_core::{
+    calculation::CalculationError,
     config::{Mp2Config, ResolvedHfMethod},
-    persistence::{
-        CancellablePostScfMp2, PortableError, PostScfError, PostScfMp2Result, PostScfSession,
-        RustiQData,
-    },
+    persistence::{PortableError, PostScfError, PostScfMp2Result, PostScfSession, RustiQData},
 };
 
 use super::{Outcome, RestoreError, Skip};
@@ -100,10 +98,7 @@ impl Request {
         match self {
             Self::Mp2(config) => outcome(
                 session
-                    .run(&CancellablePostScfMp2 {
-                        config: *config,
-                        token: &crate::cancellation::TOKEN,
-                    })
+                    .run_cancellable(config, &crate::cancellation::TOKEN)
                     .map(ScientificResult::Mp2),
             ),
             #[cfg(test)]
@@ -128,6 +123,9 @@ where
                 "could not restore the saved HF reference: {error}"
             )),
         },
+        Err(PostScfError::Cancelled(error)) => {
+            Outcome::Failed(miette::Report::new(CalculationError::from(error)))
+        }
         Err(PostScfError::Execution(error)) => Outcome::Failed(miette::Report::new(error)),
     }
 }
@@ -147,7 +145,7 @@ impl rustiq_core::persistence::PostScfMethod for RestrictedProbe {
         reference: ResolvedHfMethod,
     ) -> Option<rustiq_core::persistence::PostScfExecutor<Self>> {
         match reference {
-            ResolvedHfMethod::Rhf => Some(|_, _| Ok(ScientificResult::RestrictedProbe)),
+            ResolvedHfMethod::Rhf => Some(|_, _, _| Ok(ScientificResult::RestrictedProbe)),
             _ => None,
         }
     }

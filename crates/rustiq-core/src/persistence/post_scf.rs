@@ -7,6 +7,7 @@ use thiserror::Error;
 use super::{PortableError, RustiQData};
 use crate::{
     calculation::{AnyHfSolution, CalculationError, Mp2Result},
+    cancellation::{CancellationToken, Cancelled},
     config::{Mp2Config, ResolvedHfMethod},
 };
 
@@ -15,6 +16,7 @@ pub type PostScfExecutor<M> =
     fn(
         &M,
         &<M as PostScfMethod>::Reference,
+        &CancellationToken,
     ) -> Result<<M as PostScfMethod>::Output, <M as PostScfMethod>::Error>;
 
 /// A configured method that consumes a converged SCF reference.
@@ -55,6 +57,8 @@ impl<M> PostHfMethod for M where
 /// A prerequisite or execution failure for one post-SCF method.
 #[derive(Debug, Error)]
 pub enum PostScfError<E> {
+    #[error(transparent)]
+    Cancelled(#[from] Cancelled),
     #[error("unsupported archived HF reference: {0:?}")]
     UnsupportedReference(Option<ResolvedHfMethod>),
     #[error("could not restore the saved HF reference: {0}")]
@@ -91,16 +95,34 @@ impl<'a> PostScfSession<'a> {
         &mut self,
         method: &M,
     ) -> Result<M::Output, PostScfError<M::Error>> {
+        self.run_cancellable(method, &CancellationToken::new())
+    }
+
+    /// Executes a method using a shared cancellation token.
+    ///
+    /// # Errors
+    /// Returns an error for cancellation, an unsupported reference, failed
+    /// restoration, or failed method execution.
+    pub fn run_cancellable<M: PostHfMethod>(
+        &mut self,
+        method: &M,
+        token: &CancellationToken,
+    ) -> Result<M::Output, PostScfError<M::Error>> {
+        token.check()?;
         let archived_method = self.data.resolved_hf_method();
         let Some(execute) = archived_method.and_then(|kind| method.executor(kind)) else {
             return Err(PostScfError::UnsupportedReference(archived_method));
         };
         let reference = self
             .reference
-            .get_or_insert_with(|| self.data.restore().map_err(Arc::new))
+            .get_or_insert_with(|| self.data.restore().map_err(Arc::new));
+        token.check()?;
+        let reference = reference
             .as_ref()
             .map_err(|error| PostScfError::Restore(Arc::clone(error)))?;
-        execute(method, reference).map_err(PostScfError::Execution)
+        let result = execute(method, reference, token);
+        token.check()?;
+        result.map_err(PostScfError::Execution)
     }
 }
 
@@ -151,40 +173,10 @@ impl PostScfMethod for Mp2Config {
     }
 }
 
-/// A stored-reference MP2 request with a cooperative cancellation token.
-pub struct CancellablePostScfMp2<'a> {
-    pub config: Mp2Config,
-    pub token: &'a crate::cancellation::CancellationToken,
-}
-
-impl PostScfMethod for CancellablePostScfMp2<'_> {
-    type ReferenceKind = ResolvedHfMethod;
-    type Reference = AnyHfSolution;
-    type Output = PostScfMp2Result;
-    type Error = PostScfMp2Error;
-
-    fn executor(&self, _: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
-        Some(|request, reference| {
-            execute_mp2_cancellable(&request.config, reference, request.token)
-        })
-    }
-}
-
 fn execute_mp2(
     config: &Mp2Config,
     reference: &AnyHfSolution,
-) -> Result<PostScfMp2Result, PostScfMp2Error> {
-    execute_mp2_cancellable(
-        config,
-        reference,
-        &crate::cancellation::CancellationToken::new(),
-    )
-}
-
-fn execute_mp2_cancellable(
-    config: &Mp2Config,
-    reference: &AnyHfSolution,
-    token: &crate::cancellation::CancellationToken,
+    token: &CancellationToken,
 ) -> Result<PostScfMp2Result, PostScfMp2Error> {
     let result = match reference {
         AnyHfSolution::Restricted(hf) => hf.mp2_cancellable(*config, token),
@@ -244,7 +236,7 @@ mod tests {
         type Error = std::convert::Infallible;
 
         fn executor(&self, _reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
-            Some(|_, reference| Ok(reference.ao_eri().clone()))
+            Some(|_, reference, _| Ok(reference.ao_eri().clone()))
         }
     }
 
@@ -307,6 +299,13 @@ mod tests {
         assert!(session.reference.is_none());
 
         let config = Mp2Config::default();
+        let token = CancellationToken::new();
+        token.cancel();
+        assert!(matches!(
+            session.run_cancellable(&config, &token),
+            Err(PostScfError::Cancelled(_))
+        ));
+        assert!(session.reference.is_none());
         let Err(PostScfError::Restore(first)) = session.run(&config) else {
             panic!("expected missing HF data");
         };
