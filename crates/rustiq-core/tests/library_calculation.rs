@@ -267,3 +267,71 @@ fn execution_context_builder_supports_independent_optional_controls() {
     observer(CalculationEvent::BasisStarted);
     assert_eq!(events, 1);
 }
+
+#[test]
+fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
+    use rustiq_core::prelude::*;
+
+    let geometry =
+        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+
+    fn check_mp2(solution: &impl Mp2Calculation) {
+        let token = CancellationToken::new();
+        let error = solution
+            .mp2_with_context(
+                Mp2Config::default(),
+                ExecutionContext::builder()
+                    .with_token(&token)
+                    .with_event(|event| match event {
+                        CalculationEvent::Mp2Planned(_) => token.cancel(),
+                        _ => panic!("unexpected event: {event:?}"),
+                    })
+                    .build(),
+            )
+            .unwrap_err();
+        assert!(error.is_cancelled());
+        let (cause, hf) = error.into_parts();
+        assert!(cause.is_cancelled());
+        assert!(hf.unwrap().as_converged().is_some());
+
+        let token = CancellationToken::new();
+        let mut completed = 0;
+        solution
+            .mp2_with_context(
+                Mp2Config::default(),
+                ExecutionContext::builder()
+                    .with_token(&token)
+                    .with_event(|event| match event {
+                        CalculationEvent::Mp2Planned(_) => {}
+                        CalculationEvent::Mp2Completed { .. } => {
+                            completed += 1;
+                            token.cancel();
+                        }
+                        _ => panic!("unexpected event: {event:?}"),
+                    })
+                    .build(),
+            )
+            .unwrap();
+        assert_eq!(completed, 1);
+    }
+
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        let config = HfConfig {
+            method: method.into(),
+            ..HfConfig::default()
+        };
+        let hf = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(config)
+            .prepare()
+            .unwrap()
+            .run_hf()
+            .unwrap()
+            .into_converged()
+            .unwrap();
+        match hf {
+            AnyHfSolution::Restricted(hf) => check_mp2(&hf),
+            AnyHfSolution::Unrestricted(hf) => check_mp2(&hf),
+        }
+    }
+}

@@ -42,10 +42,9 @@ pub(crate) fn is_non_convergence(error: &Report) -> bool {
 
 pub(crate) fn is_cancelled(error: &Report) -> bool {
     error.chain().any(|cause| {
-        matches!(
-            cause.downcast_ref::<CalculationError>(),
-            Some(CalculationError::Cancelled(_))
-        )
+        cause
+            .downcast_ref::<CalculationError>()
+            .is_some_and(CalculationError::is_cancelled)
     })
 }
 

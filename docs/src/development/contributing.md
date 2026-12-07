@@ -72,8 +72,9 @@ within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
 individual integral batch or matrix operation can finish before the next
 checkpoint. Acknowledgement returns `CalculationError::Cancelled` without
 a calculation completion event. Applications can inspect
-`CalculationExecutionError::cause()` to distinguish cancellation from
-scientific failures. Use `prepare_with_context()` to share the same token
+`CalculationExecutionError::is_cancelled()` to distinguish cancellation from
+scientific failures, and `into_parts()` to recover both the cause and any HF
+outcome. Use `prepare_with_context()` to share the same token
 with basis preparation, or `run_hf_with_context()` to run HF alone.
 The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
 construct a context internally and are deprecated.
@@ -92,7 +93,12 @@ let result = calculation.execute_with_context(
 
 A cancellation request from a final stage completion callback does not undo
 that completed calculation. If MP2 is still pending, cancellation after HF
-completion stops MP2 and retains the HF result.
+completion stops MP2 and retains the HF result. Standalone MP2 uses
+`mp2_with_context(config, context)` and archived post-SCF methods use
+`PostScfSession::run_with_context(method, context)`. Both support the same
+token and observer; MP2 emits its own planning and completion events, without
+re-emitting HF or whole-calculation completion. A pending cancellation request
+does not replace an already returned scientific error.
 
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and

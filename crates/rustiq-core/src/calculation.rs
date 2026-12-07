@@ -197,6 +197,14 @@ pub enum CalculationError {
     HfNotConverged { iterations: usize },
 }
 
+impl CalculationError {
+    /// Returns whether cooperative cancellation was acknowledged.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self, Self::Cancelled(_))
+    }
+}
+
 impl From<MoleculeConfigError> for CalculationError {
     fn from(error: MoleculeConfigError) -> Self {
         Self::Molecule {

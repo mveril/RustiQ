@@ -52,18 +52,21 @@ pub struct Mp2Input<'a> {
 ///
 /// ```
 /// use rustiq_core::{
-///     calculation::{CalculationError, CalculationExecutionError, Mp2Calculation, Mp2Result},
-///     cancellation::CancellationToken,
+///     calculation::{
+///         CalculationError, CalculationEvent, CalculationExecutionError, ExecutionContext,
+///         Mp2Calculation, Mp2Result,
+///     },
 ///     config::Mp2Config,
 /// };
 ///
 /// struct ExternalMp2;
 /// impl Mp2Calculation for ExternalMp2 {
-///     fn mp2_cancellable(
+///     fn mp2_with_context(
 ///         &self,
 ///         _: Mp2Config,
-///         token: &CancellationToken,
+///         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
 ///     ) -> Result<Mp2Result, CalculationExecutionError> {
+///         let (token, _) = context.split();
 ///         token.check().map_err(CalculationError::from)?;
 ///         Ok(Mp2Result {
 ///             correlation_energy: -0.01,

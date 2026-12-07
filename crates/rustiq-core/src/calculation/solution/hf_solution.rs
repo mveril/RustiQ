@@ -3,7 +3,10 @@ use super::{
     ScfSolution,
 };
 use crate::{
-    calculation::{CalculationError, HfCalculationResult, HfOutcome, ScfResult},
+    calculation::{
+        CalculationError, CalculationEvent, ExecutionContext, HfCalculationResult, HfOutcome,
+        ScfResult,
+    },
     config::Mp2Config,
     eri::CompactEri,
     hf::reference::{
@@ -215,19 +218,19 @@ impl HfSolution<Restricted, Converged> {
         Mp2Calculation::mp2(self, config)
     }
 
-    /// Evaluates MP2 with a shared cancellation flag.
+    /// Evaluates MP2 with runtime controls and MP2 progress events.
     ///
     /// # Errors
     /// Returns an error retaining HF if MP2 fails or is cancelled.
-    pub fn mp2_cancellable(
+    pub fn mp2_with_context(
         &self,
         config: Mp2Config,
-        token: &crate::cancellation::CancellationToken,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        Mp2Calculation::mp2_cancellable(self, config, token)
+        Mp2Calculation::mp2_with_context(self, config, context)
     }
 
-    pub(in crate::calculation) fn mp2_with_report(
+    fn mp2_with_report(
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
@@ -250,6 +253,7 @@ impl HfSolution<Restricted, Converged> {
             self.summary().scf.electronic_energy,
             config,
             correlation,
+            token,
             |cause| {
                 let retained: AnyHfSolution = self.clone().into();
                 CalculationExecutionError::with_hf(cause, HfOutcome::from(retained))
@@ -267,19 +271,19 @@ impl HfSolution<Unrestricted, Converged> {
         Mp2Calculation::mp2(self, config)
     }
 
-    /// Evaluates MP2 with a shared cancellation flag.
+    /// Evaluates MP2 with runtime controls and MP2 progress events.
     ///
     /// # Errors
     /// Returns an error retaining HF if MP2 fails or is cancelled.
-    pub fn mp2_cancellable(
+    pub fn mp2_with_context(
         &self,
         config: Mp2Config,
-        token: &crate::cancellation::CancellationToken,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        Mp2Calculation::mp2_cancellable(self, config, token)
+        Mp2Calculation::mp2_with_context(self, config, context)
     }
 
-    pub(in crate::calculation) fn mp2_with_report(
+    fn mp2_with_report(
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
@@ -312,6 +316,7 @@ impl HfSolution<Unrestricted, Converged> {
             self.summary().scf.electronic_energy,
             config,
             correlation,
+            token,
             |cause| {
                 let retained: AnyHfSolution = self.clone().into();
                 CalculationExecutionError::with_hf(cause, HfOutcome::from(retained))
@@ -321,22 +326,42 @@ impl HfSolution<Unrestricted, Converged> {
 }
 
 impl Mp2Calculation for HfSolution<Restricted, Converged> {
-    fn mp2_cancellable(
+    fn mp2_with_context(
         &self,
         config: Mp2Config,
-        token: &crate::cancellation::CancellationToken,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {}, token)
+        let (token, events) = context.split();
+        let result = self.mp2_with_report(
+            config,
+            &mut |plan| events(CalculationEvent::Mp2Planned(plan)),
+            token,
+        )?;
+        events(CalculationEvent::Mp2Completed {
+            hf: self.summary(),
+            result: &result,
+        });
+        Ok(result)
     }
 }
 
 impl Mp2Calculation for HfSolution<Unrestricted, Converged> {
-    fn mp2_cancellable(
+    fn mp2_with_context(
         &self,
         config: Mp2Config,
-        token: &crate::cancellation::CancellationToken,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {}, token)
+        let (token, events) = context.split();
+        let result = self.mp2_with_report(
+            config,
+            &mut |plan| events(CalculationEvent::Mp2Planned(plan)),
+            token,
+        )?;
+        events(CalculationEvent::Mp2Completed {
+            hf: self.summary(),
+            result: &result,
+        });
+        Ok(result)
     }
 }
 
@@ -344,6 +369,7 @@ fn finish_mp2(
     electronic_energy: f64,
     config: Mp2Config,
     correlation: Result<f64, mp2::Mp2Error>,
+    token: &crate::cancellation::CancellationToken,
     on_error: impl FnOnce(CalculationError) -> CalculationExecutionError,
 ) -> Result<Mp2Result, CalculationExecutionError> {
     let correlation_energy = match correlation {
@@ -362,6 +388,7 @@ fn finish_mp2(
         }
     };
 
+    token.check().map_err(|error| on_error(error.into()))?;
     Ok(Mp2Result {
         correlation_energy,
         electronic_energy: electronic_energy + correlation_energy,

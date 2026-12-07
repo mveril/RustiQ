@@ -360,30 +360,14 @@ impl PreparedCalculation {
                             iterations: hf.summary().scf.iterations,
                         })
                 })?;
-                let result = match converged {
-                    AnyHfSolution::Restricted(hf) => hf.mp2_with_report(
-                        *config,
-                        &mut |plan| {
-                            events(CalculationEvent::Mp2Planned(plan));
-                        },
-                        token,
-                    ),
-                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_report(
-                        *config,
-                        &mut |plan| {
-                            events(CalculationEvent::Mp2Planned(plan));
-                        },
-                        token,
-                    ),
-                }?;
-                token
-                    .check()
-                    .map_err(|error| hf.clone().execution_error(error.into()))?;
-                events(CalculationEvent::Mp2Completed {
-                    hf: hf.summary(),
-                    result: &result,
-                });
-                Ok::<_, CalculationExecutionError>(result)
+                let context = ExecutionContext::builder()
+                    .with_token(token)
+                    .with_event(&mut events)
+                    .build();
+                match converged {
+                    AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
+                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
+                }
             })
             .transpose()?;
         // The last stage's completion event commits its result. Cancellation

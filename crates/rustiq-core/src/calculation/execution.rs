@@ -73,7 +73,8 @@ pub struct CalculationResult {
 /// Basis preparation precedes HF setup and iterations (including finalization).
 /// Completed HF is reported before optional MP2, even if MP2 subsequently fails.
 /// `CalculationCompleted` follows all requested stages and is absent on errors.
-/// Standalone `run_hf_with_context` reports HF completion only.
+/// Standalone `run_hf_with_context` reports HF completion only; standalone MP2
+/// reports MP2 planning and completion only. Neither emits `CalculationCompleted`.
 /// A request made from the final stage's completion callback does not undo that
 /// completed calculation; a request after HF completion prevents any pending MP2.
 /// Scientific errors are returned by execution, not emitted as events. Frontends

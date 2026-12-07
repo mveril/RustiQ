@@ -6,17 +6,19 @@ use thiserror::Error;
 
 use super::{PortableError, RustiQData};
 use crate::{
-    calculation::{AnyHfSolution, CalculationError, Mp2Result},
-    cancellation::{CancellationToken, Cancelled},
+    calculation::{AnyHfSolution, CalculationError, CalculationEvent, ExecutionContext, Mp2Result},
+    cancellation::Cancelled,
     config::{Mp2Config, ResolvedHfMethod},
 };
 
 /// A selected execution function for a configured method and its typed reference.
+/// Executors check cancellation before committing success and report only relevant
+/// method events. A completion callback does not invalidate a committed result.
 pub type PostScfExecutor<M> =
     fn(
         &M,
         &<M as PostScfMethod>::Reference,
-        &CancellationToken,
+        ExecutionContext<'_, &mut dyn FnMut(CalculationEvent<'_>)>,
     ) -> Result<<M as PostScfMethod>::Output, <M as PostScfMethod>::Error>;
 
 /// A configured method that consumes a converged SCF reference.
@@ -37,6 +39,12 @@ pub trait PostScfMethod {
     /// selected function with a converged reference matching that description.
     /// Return `None` for unsupported reference kinds.
     fn executor(&self, reference: Self::ReferenceKind) -> Option<PostScfExecutor<Self>>;
+
+    /// Extracts acknowledged cancellation from a method-specific error, if supported.
+    /// A pending request alone does not turn a scientific error into cancellation.
+    fn cancellation(_error: &Self::Error) -> Option<Cancelled> {
+        None
+    }
 }
 
 /// The reference types accepted by the archived HF session, expressed as a method bound.
@@ -95,19 +103,20 @@ impl<'a> PostScfSession<'a> {
         &mut self,
         method: &M,
     ) -> Result<M::Output, PostScfError<M::Error>> {
-        self.run_cancellable(method, &CancellationToken::new())
+        self.run_with_context(method, ExecutionContext::default())
     }
 
-    /// Executes a method using a shared cancellation token.
+    /// Executes a method with runtime controls and method-specific progress events.
     ///
     /// # Errors
     /// Returns an error for cancellation, an unsupported reference, failed
     /// restoration, or failed method execution.
-    pub fn run_cancellable<M: PostHfMethod>(
+    pub fn run_with_context<M: PostHfMethod>(
         &mut self,
         method: &M,
-        token: &CancellationToken,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<M::Output, PostScfError<M::Error>> {
+        let (token, events) = context.split();
         token.check()?;
         let archived_method = self.data.resolved_hf_method();
         let Some(execute) = archived_method.and_then(|kind| method.executor(kind)) else {
@@ -116,13 +125,21 @@ impl<'a> PostScfSession<'a> {
         let reference = self
             .reference
             .get_or_insert_with(|| self.data.restore().map_err(Arc::new));
-        token.check()?;
         let reference = reference
             .as_ref()
             .map_err(|error| PostScfError::Restore(Arc::clone(error)))?;
-        let result = execute(method, reference, token);
         token.check()?;
-        result.map_err(PostScfError::Execution)
+        let context = ExecutionContext::builder()
+            .with_token(token)
+            .with_event(events as &mut dyn FnMut(CalculationEvent<'_>))
+            .build();
+        execute(method, reference, context).map_err(|error| {
+            if let Some(cancelled) = M::cancellation(&error) {
+                PostScfError::Cancelled(cancelled)
+            } else {
+                PostScfError::Execution(error)
+            }
+        })
     }
 }
 
@@ -171,16 +188,23 @@ impl PostScfMethod for Mp2Config {
             ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Some(execute_mp2),
         }
     }
+
+    fn cancellation(error: &Self::Error) -> Option<Cancelled> {
+        match error {
+            PostScfMp2Error::Calculation(CalculationError::Cancelled(cancelled)) => Some(*cancelled),
+            _ => None,
+        }
+    }
 }
 
 fn execute_mp2(
     config: &Mp2Config,
     reference: &AnyHfSolution,
-    token: &CancellationToken,
+    context: ExecutionContext<'_, &mut dyn FnMut(CalculationEvent<'_>)>,
 ) -> Result<PostScfMp2Result, PostScfMp2Error> {
     let result = match reference {
-        AnyHfSolution::Restricted(hf) => hf.mp2_cancellable(*config, token),
-        AnyHfSolution::Unrestricted(hf) => hf.mp2_cancellable(*config, token),
+        AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
+        AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
     }
     .map_err(crate::calculation::CalculationExecutionError::into_cause)?;
     let nuclear_repulsion_energy = reference.summary().scf.nuclear_repulsion_energy;
@@ -206,6 +230,7 @@ fn execute_mp2(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cancellation::CancellationToken;
     use crate::{
         calculation::CalculationBuilder, molecules::Geometry, test_utils::load_minimal_basis_file,
     };
@@ -302,7 +327,10 @@ mod tests {
         let token = CancellationToken::new();
         token.cancel();
         assert!(matches!(
-            session.run_cancellable(&config, &token),
+            session.run_with_context(
+                &config,
+                ExecutionContext::builder().with_token(&token).build(),
+            ),
             Err(PostScfError::Cancelled(_))
         ));
         assert!(session.reference.is_none());

@@ -1,7 +1,7 @@
 //! Method identifiers, prerequisites and typed dispatch for the campaign.
 use miette::miette;
 use rustiq_core::{
-    calculation::CalculationError,
+    calculation::{CalculationError, ExecutionContext},
     config::{Mp2Config, ResolvedHfMethod},
     persistence::{PortableError, PostScfError, PostScfMp2Result, PostScfSession, RustiQData},
 };
@@ -98,7 +98,12 @@ impl Request {
         match self {
             Self::Mp2(config) => outcome(
                 session
-                    .run_cancellable(config, &crate::cancellation::TOKEN)
+                    .run_with_context(
+                        config,
+                        ExecutionContext::builder()
+                            .with_token(&crate::cancellation::TOKEN)
+                            .build(),
+                    )
                     .map(ScientificResult::Mp2),
             ),
             #[cfg(test)]

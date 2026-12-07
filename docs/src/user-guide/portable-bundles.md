@@ -480,7 +480,12 @@ to the reference it accepts.
 `PostScfSession` uses the bundle's HF metadata and restores a converged
 `AnyHfSolution` on the first compatible request. It reuses that solution or
 the restoration error on later compatible requests. Method execution errors
-leave the shared reference available. A new HF-based method implements
+leave the shared reference available. Use `run_with_context(method, context)`
+to share a cancellation token and receive method-specific progress events.
+Executors receive the context and check cancellation before committing success.
+A method can identify its acknowledged cancellation errors through
+`PostScfMethod::cancellation`; the session preserves other errors even if a
+cancellation request is pending. A new HF-based method implements
 `PostScfMethod` with `ResolvedHfMethod` and `AnyHfSolution`, which automatically
 satisfies the session's `PostHfMethod` bound. MP2 requires no changes.
 
