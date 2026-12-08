@@ -19,6 +19,14 @@ pub use memory_limit::MemoryLimit;
 pub use parsed_input::ParsedInput;
 pub use source_map::TomlSourceMap;
 
+/// A configuration that may be edited and must be validated before use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Editable;
+
+/// A read-only configuration that satisfies the frontend contracts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Validated;
+
 /// Parse a named TOML source using the embedded Nickel contracts.
 ///
 /// The name labels diagnostics. Geometry paths remain unresolved and no

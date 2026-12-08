@@ -24,9 +24,8 @@ impl crate::calculation::CalculationBuilder<'_> {
     /// remains responsible for supplying the matching geometry and basis and
     /// choosing a cache policy. The existing cache is not changed.
     ///
-    /// This converts scientific options without re-evaluating Nickel. Use
-    /// [`ResolvedCalculationConfig::validate`] to check the frontend contracts
-    /// and [`Self::prepare`] to check compatibility with the loaded resources.
+    /// This accepts only validated frontend records and does not re-evaluate
+    /// Nickel. Use [`Self::prepare`] to check compatibility with loaded resources.
     ///
     /// # Errors
     /// Returns a conversion error without modifying the builder if an option

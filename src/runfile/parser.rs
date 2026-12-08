@@ -78,7 +78,7 @@ pub fn parsed_calculation(
         molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
         integral_config: rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
             .into_diagnostic()?,
-        resolved: ParsedInput::new(vec![calculation]).into_diagnostic()?,
+        resolved: ParsedInput::from(calculation),
     })
 }
 

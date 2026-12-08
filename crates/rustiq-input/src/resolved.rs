@@ -1,8 +1,8 @@
 //! Editable frontend records, independent of input syntax and source locations.
 //!
 //! Parsers apply the Nickel contracts. Direct construction and Serde access
-//! are for editing or transport. Use the runfile exporters to validate edited
-//! records against the contracts before sharing them.
+//! are for editing or transport. Validate edited records explicitly before
+//! sharing them or passing them to the scientific builder.
 mod basis;
 mod cache;
 mod calculation;
@@ -18,7 +18,7 @@ mod orthogonalization;
 
 pub use basis::ResolvedBasisConfig;
 pub use cache::ResolvedCacheConfig;
-pub use calculation::ResolvedCalculationConfig;
+pub use calculation::{CalculationConfigData, ResolvedCalculationConfig};
 pub use diis::ResolvedDiisConfig;
 pub use error::ResolutionError;
 pub use guess::{Distribution, Guess};

@@ -4,7 +4,7 @@ use crate::{
     output::RenderError,
     parser::configuration_report,
     resolved::ResolvedMp2Config,
-    MemoryLimit, ParsedInput, TomlSourceMap,
+    Editable, MemoryLimit, ParsedInput, TomlSourceMap,
 };
 use serde::Deserialize;
 use std::io::sink;
@@ -165,22 +165,24 @@ fn evaluate_input_with_context(
             error.with_pos_table(context.vm.pos_table.clone()).into(),
         )]
     })?;
-    serde_json::from_str(&json).map_err(|error| {
-        let message = error.to_string();
-        let path = if message.contains("molecule.geometry") {
-            Some("molecule.geometry".to_owned())
-        } else {
-            (message.contains("MP2 memory limit") || message.contains("couldn't parse"))
-                .then(|| "method.mp2.memory_limit".to_owned())
-        };
-        vec![ConfigurationError {
-            kind: ConfigurationErrorKind::Domain,
-            path,
-            message,
-            span: None,
-            details: Vec::new(),
-        }]
-    })
+    serde_json::from_str::<ParsedInput<Editable>>(&json)
+        .map(ParsedInput::assume_validated)
+        .map_err(|error| {
+            let message = error.to_string();
+            let path = if message.contains("molecule.geometry") {
+                Some("molecule.geometry".to_owned())
+            } else {
+                (message.contains("MP2 memory limit") || message.contains("couldn't parse"))
+                    .then(|| "method.mp2.memory_limit".to_owned())
+            };
+            vec![ConfigurationError {
+                kind: ConfigurationErrorKind::Domain,
+                path,
+                message,
+                span: None,
+                details: Vec::new(),
+            }]
+        })
 }
 
 /// Resolves the closed Post-HF TOML contract without creating a calculation.

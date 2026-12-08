@@ -6,19 +6,20 @@ pub(crate) struct PostScfMethods {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustiq_input::ParsedInput;
+    use rustiq_input::{Editable, ParsedInput};
 
-    fn resolved() -> ResolvedCalculationConfig {
+    fn resolved() -> ResolvedCalculationConfig<Editable> {
         super::super::parser::parse_runfile("input.toml", "[basis]\nname = \"sto-3g\"\n")
             .unwrap()
             .resolved[0]
             .clone()
+            .into_editable()
     }
 
     #[test]
     fn empty_inputs_cannot_cross_boundary() {
-        assert!(ParsedInput::new(vec![]).is_err());
-        assert!(serde_json::from_str::<ParsedInput>(r#"{"calculations":[]}"#).is_err());
+        assert!(ParsedInput::<Editable>::new(vec![]).is_err());
+        assert!(serde_json::from_str::<ParsedInput<Editable>>(r#"{"calculations":[]}"#).is_err());
     }
 
     #[test]
@@ -120,7 +121,7 @@ mod tests {
             let mut incomplete = value.clone();
             incomplete[section].as_object_mut().unwrap().remove(field);
             assert!(
-                serde_json::from_value::<ResolvedCalculationConfig>(incomplete).is_err(),
+                serde_json::from_value::<ResolvedCalculationConfig<Editable>>(incomplete).is_err(),
                 "{section}.{field}"
             );
         }
