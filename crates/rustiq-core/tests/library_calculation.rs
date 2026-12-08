@@ -270,7 +270,9 @@ fn execution_context_builder_supports_independent_optional_controls() {
 
 #[test]
 fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
-    use rustiq_core::prelude::{AnyHfSolution, CalculationEvent, CancellationToken, Mp2Calculation};
+    use rustiq_core::prelude::{
+        AnyHfSolution, CalculationEvent, CancellationToken, Mp2Calculation,
+    };
 
     fn check_mp2(solution: &impl Mp2Calculation) {
         let token = CancellationToken::new();

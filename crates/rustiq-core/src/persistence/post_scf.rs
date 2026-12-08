@@ -6,9 +6,7 @@ use thiserror::Error;
 
 use super::{PortableError, RustiQData};
 use crate::{
-    calculation::{
-        AnyHfSolution, CalculationError, CalculationEvent, ExecutionContext, Mp2Result,
-    },
+    calculation::{AnyHfSolution, CalculationError, CalculationEvent, ExecutionContext, Mp2Result},
     cancellation::Cancelled,
     config::{Mp2Config, ResolvedHfMethod},
 };
@@ -201,7 +199,9 @@ impl PostScfMethod for Mp2Config {
 
     fn cancellation(error: &Self::Error) -> Option<Cancelled> {
         match error {
-            PostScfMp2Error::Calculation(CalculationError::Cancelled(cancelled)) => Some(*cancelled),
+            PostScfMp2Error::Calculation(CalculationError::Cancelled(cancelled)) => {
+                Some(*cancelled)
+            }
             _ => None,
         }
     }
