@@ -58,9 +58,9 @@ both syntaxes accept the text, TOML takes precedence.
 `str::parse::<MemoryLimit>()` accepts the same byte sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
 with an exact byte size and can be constructed from a checked `ByteSize`.
 
-A `ParsedInput` supports iteration by value, by shared reference, and by
-mutable reference. It dereferences to a slice, so callers can index, edit,
-and reorder calculations while keeping the batch length fixed. Use
+A `ParsedInput<Validated>` supports iteration by value and shared reference.
+Call `into_editable()` to obtain a `ParsedInput<Editable>` supporting mutable
+iteration, editing and reordering while keeping the batch length fixed. Use
 `TryFrom<Vec<_>>` to construct a nonempty batch or
 `TryFrom<ParsedInput>` to take ownership of its only calculation. A single
 resolved calculation converts into a one-item batch with `From`. Use
@@ -76,9 +76,12 @@ explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
 structured labels and related diagnostics through `miette::Diagnostic`.
 RustiQ retains the existing span type while issue [#295] reviews that boundary.
 
-Resolved records can be edited in place. Direct Serde access is a transport
-interface. Use the checked runfile exports to validate edited records against
-the Nickel contracts and detect changes caused by format limits. Core
+Both record and batch types default to the `Validated` typestate. Only the
+`Editable` state permits mutation or Serde deserialization. Call
+`validate()` on an editable value to obtain a validated snapshot without
+consuming the draft. Only validated inputs support checked runfile exports
+and the scientific builder's `with_input` method. Exports also detect
+changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable
 records and arrays and are checked by reading the generated input back.

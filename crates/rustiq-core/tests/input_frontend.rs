@@ -39,7 +39,7 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
 )]
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_input::{output::Defaults, resolved::ResolvedHfConfig};
-    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?;
+    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?.into_editable();
     let record = &mut input[0];
     let mut hf = HfConfig::try_from(&record.method.hf)?;
     hf.method.value = rustiq_core::config::HfMethod::Uhf;
@@ -48,6 +48,7 @@ fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::
     mp2.memory_limit = rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
     assert!(Mp2Config::try_from(&*mp2).is_err());
     mp2.memory_limit = rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(513));
+    let input = input.validate()?;
     assert_eq!(
         parse_toml("edited.toml", &input.to_toml(Defaults::Omit)?)?,
         input
@@ -67,7 +68,8 @@ fn edited_values_still_have_to_satisfy_scientific_invariants(
         ParsedInput,
     };
 
-    let mut input: ParsedInput = "[basis]\nname = 'sto-3g'\n".parse()?;
+    let input: ParsedInput = "[basis]\nname = 'sto-3g'\n".parse()?;
+    let mut input = input.into_editable();
     let hf = &mut input[0].method.hf;
     let threshold = hf.convergence_threshold;
     hf.convergence_threshold = f64::NAN;
@@ -120,7 +122,7 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])?;
-    let mut record: ResolvedCalculationConfig =
+    let record: ResolvedCalculationConfig =
         "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n".parse()?;
     let mut builder = CalculationBuilder::new(&geometry, &basis).with_input(&record)?;
     assert_eq!(
@@ -129,10 +131,16 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
     );
 
     let initial_charge = builder.get_molecule_config().charge.value;
+    let mut record = record.into_editable();
     record.molecule.charge = 1;
-    record.method.mp2.as_mut().ok_or("missing MP2")?.memory_limit =
-        rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
-    assert!(builder.input(&record).is_err());
+    record.method.hf.guess = rustiq_input::resolved::Guess::Random {
+        distribution: rustiq_input::resolved::Distribution::Uniform {
+            min: -1e308,
+            max: 1e308,
+            seed: None,
+        },
+    };
+    assert!(builder.input(&record.validate()?).is_err());
     assert_eq!(builder.get_molecule_config().charge.value, initial_charge);
     assert_eq!(
         builder.get_mp2().ok_or("missing MP2")?.memory_limit.value,
@@ -141,7 +149,8 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
 
     record.molecule.charge = 0;
     record.method.mp2 = None;
-    builder.input(&record)?;
+    record.method.hf.guess = rustiq_input::resolved::Guess::Zero;
+    builder.input(&record.validate()?)?;
     assert!(builder.get_mp2().is_none());
     let prepared = builder.prepare()?;
     assert_eq!(prepared.request().basis_name(), "sto-3g");

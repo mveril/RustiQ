@@ -19,6 +19,17 @@ use std::{
 ///
 /// Validated inputs are read-only; editable inputs expose mutable slices.
 /// Both states preserve the nonempty batch invariant.
+///
+/// ```compile_fail
+/// use rustiq_input::ParsedInput;
+/// let mut input: ParsedInput = "[basis]\\nname = 'sto-3g'".parse().unwrap();
+/// input[0].molecule.charge = 1;
+/// ```
+///
+/// ```compile_fail
+/// use rustiq_input::ParsedInput;
+/// let _: ParsedInput = serde_json::from_str("{}").unwrap();
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(bound(serialize = ""))]
 pub struct ParsedInput<S = Validated> {

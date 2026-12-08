@@ -10,12 +10,10 @@ use rustiq_core::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut record = ResolvedCalculationConfig::new("sto-3g")?;
+    let mut record = ResolvedCalculationConfig::new("sto-3g")?.into_editable();
     record.method.mp2 = Some(ResolvedMp2Config::default());
     record.integrals.schwarz_threshold = 0.0;
-    record.validate()?;
-    let input = ParsedInput::from(record);
-    input.validate()?;
+    let input = ParsedInput::from(record).validate()?;
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(

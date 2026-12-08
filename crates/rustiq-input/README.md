@@ -9,15 +9,13 @@ For trusted TOML or Nickel, use `text.parse::<rustiq_input::ParsedInput>()`.
 Nickel is tried after a TOML syntax error and can read files through imports.
 Use the named parsing functions to select the format or set the source origin.
 
-Use `ParsedInput` as a slice to inspect, edit, or reorder calculations without
-changing the batch length. Create a record with
-`ResolvedCalculationConfig::new(basis_name)` to use the Nickel defaults without
-writing a runfile. Call `validate()` on a record or batch to check edited
-values against the frontend contracts without exporting. Checked exports
-produce TOML or human-readable Nickel and verify the result against the
-runfile contracts. The generic
-`output::render_toml_fragment` function is for formatting fragments that
-do not represent an entire runfile.
+Parsing and `ResolvedCalculationConfig::new(basis_name)` return read-only
+`Validated` records. Call `into_editable()` before modifying a record or
+reordering a batch; `validate()` returns a new validated value while keeping
+the draft available. Only validated inputs support checked runfile exports
+and the core builder. Serde deserializes only the `Editable` state.
+The generic `output::render_toml_fragment` formats fragments without
+applying the runfile contracts.
 
 Run these examples from the workspace root:
 

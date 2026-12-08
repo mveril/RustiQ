@@ -1,4 +1,4 @@
-use rustiq_input::{output::Defaults, parse_nickel, parse_toml, ParsedInput};
+use rustiq_input::{output::Defaults, parse_nickel, parse_toml, Editable, ParsedInput};
 
 #[test]
 #[allow(
@@ -78,12 +78,12 @@ fn edited_guesses_and_special_paths_round_trip() {
         },
     ] {
         for method in [HfMethod::Rhf, HfMethod::Uhf] {
-            let mut record = defaults.single_calculation().unwrap().clone();
+            let mut record = defaults.single_calculation().unwrap().clone().into_editable();
             record.molecule.geometry = "folder\\quoted\"%{literal}\t.xyz".into();
             record.method.hf.method = method;
             record.method.hf.guess = guess.clone();
             record.integrals.schwarz_threshold = 0.0;
-            let input = ParsedInput::new(vec![record]).unwrap();
+            let input = ParsedInput::new(vec![record]).unwrap().validate().unwrap();
             for defaults in [Defaults::Include, Defaults::Omit] {
                 assert!(
                     input.to_toml(defaults).is_ok(),
@@ -101,13 +101,13 @@ fn edited_guesses_and_special_paths_round_trip() {
     clippy::unwrap_used,
     reason = "Construct valid fixtures before applying deliberately invalid edits"
 )]
-fn invalid_edits_do_not_export() {
+fn invalid_edits_do_not_validate() {
     use rustiq_input::resolved::ResolvedCalculationConfig;
     let parsed = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
-    let original = parsed.single_calculation().unwrap();
+    let original = parsed.single_calculation().unwrap().clone().into_editable();
     for edit in [
-        (|c: &mut ResolvedCalculationConfig| c.method.hf.convergence_threshold = f64::NAN)
-            as fn(&mut ResolvedCalculationConfig),
+        (|c: &mut ResolvedCalculationConfig<Editable>| c.method.hf.convergence_threshold = f64::NAN)
+            as fn(&mut ResolvedCalculationConfig<Editable>),
         |c| c.method.hf.convergence_threshold = 0.0,
         |c| c.method.hf.diis.max_history = 1,
         |c| c.basis.name = "  ".into(),
@@ -124,8 +124,6 @@ fn invalid_edits_do_not_export() {
         let input = ParsedInput::new(vec![record]).unwrap();
         assert!(input[0].validate().is_err());
         assert!(input.validate().is_err());
-        assert!(input.to_toml(Defaults::Omit).is_err());
-        assert!(input.to_nickel().is_err());
     }
 }
 
@@ -200,13 +198,14 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
     use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
 
     assert!(matches!(
-        ParsedInput::try_from(Vec::new()),
+        ParsedInput::<Editable>::try_from(Vec::new()),
         Err(ResolutionError::EmptyInput)
     ));
     let mut batch = parse_nickel(
         "study.ncl",
         r#"[{ basis.name = "sto-3g" }, { basis.name = "cc-pvdz" }]"#,
-    )?;
+    )?
+    .into_editable();
     assert_eq!(IntoIterator::into_iter(&batch).len(), 2);
     for calculation in &mut batch {
         calculation.molecule.charge = 1;
@@ -216,7 +215,7 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
         .iter()
         .all(|record| record.molecule.charge == 1));
     assert!(matches!(
-        ResolvedCalculationConfig::try_from(batch.clone()),
+        ResolvedCalculationConfig::<Editable>::try_from(batch.clone()),
         Err(ResolutionError::UnsupportedBatch { count: 2 })
     ));
     assert_eq!(batch.len(), 2);
@@ -232,7 +231,7 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
         .ok_or_else(|| miette::miette!("missing record"))?;
     let singleton = ParsedInput::from(first.clone());
     assert_eq!(
-        ResolvedCalculationConfig::try_from(singleton).into_diagnostic()?,
+        ResolvedCalculationConfig::<Editable>::try_from(singleton).into_diagnostic()?,
         first
     );
     Ok(())
@@ -339,12 +338,12 @@ fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
         .filter_map(char::from_u32)
         .filter(|value| value.is_control())
         .map(|control| {
-            let mut record = original.clone();
+            let mut record = original.clone().into_editable();
             record.basis.name = format!("雪\\\"%{{literal}}{control}end");
             record
         })
         .collect::<Vec<_>>();
-    let input = ParsedInput::try_from(calculations).into_diagnostic()?;
+    let input = ParsedInput::try_from(calculations).into_diagnostic()?.validate()?;
     let output = input.to_nickel().into_diagnostic()?;
     assert_eq!(parse_nickel("control-characters.ncl", &output)?, input);
     Ok(())
@@ -356,13 +355,12 @@ fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
     clippy::panic_in_result_fn,
     reason = "Assertions verify that invalid path encoding is not lost"
 )]
-fn checked_exports_reject_non_utf8_paths() -> miette::Result<()> {
+fn validation_rejects_non_utf8_paths() -> miette::Result<()> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
-    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n")?;
+    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n")?.into_editable();
     input[0].molecule.geometry = OsString::from_vec(b"invalid-\xff.xyz".to_vec()).into();
-    assert!(input.to_toml(Defaults::Include).is_err());
-    assert!(input.to_nickel().is_err());
+    assert!(input.validate().is_err());
     Ok(())
 }
 
@@ -378,20 +376,40 @@ fn construct_and_validate_editable_records() -> miette::Result<()> {
     let first = ResolvedCalculationConfig::new("sto-3g")?;
     let expected: ResolvedCalculationConfig = "[basis]\nname = 'sto-3g'\n".parse()?;
     assert_eq!(first, expected);
-    first.validate()?;
     assert!(ResolvedCalculationConfig::new("  ").is_err());
 
     let name = "quoted\"\\%{not_code}雪";
     let second = ResolvedCalculationConfig::new(name)?;
     assert_eq!(second.basis.name, name);
-    second.validate()?;
 
     let history = second.method.hf.diis.max_history;
-    let mut batch = ParsedInput::new(vec![first, second]).into_diagnostic()?;
-    batch.validate()?;
+    let mut batch = ParsedInput::new(vec![first, second]).into_diagnostic()?.into_editable();
+    let _validated = batch.validate()?;
     batch[1].method.hf.diis.max_history = 1;
     assert!(batch.validate().is_err());
     batch[1].method.hf.diis.max_history = history;
-    batch.validate()?;
+    let _validated = batch.validate()?;
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify transport and typestate transitions"
+)]
+fn serde_transport_requires_validation() -> Result<(), Box<dyn std::error::Error>> {
+    use rustiq_input::resolved::ResolvedCalculationConfig;
+
+    let validated = ResolvedCalculationConfig::new("sto-3g")?;
+    let encoded = serde_json::to_string(&validated)?;
+    let mut editable: ResolvedCalculationConfig<Editable> = serde_json::from_str(&encoded)?;
+    assert_eq!(editable.validate()?, validated);
+    editable.method.hf.convergence_threshold = -1.0;
+    assert!(editable.validate().is_err());
+
+    let batch = ParsedInput::from(validated);
+    let encoded = serde_json::to_string(&batch)?;
+    let editable: ParsedInput<Editable> = serde_json::from_str(&encoded)?;
+    assert_eq!(editable.validate()?, batch);
     Ok(())
 }
