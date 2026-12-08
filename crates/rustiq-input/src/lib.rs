@@ -28,6 +28,7 @@ pub struct Editable;
 pub struct Validated;
 
 /// Parse a named TOML source using the embedded Nickel contracts.
+/// Returns a read-only [`ParsedInput<Validated>`].
 ///
 /// The name labels diagnostics. Geometry paths remain unresolved and no
 /// external resources are loaded.

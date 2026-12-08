@@ -27,6 +27,15 @@ impl crate::calculation::CalculationBuilder<'_> {
     /// This accepts only validated frontend records and does not re-evaluate
     /// Nickel. Use [`Self::prepare`] to check compatibility with loaded resources.
     ///
+    /// ```compile_fail
+    /// use rustiq_core::{calculation::CalculationBuilder, input::frontend::{
+    ///     resolved::ResolvedCalculationConfig, Editable,
+    /// }};
+    /// fn apply(builder: &mut CalculationBuilder<'_>, draft: &ResolvedCalculationConfig<Editable>) {
+    ///     builder.input(draft).unwrap();
+    /// }
+    /// ```
+    ///
     /// # Errors
     /// Returns a conversion error without modifying the builder if an option
     /// cannot be represented by the scientific core.

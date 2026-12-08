@@ -39,7 +39,8 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
 )]
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_input::{output::Defaults, resolved::ResolvedHfConfig};
-    let mut input = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?.into_editable();
+    let mut input =
+        parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?.into_editable();
     let record = &mut input[0];
     let mut hf = HfConfig::try_from(&record.method.hf)?;
     hf.method.value = rustiq_core::config::HfMethod::Uhf;

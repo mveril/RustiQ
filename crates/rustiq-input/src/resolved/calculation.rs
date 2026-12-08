@@ -34,6 +34,11 @@ pub struct CalculationConfigData {
 /// let mut record = ResolvedCalculationConfig::new("sto-3g").unwrap();
 /// record.method.hf.convergence_threshold = -1.0;
 /// ```
+///
+/// ```compile_fail
+/// use rustiq_input::resolved::ResolvedCalculationConfig;
+/// let _: ResolvedCalculationConfig = serde_json::from_str("{}").unwrap();
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(transparent, bound(serialize = ""))]
 pub struct ResolvedCalculationConfig<S = Validated> {

@@ -78,7 +78,11 @@ fn edited_guesses_and_special_paths_round_trip() {
         },
     ] {
         for method in [HfMethod::Rhf, HfMethod::Uhf] {
-            let mut record = defaults.single_calculation().unwrap().clone().into_editable();
+            let mut record = defaults
+                .single_calculation()
+                .unwrap()
+                .clone()
+                .into_editable();
             record.molecule.geometry = "folder\\quoted\"%{literal}\t.xyz".into();
             record.method.hf.method = method;
             record.method.hf.guess = guess.clone();
@@ -106,8 +110,9 @@ fn invalid_edits_do_not_validate() {
     let parsed = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
     let original = parsed.single_calculation().unwrap().clone().into_editable();
     for edit in [
-        (|c: &mut ResolvedCalculationConfig<Editable>| c.method.hf.convergence_threshold = f64::NAN)
-            as fn(&mut ResolvedCalculationConfig<Editable>),
+        (|c: &mut ResolvedCalculationConfig<Editable>| {
+            c.method.hf.convergence_threshold = f64::NAN;
+        }) as fn(&mut ResolvedCalculationConfig<Editable>),
         |c| c.method.hf.convergence_threshold = 0.0,
         |c| c.method.hf.diis.max_history = 1,
         |c| c.basis.name = "  ".into(),
@@ -343,7 +348,9 @@ fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
             record
         })
         .collect::<Vec<_>>();
-    let input = ParsedInput::try_from(calculations).into_diagnostic()?.validate()?;
+    let input = ParsedInput::try_from(calculations)
+        .into_diagnostic()?
+        .validate()?;
     let output = input.to_nickel().into_diagnostic()?;
     assert_eq!(parse_nickel("control-characters.ncl", &output)?, input);
     Ok(())
@@ -383,12 +390,15 @@ fn construct_and_validate_editable_records() -> miette::Result<()> {
     assert_eq!(second.basis.name, name);
 
     let history = second.method.hf.diis.max_history;
-    let mut batch = ParsedInput::new(vec![first, second]).into_diagnostic()?.into_editable();
-    let _validated = batch.validate()?;
+    let mut batch = ParsedInput::new(vec![first, second])
+        .into_diagnostic()?
+        .into_editable();
+    let validated = batch.validate()?;
     batch[1].method.hf.diis.max_history = 1;
+    assert_eq!(validated[1].method.hf.diis.max_history, history);
     assert!(batch.validate().is_err());
     batch[1].method.hf.diis.max_history = history;
-    let _validated = batch.validate()?;
+    assert_eq!(batch.validate()?, validated);
     Ok(())
 }
 

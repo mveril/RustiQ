@@ -22,13 +22,20 @@ use std::{
 ///
 /// ```compile_fail
 /// use rustiq_input::ParsedInput;
-/// let mut input: ParsedInput = "[basis]\\nname = 'sto-3g'".parse().unwrap();
+/// let mut input: ParsedInput = "[basis]\n/// name = 'sto-3g'".parse().unwrap();
 /// input[0].molecule.charge = 1;
 /// ```
 ///
 /// ```compile_fail
 /// use rustiq_input::ParsedInput;
 /// let _: ParsedInput = serde_json::from_str("{}").unwrap();
+/// ```
+///
+/// ```compile_fail
+/// use rustiq_input::ParsedInput;
+/// fn reorder(input: &mut ParsedInput) {
+///     input.reverse();
+/// }
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(bound(serialize = ""))]
@@ -159,7 +166,7 @@ pub(crate) fn validate_records(
         || !restored
             .iter()
             .zip(records)
-            .all(|(left, right)| **left == **right)
+            .all(|(left, right)| left.as_ref() == right.as_ref())
     {
         return Err(miette!(
             "the resolved input does not preserve the original configuration"
