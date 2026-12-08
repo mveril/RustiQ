@@ -1,9 +1,7 @@
 //! Resolve a runfile and configure a calculation using application-owned resources.
 
 use rustiq_core::{
-    basis::BasisFile,
-    calculation::CalculationBuilder,
-    input::frontend::ParsedInput,
+    basis::BasisFile, calculation::CalculationBuilder, input::frontend::ParsedInput,
     molecules::Geometry,
 };
 
