@@ -1,13 +1,17 @@
 use rustiq_core::{
     basis::BasisFile,
     calculation::CalculationBuilder,
-    input::frontend::{output::Defaults, resolved::ResolvedCalculationConfig, ParsedInput},
+    input::frontend::{
+        output::Defaults,
+        resolved::{ResolvedCalculationConfig, ResolvedMp2Config},
+        ParsedInput,
+    },
     molecules::Geometry,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut record = ResolvedCalculationConfig::new("sto-3g")?;
-    record.method.mp2 = Some(Default::default());
+    record.method.mp2 = Some(ResolvedMp2Config::default());
     record.integrals.schwarz_threshold = 0.0;
     record.validate()?;
     let input = ParsedInput::from(record);
