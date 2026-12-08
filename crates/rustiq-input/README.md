@@ -10,8 +10,12 @@ Nickel is tried after a TOML syntax error and can read files through imports.
 Use the named parsing functions to select the format or set the source origin.
 
 Use `ParsedInput` as a slice to inspect, edit, or reorder calculations without
-changing the batch length. Checked exports produce TOML or human-readable
-Nickel and verify the result against the runfile contracts. The generic
+changing the batch length. Create a record with
+`ResolvedCalculationConfig::new(basis_name)` to use the Nickel defaults without
+writing a runfile. Call `validate()` on a record or batch to check edited
+values against the frontend contracts without exporting. Checked exports
+produce TOML or human-readable Nickel and verify the result against the
+runfile contracts. The generic
 `output::render_toml_fragment` function is for formatting fragments that
 do not represent an entire runfile.
 

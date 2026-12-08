@@ -25,4 +25,6 @@ Enable the optional `input` feature to build a calculation from resolved
 runfile settings. Run `cargo run -p rustiq-chem-core --features input --example
 parse_input` from the workspace root. The example uses geometry and basis
 fixtures included in the core package and prepares a calculation without
-executing it.
+executing it. Use `CalculationBuilder::with_input(&record)` (or the mutable
+`input` setter) to apply a resolved record in one step. The host still loads
+the geometry and basis and controls the cache and execution.

@@ -122,6 +122,8 @@ fn invalid_edits_do_not_export() {
         let mut record = original.clone();
         edit(&mut record);
         let input = ParsedInput::new(vec![record]).unwrap();
+        assert!(input[0].validate().is_err());
+        assert!(input.validate().is_err());
         assert!(input.to_toml(Defaults::Omit).is_err());
         assert!(input.to_nickel().is_err());
     }
@@ -361,5 +363,35 @@ fn checked_exports_reject_non_utf8_paths() -> miette::Result<()> {
     input[0].molecule.geometry = OsString::from_vec(b"invalid-\xff.xyz".to_vec()).into();
     assert!(input.to_toml(Defaults::Include).is_err());
     assert!(input.to_nickel().is_err());
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify defaults and edited configuration validation"
+)]
+fn construct_and_validate_editable_records() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    use rustiq_input::resolved::ResolvedCalculationConfig;
+
+    let first = ResolvedCalculationConfig::new("sto-3g")?;
+    let expected: ResolvedCalculationConfig = "[basis]\nname = 'sto-3g'\n".parse()?;
+    assert_eq!(first, expected);
+    first.validate()?;
+    assert!(ResolvedCalculationConfig::new("  ").is_err());
+
+    let name = "quoted\"\\%{not_code}雪";
+    let second = ResolvedCalculationConfig::new(name)?;
+    assert_eq!(second.basis.name, name);
+    second.validate()?;
+
+    let history = second.method.hf.diis.max_history;
+    let mut batch = ParsedInput::new(vec![first, second]).into_diagnostic()?;
+    batch.validate()?;
+    batch[1].method.hf.diis.max_history = 1;
+    assert!(batch.validate().is_err());
+    batch[1].method.hf.diis.max_history = history;
+    batch.validate()?;
     Ok(())
 }

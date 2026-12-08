@@ -4,8 +4,8 @@ pub use frontend::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file}
 /// Runfile parsing, editable records, and checked serialization.
 pub use rustiq_input as frontend;
 use rustiq_input::resolved::{
-    Distribution, Guess, HfMethod, ResolutionError, ResolvedDiisConfig, ResolvedHfConfig,
-    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
+    Distribution, Guess, HfMethod, ResolutionError, ResolvedCalculationConfig, ResolvedDiisConfig,
+    ResolvedHfConfig, ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
     ResolvedOrthogonalizationConfig, Units,
 };
 
@@ -13,6 +13,51 @@ fn invalid(field: &'static str, error: impl std::fmt::Display) -> ResolutionErro
     ResolutionError::InvalidValue {
         field,
         message: error.to_string(),
+    }
+}
+
+impl crate::calculation::CalculationBuilder<'_> {
+    /// Apply a frontend record to an existing builder.
+    ///
+    /// The requested basis label and scientific options replace the builder's
+    /// current settings, including clearing MP2 when it is absent. The caller
+    /// remains responsible for supplying the matching geometry and basis and
+    /// choosing a cache policy. The existing cache is not changed.
+    ///
+    /// This converts scientific options without re-evaluating Nickel. Use
+    /// [`ResolvedCalculationConfig::validate`] to check the frontend contracts
+    /// and [`Self::prepare`] to check compatibility with the loaded resources.
+    ///
+    /// # Errors
+    /// Returns a conversion error without modifying the builder if an option
+    /// cannot be represented by the scientific core.
+    pub fn input(&mut self, config: &ResolvedCalculationConfig) -> Result<&mut Self, ResolutionError> {
+        let molecule = crate::config::MoleculeConfig::from(&config.molecule);
+        let hf = crate::config::HfConfig::try_from(&config.method.hf)?;
+        let integrals = crate::config::IntegralConfig::try_from(&config.integrals)?;
+        let mp2 = config
+            .method
+            .mp2
+            .as_ref()
+            .map(crate::config::Mp2Config::try_from)
+            .transpose()?;
+
+        self.basis_label(&config.basis.name);
+        self.molecule_config(molecule);
+        self.hf(hf);
+        self.integrals(integrals);
+        self.mp2(mp2);
+        Ok(self)
+    }
+
+    /// Apply a frontend record and return the configured builder.
+    ///
+    /// # Errors
+    /// Returns an error if the scientific options cannot be converted.
+    /// See [`Self::input`] for resource ownership and validation semantics.
+    pub fn with_input(mut self, config: &ResolvedCalculationConfig) -> Result<Self, ResolutionError> {
+        self.input(config)?;
+        Ok(self)
     }
 }
 

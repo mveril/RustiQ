@@ -1,24 +1,17 @@
 use rustiq_core::{
     basis::BasisFile,
     calculation::CalculationBuilder,
-    config::{HfConfig, IntegralConfig, MoleculeConfig, Mp2Config},
-    input::frontend::{output::Defaults, ParsedInput},
+    input::frontend::{output::Defaults, resolved::ResolvedCalculationConfig, ParsedInput},
     molecules::Geometry,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut input: ParsedInput = "[basis]\nname = 'sto-3g'\n[method.mp2]\n".parse()?;
-    let record = &mut input[0];
+    let mut record = ResolvedCalculationConfig::new("sto-3g")?;
+    record.method.mp2 = Some(Default::default());
     record.integrals.schwarz_threshold = 0.0;
-    let molecule = MoleculeConfig::from(&record.molecule);
-    let hf = HfConfig::try_from(&record.method.hf)?;
-    let integrals = IntegralConfig::try_from(&record.integrals)?;
-    let mp2 = record
-        .method
-        .mp2
-        .as_ref()
-        .map(Mp2Config::try_from)
-        .transpose()?;
+    record.validate()?;
+    let input = ParsedInput::from(record);
+    input.validate()?;
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(
@@ -28,10 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ))[..],
     )?;
     let _prepared = CalculationBuilder::new(&geometry, &basis)
-        .with_molecule_config(molecule)
-        .with_hf(hf)
-        .with_integrals(integrals)
-        .with_mp2(mp2)
+        .with_input(input.single_calculation()?)?
         .prepare()?;
 
     assert_eq!(

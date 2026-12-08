@@ -104,3 +104,46 @@ fn edited_values_still_have_to_satisfy_scientific_invariants(
     }
     Ok(())
 }
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify builder configuration and atomic conversion failure"
+)]
+fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> {
+    use rustiq_core::{
+        basis::BasisFile,
+        calculation::CalculationBuilder,
+        input::frontend::resolved::ResolvedCalculationConfig,
+        molecules::Geometry,
+    };
+
+    let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])?;
+    let mut record: ResolvedCalculationConfig =
+        "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n".parse()?;
+    let mut builder = CalculationBuilder::new(&geometry, &basis).with_input(&record)?;
+    assert_eq!(
+        builder.get_mp2().ok_or("missing MP2")?.memory_limit.value,
+        MemoryLimit::Fixed(bytesize::ByteSize::b(513))
+    );
+
+    let initial_charge = builder.get_molecule_config().charge.value;
+    record.molecule.charge = 1;
+    record.method.mp2.as_mut().ok_or("missing MP2")?.memory_limit =
+        rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
+    assert!(builder.input(&record).is_err());
+    assert_eq!(builder.get_molecule_config().charge.value, initial_charge);
+    assert_eq!(
+        builder.get_mp2().ok_or("missing MP2")?.memory_limit.value,
+        MemoryLimit::Fixed(bytesize::ByteSize::b(513))
+    );
+
+    record.molecule.charge = 0;
+    record.method.mp2 = None;
+    builder.input(&record)?;
+    assert!(builder.get_mp2().is_none());
+    let prepared = builder.prepare()?;
+    assert_eq!(prepared.request().basis_name(), "sto-3g");
+    Ok(())
+}

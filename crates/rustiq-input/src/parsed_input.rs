@@ -5,7 +5,7 @@ use crate::{
     parser::configuration_report,
     resolved::{ResolutionError, ResolvedCalculationConfig},
 };
-use miette::{Diagnostic, Report};
+use miette::{miette, Diagnostic, IntoDiagnostic, Report};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{
     ops::{Deref, DerefMut},
@@ -32,6 +32,15 @@ impl ParsedInput {
     /// Returns an error if the collection is empty.
     pub fn new(calculations: Vec<ResolvedCalculationConfig>) -> Result<Self, ResolutionError> {
         calculations.try_into()
+    }
+
+    /// Validate every edited record against the frontend contracts.
+    /// This does not load resources or check scientific compatibility.
+    ///
+    /// # Errors
+    /// Returns diagnostics if a record violates the contracts or cannot be represented.
+    pub fn validate(&self) -> miette::Result<()> {
+        validate_records(self)
     }
 
     /// Serialize a single calculation as TOML.
@@ -95,6 +104,23 @@ impl ParsedInput {
             }),
         }
     }
+}
+
+// Resolve generated data literals, never interpolated user-provided Nickel code.
+pub(crate) fn resolve_data(data: &(impl Serialize + ?Sized)) -> miette::Result<ParsedInput> {
+    let value = serde_json::to_value(data).into_diagnostic()?;
+    let source = render_nickel(&value).into_diagnostic()?;
+    parse_nickel("<configuration.ncl>", &source)
+}
+
+pub(crate) fn validate_records(records: &[ResolvedCalculationConfig]) -> miette::Result<()> {
+    let restored = resolve_data(records)?;
+    if restored.as_ref() != records {
+        return Err(miette!(
+            "the resolved input does not preserve the original configuration"
+        ));
+    }
+    Ok(())
 }
 
 // Keep the invariant even when the embedded evaluator crosses the Serde boundary.

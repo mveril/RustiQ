@@ -2,7 +2,10 @@ use super::{
     ResolvedBasisConfig, ResolvedCacheConfig, ResolvedIntegralConfig, ResolvedMethodConfig,
     ResolvedMoleculeConfig,
 };
-use crate::ParsedInput;
+use crate::{
+    parsed_input::{resolve_data, validate_records},
+    ParsedInput,
+};
 use miette::{IntoDiagnostic, Report};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -21,6 +24,28 @@ pub struct ResolvedCalculationConfig {
 }
 
 impl ResolvedCalculationConfig {
+    /// Construct a calculation with the frontend's Nickel defaults.
+    ///
+    /// The basis name is data, not a Nickel expression. No resources are loaded.
+    ///
+    /// # Errors
+    /// Returns diagnostics if the basis name violates the frontend contract.
+    pub fn new(basis_name: impl Into<String>) -> miette::Result<Self> {
+        let basis_name: String = basis_name.into();
+        let data = serde_json::json!({ "basis": { "name": basis_name } });
+        resolve_data(&data)?.try_into().into_diagnostic()
+    }
+
+    /// Validate this editable record against the frontend contracts.
+    ///
+    /// This does not load resources or check scientific compatibility.
+    ///
+    /// # Errors
+    /// Returns diagnostics if the record violates the contracts or cannot be represented.
+    pub fn validate(&self) -> miette::Result<()> {
+        validate_records(std::slice::from_ref(self))
+    }
+
     #[must_use]
     pub fn resource_path(&self, input: Option<&Path>) -> PathBuf {
         let base = input
