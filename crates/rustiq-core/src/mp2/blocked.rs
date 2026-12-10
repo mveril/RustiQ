@@ -198,7 +198,7 @@ pub(super) fn energy(
         budget,
         sector,
         report,
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
@@ -209,11 +209,11 @@ pub(super) fn energy_cancellable(
     budget: u64,
     sector: Mp2Sector,
     report: &mut impl FnMut(Mp2MemoryPlan),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<f64, Mp2Error> {
-    match token.kind() {
+    match token {
         crate::cancellation::CancellationRef::Never(token) => {
-            energy_checked(left, right, eri, budget, sector, report, token)
+            energy_checked(left, right, eri, budget, sector, report, &token)
         }
         crate::cancellation::CancellationRef::Cancellable(token) => {
             energy_checked(left, right, eri, budget, sector, report, token)

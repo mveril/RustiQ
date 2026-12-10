@@ -214,18 +214,18 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     electron_repulsion_ints_cancellable(
         basis,
         schwarz_threshold,
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
 pub(crate) fn electron_repulsion_ints_cancellable(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<CompactEri, EriError> {
-    match token.kind() {
+    match token {
         crate::cancellation::CancellationRef::Never(token) => {
-            electron_repulsion_ints_checked(basis, schwarz_threshold, token)
+            electron_repulsion_ints_checked(basis, schwarz_threshold, &token)
         }
         crate::cancellation::CancellationRef::Cancellable(token) => {
             electron_repulsion_ints_checked(basis, schwarz_threshold, token)
@@ -324,7 +324,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     basis: &Basis,
     mut observer: impl FnMut(&'static str, Duration),
 ) -> Result<(CompactEri, EriTimingBreakdown), EriError> {
-    let token = crate::cancellation::CancellationToken::never();
+    let token = crate::cancellation::NeverCancellationToken;
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
@@ -340,7 +340,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     observer("schwarz bounds", schwarz_bounds_elapsed);
 
     let compact_fill_start = Instant::now();
-    let integrals = build_compact_eri(
+    let integrals = match build_compact_eri(
         n,
         &pair_expansions,
         &pair_bounds,
@@ -348,7 +348,10 @@ pub fn electron_repulsion_ints_timed_with_observer(
             .expect("default ERI Schwarz threshold is valid")
             .into_inner(),
         &token,
-    )?;
+    ) {
+        Ok(value) => value,
+        Err(never) => match never {},
+    };
     let compact_fill_elapsed = compact_fill_start.elapsed();
     observer("compact fill", compact_fill_elapsed);
     let total_elapsed = total_start.elapsed();

@@ -73,7 +73,7 @@ pub(crate) fn prepare_scf_setup(
         None,
         progress,
         |_| {},
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn prepare_configured_scf_setup(
     supplied_eri: Option<CompactEri>,
     progress: impl FnMut(ScfSetupStep),
     cache_event: impl FnMut(EriCacheEvent),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
@@ -124,7 +124,7 @@ fn prepare_scf_setup_with_thresholds(
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
     mut cache_event: impl FnMut(EriCacheEvent),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();

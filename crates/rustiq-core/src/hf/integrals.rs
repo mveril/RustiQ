@@ -44,7 +44,7 @@ impl<'a> IntegralBuilder<'a> {
 
     pub(crate) fn core_hamiltonian(
         &self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<(DMatrix<f64>, DMatrix<f64>), crate::cancellation::Cancelled> {
         Ok((
             self.basis.kinetic_ints_cancellable(token)?,
@@ -54,7 +54,7 @@ impl<'a> IntegralBuilder<'a> {
 
     pub(crate) fn overlap(
         &self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
         self.basis.overlap_ints_cancellable(token)
     }
@@ -62,12 +62,14 @@ impl<'a> IntegralBuilder<'a> {
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        self.electron_repulsion_cancellable(&crate::cancellation::CancellationToken::never())
+        self.electron_repulsion_cancellable(crate::cancellation::CancellationRef::Never(
+            crate::cancellation::NeverCancellationToken,
+        ))
     }
 
     pub(crate) fn electron_repulsion_cancellable(
         &self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
         token.check()?;
         if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {

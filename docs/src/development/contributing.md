@@ -65,8 +65,9 @@ Use `ExecutionContext::builder().with_token(&token).with_event(observer).build()
 `execute_with_context()` to share a `cancellation::CancellationToken` and observe
 progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
 path for the deprecated `execute_with_events()` convenience method. Without an
-explicit token, the context uses a non-cancellable token; calling `cancel()` on
-the token returned by `split()` has no effect in that case. Provide a
+explicit token, the context uses a non-cancellable token. `split()` returns a
+`CancellationRef` that can be forwarded to another context; to request cancellation,
+retain the original `CancellationToken` or match its `Cancellable` variant. Provide a
 `CancellationToken` through `with_token()` when cancellation is required. A token starts
 clear and can be cancelled once, including from another thread; use `Arc` when threads need
 independent ownership. Cancellation is cooperative: this entry point checks at

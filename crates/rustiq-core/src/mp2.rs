@@ -231,7 +231,7 @@ pub(crate) fn correlation_energy_with_memory(
         input,
         budget,
         report,
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn correlation_energy_with_memory_cancellable(
     input: &Mp2Input<'_>,
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<f64, Mp2Error> {
     token.check()?;
     let mo_coefficients = input.mo_coefficients;
@@ -339,7 +339,7 @@ pub(crate) fn uhf_correlation_energy_with_memory(
         two_electron_integrals,
         budget,
         report,
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
@@ -349,7 +349,7 @@ pub(crate) fn uhf_correlation_energy_with_memory_cancellable(
     two_electron_integrals: &CompactEri,
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<f64, Mp2Error> {
     token.check()?;
     validate_spin_input(&alpha)?;

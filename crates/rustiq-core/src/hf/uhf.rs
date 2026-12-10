@@ -262,14 +262,16 @@ impl<'a> UhfCalculation<'a> {
     {
         self.run_with_iterations_cancellable(
             &mut observer,
-            &crate::cancellation::CancellationToken::never(),
+            crate::cancellation::CancellationRef::Never(
+                crate::cancellation::NeverCancellationToken,
+            ),
         )
     }
 
     pub(crate) fn run_with_iterations_cancellable<O>(
         &mut self,
         mut observer: O,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfOutcome, NumericalError>
     where
         O: FnMut(&ScfIteration),
@@ -436,7 +438,9 @@ impl<'a> UhfCalculation<'a> {
             delta_energy,
             iterations,
             observer,
-            &crate::cancellation::CancellationToken::never(),
+            crate::cancellation::CancellationRef::Never(
+                crate::cancellation::NeverCancellationToken,
+            ),
         )
         .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Uhf))
     }
@@ -473,11 +477,11 @@ impl<'a> UhfCalculation<'a> {
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<(), crate::cancellation::Cancelled> {
-        match token.kind() {
+        match token {
             crate::cancellation::CancellationRef::Never(never) => self
-                .update_residual_norm_and_next_fock_cancellable_checked(never)
+                .update_residual_norm_and_next_fock_cancellable_checked(&never)
                 .map_err(Into::into),
             crate::cancellation::CancellationRef::Cancellable(token) => {
                 self.update_residual_norm_and_next_fock_cancellable_checked(token)
@@ -514,11 +518,11 @@ impl<'a> UhfCalculation<'a> {
     fn build_fock_matrices_cancellable(
         &self,
         density: &SpinMatrices,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<SpinMatrices, crate::cancellation::Cancelled> {
-        match token.kind() {
+        match token {
             crate::cancellation::CancellationRef::Never(never) => self
-                .build_fock_matrices_cancellable_checked(density, never)
+                .build_fock_matrices_cancellable_checked(density, &never)
                 .map_err(Into::into),
             crate::cancellation::CancellationRef::Cancellable(token) => {
                 self.build_fock_matrices_cancellable_checked(density, token)
@@ -648,7 +652,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
 
     fn initialize_operator(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<(), Self::Error> {
         self.fock = self.build_fock_matrices_cancellable(&self.density, token)?;
         Ok(())
@@ -656,7 +660,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
 
     fn step(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfStep, NumericalError> {
         // Preserve ODA for ordinary uphill steps as well as DIIS proposals,
         // but never interpolate the Zero sentinel with populated densities.
@@ -708,7 +712,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
 
     fn canonical_density(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<Self::Density, NumericalError> {
         token.check()?;
         self.solve_roothaan_hall_equations()?;
@@ -727,7 +731,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
     fn accept_density(
         &mut self,
         density: Self::Density,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfStep, NumericalError> {
         self.density = density;
         self.update_residual_norm_and_next_fock_cancellable(token)?;

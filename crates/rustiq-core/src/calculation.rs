@@ -262,7 +262,9 @@ impl<'a> HfCalculation<'a> {
             None,
             progress,
             |_| {},
-            &crate::cancellation::CancellationToken::never(),
+            crate::cancellation::CancellationRef::Never(
+                crate::cancellation::NeverCancellationToken,
+            ),
         )
     }
 
@@ -279,7 +281,7 @@ impl<'a> HfCalculation<'a> {
         supplied_eri: Option<crate::eri::CompactEri>,
         mut progress: impl FnMut(ScfSetupStep),
         mut cache_event: impl FnMut(EriCacheEvent),
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<Self, CalculationError> {
         let method = config.resolve_method(molecule)?;
         let required_occupied_orbitals = match method {
@@ -391,14 +393,16 @@ impl<'a> HfCalculation<'a> {
     ) -> Result<ScfOutcome, CalculationError> {
         self.run_with_iterations_cancellable(
             &mut observer,
-            &crate::cancellation::CancellationToken::never(),
+            crate::cancellation::CancellationRef::Never(
+                crate::cancellation::NeverCancellationToken,
+            ),
         )
     }
 
     pub(crate) fn run_with_iterations_cancellable(
         &mut self,
         mut observer: impl FnMut(&ScfIteration),
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfOutcome, CalculationError> {
         self.result = None;
         let result = match &mut self.state {

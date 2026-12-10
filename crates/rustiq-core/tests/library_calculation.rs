@@ -74,7 +74,7 @@ fn library_runs_hf_and_mp2_with_public_types() {
 
 #[test]
 fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
-    use rustiq_core::cancellation::CancellationToken;
+    use rustiq_core::cancellation::{CancellationToken, NeverCancellationToken};
 
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -86,10 +86,27 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
             .with_hf(hf)
             .with_mp2(Mp2Config::default());
         let default = calculation.execute().unwrap();
+        let never = calculation
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_token(NeverCancellationToken)
+                    .build(),
+            )
+            .unwrap();
         let token = CancellationToken::new();
         let cancellable = calculation
             .execute_with_context(ExecutionContext::builder().with_token(&token).build())
             .unwrap();
+        assert_abs_diff_eq!(
+            default.hf.summary().scf.electronic_energy,
+            never.hf.summary().scf.electronic_energy,
+            epsilon = 1e-12
+        );
+        assert_abs_diff_eq!(
+            default.mp2.as_ref().unwrap().correlation_energy,
+            never.mp2.unwrap().correlation_energy,
+            epsilon = 1e-12
+        );
         assert_abs_diff_eq!(
             default.hf.summary().scf.electronic_energy,
             cancellable.hf.summary().scf.electronic_energy,
@@ -274,10 +291,11 @@ fn execution_context_builder_supports_independent_optional_controls() {
     assert!(!default_context.split().0.is_cancelled());
 
     let mut token_only = ExecutionContext::builder().with_token(&token).build();
-    assert!(std::ptr::eq(
-        token_only.split().0,
-        std::ptr::from_ref(&token)
-    ));
+    let rustiq_core::cancellation::CancellationRef::Cancellable(borrowed) = token_only.split().0
+    else {
+        panic!("expected cancellable token");
+    };
+    assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
 
     let mut events = 0;
     let mut context = ExecutionContext::builder()
@@ -285,7 +303,10 @@ fn execution_context_builder_supports_independent_optional_controls() {
         .with_token(&token)
         .build();
     let (shared_token, observer) = context.split();
-    assert!(std::ptr::eq(shared_token, std::ptr::from_ref(&token)));
+    let rustiq_core::cancellation::CancellationRef::Cancellable(borrowed) = shared_token else {
+        panic!("expected cancellable token");
+    };
+    assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
     observer(CalculationEvent::BasisStarted);
     assert_eq!(events, 1);
 

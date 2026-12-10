@@ -37,13 +37,13 @@ pub(super) trait MeanFieldModel {
     /// Initializes the effective operator for the starting state.
     fn initialize_operator(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<(), Self::Error>;
 
     /// Updates the physical state, including any model-specific acceleration.
     fn step(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfStep, Self::Error>;
 
     /// Prepares canonical orbitals and occupations for the current physical
@@ -51,7 +51,7 @@ pub(super) trait MeanFieldModel {
     /// operator, energy, and residual are unchanged by this verification.
     fn canonical_density(
         &mut self,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<Self::Density, Self::Error>;
 
     /// Measures the difference from the current physical density using the
@@ -65,7 +65,7 @@ pub(super) trait MeanFieldModel {
     fn accept_density(
         &mut self,
         density: Self::Density,
-        token: &crate::cancellation::CancellationToken,
+        token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<ScfStep, Self::Error>;
 }
 
@@ -140,7 +140,7 @@ pub(super) fn run_iterations<M: MeanFieldModel>(
         model,
         controls,
         observer,
-        &crate::cancellation::CancellationToken::never(),
+        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
     )
 }
 
@@ -148,7 +148,7 @@ pub(super) fn run_iterations_cancellable<M: MeanFieldModel>(
     model: &mut M,
     controls: ScfControls,
     observer: &mut impl FnMut(&ScfIteration),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<ScfIterationReport, ScfDriverError<M::Error>> {
     let mut report = ScfIterationReport {
         termination: ScfTermination::Unconverged,
@@ -203,7 +203,7 @@ pub(super) fn canonicalize<M: MeanFieldModel>(
     mut delta_energy: f64,
     iterations: &mut usize,
     observer: &mut impl FnMut(&ScfIteration),
-    token: &crate::cancellation::CancellationToken,
+    token: crate::cancellation::CancellationRef<'_>,
 ) -> Result<f64, ScfDriverError<M::Error>> {
     previous.validate(delta_energy)?;
     loop {
@@ -257,14 +257,14 @@ mod tests {
 
         fn initialize_operator(
             &mut self,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<(), Self::Error> {
             Ok(())
         }
 
         fn step(
             &mut self,
-            token: &crate::cancellation::CancellationToken,
+            token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<ScfStep, Self::Error> {
             let density = self.canonical_density(token)?;
             self.accept_density(density, token)
@@ -272,7 +272,7 @@ mod tests {
 
         fn canonical_density(
             &mut self,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<f64, Self::Error> {
             Ok(0.5 * self.0 + 0.25)
         }
@@ -284,7 +284,7 @@ mod tests {
         fn accept_density(
             &mut self,
             density: f64,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<ScfStep, Self::Error> {
             self.0 = density;
             Ok(ScfStep {
@@ -364,14 +364,14 @@ mod tests {
 
         fn initialize_operator(
             &mut self,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<(), Failure> {
             self.check(Failure::Initialization)
         }
 
         fn step(
             &mut self,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<ScfStep, Failure> {
             self.check(Failure::Step)?;
             Ok(self.updates.pop_front().unwrap())
@@ -379,7 +379,7 @@ mod tests {
 
         fn canonical_density(
             &mut self,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<Self::Density, Failure> {
             self.check(Failure::Canonicalization)?;
             Ok(self.density_changes.pop_front().unwrap())
@@ -392,7 +392,7 @@ mod tests {
         fn accept_density(
             &mut self,
             _: Self::Density,
-            _token: &crate::cancellation::CancellationToken,
+            _token: crate::cancellation::CancellationRef<'_>,
         ) -> Result<ScfStep, Failure> {
             self.check(Failure::DensityAcceptance)?;
             Ok(self.updates.pop_front().unwrap())
