@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::{
     basis::gaussian::basis::Basis,
-    cancellation::{CancellationKind, CancellationRef},
+    cancellation::{CancellationKind, CancellationToken},
     config::DiisConfig,
     eri::{index::PairIndex, CompactEri, EriError},
     hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
@@ -261,13 +261,13 @@ impl<'a> UhfCalculation<'a> {
     where
         O: FnMut(&ScfIteration),
     {
-        self.run_with_iterations_cancellable(&mut observer, CancellationRef::default())
+        self.run_with_iterations_cancellable(&mut observer, CancellationToken::default())
     }
 
     pub(crate) fn run_with_iterations_cancellable<O>(
         &mut self,
         mut observer: O,
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<ScfOutcome, NumericalError>
     where
         O: FnMut(&ScfIteration),
@@ -434,7 +434,7 @@ impl<'a> UhfCalculation<'a> {
             delta_energy,
             iterations,
             observer,
-            CancellationRef::default(),
+            CancellationToken::default(),
         )
         .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Uhf))
     }
@@ -471,7 +471,7 @@ impl<'a> UhfCalculation<'a> {
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<(), crate::cancellation::Cancelled> {
         match token.kind() {
             CancellationKind::Never(never) => self
@@ -512,7 +512,7 @@ impl<'a> UhfCalculation<'a> {
     fn build_fock_matrices_cancellable(
         &self,
         density: &SpinMatrices,
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<SpinMatrices, crate::cancellation::Cancelled> {
         match token.kind() {
             CancellationKind::Never(never) => self
@@ -644,12 +644,12 @@ impl UhfCalculation<'_> {
 impl MeanFieldModel for UhfCalculation<'_> {
     type Error = NumericalError;
 
-    fn initialize_operator(&mut self, token: CancellationRef<'_>) -> Result<(), Self::Error> {
+    fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
         self.fock = self.build_fock_matrices_cancellable(&self.density, token)?;
         Ok(())
     }
 
-    fn step(&mut self, token: CancellationRef<'_>) -> Result<ScfStep, NumericalError> {
+    fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, NumericalError> {
         // Preserve ODA for ordinary uphill steps as well as DIIS proposals,
         // but never interpolate the Zero sentinel with populated densities.
         let previous_state = self
@@ -700,7 +700,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
 
     fn canonical_density(
         &mut self,
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<Self::Density, NumericalError> {
         token.check()?;
         self.solve_roothaan_hall_equations()?;
@@ -719,7 +719,7 @@ impl MeanFieldModel for UhfCalculation<'_> {
     fn accept_density(
         &mut self,
         density: Self::Density,
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<ScfStep, NumericalError> {
         self.density = density;
         self.update_residual_norm_and_next_fock_cancellable(token)?;

@@ -19,7 +19,7 @@ pub fn nucl_attraction_ints(mol: &Geometry, basis: &Basis) -> DMatrix<f64> {
 pub(crate) fn nucl_attraction_ints_cancellable(
     mol: &Geometry,
     basis: &Basis,
-    token: crate::cancellation::CancellationRef<'_>,
+    token: crate::cancellation::CancellationToken<'_>,
 ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
     match token.kind() {
         crate::cancellation::CancellationKind::Never(never) => {

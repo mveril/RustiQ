@@ -101,7 +101,7 @@ impl Request {
                     .run_with_context(
                         config,
                         ExecutionContext::builder()
-                            .with_token(&crate::cancellation::TOKEN)
+                            .with_token(crate::cancellation::TOKEN_SOURCE.token())
                             .build(),
                     )
                     .map(ScientificResult::Mp2),

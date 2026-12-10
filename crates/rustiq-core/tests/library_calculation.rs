@@ -74,7 +74,7 @@ fn library_runs_hf_and_mp2_with_public_types() {
 
 #[test]
 fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
-    use rustiq_core::cancellation::{CancellationToken, NeverCancellationToken};
+    use rustiq_core::cancellation::{CancellationToken, CancellationTokenSource};
 
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -89,13 +89,13 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
         let never = calculation
             .execute_with_context(
                 ExecutionContext::builder()
-                    .with_token(NeverCancellationToken)
+                    .with_token(CancellationToken::never())
                     .build(),
             )
             .unwrap();
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let cancellable = calculation
-            .execute_with_context(ExecutionContext::builder().with_token(&token).build())
+            .execute_with_context(ExecutionContext::builder().with_token(token.token()).build())
             .unwrap();
         assert_abs_diff_eq!(
             default.hf.summary().scf.electronic_energy,
@@ -124,7 +124,7 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
 fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},
-        cancellation::CancellationToken,
+        cancellation::CancellationTokenSource,
     };
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -132,13 +132,13 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     let prepared = CalculationBuilder::new(&geometry, &basis)
         .prepare()
         .unwrap();
-    let token = CancellationToken::new();
+    let token = CancellationTokenSource::new();
     token.cancel();
     let mut events = 0;
     let error = prepared
         .execute_with_context(
             ExecutionContext::builder()
-                .with_token(&token)
+                .with_token(token.token())
                 .with_event(|_| events += 1)
                 .build(),
         )
@@ -150,12 +150,12 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
         let mut hf = HfConfig::default();
         hf.method = method.into();
         let builder = CalculationBuilder::new(&geometry, &basis).with_hf(hf);
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let mut saw_iteration = false;
         let error = builder
             .execute_with_context(
                 ExecutionContext::builder()
-                    .with_token(&token)
+                    .with_token(token.token())
                     .with_event(|event| match event {
                         CalculationEvent::ScfIteration(_) => {
                             saw_iteration = true;
@@ -179,17 +179,17 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
 fn cancellation_at_mp2_plan_retains_completed_hf() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},
-        cancellation::CancellationToken,
+        cancellation::CancellationTokenSource,
     };
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    let token = CancellationToken::new();
+    let token = CancellationTokenSource::new();
     let result = CalculationBuilder::new(&geometry, &basis)
         .with_mp2(Mp2Config::default())
         .execute_with_context(
             ExecutionContext::builder()
-                .with_token(&token)
+                .with_token(token.token())
                 .with_event(|event| match event {
                     CalculationEvent::Mp2Planned(_) => std::thread::scope(|scope| {
                         scope.spawn(|| token.cancel()).join().unwrap();
@@ -226,17 +226,17 @@ fn legacy_observer_api_still_executes() {
 
 #[test]
 fn cancellation_after_final_stage_does_not_undo_completion() {
-    use rustiq_core::{calculation::CalculationEvent, cancellation::CancellationToken};
+    use rustiq_core::{calculation::CalculationEvent, cancellation::CancellationTokenSource};
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
     for mp2 in [false, true] {
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let builder =
             CalculationBuilder::new(&geometry, &basis).with_mp2(mp2.then(Mp2Config::default));
         let mut completions = 0;
         let context = ExecutionContext::builder()
-            .with_token(&token)
+            .with_token(token.token())
             .with_event(|event| match event {
                 CalculationEvent::HfCompleted(_) if !mp2 => token.cancel(),
                 CalculationEvent::Mp2Completed { .. } if mp2 => token.cancel(),
@@ -253,7 +253,7 @@ fn cancellation_after_final_stage_does_not_undo_completion() {
 
 #[test]
 fn supplied_eri_respects_context_cancellation() {
-    use rustiq_core::{calculation::CalculationError, cancellation::CancellationToken};
+    use rustiq_core::{calculation::CalculationError, cancellation::CancellationTokenSource};
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -262,17 +262,17 @@ fn supplied_eri_respects_context_cancellation() {
         .unwrap();
     let hf = prepared.run_hf().unwrap();
     let eri = hf.ao_eri().clone();
-    let token = CancellationToken::new();
+    let token = CancellationTokenSource::new();
     token.cancel();
     let error = prepared
         .execute_with_eri_and_context(
             eri.clone(),
-            ExecutionContext::builder().with_token(&token).build(),
+            ExecutionContext::builder().with_token(token.token()).build(),
         )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     let error = prepared
-        .run_hf_with_eri_and_context(eri, ExecutionContext::builder().with_token(&token).build())
+        .run_hf_with_eri_and_context(eri, ExecutionContext::builder().with_token(token.token()).build())
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
 }
@@ -281,22 +281,22 @@ fn supplied_eri_respects_context_cancellation() {
 fn execution_context_builder_supports_independent_optional_controls() {
     use rustiq_core::{
         calculation::{CalculationEvent, ExecutionContextBuilder},
-        cancellation::CancellationToken,
+        cancellation::CancellationTokenSource,
     };
 
-    let token = CancellationToken::new();
+    let token = CancellationTokenSource::new();
 
     let mut default_context = ExecutionContextBuilder::new().build();
     assert!(!default_context.split().0.is_cancelled());
 
-    let mut token_only = ExecutionContext::builder().with_token(&token).build();
+    let mut token_only = ExecutionContext::builder().with_token(token.token()).build();
     let token_only_ref = token_only.split().0;
     assert!(!token_only_ref.is_cancelled());
 
     let mut events = 0;
     let mut context = ExecutionContext::builder()
         .with_event(|_: CalculationEvent<'_>| events += 1)
-        .with_token(&token)
+        .with_token(token.token())
         .build();
     let (shared_token, observer) = context.split();
     assert!(!shared_token.is_cancelled());
@@ -319,16 +319,16 @@ fn execution_context_builder_supports_independent_optional_controls() {
 #[test]
 fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
     use rustiq_core::prelude::{
-        AnyHfSolution, CalculationEvent, CancellationToken, Mp2Calculation,
+        AnyHfSolution, CalculationEvent, CancellationTokenSource, Mp2Calculation,
     };
 
     fn check_mp2(solution: &impl Mp2Calculation) {
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let error = solution
             .mp2_with_context(
                 Mp2Config::default(),
                 ExecutionContext::builder()
-                    .with_token(&token)
+                    .with_token(token.token())
                     .with_event(|event| match event {
                         CalculationEvent::Mp2Planned(_) => token.cancel(),
                         _ => panic!("unexpected event: {event:?}"),
@@ -341,13 +341,13 @@ fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
         assert!(cause.is_cancelled());
         assert!(hf.unwrap().as_converged().is_some());
 
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let mut completed = 0;
         solution
             .mp2_with_context(
                 Mp2Config::default(),
                 ExecutionContext::builder()
-                    .with_token(&token)
+                    .with_token(token.token())
                     .with_event(|event| match event {
                         CalculationEvent::Mp2Planned(_) => {}
                         CalculationEvent::Mp2Completed { .. } => {

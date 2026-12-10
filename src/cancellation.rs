@@ -1,6 +1,6 @@
-use rustiq_core::{calculation::CalculationError, cancellation::CancellationToken};
+use rustiq_core::{calculation::CalculationError, cancellation::CancellationTokenSource};
 
-pub(crate) static TOKEN: CancellationToken = CancellationToken::new();
+pub(crate) static TOKEN_SOURCE: CancellationTokenSource = CancellationTokenSource::new();
 
 #[allow(
     clippy::exit,
@@ -8,10 +8,10 @@ pub(crate) static TOKEN: CancellationToken = CancellationToken::new();
 )]
 pub(crate) fn install() -> miette::Result<()> {
     ctrlc::set_handler(|| {
-        if TOKEN.is_cancelled() {
+        if TOKEN_SOURCE.is_cancelled() {
             std::process::exit(130);
         }
-        TOKEN.cancel();
+        TOKEN_SOURCE.cancel();
         drop(
             std::thread::Builder::new()
                 .name("cancellation-notice".into())
@@ -22,5 +22,5 @@ pub(crate) fn install() -> miette::Result<()> {
 }
 
 pub(crate) fn check() -> Result<(), CalculationError> {
-    Ok(TOKEN.check()?)
+    Ok(TOKEN_SOURCE.check()?)
 }

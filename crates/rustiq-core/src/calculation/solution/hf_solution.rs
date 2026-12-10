@@ -234,7 +234,7 @@ impl HfSolution<Restricted, Converged> {
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let orbitals = self.as_scf();
         let correlation = mp2::correlation_energy_with_memory_cancellable(
@@ -287,7 +287,7 @@ impl HfSolution<Unrestricted, Converged> {
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let orbitals = self.as_scf();
         let spin = |coefficients, energies, occupied| Mp2SpinInput {
@@ -369,7 +369,7 @@ fn finish_mp2(
     electronic_energy: f64,
     config: Mp2Config,
     correlation: Result<f64, mp2::Mp2Error>,
-    token: crate::cancellation::CancellationRef<'_>,
+    token: crate::cancellation::CancellationToken<'_>,
     on_error: impl FnOnce(CalculationError) -> CalculationExecutionError,
 ) -> Result<Mp2Result, CalculationExecutionError> {
     let correlation_energy = match correlation {

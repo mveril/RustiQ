@@ -483,7 +483,7 @@ impl RunCommand {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
             let context = ExecutionContext::builder()
-                .with_token(&crate::cancellation::TOKEN)
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
                 .with_event(|event| {
                     collector.on_event(&event);
                     reporter.on_event(event);
@@ -565,10 +565,10 @@ impl RunCommand {
         I: IntoIterator<Item = Item>,
         Item: Executable<Output = CalculationSummary, Error = CalculationExecutionError>,
     {
-        let campaign = batch_orchestration::execute_batch(tasks, &crate::cancellation::TOKEN)
+        let campaign = batch_orchestration::execute_batch(tasks, crate::cancellation::TOKEN_SOURCE.token())
             .map_err(CalculationExecutionError::into_report)?;
         let summary = campaign.summary();
-        let publication = if summary.failed == 0 || crate::cancellation::TOKEN.is_cancelled() {
+        let publication = if summary.failed == 0 || crate::cancellation::TOKEN_SOURCE.is_cancelled() {
             artifacts.map_or(Ok(()), ArtifactSession::publish)
         } else {
             Ok(())
@@ -727,7 +727,7 @@ impl RunCommand {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
             let context = ExecutionContext::builder()
-                .with_token(&crate::cancellation::TOKEN)
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
                 .with_event(|event| {
                     reporter.on_event(event);
                 })
@@ -785,7 +785,7 @@ impl RunCommand {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
             let context = ExecutionContext::builder()
-                .with_token(&crate::cancellation::TOKEN)
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
                 .with_event(|event| {
                     collector.on_event(&event);
                     if let Some(report) = &mut artifact_report {

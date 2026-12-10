@@ -259,7 +259,7 @@ impl IndexMut<(usize, usize, usize, usize)> for CompactEri {
 mod tests {
     #[test]
     fn cancellation_from_a_parallel_batch_discards_partial_storage() {
-        let token = crate::cancellation::CancellationToken::new();
+        let token = crate::cancellation::CancellationTokenSource::new();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(2)
             .build()

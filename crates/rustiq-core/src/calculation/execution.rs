@@ -5,7 +5,7 @@ use super::{CalculationExecutionError, HfOutcome, ScfSetupStep};
 use crate::{
     basis::Basis,
     calculation::{ScfIteration, ScfResult},
-    cancellation::CancellationRef,
+    cancellation::CancellationToken,
     config::{HfConfig, ResolvedHfMethod},
     mp2::Mp2Result,
 };
@@ -113,7 +113,7 @@ pub enum CalculationEvent<'a> {
 /// observer, or both.
 #[must_use]
 pub struct ExecutionContext<'a, O = fn(CalculationEvent<'_>)> {
-    token: CancellationRef<'a>,
+    token: CancellationToken<'a>,
     observer: O,
 }
 
@@ -132,7 +132,7 @@ impl Default for ExecutionContext<'_> {
 
 impl<'a, O> ExecutionContext<'a, O> {
     /// Returns the cancellation selection and borrows the observer.
-    pub fn split(&mut self) -> (CancellationRef<'a>, &mut O) {
+    pub fn split(&mut self) -> (CancellationToken<'a>, &mut O) {
         (self.token, &mut self.observer)
     }
 }
@@ -146,15 +146,15 @@ impl<'a, O> ExecutionContext<'a, O> {
 /// ```
 /// use rustiq_core::prelude::*;
 ///
-/// let token = CancellationToken::new();
+/// let token = CancellationTokenSource::new();
 /// let context = ExecutionContext::builder()
-///     .with_token(&token)
+///     .with_token(token.token())
 ///     .with_event(|event| println!("{event:?}"))
 ///     .build();
 /// ```
 #[must_use]
 pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
-    token: CancellationRef<'a>,
+    token: CancellationToken<'a>,
     observer: O,
 }
 
@@ -162,7 +162,7 @@ impl ExecutionContextBuilder<'_> {
     /// Creates a builder with no external token or event observer.
     pub fn new() -> Self {
         Self {
-            token: CancellationRef::default(),
+            token: CancellationToken::default(),
             observer: |_| {},
         }
     }
@@ -178,10 +178,10 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
     /// Selects a shared cancellation token or a non-cancellable token.
     pub fn with_token<'b>(
         self,
-        token: impl Into<CancellationRef<'b>>,
+        token: CancellationToken<'b>,
     ) -> ExecutionContextBuilder<'b, O> {
         ExecutionContextBuilder {
-            token: token.into(),
+            token,
             observer: self.observer,
         }
     }
@@ -245,20 +245,17 @@ pub trait CalculationExecution {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cancellation::{CancellationKind, CancellationToken};
+    use crate::cancellation::{CancellationKind, CancellationTokenSource};
 
     #[test]
     fn default_context_is_non_cancellable_and_explicit_token_is_shared() {
         let mut default = ExecutionContext::default();
         let (token, _) = default.split();
-        assert!(matches!(
-            token.kind(),
-            CancellationKind::Never(_)
-        ));
+        assert!(matches!(token.kind(), CancellationKind::Never(_)));
         assert_eq!(token.check(), Ok(()));
 
-        let supplied = CancellationToken::new();
-        let mut context = ExecutionContext::builder().with_token(&supplied).build();
+        let supplied = CancellationTokenSource::new();
+        let mut context = ExecutionContext::builder().with_token(supplied.token()).build();
         let (token, _) = context.split();
         let CancellationKind::Cancellable(borrowed) = token.kind() else {
             panic!("expected cancellable token")
@@ -269,28 +266,22 @@ mod tests {
     }
 
     #[test]
-    #[allow(
-        clippy::needless_borrows_for_generic_args,
-        reason = "Verify the borrowed token API"
-    )]
-    fn contexts_accept_and_forward_both_never_forms_and_borrowed_tokens() {
+    fn contexts_accept_and_forward_never_and_cancellable_tokens() {
         use crate::cancellation::NeverCancellationToken;
         let never = NeverCancellationToken;
-        let mut borrowed_never = ExecutionContext::builder().with_token(&never).build();
-        assert!(matches!(
-            borrowed_never.split().0.kind(),
-            CancellationKind::Never(_)
-        ));
-        let mut owned_never = ExecutionContext::builder().with_token(never).build();
-        assert!(matches!(owned_never.split().0.kind(), CancellationKind::Never(_)));
-        for token in [CancellationRef::from(never), CancellationRef::from(&never)] {
+        for token in [
+            CancellationToken::never(),
+            CancellationToken::default(),
+            CancellationToken::from(never),
+            CancellationToken::from(&never),
+        ] {
             let mut first = ExecutionContext::builder().with_token(token).build();
             let (forwarded, _) = first.split();
             let mut second = ExecutionContext::builder().with_token(forwarded).build();
             assert!(matches!(second.split().0.kind(), CancellationKind::Never(_)));
         }
-        let token = CancellationToken::new();
-        let mut first = ExecutionContext::builder().with_token(&token).build();
+        let token = CancellationTokenSource::new();
+        let mut first = ExecutionContext::builder().with_token(token.token()).build();
         let (forwarded, _) = first.split();
         let mut second = ExecutionContext::builder().with_token(forwarded).build();
         let CancellationKind::Cancellable(borrowed) = second.split().0.kind() else {

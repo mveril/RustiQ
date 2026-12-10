@@ -61,15 +61,16 @@ imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
 
-Use `ExecutionContext::builder().with_token(&token).with_event(observer).build()` with
-`execute_with_context()` to share a `cancellation::CancellationToken` and observe
+Use `ExecutionContext::builder().with_token(source.token()).with_event(observer).build()`
+with `execute_with_context()` to share a read-only `CancellationToken` and observe
 progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
 path for the deprecated `execute_with_events()` convenience method. Without an
 explicit token, the context uses a non-cancellable token. `split()` returns a
-`CancellationRef` that can be forwarded to another context; to request cancellation,
-retain the original `CancellationToken`. The reference is opaque and can only be
-checked or forwarded. Provide a `CancellationToken` through `with_token()` when
-cancellation is required. A token starts
+`CancellationToken` that can be forwarded to another context; to request cancellation,
+retain the original `CancellationTokenSource`. The token is opaque and can only be
+checked or forwarded. The source/token separation is inspired by [.NET's cancellation API](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource).
+Use `CancellationToken::never()` or `CancellationToken::default()` for explicit
+non-cancellable execution. A source starts
 clear and can be cancelled once, including from another thread; use `Arc` when threads need
 independent ownership. Cancellation is cooperative: this entry point checks at
 stage boundaries, between SCF iterations and canonicalization updates, and
@@ -87,10 +88,10 @@ All three legacy observer entry points are deprecated since `0.1.0-beta.3`
 and are scheduled for removal in `0.1.0-beta.4`.
 
 ```rust,ignore
-let token = CancellationToken::new();
+let token = CancellationTokenSource::new();
 let result = calculation.execute_with_context(
     ExecutionContext::builder()
-        .with_token(&token)
+        .with_token(token.token())
         .with_event(|event| println!("{event:?}"))
         .build(),
 )?;

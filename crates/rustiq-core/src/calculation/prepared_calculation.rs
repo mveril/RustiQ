@@ -250,7 +250,7 @@ impl PreparedCalculation {
         &self,
         eri: Option<CompactEri>,
         events: impl FnMut(CalculationEvent<'_>),
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<HfOutcome, CalculationExecutionError> {
         token.check().map_err(CalculationError::from)?;
         let events = RefCell::new(events);
@@ -344,7 +344,7 @@ impl PreparedCalculation {
         &self,
         eri: Option<CompactEri>,
         mut events: impl FnMut(CalculationEvent<'_>),
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
         let hf = self.run_hf_from_eri(eri, &mut events, token)?;
         let mp2 = self

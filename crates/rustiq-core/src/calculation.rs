@@ -95,7 +95,7 @@ mod execution;
 mod prepared_calculation;
 mod request;
 use crate::basis::{Basis, BasisError};
-use crate::cancellation::CancellationRef;
+use crate::cancellation::CancellationToken;
 pub use crate::eri::EriError;
 use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
 pub use crate::mp2::Mp2Sector;
@@ -263,7 +263,7 @@ impl<'a> HfCalculation<'a> {
             None,
             progress,
             |_| {},
-            CancellationRef::default(),
+            CancellationToken::default(),
         )
     }
 
@@ -280,7 +280,7 @@ impl<'a> HfCalculation<'a> {
         supplied_eri: Option<crate::eri::CompactEri>,
         mut progress: impl FnMut(ScfSetupStep),
         mut cache_event: impl FnMut(EriCacheEvent),
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<Self, CalculationError> {
         let method = config.resolve_method(molecule)?;
         let required_occupied_orbitals = match method {
@@ -390,13 +390,13 @@ impl<'a> HfCalculation<'a> {
         &mut self,
         mut observer: impl FnMut(&ScfIteration),
     ) -> Result<ScfOutcome, CalculationError> {
-        self.run_with_iterations_cancellable(&mut observer, CancellationRef::default())
+        self.run_with_iterations_cancellable(&mut observer, CancellationToken::default())
     }
 
     pub(crate) fn run_with_iterations_cancellable(
         &mut self,
         mut observer: impl FnMut(&ScfIteration),
-        token: CancellationRef<'_>,
+        token: CancellationToken<'_>,
     ) -> Result<ScfOutcome, CalculationError> {
         self.result = None;
         let result = match &mut self.state {

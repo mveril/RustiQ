@@ -15,8 +15,10 @@ fn explicit_import_exposes_infallible_zero_sized_token() {
 
 #[test]
 fn prelude_supports_cancellation() {
-    let token = CancellationToken::new();
-    let mut context = ExecutionContext::builder().with_token(&token).build();
+    assert_eq!(CancellationToken::never().check(), Ok(()));
+    assert_eq!(CancellationToken::default().check(), Ok(()));
+    let token = CancellationTokenSource::new();
+    let mut context = ExecutionContext::builder().with_token(token.token()).build();
     let reference = context.split().0;
     assert_eq!(reference.check(), Ok(()));
     token.cancel();

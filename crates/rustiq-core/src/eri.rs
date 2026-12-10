@@ -16,7 +16,7 @@ pub use compact::CompactEri;
 pub(crate) use compact::CompactEriBuildError;
 pub(crate) mod index;
 use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
-use crate::cancellation::{CancellationKind, CancellationRef};
+use crate::cancellation::{CancellationKind, CancellationToken};
 use crate::config::{validated::PositiveFiniteF64, DEFAULT_ERI_SCHWARZ_THRESHOLD};
 use crate::math_utils::boys::CachedBoysFunction;
 use index::PairIndex;
@@ -212,13 +212,13 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
 ) -> Result<CompactEri, EriError> {
-    electron_repulsion_ints_cancellable(basis, schwarz_threshold, CancellationRef::default())
+    electron_repulsion_ints_cancellable(basis, schwarz_threshold, CancellationToken::default())
 }
 
 pub(crate) fn electron_repulsion_ints_cancellable(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
-    token: CancellationRef<'_>,
+    token: CancellationToken<'_>,
 ) -> Result<CompactEri, EriError> {
     match token.kind() {
         CancellationKind::Never(token) => {
@@ -908,7 +908,7 @@ mod tests {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
         let basis = Basis::try_load(&basis_file, &geom).unwrap();
-        let token = crate::cancellation::CancellationToken::new();
+        let token = crate::cancellation::CancellationTokenSource::new();
         let pair_expansions = build_pair_expansions(&basis, &token).unwrap();
         let pair_bounds = build_pair_schwarz_bounds(&pair_expansions, &token).unwrap();
         let eri_tensor = electron_repulsion_ints(&basis).unwrap();

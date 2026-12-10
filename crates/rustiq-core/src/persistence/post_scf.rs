@@ -256,7 +256,7 @@ fn execute_mp2(
 mod tests {
     use super::*;
     use crate::{
-        calculation::CalculationBuilder, cancellation::CancellationToken, molecules::Geometry,
+        calculation::CalculationBuilder, cancellation::CancellationTokenSource, molecules::Geometry,
         test_utils::load_minimal_basis_file,
     };
     use crate::{
@@ -343,11 +343,11 @@ mod tests {
             session.run(&invalid_mp2),
             Err(PostScfError::Execution(PostScfMp2Error::Calculation(_)))
         ));
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let error = session
             .run_with_context(
                 &ScientificFailure,
-                ExecutionContext::builder().with_token(&token).build(),
+                ExecutionContext::builder().with_token(token.token()).build(),
             )
             .unwrap_err();
         assert!(token.is_cancelled());
@@ -357,12 +357,12 @@ mod tests {
             PostScfError::Execution(PostScfMp2Error::NonFiniteEnergy)
         ));
 
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let error = session
             .run_with_context(
                 &Mp2Config::default(),
                 ExecutionContext::builder()
-                    .with_token(&token)
+                    .with_token(token.token())
                     .with_event(|event| match event {
                         CalculationEvent::Mp2Planned(_) => token.cancel(),
                         _ => panic!("unexpected event: {event:?}"),
@@ -372,13 +372,13 @@ mod tests {
             .unwrap_err();
         assert!(error.is_cancelled());
 
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         let mut completed = 0;
         session
             .run_with_context(
                 &Mp2Config::default(),
                 ExecutionContext::builder()
-                    .with_token(&token)
+                    .with_token(token.token())
                     .with_event(|event| match event {
                         CalculationEvent::Mp2Planned(_) => {}
                         CalculationEvent::Mp2Completed { .. } => {
@@ -417,12 +417,12 @@ mod tests {
         assert!(session.reference.is_none());
 
         let config = Mp2Config::default();
-        let token = CancellationToken::new();
+        let token = CancellationTokenSource::new();
         token.cancel();
         assert!(matches!(
             session.run_with_context(
                 &config,
-                ExecutionContext::builder().with_token(&token).build(),
+                ExecutionContext::builder().with_token(token.token()).build(),
             ),
             Err(PostScfError::Cancelled(_))
         ));

@@ -493,7 +493,7 @@ impl Basis {
 
     pub(crate) fn overlap_ints_cancellable(
         &self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
         match token.kind() {
             crate::cancellation::CancellationKind::Never(never) => self
@@ -572,7 +572,7 @@ impl Basis {
 
     pub(crate) fn kinetic_ints_cancellable(
         &self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
         match token.kind() {
             crate::cancellation::CancellationKind::Never(never) => self

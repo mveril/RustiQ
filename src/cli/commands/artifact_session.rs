@@ -162,7 +162,7 @@ impl ArtifactSession {
         let Some(path) = &self.destination else {
             return Ok(());
         };
-        if self.snapshots.borrow().is_empty() && crate::cancellation::TOKEN.is_cancelled() {
+        if self.snapshots.borrow().is_empty() && crate::cancellation::TOKEN_SOURCE.is_cancelled() {
             return Ok(());
         }
         // Close the original archive before replacement, including on Windows.
