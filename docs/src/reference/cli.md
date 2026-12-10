@@ -328,7 +328,12 @@ manage entries from a run that used a custom cache root.
 During `rustiq run`, Ctrl+C requests an orderly stop. The current calculation
 stops at its next cancellation checkpoint and the run exits with status
 `130`. Completed calculations in a batch can still be reported and saved.
+Text batch summaries count acknowledged cancellations separately from failures.
+In JSON output, the interrupted entry has status `error` and diagnostic code
+`rustiq::calculation::cancelled`; entries not started are omitted.
 Press Ctrl+C again to exit immediately with status `130` and skip cleanup.
+An individual matrix operation or cache/archive I/O can finish before the next
+checkpoint, so the first interrupt does not guarantee an immediate exit.
 
 
 See [Error messages and exit codes](../user-guide/diagnostic-codes.md) for
