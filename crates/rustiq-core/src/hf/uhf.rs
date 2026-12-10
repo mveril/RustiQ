@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::{
     basis::gaussian::basis::Basis,
-    cancellation::CancellationRef,
+    cancellation::{CancellationKind, CancellationRef},
     config::DiisConfig,
     eri::{index::PairIndex, CompactEri, EriError},
     hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
@@ -473,11 +473,11 @@ impl<'a> UhfCalculation<'a> {
         &mut self,
         token: CancellationRef<'_>,
     ) -> Result<(), crate::cancellation::Cancelled> {
-        match token {
-            CancellationRef::Never(never) => self
+        match token.kind() {
+            CancellationKind::Never(never) => self
                 .update_residual_norm_and_next_fock_cancellable_checked(&never)
                 .map_err(Into::into),
-            CancellationRef::Cancellable(token) => {
+            CancellationKind::Cancellable(token) => {
                 self.update_residual_norm_and_next_fock_cancellable_checked(token)
             }
         }
@@ -514,11 +514,11 @@ impl<'a> UhfCalculation<'a> {
         density: &SpinMatrices,
         token: CancellationRef<'_>,
     ) -> Result<SpinMatrices, crate::cancellation::Cancelled> {
-        match token {
-            CancellationRef::Never(never) => self
+        match token.kind() {
+            CancellationKind::Never(never) => self
                 .build_fock_matrices_cancellable_checked(density, &never)
                 .map_err(Into::into),
-            CancellationRef::Cancellable(token) => {
+            CancellationKind::Cancellable(token) => {
                 self.build_fock_matrices_cancellable_checked(density, token)
             }
         }

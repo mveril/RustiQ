@@ -300,7 +300,8 @@ mod tests {
 
         fn executor(&self, _reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
             Some(|_, _, mut context| {
-                let crate::cancellation::CancellationRef::Cancellable(token) = context.split().0
+                let crate::cancellation::CancellationKind::Cancellable(token) =
+                    context.split().0.kind()
                 else {
                     panic!("expected cancellable token");
                 };

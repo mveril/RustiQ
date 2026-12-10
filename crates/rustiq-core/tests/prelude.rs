@@ -1,4 +1,4 @@
-use rustiq_core::calculation::Mp2Result;
+use rustiq_core::{calculation::Mp2Result, cancellation::NeverCancellationToken};
 use rustiq_core::prelude::*;
 
 fn run_mp2<S: Mp2Calculation>(solution: &S) -> Result<Mp2Result, CalculationExecutionError> {
@@ -6,11 +6,21 @@ fn run_mp2<S: Mp2Calculation>(solution: &S) -> Result<Mp2Result, CalculationExec
 }
 
 #[test]
-fn prelude_exposes_infallible_zero_sized_token() {
+fn explicit_import_exposes_infallible_zero_sized_token() {
     let token = NeverCancellationToken::new();
     let checked: Result<(), std::convert::Infallible> = token.check();
     assert_eq!(checked, Ok(()));
     assert_eq!(std::mem::size_of_val(&token), 0);
+}
+
+#[test]
+fn prelude_supports_cancellation() {
+    let token = CancellationToken::new();
+    let mut context = ExecutionContext::builder().with_token(&token).build();
+    let reference = context.split().0;
+    assert_eq!(reference.check(), Ok(()));
+    token.cancel();
+    assert_eq!(reference.check(), Err(Cancelled));
 }
 
 #[test]

@@ -3,7 +3,7 @@ use nalgebra::{DMatrix, DMatrixView, DMatrixViewMut};
 use rayon::prelude::*;
 
 use super::{ensure_finite_value, validate_denominator, CompactEri, Mp2Error, Mp2SpinInput};
-use crate::cancellation::CancellationRef;
+use crate::cancellation::{CancellationKind, CancellationRef};
 
 /// Estimated matrix payloads, not a bound on process RSS or allocator overhead.
 #[derive(Debug, Clone, Copy)]
@@ -212,11 +212,11 @@ pub(super) fn energy_cancellable(
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: CancellationRef<'_>,
 ) -> Result<f64, Mp2Error> {
-    match token {
-        CancellationRef::Never(token) => {
+    match token.kind() {
+        CancellationKind::Never(token) => {
             energy_checked(left, right, eri, budget, sector, report, &token)
         }
-        CancellationRef::Cancellable(token) => {
+        CancellationKind::Cancellable(token) => {
             energy_checked(left, right, eri, budget, sector, report, token)
         }
     }

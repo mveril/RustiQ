@@ -495,11 +495,11 @@ impl Basis {
         &self,
         token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
-        match token {
-            crate::cancellation::CancellationRef::Never(never) => self
+        match token.kind() {
+            crate::cancellation::CancellationKind::Never(never) => self
                 .overlap_ints_cancellable_checked(&never)
                 .map_err(Into::into),
-            crate::cancellation::CancellationRef::Cancellable(token) => {
+            crate::cancellation::CancellationKind::Cancellable(token) => {
                 self.overlap_ints_cancellable_checked(token)
             }
         }
@@ -574,11 +574,11 @@ impl Basis {
         &self,
         token: crate::cancellation::CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
-        match token {
-            crate::cancellation::CancellationRef::Never(never) => self
+        match token.kind() {
+            crate::cancellation::CancellationKind::Never(never) => self
                 .kinetic_ints_cancellable_checked(&never)
                 .map_err(Into::into),
-            crate::cancellation::CancellationRef::Cancellable(token) => {
+            crate::cancellation::CancellationKind::Cancellable(token) => {
                 self.kinetic_ints_cancellable_checked(token)
             }
         }

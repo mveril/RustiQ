@@ -16,7 +16,7 @@ pub use compact::CompactEri;
 pub(crate) use compact::CompactEriBuildError;
 pub(crate) mod index;
 use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
-use crate::cancellation::CancellationRef;
+use crate::cancellation::{CancellationKind, CancellationRef};
 use crate::config::{validated::PositiveFiniteF64, DEFAULT_ERI_SCHWARZ_THRESHOLD};
 use crate::math_utils::boys::CachedBoysFunction;
 use index::PairIndex;
@@ -220,11 +220,11 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     schwarz_threshold: Option<PositiveFiniteF64>,
     token: CancellationRef<'_>,
 ) -> Result<CompactEri, EriError> {
-    match token {
-        CancellationRef::Never(token) => {
+    match token.kind() {
+        CancellationKind::Never(token) => {
             electron_repulsion_ints_checked(basis, schwarz_threshold, &token)
         }
-        CancellationRef::Cancellable(token) => {
+        CancellationKind::Cancellable(token) => {
             electron_repulsion_ints_checked(basis, schwarz_threshold, token)
         }
     }

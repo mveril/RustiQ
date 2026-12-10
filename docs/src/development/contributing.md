@@ -67,8 +67,9 @@ progress. `ExecutionContext::builder().with_event(observer).build()` is the migr
 path for the deprecated `execute_with_events()` convenience method. Without an
 explicit token, the context uses a non-cancellable token. `split()` returns a
 `CancellationRef` that can be forwarded to another context; to request cancellation,
-retain the original `CancellationToken` or match its `Cancellable` variant. Provide a
-`CancellationToken` through `with_token()` when cancellation is required. A token starts
+retain the original `CancellationToken`. The reference is opaque and can only be
+checked or forwarded. Provide a `CancellationToken` through `with_token()` when
+cancellation is required. A token starts
 clear and can be cancelled once, including from another thread; use `Arc` when threads need
 independent ownership. Cancellation is cooperative: this entry point checks at
 stage boundaries, between SCF iterations and canonicalization updates, and

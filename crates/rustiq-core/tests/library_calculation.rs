@@ -285,17 +285,13 @@ fn execution_context_builder_supports_independent_optional_controls() {
     };
 
     let token = CancellationToken::new();
-    token.cancel();
 
     let mut default_context = ExecutionContextBuilder::new().build();
     assert!(!default_context.split().0.is_cancelled());
 
     let mut token_only = ExecutionContext::builder().with_token(&token).build();
-    let rustiq_core::cancellation::CancellationRef::Cancellable(borrowed) = token_only.split().0
-    else {
-        panic!("expected cancellable token");
-    };
-    assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
+    let token_only_ref = token_only.split().0;
+    assert!(!token_only_ref.is_cancelled());
 
     let mut events = 0;
     let mut context = ExecutionContext::builder()
@@ -303,10 +299,10 @@ fn execution_context_builder_supports_independent_optional_controls() {
         .with_token(&token)
         .build();
     let (shared_token, observer) = context.split();
-    let rustiq_core::cancellation::CancellationRef::Cancellable(borrowed) = shared_token else {
-        panic!("expected cancellable token");
-    };
-    assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
+    assert!(!shared_token.is_cancelled());
+    token.cancel();
+    assert!(token_only_ref.is_cancelled());
+    assert!(shared_token.is_cancelled());
     observer(CalculationEvent::BasisStarted);
     assert_eq!(events, 1);
 

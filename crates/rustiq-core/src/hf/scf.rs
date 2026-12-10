@@ -5,7 +5,7 @@ use mendeleev::Element;
 use std::time::Instant;
 
 use crate::{
-    cancellation::CancellationRef,
+    cancellation::{CancellationKind, CancellationRef},
     config::{validated::DiisSize, DiisConfig},
     eri::{index::PairIndex, CompactEri, EriError},
     hf::numerical_error::{ensure_finite_values, NumericalError},
@@ -413,11 +413,11 @@ impl<'a> ScfCalculation<'a> {
         &mut self,
         token: CancellationRef<'_>,
     ) -> Result<(), crate::cancellation::Cancelled> {
-        match token {
-            CancellationRef::Never(never) => self
+        match token.kind() {
+            CancellationKind::Never(never) => self
                 .update_residual_norm_and_next_fock_cancellable_checked(&never)
                 .map_err(Into::into),
-            CancellationRef::Cancellable(token) => {
+            CancellationKind::Cancellable(token) => {
                 self.update_residual_norm_and_next_fock_cancellable_checked(token)
             }
         }
@@ -455,11 +455,11 @@ impl<'a> ScfCalculation<'a> {
         density_matrix: &DMatrix<f64>,
         token: CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
-        match token {
-            CancellationRef::Never(never) => self
+        match token.kind() {
+            CancellationKind::Never(never) => self
                 .build_fock_matrix_cancellable_checked(density_matrix, &never)
                 .map_err(Into::into),
-            CancellationRef::Cancellable(token) => {
+            CancellationKind::Cancellable(token) => {
                 self.build_fock_matrix_cancellable_checked(density_matrix, token)
             }
         }

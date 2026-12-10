@@ -70,9 +70,17 @@ pub struct CancellationToken {
     cancelled: AtomicBool,
 }
 
-/// A runtime-selected cancellation token.
+/// A read-only, runtime-selected cancellation token.
+///
+/// This handle can be checked or forwarded without granting the ability to
+/// request cancellation. Retain the original [`CancellationToken`] to cancel.
 #[derive(Debug, Clone, Copy)]
-pub enum CancellationRef<'a> {
+pub struct CancellationRef<'a> {
+    inner: CancellationKind<'a>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum CancellationKind<'a> {
     /// A shared cancellable token.
     Cancellable(&'a CancellationToken),
     /// A token that cannot be cancelled.
@@ -81,32 +89,41 @@ pub enum CancellationRef<'a> {
 
 impl Default for CancellationRef<'_> {
     fn default() -> Self {
-        Self::Never(NeverCancellationToken)
+        Self::from(NeverCancellationToken)
     }
 }
 
 impl<'a> From<&'a CancellationToken> for CancellationRef<'a> {
     fn from(token: &'a CancellationToken) -> Self {
-        Self::Cancellable(token)
+        Self {
+            inner: CancellationKind::Cancellable(token),
+        }
     }
 }
 impl From<NeverCancellationToken> for CancellationRef<'_> {
     fn from(token: NeverCancellationToken) -> Self {
-        Self::Never(token)
+        Self {
+            inner: CancellationKind::Never(token),
+        }
     }
 }
 impl From<&NeverCancellationToken> for CancellationRef<'_> {
     fn from(token: &NeverCancellationToken) -> Self {
-        Self::Never(*token)
+        Self::from(*token)
     }
 }
-impl CancellationRef<'_> {
+impl<'a> CancellationRef<'a> {
+    #[inline]
+    pub(crate) fn kind(self) -> CancellationKind<'a> {
+        self.inner
+    }
+
     /// Returns whether cancellation was requested.
     #[must_use]
     pub fn is_cancelled(self) -> bool {
-        match self {
-            Self::Cancellable(token) => token.is_cancelled(),
-            Self::Never(token) => token.is_cancelled(),
+        match self.inner {
+            CancellationKind::Cancellable(token) => token.is_cancelled(),
+            CancellationKind::Never(token) => token.is_cancelled(),
         }
     }
     /// Checks for a cancellation request.
@@ -114,9 +131,9 @@ impl CancellationRef<'_> {
     /// # Errors
     /// Returns [`Cancelled`] if cancellation was requested.
     pub fn check(self) -> Result<(), Cancelled> {
-        match self {
-            Self::Cancellable(token) => token.check(),
-            Self::Never(token) => token.check().map_err(Into::into),
+        match self.inner {
+            CancellationKind::Cancellable(token) => token.check(),
+            CancellationKind::Never(token) => token.check().map_err(Into::into),
         }
     }
 }
@@ -180,22 +197,22 @@ mod tests {
     #[test]
     fn cancellation_refs_preserve_token_identity_and_never_variants() {
         assert!(matches!(
-            CancellationRef::default(),
-            CancellationRef::Never(_)
+            CancellationRef::default().kind(),
+            CancellationKind::Never(_)
         ));
         let token = CancellationToken::new();
         let reference = CancellationRef::from(&token);
-        let CancellationRef::Cancellable(borrowed) = reference else {
+        let CancellationKind::Cancellable(borrowed) = reference.kind() else {
             panic!("expected cancellable token")
         };
         assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
         assert!(matches!(
-            CancellationRef::from(NeverCancellationToken),
-            CancellationRef::Never(_)
+            CancellationRef::from(NeverCancellationToken).kind(),
+            CancellationKind::Never(_)
         ));
         assert!(matches!(
-            CancellationRef::from(&NeverCancellationToken),
-            CancellationRef::Never(_)
+            CancellationRef::from(&NeverCancellationToken).kind(),
+            CancellationKind::Never(_)
         ));
         token.cancel();
         assert!(reference.is_cancelled());

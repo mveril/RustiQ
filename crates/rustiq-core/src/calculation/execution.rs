@@ -245,22 +245,22 @@ pub trait CalculationExecution {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cancellation::CancellationToken;
+    use crate::cancellation::{CancellationKind, CancellationToken};
 
     #[test]
     fn default_context_is_non_cancellable_and_explicit_token_is_shared() {
         let mut default = ExecutionContext::default();
         let (token, _) = default.split();
         assert!(matches!(
-            token,
-            crate::cancellation::CancellationRef::Never(_)
+            token.kind(),
+            CancellationKind::Never(_)
         ));
         assert_eq!(token.check(), Ok(()));
 
         let supplied = CancellationToken::new();
         let mut context = ExecutionContext::builder().with_token(&supplied).build();
         let (token, _) = context.split();
-        let CancellationRef::Cancellable(borrowed) = token else {
+        let CancellationKind::Cancellable(borrowed) = token.kind() else {
             panic!("expected cancellable token")
         };
         assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&supplied)));
@@ -278,22 +278,22 @@ mod tests {
         let never = NeverCancellationToken;
         let mut borrowed_never = ExecutionContext::builder().with_token(&never).build();
         assert!(matches!(
-            borrowed_never.split().0,
-            CancellationRef::Never(_)
+            borrowed_never.split().0.kind(),
+            CancellationKind::Never(_)
         ));
         let mut owned_never = ExecutionContext::builder().with_token(never).build();
-        assert!(matches!(owned_never.split().0, CancellationRef::Never(_)));
+        assert!(matches!(owned_never.split().0.kind(), CancellationKind::Never(_)));
         for token in [CancellationRef::from(never), CancellationRef::from(&never)] {
             let mut first = ExecutionContext::builder().with_token(token).build();
             let (forwarded, _) = first.split();
             let mut second = ExecutionContext::builder().with_token(forwarded).build();
-            assert!(matches!(second.split().0, CancellationRef::Never(_)));
+            assert!(matches!(second.split().0.kind(), CancellationKind::Never(_)));
         }
         let token = CancellationToken::new();
         let mut first = ExecutionContext::builder().with_token(&token).build();
         let (forwarded, _) = first.split();
         let mut second = ExecutionContext::builder().with_token(forwarded).build();
-        let CancellationRef::Cancellable(borrowed) = second.split().0 else {
+        let CancellationKind::Cancellable(borrowed) = second.split().0.kind() else {
             panic!("expected cancellable token");
         };
         assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&token)));
