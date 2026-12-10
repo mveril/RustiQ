@@ -88,14 +88,35 @@ construct a context internally and are deprecated.
 All three legacy observer entry points are deprecated since `0.1.0-beta.3`
 and are scheduled for removal in `0.1.0-beta.4`.
 
-```rust,ignore
-let token = CancellationTokenSource::new();
-let result = calculation.execute_with_context(
-    ExecutionContext::builder()
-        .with_token(token.token())
-        .with_event(|event| println!("{event:?}"))
-        .build(),
-)?;
+Run the complete cancellation examples from the workspace root. They read the
+checked-in H2 geometry and STO-3G basis fixture, so no download is required:
+
+```sh
+cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
+cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
+```
+
+[The controller-thread example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs)
+passes a read-only token to execution and retains the source in a scoped
+controller thread. At the first SCF iteration, a channel handshake asks that
+thread to cancel and waits for acknowledgement. This makes the demonstration
+independent of machine speed. In an application, a UI action or another
+external request can trigger the controller instead. Expected output:
+
+```text
+Calculation cancelled by controller thread.
+```
+
+[The MP2 recovery example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs)
+requests cancellation in the MP2 planning callback, distinguishes cancellation
+from scientific errors, and recovers the completed HF through `into_parts()`.
+It then retries standalone MP2 using the retained orbitals and AO integrals.
+Cancellation sources cannot be reset; the retry uses a fresh source. Expected
+output:
+
+```text
+MP2 cancelled; completed HF retained.
+MP2 retry completed using retained HF.
 ```
 
 A cancellation request from a final stage completion callback does not undo
@@ -106,6 +127,10 @@ completion stops MP2 and retains the HF result. Standalone MP2 uses
 token and observer; MP2 emits its own planning and completion events, without
 re-emitting HF or whole-calculation completion. A pending cancellation request
 does not replace an already returned scientific error.
+Cancellation does not interrupt an individual matrix operation, archive
+restoration, or cache read/write already in progress. These operations can
+delay acknowledgement; a cache write may finish after a request. Cancellation
+does not impose a fixed maximum response time.
 
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and
