@@ -233,6 +233,17 @@ operator build. These boundaries accommodate requirements of future ROHF and
 molecular Kohn–Sham implementations. The implemented methods here are RHF and
 UHF.
 
+This model contract and iteration function are internal, not an external
+plugin interface. The scalar nonlinear-energy test exercises the driver but
+does not validate another molecular method. A production ROHF implementation
+still needs its own occupation and canonicalization validation; generalized
+HF needs spinor densities and operators, and its general complex form needs
+complex arithmetic. The current real-valued HF models provide neither.
+Kohn–Sham calculations would additionally need a
+validated exchange-correlation energy and potential, including appropriate
+integration machinery. None of these methods follows automatically from the
+shared iteration loop.
+
 UHF builds the alpha and beta Fock matrices in one pass over AO pairs. Each
 pair shares the Coulomb contribution from the total density and the integral
 loads, while retaining a separate exchange contribution for each spin density.
