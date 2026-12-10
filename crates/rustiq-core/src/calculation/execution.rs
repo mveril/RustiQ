@@ -176,10 +176,7 @@ impl Default for ExecutionContextBuilder<'_> {
 
 impl<'a, O> ExecutionContextBuilder<'a, O> {
     /// Selects a shared cancellation token or a non-cancellable token.
-    pub fn with_token<'b>(
-        self,
-        token: CancellationToken<'b>,
-    ) -> ExecutionContextBuilder<'b, O> {
+    pub fn with_token<'b>(self, token: CancellationToken<'b>) -> ExecutionContextBuilder<'b, O> {
         ExecutionContextBuilder {
             token,
             observer: self.observer,
@@ -255,7 +252,9 @@ mod tests {
         assert_eq!(token.check(), Ok(()));
 
         let supplied = CancellationTokenSource::new();
-        let mut context = ExecutionContext::builder().with_token(supplied.token()).build();
+        let mut context = ExecutionContext::builder()
+            .with_token(supplied.token())
+            .build();
         let (token, _) = context.split();
         let CancellationKind::Cancellable(borrowed) = token.kind() else {
             panic!("expected cancellable token")
@@ -278,10 +277,15 @@ mod tests {
             let mut first = ExecutionContext::builder().with_token(token).build();
             let (forwarded, _) = first.split();
             let mut second = ExecutionContext::builder().with_token(forwarded).build();
-            assert!(matches!(second.split().0.kind(), CancellationKind::Never(_)));
+            assert!(matches!(
+                second.split().0.kind(),
+                CancellationKind::Never(_)
+            ));
         }
         let token = CancellationTokenSource::new();
-        let mut first = ExecutionContext::builder().with_token(token.token()).build();
+        let mut first = ExecutionContext::builder()
+            .with_token(token.token())
+            .build();
         let (forwarded, _) = first.split();
         let mut second = ExecutionContext::builder().with_token(forwarded).build();
         let CancellationKind::Cancellable(borrowed) = second.split().0.kind() else {

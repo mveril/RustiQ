@@ -1,5 +1,5 @@
-use rustiq_core::{calculation::Mp2Result, cancellation::NeverCancellationToken};
 use rustiq_core::prelude::*;
+use rustiq_core::{calculation::Mp2Result, cancellation::NeverCancellationToken};
 
 fn run_mp2<S: Mp2Calculation>(solution: &S) -> Result<Mp2Result, CalculationExecutionError> {
     solution.mp2(Mp2Config::default())
@@ -18,7 +18,9 @@ fn prelude_supports_cancellation() {
     assert_eq!(CancellationToken::never().check(), Ok(()));
     assert_eq!(CancellationToken::default().check(), Ok(()));
     let token = CancellationTokenSource::new();
-    let mut context = ExecutionContext::builder().with_token(token.token()).build();
+    let mut context = ExecutionContext::builder()
+        .with_token(token.token())
+        .build();
     let reference = context.split().0;
     assert_eq!(reference.check(), Ok(()));
     token.cancel();

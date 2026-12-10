@@ -95,7 +95,11 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
             .unwrap();
         let token = CancellationTokenSource::new();
         let cancellable = calculation
-            .execute_with_context(ExecutionContext::builder().with_token(token.token()).build())
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .build(),
+            )
             .unwrap();
         assert_abs_diff_eq!(
             default.hf.summary().scf.electronic_energy,
@@ -267,14 +271,18 @@ fn supplied_eri_respects_context_cancellation() {
     let error = prepared
         .execute_with_eri_and_context(
             eri.clone(),
-            ExecutionContext::builder().with_token(token.token()).build(),
+            ExecutionContext::builder()
+                .with_token(token.token())
+                .build(),
         )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     let error = prepared
         .run_hf_with_eri_and_context(
             eri,
-            ExecutionContext::builder().with_token(token.token()).build(),
+            ExecutionContext::builder()
+                .with_token(token.token())
+                .build(),
         )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
@@ -292,7 +300,9 @@ fn execution_context_builder_supports_independent_optional_controls() {
     let mut default_context = ExecutionContextBuilder::new().build();
     assert!(!default_context.split().0.is_cancelled());
 
-    let mut token_only = ExecutionContext::builder().with_token(token.token()).build();
+    let mut token_only = ExecutionContext::builder()
+        .with_token(token.token())
+        .build();
     let token_only_ref = token_only.split().0;
     assert!(!token_only_ref.is_cancelled());
 

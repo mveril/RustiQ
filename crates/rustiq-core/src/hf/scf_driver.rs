@@ -245,7 +245,10 @@ mod tests {
         type Density = f64;
         type Error = Infallible;
 
-        fn initialize_operator(&mut self, _token: CancellationToken<'_>) -> Result<(), Self::Error> {
+        fn initialize_operator(
+            &mut self,
+            _token: CancellationToken<'_>,
+        ) -> Result<(), Self::Error> {
             Ok(())
         }
 

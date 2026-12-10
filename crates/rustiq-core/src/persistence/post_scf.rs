@@ -256,8 +256,8 @@ fn execute_mp2(
 mod tests {
     use super::*;
     use crate::{
-        calculation::CalculationBuilder, cancellation::CancellationTokenSource, molecules::Geometry,
-        test_utils::load_minimal_basis_file,
+        calculation::CalculationBuilder, cancellation::CancellationTokenSource,
+        molecules::Geometry, test_utils::load_minimal_basis_file,
     };
     use crate::{
         eri::CompactEri,
@@ -347,7 +347,9 @@ mod tests {
         let error = session
             .run_with_context(
                 &ScientificFailure,
-                ExecutionContext::builder().with_token(token.token()).build(),
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .build(),
             )
             .unwrap_err();
         assert!(token.is_cancelled());
@@ -422,7 +424,9 @@ mod tests {
         assert!(matches!(
             session.run_with_context(
                 &config,
-                ExecutionContext::builder().with_token(token.token()).build(),
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .build(),
             ),
             Err(PostScfError::Cancelled(_))
         ));
