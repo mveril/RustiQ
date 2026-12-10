@@ -176,7 +176,7 @@ impl Default for ExecutionContextBuilder<'_> {
 
 impl<'a, O> ExecutionContextBuilder<'a, O> {
     /// Selects a shared cancellation token or a non-cancellable token.
-    pub fn with_token<'b>(self, token: CancellationToken<'b>) -> ExecutionContextBuilder<'b, O> {
+    pub fn with_token(self, token: CancellationToken<'_>) -> ExecutionContextBuilder<'_, O> {
         ExecutionContextBuilder {
             token,
             observer: self.observer,
