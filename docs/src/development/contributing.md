@@ -73,7 +73,10 @@ checked or forwarded. The source/token separation is inspired by
 Use `CancellationToken::never()` or `CancellationToken::default()` for explicit
 non-cancellable execution. A source starts
 clear and can be cancelled once, including from another thread; use `Arc` when threads need
-independent ownership. Cancellation is cooperative: this entry point checks at
+independent ownership. `CancellationToken::can_be_cancelled()` is a `const`
+capability query: it is false for a non-cancellable token and remains true for
+a source-backed token even after cancellation. Use `is_cancelled()` to inspect
+the request state. Cancellation is cooperative: this entry point checks at
 stage boundaries, between SCF iterations and canonicalization updates, and
 within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
 individual integral batch or matrix operation can finish before the next

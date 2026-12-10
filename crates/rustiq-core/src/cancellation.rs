@@ -38,6 +38,12 @@ impl CancellationCheck for CancellationTokenSource {
 }
 
 impl NeverCancellationToken {
+    /// Returns false because this token cannot be cancelled.
+    #[must_use]
+    pub const fn can_be_cancelled(&self) -> bool {
+        false
+    }
+
     /// Creates a token that cannot be cancelled.
     #[must_use]
     pub const fn new() -> Self {
@@ -112,6 +118,26 @@ impl From<&NeverCancellationToken> for CancellationToken<'_> {
     }
 }
 impl<'a> CancellationToken<'a> {
+    /// Returns whether this token is linked to a cancellation source.
+    ///
+    /// This capability remains true after cancellation; use [`Self::is_cancelled`]
+    /// to inspect whether cancellation has actually been requested.
+    ///
+    /// ```
+    /// use rustiq_core::cancellation::{CancellationToken, CancellationTokenSource};
+    /// const NEVER_CAN_CANCEL: bool = CancellationToken::never().can_be_cancelled();
+    /// assert!(!NEVER_CAN_CANCEL);
+    /// let source = CancellationTokenSource::new();
+    /// assert!(source.token().can_be_cancelled());
+    /// source.cancel();
+    /// assert!(source.token().can_be_cancelled());
+    /// assert!(source.token().is_cancelled());
+    /// ```
+    #[must_use]
+    pub const fn can_be_cancelled(self) -> bool {
+        matches!(self.inner, CancellationKind::Cancellable(_))
+    }
+
     /// Creates a token that can never be cancelled.
     #[must_use]
     pub const fn never() -> Self {
@@ -200,6 +226,25 @@ impl From<Infallible> for Cancelled {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_capability_is_const_and_independent_of_request_state() {
+        static SOURCE: CancellationTokenSource = CancellationTokenSource::new();
+        const NEVER: bool = CancellationToken::never().can_be_cancelled();
+        const ZERO_SIZED_NEVER: bool = NeverCancellationToken::new().can_be_cancelled();
+        const CANCELLABLE: bool = SOURCE.token().can_be_cancelled();
+        assert_eq!((NEVER, ZERO_SIZED_NEVER, CANCELLABLE), (false, false, true));
+
+        let source = CancellationTokenSource::new();
+        let token = source.token();
+        assert!(token.can_be_cancelled());
+        assert!(!token.is_cancelled());
+        source.cancel();
+        assert!(token.can_be_cancelled());
+        assert!(token.is_cancelled());
+        assert!(!CancellationToken::default().can_be_cancelled());
+        assert!(!CancellationToken::from(NeverCancellationToken).can_be_cancelled());
+    }
 
     #[test]
     fn never_token_is_zero_sized_and_infallible() {
