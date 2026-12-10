@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::calculation::EriCacheEvent;
 use crate::{
     basis::gaussian::basis::Basis,
+    cancellation::CancellationToken,
     config::{
         validated::PositiveFiniteF64, IntegralConfig, OrthogonalizationConfig,
         DEFAULT_ERI_SCHWARZ_THRESHOLD,
@@ -73,6 +74,7 @@ pub(crate) fn prepare_scf_setup(
         None,
         progress,
         |_| {},
+        CancellationToken::default(),
     )
 }
 
@@ -90,6 +92,7 @@ pub(crate) fn prepare_configured_scf_setup(
     supplied_eri: Option<CompactEri>,
     progress: impl FnMut(ScfSetupStep),
     cache_event: impl FnMut(EriCacheEvent),
+    token: CancellationToken<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
@@ -104,6 +107,7 @@ pub(crate) fn prepare_configured_scf_setup(
         supplied_eri,
         progress,
         cache_event,
+        token,
     )
 }
 
@@ -121,23 +125,29 @@ fn prepare_scf_setup_with_thresholds(
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
     mut cache_event: impl FnMut(EriCacheEvent),
+    token: CancellationToken<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
     let builder = IntegralBuilder::new(molecule, basis, eri_schwarz_threshold, eri_cache);
 
     progress(ScfSetupStep::CoreHamiltonian);
+    token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
-    let (kinetic, nuclear_attraction) = builder.core_hamiltonian();
+    let (kinetic, nuclear_attraction) = builder
+        .core_hamiltonian(token)
+        .map_err(NumericalError::from)?;
     timings.core_hamiltonian = step_start.elapsed();
 
     progress(ScfSetupStep::OverlapMatrix);
+    token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
-    let overlap = builder.overlap();
+    let overlap = builder.overlap(token).map_err(NumericalError::from)?;
     timings.overlap = step_start.elapsed();
     crate::math_utils::debug_assert_is_symmetric!(&overlap, 1e-8);
 
     progress(ScfSetupStep::OverlapOrthogonalizer);
+    token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
     let orthogonalization_result =
         orthogonalizer(&overlap, "overlap", linear_dependency_threshold)?;
@@ -148,6 +158,7 @@ fn prepare_scf_setup_with_thresholds(
     progress(ScfSetupStep::OverlapOrthogonalized(orthogonalization));
 
     progress(ScfSetupStep::ElectronRepulsionIntegrals);
+    token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
     let (electron_repulsion, eri_cache_event) = match supplied_eri {
         Some(eri) => {
@@ -163,7 +174,7 @@ fn prepare_scf_setup_with_thresholds(
             }
             (eri, None)
         }
-        None => builder.electron_repulsion()?,
+        None => builder.electron_repulsion_cancellable(token)?,
     };
     if let Some(event) = eri_cache_event {
         cache_event(event);

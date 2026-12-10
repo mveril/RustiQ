@@ -6,15 +6,19 @@ use thiserror::Error;
 
 use super::{PortableError, RustiQData};
 use crate::{
-    calculation::{AnyHfSolution, CalculationError, Mp2Result},
+    calculation::{AnyHfSolution, CalculationError, CalculationEvent, ExecutionContext, Mp2Result},
+    cancellation::Cancelled,
     config::{Mp2Config, ResolvedHfMethod},
 };
 
 /// A selected execution function for a configured method and its typed reference.
+/// Executors check cancellation before committing success and report only relevant
+/// method events. A completion callback does not invalidate a committed result.
 pub type PostScfExecutor<M> =
     fn(
         &M,
         &<M as PostScfMethod>::Reference,
+        ExecutionContext<'_, &mut dyn FnMut(CalculationEvent<'_>)>,
     ) -> Result<<M as PostScfMethod>::Output, <M as PostScfMethod>::Error>;
 
 /// A configured method that consumes a converged SCF reference.
@@ -35,6 +39,12 @@ pub trait PostScfMethod {
     /// selected function with a converged reference matching that description.
     /// Return `None` for unsupported reference kinds.
     fn executor(&self, reference: Self::ReferenceKind) -> Option<PostScfExecutor<Self>>;
+
+    /// Extracts acknowledged cancellation from a method-specific error, if supported.
+    /// A pending request alone does not turn a scientific error into cancellation.
+    fn cancellation(_error: &Self::Error) -> Option<Cancelled> {
+        None
+    }
 }
 
 /// The reference types accepted by the archived HF session, expressed as a method bound.
@@ -55,12 +65,22 @@ impl<M> PostHfMethod for M where
 /// A prerequisite or execution failure for one post-SCF method.
 #[derive(Debug, Error)]
 pub enum PostScfError<E> {
+    #[error(transparent)]
+    Cancelled(#[from] Cancelled),
     #[error("unsupported archived HF reference: {0:?}")]
     UnsupportedReference(Option<ResolvedHfMethod>),
     #[error("could not restore the saved HF reference: {0}")]
     Restore(#[source] Arc<PortableError>),
     #[error(transparent)]
     Execution(E),
+}
+
+impl<E> PostScfError<E> {
+    /// Returns whether cooperative cancellation was acknowledged.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self, Self::Cancelled(_))
+    }
 }
 
 /// Runs methods on the converged HF reference stored in one archived entry.
@@ -91,16 +111,43 @@ impl<'a> PostScfSession<'a> {
         &mut self,
         method: &M,
     ) -> Result<M::Output, PostScfError<M::Error>> {
+        self.run_with_context(method, ExecutionContext::default())
+    }
+
+    /// Executes a method with runtime controls and method-specific progress events.
+    ///
+    /// # Errors
+    /// Returns an error for cancellation, an unsupported reference, failed
+    /// restoration, or failed method execution.
+    pub fn run_with_context<M: PostHfMethod>(
+        &mut self,
+        method: &M,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<M::Output, PostScfError<M::Error>> {
+        let (token, events) = context.split();
+        token.check()?;
         let archived_method = self.data.resolved_hf_method();
         let Some(execute) = archived_method.and_then(|kind| method.executor(kind)) else {
             return Err(PostScfError::UnsupportedReference(archived_method));
         };
         let reference = self
             .reference
-            .get_or_insert_with(|| self.data.restore().map_err(Arc::new))
+            .get_or_insert_with(|| self.data.restore().map_err(Arc::new));
+        let reference = reference
             .as_ref()
             .map_err(|error| PostScfError::Restore(Arc::clone(error)))?;
-        execute(method, reference).map_err(PostScfError::Execution)
+        token.check()?;
+        let context = ExecutionContext::builder()
+            .with_token(token)
+            .with_event(events as &mut dyn FnMut(CalculationEvent<'_>))
+            .build();
+        execute(method, reference, context).map_err(|error| {
+            if let Some(cancelled) = M::cancellation(&error) {
+                PostScfError::Cancelled(cancelled)
+            } else {
+                PostScfError::Execution(error)
+            }
+        })
     }
 }
 
@@ -149,15 +196,35 @@ impl PostScfMethod for Mp2Config {
             ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Some(execute_mp2),
         }
     }
+
+    fn cancellation(error: &Self::Error) -> Option<Cancelled> {
+        match error {
+            PostScfMp2Error::Calculation(CalculationError::Cancelled(cancelled)) => {
+                Some(*cancelled)
+            }
+            _ => None,
+        }
+    }
 }
 
 fn execute_mp2(
     config: &Mp2Config,
     reference: &AnyHfSolution,
+    mut context: ExecutionContext<'_, &mut dyn FnMut(CalculationEvent<'_>)>,
 ) -> Result<PostScfMp2Result, PostScfMp2Error> {
+    let (token, events) = context.split();
+    // Commit completion only after validating the archived method's output.
+    let mp2_context = ExecutionContext::builder()
+        .with_token(token)
+        .with_event(|event| {
+            if !matches!(event, CalculationEvent::Mp2Completed { .. }) {
+                events(event);
+            }
+        })
+        .build();
     let result = match reference {
-        AnyHfSolution::Restricted(hf) => hf.mp2(*config),
-        AnyHfSolution::Unrestricted(hf) => hf.mp2(*config),
+        AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, mp2_context),
+        AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, mp2_context),
     }
     .map_err(crate::calculation::CalculationExecutionError::into_cause)?;
     let nuclear_repulsion_energy = reference.summary().scf.nuclear_repulsion_energy;
@@ -172,6 +239,11 @@ fn execute_mp2(
     {
         return Err(PostScfMp2Error::NonFiniteEnergy);
     }
+    token.check().map_err(CalculationError::from)?;
+    events(CalculationEvent::Mp2Completed {
+        hf: reference.summary(),
+        result: &result,
+    });
     Ok(PostScfMp2Result {
         config: *config,
         reference: reference.method(),
@@ -184,7 +256,8 @@ fn execute_mp2(
 mod tests {
     use super::*;
     use crate::{
-        calculation::CalculationBuilder, molecules::Geometry, test_utils::load_minimal_basis_file,
+        calculation::CalculationBuilder, cancellation::CancellationTokenSource,
+        molecules::Geometry, test_utils::load_minimal_basis_file,
     };
     use crate::{
         eri::CompactEri,
@@ -213,7 +286,28 @@ mod tests {
         type Error = std::convert::Infallible;
 
         fn executor(&self, _reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
-            Some(|_, reference| Ok(reference.ao_eri().clone()))
+            Some(|_, reference, _| Ok(reference.ao_eri().clone()))
+        }
+    }
+
+    struct ScientificFailure;
+
+    impl PostScfMethod for ScientificFailure {
+        type ReferenceKind = ResolvedHfMethod;
+        type Reference = AnyHfSolution;
+        type Output = ();
+        type Error = PostScfMp2Error;
+
+        fn executor(&self, _reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
+            Some(|_, _, mut context| {
+                let crate::cancellation::CancellationKind::Cancellable(token) =
+                    context.split().0.kind()
+                else {
+                    panic!("expected cancellable token");
+                };
+                token.cancel();
+                Err(PostScfMp2Error::NonFiniteEnergy)
+            })
         }
     }
 
@@ -249,7 +343,56 @@ mod tests {
             session.run(&invalid_mp2),
             Err(PostScfError::Execution(PostScfMp2Error::Calculation(_)))
         ));
-        session.run(&Mp2Config::default()).unwrap();
+        let token = CancellationTokenSource::new();
+        let error = session
+            .run_with_context(
+                &ScientificFailure,
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .build(),
+            )
+            .unwrap_err();
+        assert!(token.is_cancelled());
+        assert!(!error.is_cancelled());
+        assert!(matches!(
+            error,
+            PostScfError::Execution(PostScfMp2Error::NonFiniteEnergy)
+        ));
+
+        let token = CancellationTokenSource::new();
+        let error = session
+            .run_with_context(
+                &Mp2Config::default(),
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .with_event(|event| match event {
+                        CalculationEvent::Mp2Planned(_) => token.cancel(),
+                        _ => panic!("unexpected event: {event:?}"),
+                    })
+                    .build(),
+            )
+            .unwrap_err();
+        assert!(error.is_cancelled());
+
+        let token = CancellationTokenSource::new();
+        let mut completed = 0;
+        session
+            .run_with_context(
+                &Mp2Config::default(),
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .with_event(|event| match event {
+                        CalculationEvent::Mp2Planned(_) => {}
+                        CalculationEvent::Mp2Completed { .. } => {
+                            completed += 1;
+                            token.cancel();
+                        }
+                        _ => panic!("unexpected event: {event:?}"),
+                    })
+                    .build(),
+            )
+            .unwrap();
+        assert_eq!(completed, 1);
         let second = session.run(&IntegralProbe).unwrap();
 
         // The probe keeps the shared allocation alive so a second restore
@@ -276,6 +419,18 @@ mod tests {
         assert!(session.reference.is_none());
 
         let config = Mp2Config::default();
+        let token = CancellationTokenSource::new();
+        token.cancel();
+        assert!(matches!(
+            session.run_with_context(
+                &config,
+                ExecutionContext::builder()
+                    .with_token(token.token())
+                    .build(),
+            ),
+            Err(PostScfError::Cancelled(_))
+        ));
+        assert!(session.reference.is_none());
         let Err(PostScfError::Restore(first)) = session.run(&config) else {
             panic!("expected missing HF data");
         };

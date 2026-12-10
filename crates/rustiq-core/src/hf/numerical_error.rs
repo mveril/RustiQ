@@ -7,6 +7,8 @@ use thiserror::Error;
 #[non_exhaustive]
 pub enum NumericalError {
     #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
+    #[error(transparent)]
     NuclearRepulsion(#[from] crate::molecules::NuclearRepulsionError),
     #[error("{matrix} matrix is not positive definite")]
     IndefiniteMatrix { matrix: &'static str },
@@ -52,6 +54,7 @@ impl ScfDriverError<NumericalError> {
             }
         };
         match self {
+            Self::Cancelled(error) => NumericalError::Cancelled(error),
             Self::Initialization(error)
             | Self::Step(error)
             | Self::Canonicalization(error)

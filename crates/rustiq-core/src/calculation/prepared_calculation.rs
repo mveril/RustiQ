@@ -1,6 +1,6 @@
 use super::{
     AnyHfSolution, CalculationError, CalculationEvent, CalculationExecution,
-    CalculationExecutionError, CalculationResult, HfCalculation, HfOutcome,
+    CalculationExecutionError, CalculationResult, ExecutionContext, HfCalculation, HfOutcome,
 };
 use crate::eri::CompactEri;
 use crate::hf::scf_result::ScfOutcome;
@@ -192,7 +192,7 @@ impl PreparedCalculation {
     ///
     /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
     pub fn run_hf(&self) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_with_events(|_| {})
+        self.run_hf_with_context(ExecutionContext::default())
     }
 
     /// Runs HF while reporting setup, iteration, and completion events.
@@ -200,11 +200,28 @@ impl PreparedCalculation {
     /// # Errors
     ///
     /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use run_hf_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn run_hf_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_from_eri(None, events)
+        self.run_hf_with_context(ExecutionContext::builder().with_event(events).build())
+    }
+
+    /// Runs HF with progress notifications and a cooperative cancellation flag.
+    ///
+    /// # Errors
+    /// Returns an error when setup or execution fails or cancellation is acknowledged.
+    pub fn run_hf_with_context(
+        &self,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<HfOutcome, CalculationExecutionError> {
+        let (token, events) = context.split();
+        self.run_hf_from_eri(None, events, token)
     }
 
     /// Runs HF with an owned AO ERI, bypassing integral computation and the ERI cache.
@@ -213,20 +230,36 @@ impl PreparedCalculation {
     ///
     /// Returns an error if the supplied ERI is incompatible or HF preparation or execution fails.
     pub fn run_hf_with_eri(&self, eri: CompactEri) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_from_eri(Some(eri), |_| {})
+        self.run_hf_with_eri_and_context(eri, ExecutionContext::default())
+    }
+
+    /// Runs HF with supplied AO ERIs and runtime controls.
+    ///
+    /// # Errors
+    /// Returns an error for incompatible ERIs, execution failure, or cancellation.
+    pub fn run_hf_with_eri_and_context(
+        &self,
+        eri: CompactEri,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<HfOutcome, CalculationExecutionError> {
+        let (token, events) = context.split();
+        self.run_hf_from_eri(Some(eri), events, token)
     }
 
     fn run_hf_from_eri(
         &self,
         eri: Option<CompactEri>,
         events: impl FnMut(CalculationEvent<'_>),
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<HfOutcome, CalculationExecutionError> {
+        token.check().map_err(CalculationError::from)?;
         let events = RefCell::new(events);
         let (config, method) = &self.hf;
         events.borrow_mut()(CalculationEvent::HfStarted {
             method: *method,
             config,
         });
+        token.check().map_err(CalculationError::from)?;
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
             (None, CalculationSource::Portable(reuse)) => {
@@ -238,6 +271,7 @@ impl PreparedCalculation {
             }
             (None, CalculationSource::Configuration) => None,
         };
+        token.check().map_err(CalculationError::from)?;
         let mut calculation = HfCalculation::new_with_progress_and_cache(
             &self.molecule,
             &self.basis,
@@ -251,10 +285,16 @@ impl PreparedCalculation {
             eri,
             |step| events.borrow_mut()(CalculationEvent::ScfSetup(step)),
             |event| events.borrow_mut()(CalculationEvent::EriCache(event)),
+            token,
         )?;
-        let outcome = calculation.run_with_iterations(|iteration| {
-            events.borrow_mut()(CalculationEvent::ScfIteration(iteration));
-        })?;
+        token.check().map_err(CalculationError::from)?;
+        let outcome = calculation.run_with_iterations_cancellable(
+            |iteration| {
+                events.borrow_mut()(CalculationEvent::ScfIteration(iteration));
+            },
+            token,
+        )?;
+        token.check().map_err(CalculationError::from)?;
         // Scientific execution remains available even for inputs outside portable V1.
         // Artifact conversion explicitly rejects a solution with no portable identity.
         let identity = crate::persistence::calculation::Snapshot::from_calculation(self)
@@ -268,6 +308,7 @@ impl PreparedCalculation {
                 HfOutcome::Unconverged(AnyHfSolution::from_state(scf, calculation.state, identity))
             }
         };
+        token.check().map_err(CalculationError::from)?;
         events.borrow_mut()(CalculationEvent::HfCompleted(&hf));
         Ok(hf)
     }
@@ -283,40 +324,54 @@ impl PreparedCalculation {
         &self,
         eri: CompactEri,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_from_eri(Some(eri), |_| {})
+        self.execute_with_eri_and_context(eri, ExecutionContext::default())
+    }
+
+    /// Executes HF and optional MP2 with supplied AO ERIs and runtime controls.
+    ///
+    /// # Errors
+    /// Returns an error for incompatible ERIs, execution failure, or cancellation.
+    pub fn execute_with_eri_and_context(
+        &self,
+        eri: CompactEri,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<CalculationResult, CalculationExecutionError> {
+        let (token, events) = context.split();
+        self.execute_from_eri(Some(eri), events, token)
     }
 
     fn execute_from_eri(
         &self,
         eri: Option<CompactEri>,
         mut events: impl FnMut(CalculationEvent<'_>),
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let hf = self.run_hf_from_eri(eri, &mut events)?;
+        let hf = self.run_hf_from_eri(eri, &mut events, token)?;
         let mp2 = self
             .mp2
             .as_ref()
             .map(|config| {
+                token
+                    .check()
+                    .map_err(|error| hf.clone().execution_error(error.into()))?;
                 let converged = hf.as_converged().ok_or_else(|| {
                     hf.clone()
                         .execution_error(CalculationError::HfNotConverged {
                             iterations: hf.summary().scf.iterations,
                         })
                 })?;
-                let result = match converged {
-                    AnyHfSolution::Restricted(hf) => hf.mp2_with_report(*config, &mut |plan| {
-                        events(CalculationEvent::Mp2Planned(plan));
-                    }),
-                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_report(*config, &mut |plan| {
-                        events(CalculationEvent::Mp2Planned(plan));
-                    }),
-                }?;
-                events(CalculationEvent::Mp2Completed {
-                    hf: hf.summary(),
-                    result: &result,
-                });
-                Ok::<_, CalculationExecutionError>(result)
+                let context = ExecutionContext::builder()
+                    .with_token(token)
+                    .with_event(&mut events)
+                    .build();
+                match converged {
+                    AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
+                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
+                }
             })
             .transpose()?;
+        // The last stage's completion event commits its result. Cancellation
+        // requested by that callback applies only to subsequent work.
         let result = CalculationResult { hf, mp2 };
         events(CalculationEvent::CalculationCompleted(&result));
         Ok(result)
@@ -324,10 +379,11 @@ impl PreparedCalculation {
 }
 
 impl CalculationExecution for PreparedCalculation {
-    fn execute_with_events(
+    fn execute_with_context(
         &self,
-        events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_from_eri(None, events)
+        let (token, events) = context.split();
+        self.execute_from_eri(None, events, token)
     }
 }

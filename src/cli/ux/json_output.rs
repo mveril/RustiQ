@@ -302,8 +302,8 @@ mod tests {
 
     use super::*;
     use rustiq_core::calculation::{
-        CalculationBuilder, CalculationExecution, OrthogonalizationInfo, ScfEnergyDetails,
-        ScfResult, ScfTimings,
+        CalculationBuilder, CalculationExecution, ExecutionContext, OrthogonalizationInfo,
+        ScfEnergyDetails, ScfResult, ScfTimings,
     };
 
     fn scf_result() -> ScfResult {
@@ -356,7 +356,11 @@ mod tests {
                 })
                 .with_mp2(mp2.then(Mp2Config::default));
             let result = calculation
-                .execute_with_events(|event| collector.on_event(&event))
+                .execute_with_context(
+                    ExecutionContext::builder()
+                        .with_event(|event| collector.on_event(&event))
+                        .build(),
+                )
                 .unwrap();
             assert_eq!(result.hf.is_converged(), max_iterations > 1);
             let hf = result.hf.summary();
@@ -468,7 +472,11 @@ mod tests {
         let mut collector =
             crate::cli::commands::calculation_result::CalculationSummaryCollector::default();
         CalculationBuilder::new(&geometry, &basis)
-            .execute_with_events(|event| collector.on_event(&event))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| collector.on_event(&event))
+                    .build(),
+            )
             .unwrap();
         let mut summary = collector.finish();
         summary.hf.scf = scf_result();

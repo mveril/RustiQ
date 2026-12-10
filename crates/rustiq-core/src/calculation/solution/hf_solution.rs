@@ -3,7 +3,10 @@ use super::{
     ScfSolution,
 };
 use crate::{
-    calculation::{CalculationError, HfCalculationResult, HfOutcome, ScfResult},
+    calculation::{
+        CalculationError, CalculationEvent, ExecutionContext, HfCalculationResult, HfOutcome,
+        ScfResult,
+    },
     config::Mp2Config,
     eri::CompactEri,
     hf::reference::{
@@ -215,13 +218,26 @@ impl HfSolution<Restricted, Converged> {
         Mp2Calculation::mp2(self, config)
     }
 
-    pub(in crate::calculation) fn mp2_with_report(
+    /// Evaluates MP2 with runtime controls and MP2 progress events.
+    ///
+    /// # Errors
+    /// Returns an error retaining HF if MP2 fails or is cancelled.
+    pub fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        Mp2Calculation::mp2_with_context(self, config, context)
+    }
+
+    fn mp2_with_report(
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let orbitals = self.as_scf();
-        let correlation = mp2::correlation_energy_with_memory(
+        let correlation = mp2::correlation_energy_with_memory_cancellable(
             &Mp2Input {
                 mo_coefficients: orbitals.mo_coefficients(),
                 orbital_energies: orbitals.orbital_energies(),
@@ -231,11 +247,13 @@ impl HfSolution<Restricted, Converged> {
             },
             config.memory_limit.value.resolve().as_u64(),
             report,
+            token,
         );
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,
             correlation,
+            token,
             |cause| {
                 let retained: AnyHfSolution = self.clone().into();
                 CalculationExecutionError::with_hf(cause, HfOutcome::from(retained))
@@ -253,10 +271,23 @@ impl HfSolution<Unrestricted, Converged> {
         Mp2Calculation::mp2(self, config)
     }
 
-    pub(in crate::calculation) fn mp2_with_report(
+    /// Evaluates MP2 with runtime controls and MP2 progress events.
+    ///
+    /// # Errors
+    /// Returns an error retaining HF if MP2 fails or is cancelled.
+    pub fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        Mp2Calculation::mp2_with_context(self, config, context)
+    }
+
+    fn mp2_with_report(
         &self,
         config: Mp2Config,
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
+        token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let orbitals = self.as_scf();
         let spin = |coefficients, energies, occupied| Mp2SpinInput {
@@ -265,7 +296,7 @@ impl HfSolution<Unrestricted, Converged> {
             occupied_orbitals: occupied,
             frozen_orbitals: config.frozen_orbitals.value,
         };
-        let correlation = mp2::uhf_correlation_energy_with_memory(
+        let correlation = mp2::uhf_correlation_energy_with_memory_cancellable(
             spin(
                 &orbitals.mo_coefficients().alpha,
                 &orbitals.orbital_energies().alpha,
@@ -279,11 +310,13 @@ impl HfSolution<Unrestricted, Converged> {
             self.ao_eri(),
             config.memory_limit.value.resolve().as_u64(),
             report,
+            token,
         );
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,
             correlation,
+            token,
             |cause| {
                 let retained: AnyHfSolution = self.clone().into();
                 CalculationExecutionError::with_hf(cause, HfOutcome::from(retained))
@@ -293,14 +326,42 @@ impl HfSolution<Unrestricted, Converged> {
 }
 
 impl Mp2Calculation for HfSolution<Restricted, Converged> {
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {})
+    fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        let (token, events) = context.split();
+        let result = self.mp2_with_report(
+            config,
+            &mut |plan| events(CalculationEvent::Mp2Planned(plan)),
+            token,
+        )?;
+        events(CalculationEvent::Mp2Completed {
+            hf: self.summary(),
+            result: &result,
+        });
+        Ok(result)
     }
 }
 
 impl Mp2Calculation for HfSolution<Unrestricted, Converged> {
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
-        self.mp2_with_report(config, &mut |_| {})
+    fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        let (token, events) = context.split();
+        let result = self.mp2_with_report(
+            config,
+            &mut |plan| events(CalculationEvent::Mp2Planned(plan)),
+            token,
+        )?;
+        events(CalculationEvent::Mp2Completed {
+            hf: self.summary(),
+            result: &result,
+        });
+        Ok(result)
     }
 }
 
@@ -308,10 +369,12 @@ fn finish_mp2(
     electronic_energy: f64,
     config: Mp2Config,
     correlation: Result<f64, mp2::Mp2Error>,
+    token: crate::cancellation::CancellationToken<'_>,
     on_error: impl FnOnce(CalculationError) -> CalculationExecutionError,
 ) -> Result<Mp2Result, CalculationExecutionError> {
     let correlation_energy = match correlation {
         Ok(energy) => energy,
+        Err(mp2::Mp2Error::Cancelled(error)) => return Err(on_error(error.into())),
         Err(error) => {
             let span = match error {
                 mp2::Mp2Error::InvalidFrozenOrbitalCount { .. } => config.frozen_orbitals.span,
@@ -325,6 +388,7 @@ fn finish_mp2(
         }
     };
 
+    token.check().map_err(|error| on_error(error.into()))?;
     Ok(Mp2Result {
         correlation_energy,
         electronic_energy: electronic_energy + correlation_energy,

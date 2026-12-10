@@ -28,6 +28,7 @@ use rayon::prelude::*;
 use thiserror::Error;
 
 use crate::{
+    cancellation::CancellationToken,
     eri::CompactEri,
     hf::{
         numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
@@ -52,13 +53,22 @@ pub struct Mp2Input<'a> {
 ///
 /// ```
 /// use rustiq_core::{
-///     calculation::{CalculationExecutionError, Mp2Calculation, Mp2Result},
+///     calculation::{
+///         CalculationError, CalculationEvent, CalculationExecutionError, ExecutionContext,
+///         Mp2Calculation, Mp2Result,
+///     },
 ///     config::Mp2Config,
 /// };
 ///
 /// struct ExternalMp2;
 /// impl Mp2Calculation for ExternalMp2 {
-///     fn mp2(&self, _: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
+///     fn mp2_with_context(
+///         &self,
+///         _: Mp2Config,
+///         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+///     ) -> Result<Mp2Result, CalculationExecutionError> {
+///         let (token, _) = context.split();
+///         token.check().map_err(CalculationError::from)?;
 ///         Ok(Mp2Result {
 ///             correlation_energy: -0.01,
 ///             electronic_energy: -1.0,
@@ -78,6 +88,8 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
+    #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("MP2 energy denominator {denominator} Hartree is too close to zero (minimum magnitude: {threshold} Hartree)")]
     NearZeroDenominator { denominator: f64, threshold: f64 },
     #[error(
@@ -216,6 +228,16 @@ pub(crate) fn correlation_energy_with_memory(
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    correlation_energy_with_memory_cancellable(input, budget, report, CancellationToken::default())
+}
+
+pub(crate) fn correlation_energy_with_memory_cancellable(
+    input: &Mp2Input<'_>,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     let mo_coefficients = input.mo_coefficients;
     let orbital_energies = input.orbital_energies;
 
@@ -253,13 +275,14 @@ pub(crate) fn correlation_energy_with_memory(
         occupied_orbitals,
         frozen_orbitals,
     };
-    blocked::energy(
+    blocked::energy_cancellable(
         spin,
         spin,
         input.two_electron_integrals,
         budget,
         Mp2Sector::Rhf,
         report,
+        token,
     )
 }
 
@@ -306,6 +329,25 @@ pub(crate) fn uhf_correlation_energy_with_memory(
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    uhf_correlation_energy_with_memory_cancellable(
+        alpha,
+        beta,
+        two_electron_integrals,
+        budget,
+        report,
+        CancellationToken::default(),
+    )
+}
+
+pub(crate) fn uhf_correlation_energy_with_memory_cancellable(
+    alpha: Mp2SpinInput<'_>,
+    beta: Mp2SpinInput<'_>,
+    two_electron_integrals: &CompactEri,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     validate_spin_input(&alpha)?;
     validate_spin_input(&beta)?;
     if alpha.frozen_orbitals > alpha.occupied_orbitals
@@ -337,29 +379,32 @@ pub(crate) fn uhf_correlation_energy_with_memory(
         report(plan);
     };
 
-    let aa = blocked::energy(
+    let aa = blocked::energy_cancellable(
         alpha,
         alpha,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfAlphaAlpha,
         &mut dense_report,
+        token,
     )?;
-    let bb = blocked::energy(
+    let bb = blocked::energy_cancellable(
         beta,
         beta,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfBetaBeta,
         &mut dense_report,
+        token,
     )?;
-    let ab = blocked::energy(
+    let ab = blocked::energy_cancellable(
         alpha,
         beta,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfAlphaBeta,
         &mut dense_report,
+        token,
     )?;
     let result = aa + bb + ab;
     ensure_finite_value(result, "MP2 correlation energy")?;

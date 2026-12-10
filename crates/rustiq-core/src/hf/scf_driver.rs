@@ -1,4 +1,5 @@
 use super::{scf_iteration::ScfIteration, scf_result::ScfTermination};
+use crate::cancellation::CancellationToken;
 use thiserror::Error;
 
 /// Resolved iteration controls. Guess, orthogonalization and accelerator
@@ -28,20 +29,25 @@ pub(super) struct ScfIterationReport {
 
 /// Owns the scientific state and defines its effective operator, energy,
 /// residual, and occupation-aware orbital and density consistency.
+/// The driver passes the same cancellation token to each fallible operation
+/// so a model can stop expensive work before the operation returns.
 pub(super) trait MeanFieldModel {
     type Density;
     type Error: std::error::Error;
 
     /// Initializes the effective operator for the starting state.
-    fn initialize_operator(&mut self) -> Result<(), Self::Error>;
+    fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error>;
 
     /// Updates the physical state, including any model-specific acceleration.
-    fn step(&mut self) -> Result<ScfStep, Self::Error>;
+    fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, Self::Error>;
 
     /// Prepares canonical orbitals and occupations for the current physical
     /// operator and returns the density they imply. The physical density,
     /// operator, energy, and residual are unchanged by this verification.
-    fn canonical_density(&mut self) -> Result<Self::Density, Self::Error>;
+    fn canonical_density(
+        &mut self,
+        token: CancellationToken<'_>,
+    ) -> Result<Self::Density, Self::Error>;
 
     /// Measures the difference from the current physical density using the
     /// model's metric. The candidate must correspond to the prepared orbitals
@@ -51,13 +57,19 @@ pub(super) trait MeanFieldModel {
     /// Installs the candidate, rebuilds its physical operator, and evaluates
     /// that state. Reports whether its density still matches the orbitals
     /// and occupations after the update.
-    fn accept_density(&mut self, density: Self::Density) -> Result<ScfStep, Self::Error>;
+    fn accept_density(
+        &mut self,
+        density: Self::Density,
+        token: CancellationToken<'_>,
+    ) -> Result<ScfStep, Self::Error>;
 }
 
 /// Operation failures retain the model error. The remaining variants report
 /// invalid metrics or exhaustion of the shared finalization budget.
 #[derive(Debug, Error)]
 pub(super) enum ScfDriverError<E> {
+    #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("SCF initialization failed: {0}")]
     Initialization(#[source] E),
     #[error("SCF iteration failed: {0}")]
@@ -119,6 +131,15 @@ pub(super) fn run_iterations<M: MeanFieldModel>(
     controls: ScfControls,
     observer: &mut impl FnMut(&ScfIteration),
 ) -> Result<ScfIterationReport, ScfDriverError<M::Error>> {
+    run_iterations_cancellable(model, controls, observer, CancellationToken::default())
+}
+
+pub(super) fn run_iterations_cancellable<M: MeanFieldModel>(
+    model: &mut M,
+    controls: ScfControls,
+    observer: &mut impl FnMut(&ScfIteration),
+    token: CancellationToken<'_>,
+) -> Result<ScfIterationReport, ScfDriverError<M::Error>> {
     let mut report = ScfIterationReport {
         termination: ScfTermination::Unconverged,
         iterations: 0,
@@ -127,18 +148,22 @@ pub(super) fn run_iterations<M: MeanFieldModel>(
     };
     let mut previous_energy = 0.0;
 
+    token.check()?;
     for index in 0..controls.max_iterations {
+        token.check()?;
         report.iterations = index + 1;
         if index == 0 {
             model
-                .initialize_operator()
+                .initialize_operator(token)
                 .map_err(ScfDriverError::Initialization)?;
+            token.check()?;
         }
-        let step = model.step().map_err(ScfDriverError::Step)?;
+        let step = model.step(token).map_err(ScfDriverError::Step)?;
         let progress = step.progress(report.iterations, previous_energy)?;
         report.density_matches_orbitals = step.density_matches_orbitals;
         report.delta_energy = progress.delta_energy;
         observer(&progress);
+        token.check()?;
 
         if step.meets_tolerance(report.delta_energy, controls.convergence_threshold) {
             report.delta_energy = canonicalize(
@@ -148,6 +173,7 @@ pub(super) fn run_iterations<M: MeanFieldModel>(
                 report.delta_energy,
                 &mut report.iterations,
                 observer,
+                token,
             )?;
             // Canonicalization only succeeds with consistent final orbitals
             // and metrics from the current physical state.
@@ -167,12 +193,15 @@ pub(super) fn canonicalize<M: MeanFieldModel>(
     mut delta_energy: f64,
     iterations: &mut usize,
     observer: &mut impl FnMut(&ScfIteration),
+    token: CancellationToken<'_>,
 ) -> Result<f64, ScfDriverError<M::Error>> {
     previous.validate(delta_energy)?;
     loop {
+        token.check()?;
         let candidate = model
-            .canonical_density()
+            .canonical_density(token)
             .map_err(ScfDriverError::Canonicalization)?;
+        token.check()?;
         let density_change = model.density_change(&candidate);
         if !density_change.is_finite() || density_change < 0.0 {
             return Err(ScfDriverError::InvalidDensityChange {
@@ -193,7 +222,7 @@ pub(super) fn canonicalize<M: MeanFieldModel>(
             });
         }
         let step = model
-            .accept_density(candidate)
+            .accept_density(candidate, token)
             .map_err(ScfDriverError::DensityAcceptance)?;
         let progress = step.progress(*iterations + 1, previous.electronic_energy)?;
         *iterations = progress.iteration;
@@ -216,16 +245,19 @@ mod tests {
         type Density = f64;
         type Error = Infallible;
 
-        fn initialize_operator(&mut self) -> Result<(), Self::Error> {
+        fn initialize_operator(
+            &mut self,
+            _token: CancellationToken<'_>,
+        ) -> Result<(), Self::Error> {
             Ok(())
         }
 
-        fn step(&mut self) -> Result<ScfStep, Self::Error> {
-            let density = self.canonical_density()?;
-            self.accept_density(density)
+        fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, Self::Error> {
+            let density = self.canonical_density(token)?;
+            self.accept_density(density, token)
         }
 
-        fn canonical_density(&mut self) -> Result<f64, Self::Error> {
+        fn canonical_density(&mut self, _token: CancellationToken<'_>) -> Result<f64, Self::Error> {
             Ok(0.5 * self.0 + 0.25)
         }
 
@@ -233,7 +265,11 @@ mod tests {
             (candidate - self.0).abs()
         }
 
-        fn accept_density(&mut self, density: f64) -> Result<ScfStep, Self::Error> {
+        fn accept_density(
+            &mut self,
+            density: f64,
+            _token: CancellationToken<'_>,
+        ) -> Result<ScfStep, Self::Error> {
             self.0 = density;
             Ok(ScfStep {
                 electronic_energy: density.powi(3),
@@ -310,16 +346,19 @@ mod tests {
         type Density = f64;
         type Error = Failure;
 
-        fn initialize_operator(&mut self) -> Result<(), Failure> {
+        fn initialize_operator(&mut self, _token: CancellationToken<'_>) -> Result<(), Failure> {
             self.check(Failure::Initialization)
         }
 
-        fn step(&mut self) -> Result<ScfStep, Failure> {
+        fn step(&mut self, _token: CancellationToken<'_>) -> Result<ScfStep, Failure> {
             self.check(Failure::Step)?;
             Ok(self.updates.pop_front().unwrap())
         }
 
-        fn canonical_density(&mut self) -> Result<Self::Density, Failure> {
+        fn canonical_density(
+            &mut self,
+            _token: CancellationToken<'_>,
+        ) -> Result<Self::Density, Failure> {
             self.check(Failure::Canonicalization)?;
             Ok(self.density_changes.pop_front().unwrap())
         }
@@ -328,7 +367,11 @@ mod tests {
             *candidate
         }
 
-        fn accept_density(&mut self, _: Self::Density) -> Result<ScfStep, Failure> {
+        fn accept_density(
+            &mut self,
+            _: Self::Density,
+            _token: CancellationToken<'_>,
+        ) -> Result<ScfStep, Failure> {
             self.check(Failure::DensityAcceptance)?;
             Ok(self.updates.pop_front().unwrap())
         }

@@ -67,6 +67,8 @@ pub mod basis;
 #[deny(clippy::doc_markdown)]
 pub mod calculation;
 #[deny(clippy::doc_markdown)]
+pub mod cancellation;
+#[deny(clippy::doc_markdown)]
 pub mod config;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod eri;

@@ -16,6 +16,7 @@ pub use compact::CompactEri;
 pub(crate) use compact::CompactEriBuildError;
 pub(crate) mod index;
 use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
+use crate::cancellation::{CancellationKind, CancellationToken};
 use crate::config::{validated::PositiveFiniteF64, DEFAULT_ERI_SCHWARZ_THRESHOLD};
 use crate::math_utils::boys::CachedBoysFunction;
 use index::PairIndex;
@@ -177,6 +178,8 @@ pub fn compute_eri_primitive(
 #[derive(Debug, Error, PartialEq)]
 #[non_exhaustive]
 pub enum EriError {
+    #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("supplied AO ERI has {actual} values, expected {expected} for {basis_functions} basis functions")]
     InvalidValueCount {
         basis_functions: usize,
@@ -209,15 +212,36 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
 ) -> Result<CompactEri, EriError> {
+    electron_repulsion_ints_cancellable(basis, schwarz_threshold, CancellationToken::default())
+}
+
+pub(crate) fn electron_repulsion_ints_cancellable(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    token: CancellationToken<'_>,
+) -> Result<CompactEri, EriError> {
+    match token.kind() {
+        CancellationKind::Never(token) => {
+            electron_repulsion_ints_checked(basis, schwarz_threshold, &token)
+        }
+        CancellationKind::Cancellable(token) => {
+            electron_repulsion_ints_checked(basis, schwarz_threshold, token)
+        }
+    }
+}
+
+fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    token: &T,
+) -> Result<CompactEri, EriError> {
+    token.check_cancelled()?;
     let n = basis.nbasis();
-    let pair_expansions = build_pair_expansions(basis);
-    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions)?;
-    Ok(build_compact_eri(
-        n,
-        &pair_expansions,
-        &pair_bounds,
-        schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner),
-    ))
+    let pairs = build_pair_expansions(basis, token)?;
+    let bounds = build_pair_schwarz_bounds(&pairs, token)?;
+    let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
+    Ok(build_compact_eri(n, &pairs, &bounds, threshold, token)
+        .map_err(Into::<crate::cancellation::Cancelled>::into)?)
 }
 
 #[cfg(feature = "bench")]
@@ -297,29 +321,34 @@ pub fn electron_repulsion_ints_timed_with_observer(
     basis: &Basis,
     mut observer: impl FnMut(&'static str, Duration),
 ) -> Result<(CompactEri, EriTimingBreakdown), EriError> {
+    let token = crate::cancellation::NeverCancellationToken;
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
 
     let pair_expansions_start = Instant::now();
-    let pair_expansions = build_pair_expansions(basis);
+    let pair_expansions = build_pair_expansions(basis, &token)?;
     let pair_expansions_elapsed = pair_expansions_start.elapsed();
     observer("pair expansions", pair_expansions_elapsed);
 
     let schwarz_bounds_start = Instant::now();
-    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions)?;
+    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions, &token)?;
     let schwarz_bounds_elapsed = schwarz_bounds_start.elapsed();
     observer("schwarz bounds", schwarz_bounds_elapsed);
 
     let compact_fill_start = Instant::now();
-    let integrals = build_compact_eri(
+    let integrals = match build_compact_eri(
         n,
         &pair_expansions,
         &pair_bounds,
         PositiveFiniteF64::try_new(DEFAULT_ERI_SCHWARZ_THRESHOLD)
             .expect("default ERI Schwarz threshold is valid")
             .into_inner(),
-    );
+        &token,
+    ) {
+        Ok(value) => value,
+        Err(never) => match never {},
+    };
     let compact_fill_elapsed = compact_fill_start.elapsed();
     observer("compact fill", compact_fill_elapsed);
     let total_elapsed = total_start.elapsed();
@@ -338,28 +367,24 @@ pub fn electron_repulsion_ints_timed_with_observer(
     Ok((integrals, breakdown))
 }
 
-fn build_compact_eri(
+fn build_compact_eri<T: crate::cancellation::CancellationCheck>(
     basis_function_count: usize,
     pair_expansions: &[PairExpansion],
     pair_bounds: &[f64],
     schwarz_threshold: f64,
-) -> CompactEri {
-    let storage_len = CompactEri::storage_len(basis_function_count);
-    CompactEri::from_ordered_values_par_iter(
-        basis_function_count,
-        (0..storage_len).into_par_iter().map(|index| {
-            let (pair_pq, pair_rs) = PairIndex(index).indices();
-            let schwarz_bound = pair_bounds[pair_pq] * pair_bounds[pair_rs];
-            if schwarz_bound < schwarz_threshold {
-                0.0
-            } else if pair_pq == pair_rs {
-                schwarz_bound
-            } else {
-                compute_eri_pair(&pair_expansions[pair_pq], &pair_expansions[pair_rs])
-            }
-        }),
-    )
-    .expect("compact ERI iterator is constructed with exactly storage_len values")
+    token: &T,
+) -> Result<CompactEri, T::Error> {
+    CompactEri::from_cancellable_values(basis_function_count, token, |index| {
+        let (pq, rs) = PairIndex(index).indices();
+        let bound = pair_bounds[pq] * pair_bounds[rs];
+        if bound < schwarz_threshold {
+            0.0
+        } else if pq == rs {
+            bound
+        } else {
+            compute_eri_pair(&pair_expansions[pq], &pair_expansions[rs])
+        }
+    })
 }
 
 struct PairPrimitive {
@@ -372,16 +397,21 @@ struct PairPrimitive {
 
 type PairExpansion = Vec<PairPrimitive>;
 
-fn build_pair_expansions(basis: &Basis) -> Vec<PairExpansion> {
+fn build_pair_expansions<T: crate::cancellation::CancellationCheck>(
+    basis: &Basis,
+    token: &T,
+) -> Result<Vec<PairExpansion>, EriError> {
     let n = basis.nbasis();
     let n_pairs = n * (n + 1) / 2;
-    (0..n_pairs)
-        .into_par_iter()
-        .map(|pair_index| {
-            let (i, j) = PairIndex(pair_index).indices();
-            build_pair_expansion(basis, i, j)
-        })
-        .collect()
+    let expand = |pair_index| {
+        token.check_cancelled()?;
+        let (i, j) = PairIndex(pair_index).indices();
+        Ok(build_pair_expansion(basis, i, j))
+    };
+    if n_pairs <= 3 {
+        return (0..n_pairs).map(expand).collect();
+    }
+    (0..n_pairs).into_par_iter().map(expand).collect()
 }
 
 fn build_pair_expansion(basis: &Basis, i: usize, j: usize) -> PairExpansion {
@@ -430,15 +460,19 @@ fn build_pair_expansion(basis: &Basis, i: usize, j: usize) -> PairExpansion {
     expansion
 }
 
-fn build_pair_schwarz_bounds(pair_expansions: &[PairExpansion]) -> Result<Vec<f64>, EriError> {
-    pair_expansions
-        .par_iter()
-        .enumerate()
-        .map(|(pair_index, pair_expansion)| {
-            let raw = compute_eri_pair(pair_expansion, pair_expansion);
-            schwarz_bound_from_self_integral(pair_index, raw)
-        })
-        .collect()
+fn build_pair_schwarz_bounds<T: crate::cancellation::CancellationCheck>(
+    pair_expansions: &[PairExpansion],
+    token: &T,
+) -> Result<Vec<f64>, EriError> {
+    let bound = |(pair_index, pair_expansion): (usize, &PairExpansion)| {
+        token.check_cancelled()?;
+        let raw = compute_eri_pair(pair_expansion, pair_expansion);
+        schwarz_bound_from_self_integral(pair_index, raw)
+    };
+    if pair_expansions.len() <= 3 {
+        return pair_expansions.iter().enumerate().map(bound).collect();
+    }
+    pair_expansions.par_iter().enumerate().map(bound).collect()
 }
 
 fn schwarz_bound_from_self_integral(pair_index: usize, raw: f64) -> Result<f64, EriError> {
@@ -874,8 +908,9 @@ mod tests {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
         let basis = Basis::try_load(&basis_file, &geom).unwrap();
-        let pair_expansions = build_pair_expansions(&basis);
-        let pair_bounds = build_pair_schwarz_bounds(&pair_expansions).unwrap();
+        let token = crate::cancellation::CancellationTokenSource::new();
+        let pair_expansions = build_pair_expansions(&basis, &token).unwrap();
+        let pair_bounds = build_pair_schwarz_bounds(&pair_expansions, &token).unwrap();
         let eri_tensor = electron_repulsion_ints(&basis).unwrap();
 
         for mu in 0..basis.nbasis() {

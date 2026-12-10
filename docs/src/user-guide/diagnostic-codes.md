@@ -45,6 +45,7 @@ Write-Output "Exit code: $status"
 | `3` | No requested calculation succeeded because Hartree–Fock did not converge. | Review the [Hartree–Fock convergence guidance](hartree-fock.md). |
 | `4` | Some calculations or methods succeeded and others failed or did not converge. | Review the individual outcomes before using the results. |
 | `5` | Strict bundle verification skipped some artifacts and found no failures among those it checked. | Review the skipped entries before relying on the verification. |
+| `130` | Ctrl+C interrupted the run. | Check which calculations completed before the interruption. |
 
 See the [command-line reference](../reference/cli.md#exit-status-and-diagnostics)
 for the detailed rules for batches and bundle verification. Post-SCF campaigns
@@ -142,6 +143,7 @@ ask for help, include the code, the full message, and the command you ran.
 | `rustiq::run::incomplete_batch` | At least one calculation failed or did not converge. Inspect the per-calculation outcomes. |
 | `rustiq::run::report_write_failed` | RustiQ could not write calculation progress or a text report. Check the output destination or downstream pipe. |
 | `rustiq::run::failed` | Run orchestration or report output failed. Read the cause for the specific operation. |
+| `rustiq::calculation::cancelled` | Execution acknowledged a cancellation request. Completed stages or batch entries may still be available. |
 | `rustiq::calculation::basis` | The basis could not be applied to the geometry. Check element coverage and the reported basis data. |
 | `rustiq::calculation::molecule` | The molecular configuration is invalid. Check geometry, charge, and spin multiplicity. |
 | `rustiq::calculation::hf_method` | The requested HF reference could not be resolved for the molecule. Check the HF method and spin multiplicity. |

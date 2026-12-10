@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use super::{
     CalculationError, CalculationEvent, CalculationExecution, CalculationExecutionError,
-    CalculationRequest, CalculationResult, PreparedCalculation,
+    CalculationRequest, CalculationResult, ExecutionContext, PreparedCalculation,
 };
 
 /// Configure a calculation from explicitly loaded inputs.
@@ -181,7 +181,7 @@ impl CalculationBuilder<'_> {
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
     pub fn prepare(&self) -> Result<PreparedCalculation, CalculationError> {
-        self.prepare_with_events(|_| {})
+        self.prepare_with_context(ExecutionContext::default())
     }
 
     /// Prepares reusable scientific inputs while reporting setup events.
@@ -189,10 +189,28 @@ impl CalculationBuilder<'_> {
     /// # Errors
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use prepare_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn prepare_with_events(
         &self,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<PreparedCalculation, CalculationError> {
+        self.prepare_with_context(ExecutionContext::builder().with_event(events).build())
+    }
+
+    /// Prepares scientific inputs, checking for cancellation around basis construction.
+    ///
+    /// # Errors
+    /// Returns an error if preparation fails or cancellation is acknowledged.
+    pub fn prepare_with_context(
+        &self,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<PreparedCalculation, CalculationError> {
+        let (token, events) = context.split();
+        token.check()?;
         let request = self.normalized_request();
         let mut requested_geometry = self.geometry.clone();
         requested_geometry.comment.clear();
@@ -203,12 +221,14 @@ impl CalculationBuilder<'_> {
         resolve_random_seeds(&mut execution_hf);
         let hf = (execution_hf, method);
         events(CalculationEvent::BasisStarted);
+        token.check()?;
         let start = Instant::now();
         let basis = Basis::try_load(self.basis_file, &molecule)?;
         events(CalculationEvent::BasisReady {
             basis: &basis,
             elapsed: start.elapsed(),
         });
+        token.check()?;
         Ok(PreparedCalculation {
             request,
             molecule,
@@ -295,11 +315,22 @@ pub(super) fn normalized_hf_config(config: &HfConfig) -> HfConfig {
 }
 
 impl CalculationExecution for CalculationBuilder<'_> {
-    fn execute_with_events(
+    fn execute_with_context(
         &self,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.prepare_with_events(&mut events)?
-            .execute_with_events(events)
+        let (token, events) = context.split();
+        self.prepare_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(&mut *events)
+                .build(),
+        )?
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(events)
+                .build(),
+        )
     }
 }

@@ -7,7 +7,7 @@ use rustiq_core::{
     basis::BasisFile,
     calculation::{
         AnyHfSolution, CalculationBuilder, CalculationError, CalculationEvent,
-        CalculationExecution, CalculationExecutionError, HfOutcome, Mp2Result,
+        CalculationExecution, CalculationExecutionError, ExecutionContext, HfOutcome, Mp2Result,
     },
     config::{HfConfig, HfMethod, MoleculeConfig, Mp2Config, ResolvedHfMethod},
     molecules::{Geometry, Units},
@@ -40,14 +40,18 @@ fn solution(method: HfMethod, iterations: usize) -> HfOutcome {
     let mut mp2_events = 0;
     let mut calculation_events = 0;
     let hf = prepared
-        .run_hf_with_events(|event| {
-            if matches!(event, CalculationEvent::Mp2Completed { .. }) {
-                mp2_events += 1;
-            }
-            if matches!(event, CalculationEvent::CalculationCompleted(_)) {
-                calculation_events += 1;
-            }
-        })
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| {
+                    if matches!(event, CalculationEvent::Mp2Completed { .. }) {
+                        mp2_events += 1;
+                    }
+                    if matches!(event, CalculationEvent::CalculationCompleted(_)) {
+                        calculation_events += 1;
+                    }
+                })
+                .build(),
+        )
         .unwrap();
     assert_eq!(mp2_events, 0);
     assert_eq!(calculation_events, 0);

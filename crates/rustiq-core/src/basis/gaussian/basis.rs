@@ -485,6 +485,31 @@ impl Basis {
 
     #[must_use]
     pub fn overlap_ints(&self) -> DMatrix<f64> {
+        match self.overlap_ints_cancellable_checked(&crate::cancellation::NeverCancellationToken) {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
+    }
+
+    pub(crate) fn overlap_ints_cancellable(
+        &self,
+        token: crate::cancellation::CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationKind::Never(never) => self
+                .overlap_ints_cancellable_checked(&never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationKind::Cancellable(token) => {
+                self.overlap_ints_cancellable_checked(token)
+            }
+        }
+    }
+
+    pub(crate) fn overlap_ints_cancellable_checked<T: crate::cancellation::CancellationCheck>(
+        &self,
+        token: &T,
+    ) -> Result<DMatrix<f64>, T::Error> {
+        token.check()?;
         let n = self.angular_momenta.len();
         let mut result = DMatrix::<f64>::zeros(n, n);
 
@@ -496,6 +521,7 @@ impl Basis {
                 (j <= i).then_some((i, j))
             })
             .map(|(i, j)| {
+                token.check()?;
                 let shell_i = &self.shells[self.shell_ids[i]];
                 let origin_i = shell_i.origin;
                 let shell_j = &self.shells[self.shell_ids[j]];
@@ -522,9 +548,9 @@ impl Basis {
                     }
                 }
 
-                (i, j, s_ij)
+                Ok((i, j, s_ij))
             })
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, T::Error>>()?;
 
         for (i, j, s_ij) in values {
             result[(i, j)] = s_ij;
@@ -533,11 +559,36 @@ impl Basis {
             }
         }
 
-        result
+        Ok(result)
     }
 
     #[must_use]
     pub fn kinetic_ints(&self) -> DMatrix<f64> {
+        match self.kinetic_ints_cancellable_checked(&crate::cancellation::NeverCancellationToken) {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
+    }
+
+    pub(crate) fn kinetic_ints_cancellable(
+        &self,
+        token: crate::cancellation::CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationKind::Never(never) => self
+                .kinetic_ints_cancellable_checked(&never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationKind::Cancellable(token) => {
+                self.kinetic_ints_cancellable_checked(token)
+            }
+        }
+    }
+
+    pub(crate) fn kinetic_ints_cancellable_checked<T: crate::cancellation::CancellationCheck>(
+        &self,
+        token: &T,
+    ) -> Result<DMatrix<f64>, T::Error> {
+        token.check()?;
         let n: usize = self.angular_momenta.len();
         let mut result = DMatrix::<f64>::zeros(n, n);
 
@@ -549,6 +600,7 @@ impl Basis {
                 (j <= i).then_some((i, j))
             })
             .map(|(i, j)| {
+                token.check()?;
                 let shell_i = &self.shells[self.shell_ids[i]];
                 let origin_i = shell_i.origin;
                 let shell_j = &self.shells[self.shell_ids[j]];
@@ -575,9 +627,9 @@ impl Basis {
                     }
                 }
 
-                (i, j, t_ij)
+                Ok((i, j, t_ij))
             })
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, T::Error>>()?;
 
         for (i, j, t_ij) in values {
             result[(i, j)] = t_ij;
@@ -586,7 +638,7 @@ impl Basis {
             }
         }
 
-        result
+        Ok(result)
     }
 
     /// Returns the total number of basis functions.

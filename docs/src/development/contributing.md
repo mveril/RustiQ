@@ -56,10 +56,84 @@ of duplicating item-level documentation in the book.
 
 Use `rustiq_core::prelude::*` for direct calculations. It includes
 `CalculationExecution`, the trait providing `execute()` and
-`execute_with_events()` for builders and prepared calculations. With explicit
+`execute_with_context()` for builders and prepared calculations. With explicit
 imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
+
+Use `ExecutionContext::builder().with_token(source.token()).with_event(observer).build()`
+with `execute_with_context()` to share a read-only `CancellationToken` and observe
+progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
+path for the deprecated `execute_with_events()` convenience method. Without an
+explicit token, the context uses a non-cancellable token. `split()` returns a
+`CancellationToken` that can be forwarded to another context; to request cancellation,
+retain the original `CancellationTokenSource`. The token is opaque and can only be
+checked or forwarded. The source/token separation is inspired by
+[.NET's cancellation API](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource).
+Use `CancellationToken::never()` or `CancellationToken::default()` for explicit
+non-cancellable execution. A source starts
+clear and can be cancelled once, including from another thread; use `Arc` when threads need
+independent ownership. `CancellationToken::can_be_cancelled()` is a `const`
+capability query: it is false for a non-cancellable token and remains true for
+a source-backed token even after cancellation. Use `is_cancelled()` to inspect
+the request state. Cancellation is cooperative: this entry point checks at
+stage boundaries, between SCF iterations and canonicalization updates, and
+within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
+individual integral batch or matrix operation can finish before the next
+checkpoint. Acknowledgement returns `CalculationError::Cancelled` without
+a calculation completion event. Applications can inspect
+`CalculationExecutionError::is_cancelled()` to distinguish cancellation from
+scientific failures, and `into_parts()` to recover both the cause and any HF
+outcome. Use `prepare_with_context()` to share the same token
+with basis preparation, or `run_hf_with_context()` to run HF alone.
+The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
+construct a context internally and are deprecated.
+All three legacy observer entry points are deprecated since `0.1.0-beta.3`
+and are scheduled for removal in `0.1.0-beta.4`.
+
+Run the complete cancellation examples from the workspace root. They read the
+checked-in H2 geometry and STO-3G basis fixture, so no download is required:
+
+```sh
+cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
+cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
+```
+
+[The controller-thread example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs)
+passes a read-only token to execution and retains the source in a scoped
+controller thread. At the first SCF iteration, a channel handshake asks that
+thread to cancel and waits for acknowledgement. This makes the demonstration
+independent of machine speed. In an application, a UI action or another
+external request can trigger the controller instead. Expected output:
+
+```text
+Calculation cancelled by controller thread.
+```
+
+[The MP2 recovery example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs)
+requests cancellation in the MP2 planning callback, distinguishes cancellation
+from scientific errors, and recovers the completed HF through `into_parts()`.
+It then retries standalone MP2 using the retained orbitals and AO integrals.
+Cancellation sources cannot be reset; the retry uses a fresh source. Expected
+output:
+
+```text
+MP2 cancelled; completed HF retained.
+MP2 retry completed using retained HF.
+```
+
+A cancellation request from a final stage completion callback does not undo
+that completed calculation. If MP2 is still pending, cancellation after HF
+completion stops MP2 and retains the HF result. Standalone MP2 uses
+`mp2_with_context(config, context)` and archived post-SCF methods use
+`PostScfSession::run_with_context(method, context)`. Both support the same
+token and observer; MP2 emits its own planning and completion events, without
+re-emitting HF or whole-calculation completion. A pending cancellation request
+does not replace an already returned scientific error.
+Cancellation does not interrupt an individual matrix operation, archive
+restoration, or cache read/write already in progress. These operations can
+delay acknowledgement; a cache write may finish after a request. Cancellation
+does not impose a fixed maximum response time.
 
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and
