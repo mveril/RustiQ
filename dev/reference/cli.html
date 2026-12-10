@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-26c33abd.js";
+            window.path_to_searchindex_js = "../searchindex-afa38f7b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -480,6 +480,15 @@ in that result and fatal orchestration failures stop the campaign before renderi
 directory. Pass the same <code>--cache-dir</code> to <code>cache list</code> or <code>cache remove</code> to
 manage entries from a run that used a custom cache root.</p>
 <h3 id="exit-status-and-diagnostics"><a class="header" href="#exit-status-and-diagnostics">Exit status and diagnostics</a></h3>
+<p>During <code>rustiq run</code>, Ctrl+C requests an orderly stop. The current calculation
+stops at its next cancellation checkpoint and the run exits with status
+<code>130</code>. Completed calculations in a batch can still be reported and saved.
+Text batch summaries count acknowledged cancellations separately from failures.
+In JSON output, the interrupted entry has status <code>error</code> and diagnostic code
+<code>rustiq::calculation::cancelled</code>; entries not started are omitted.
+Press Ctrl+C again to exit immediately with status <code>130</code> and skip cleanup.
+An individual matrix operation or cache/archive I/O can finish before the next
+checkpoint, so the first interrupt does not guarantee an immediate exit.</p>
 <p>See <a href="../user-guide/diagnostic-codes.html">Error messages and exit codes</a> for
 troubleshooting steps and the diagnostic code catalog.</p>
 <p>Exit codes follow the Unix convention: nonzero means the command did not fully

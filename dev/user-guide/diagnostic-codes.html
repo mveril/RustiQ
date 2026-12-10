@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-26c33abd.js";
+            window.path_to_searchindex_js = "../searchindex-afa38f7b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -221,6 +221,7 @@ Write-Output "Exit code: $status"
 <tr><td><code>3</code></td><td>No requested calculation succeeded because Hartree–Fock did not converge.</td><td>Review the <a href="hartree-fock.html">Hartree–Fock convergence guidance</a>.</td></tr>
 <tr><td><code>4</code></td><td>Some calculations or methods succeeded and others failed or did not converge.</td><td>Review the individual outcomes before using the results.</td></tr>
 <tr><td><code>5</code></td><td>Strict bundle verification skipped some artifacts and found no failures among those it checked.</td><td>Review the skipped entries before relying on the verification.</td></tr>
+<tr><td><code>130</code></td><td>Ctrl+C interrupted the run.</td><td>Check which calculations completed before the interruption.</td></tr>
 </tbody>
 </table>
 </div>
@@ -332,6 +333,7 @@ ask for help, include the code, the full message, and the command you ran.</p>
 <tr><td><code>rustiq::run::incomplete_batch</code></td><td>At least one calculation failed or did not converge. Inspect the per-calculation outcomes.</td></tr>
 <tr><td><code>rustiq::run::report_write_failed</code></td><td>RustiQ could not write calculation progress or a text report. Check the output destination or downstream pipe.</td></tr>
 <tr><td><code>rustiq::run::failed</code></td><td>Run orchestration or report output failed. Read the cause for the specific operation.</td></tr>
+<tr><td><code>rustiq::calculation::cancelled</code></td><td>Execution acknowledged a cancellation request. Completed stages or batch entries may still be available.</td></tr>
 <tr><td><code>rustiq::calculation::basis</code></td><td>The basis could not be applied to the geometry. Check element coverage and the reported basis data.</td></tr>
 <tr><td><code>rustiq::calculation::molecule</code></td><td>The molecular configuration is invalid. Check geometry, charge, and spin multiplicity.</td></tr>
 <tr><td><code>rustiq::calculation::hf_method</code></td><td>The requested HF reference could not be resolved for the molecule. Check the HF method and spin multiplicity.</td></tr>

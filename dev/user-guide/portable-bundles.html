@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-26c33abd.js";
+            window.path_to_searchindex_js = "../searchindex-afa38f7b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -606,7 +606,13 @@ to the reference it accepts.</p>
 <p><code>PostScfSession</code> uses the bundle’s HF metadata and restores a converged
 <code>AnyHfSolution</code> on the first compatible request. It reuses that solution or
 the restoration error on later compatible requests. Method execution errors
-leave the shared reference available. A new HF-based method implements
+leave the shared reference available. Use <code>run_with_context(method, context)</code>
+to share a cancellation token and receive method-specific progress events.
+Executors receive the context and check cancellation before committing success.
+A method can identify its acknowledged cancellation errors through
+<code>PostScfMethod::cancellation</code>; the session preserves other errors even if a
+cancellation request is pending. Use <code>PostScfError::is_cancelled()</code> to identify
+acknowledged cancellation. A new HF-based method implements
 <code>PostScfMethod</code> with <code>ResolvedHfMethod</code> and <code>AnyHfSolution</code>, which automatically
 satisfies the session’s <code>PostHfMethod</code> bound. MP2 requires no changes.</p>
 <p>A future reference can use its own description and converged solution type

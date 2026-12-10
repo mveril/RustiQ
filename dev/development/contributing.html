@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-26c33abd.js";
+            window.path_to_searchindex_js = "../searchindex-afa38f7b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -224,10 +224,73 @@ of duplicating item-level documentation in the book.</p>
 <h2 id="public-api-imports"><a class="header" href="#public-api-imports">Public API imports</a></h2>
 <p>Use <code>rustiq_core::prelude::*</code> for direct calculations. It includes
 <code>CalculationExecution</code>, the trait providing <code>execute()</code> and
-<code>execute_with_events()</code> for builders and prepared calculations. With explicit
+<code>execute_with_context()</code> for builders and prepared calculations. With explicit
 imports, bring <code>rustiq_core::calculation::CalculationExecution</code> into scope to
 call those methods. The builder supports mutable setters such as <code>hf(...)</code>,
 accessors such as <code>get_hf()</code>, and consuming <code>with_hf(...)</code> variants.</p>
+<p>Use <code>ExecutionContext::builder().with_token(source.token()).with_event(observer).build()</code>
+with <code>execute_with_context()</code> to share a read-only <code>CancellationToken</code> and observe
+progress. <code>ExecutionContext::builder().with_event(observer).build()</code> is the migration
+path for the deprecated <code>execute_with_events()</code> convenience method. Without an
+explicit token, the context uses a non-cancellable token. <code>split()</code> returns a
+<code>CancellationToken</code> that can be forwarded to another context; to request cancellation,
+retain the original <code>CancellationTokenSource</code>. The token is opaque and can only be
+checked or forwarded. The source/token separation is inspired by
+<a href="https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource">.NET’s cancellation API</a>.
+Use <code>CancellationToken::never()</code> or <code>CancellationToken::default()</code> for explicit
+non-cancellable execution. A source starts
+clear and can be cancelled once, including from another thread; use <code>Arc</code> when threads need
+independent ownership. <code>CancellationToken::can_be_cancelled()</code> is a <code>const</code>
+capability query: it is false for a non-cancellable token and remains true for
+a source-backed token even after cancellation. Use <code>is_cancelled()</code> to inspect
+the request state. Cancellation is cooperative: this entry point checks at
+stage boundaries, between SCF iterations and canonicalization updates, and
+within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
+individual integral batch or matrix operation can finish before the next
+checkpoint. Acknowledgement returns <code>CalculationError::Cancelled</code> without
+a calculation completion event. Applications can inspect
+<code>CalculationExecutionError::is_cancelled()</code> to distinguish cancellation from
+scientific failures, and <code>into_parts()</code> to recover both the cause and any HF
+outcome. Use <code>prepare_with_context()</code> to share the same token
+with basis preparation, or <code>run_hf_with_context()</code> to run HF alone.
+The legacy <code>prepare_with_events()</code> and <code>run_hf_with_events()</code> methods also
+construct a context internally and are deprecated.
+All three legacy observer entry points are deprecated since <code>0.1.0-beta.3</code>
+and are scheduled for removal in <code>0.1.0-beta.4</code>.</p>
+<p>Run the complete cancellation examples from the workspace root. They read the
+checked-in H2 geometry and STO-3G basis fixture, so no download is required:</p>
+<pre><code class="language-sh">cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
+cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
+</code></pre>
+<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs">The controller-thread example</a>
+passes a read-only token to execution and retains the source in a scoped
+controller thread. At the first SCF iteration, a channel handshake asks that
+thread to cancel and waits for acknowledgement. This makes the demonstration
+independent of machine speed. In an application, a UI action or another
+external request can trigger the controller instead. Expected output:</p>
+<pre><code class="language-text">Calculation cancelled by controller thread.
+</code></pre>
+<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs">The MP2 recovery example</a>
+requests cancellation in the MP2 planning callback, distinguishes cancellation
+from scientific errors, and recovers the completed HF through <code>into_parts()</code>.
+It then retries standalone MP2 using the retained orbitals and AO integrals.
+Cancellation sources cannot be reset; the retry uses a fresh source. Expected
+output:</p>
+<pre><code class="language-text">MP2 cancelled; completed HF retained.
+MP2 retry completed using retained HF.
+</code></pre>
+<p>A cancellation request from a final stage completion callback does not undo
+that completed calculation. If MP2 is still pending, cancellation after HF
+completion stops MP2 and retains the HF result. Standalone MP2 uses
+<code>mp2_with_context(config, context)</code> and archived post-SCF methods use
+<code>PostScfSession::run_with_context(method, context)</code>. Both support the same
+token and observer; MP2 emits its own planning and completion events, without
+re-emitting HF or whole-calculation completion. A pending cancellation request
+does not replace an already returned scientific error.
+Cancellation does not interrupt an individual matrix operation, archive
+restoration, or cache read/write already in progress. These operations can
+delay acknowledgement; a cache write may finish after a request. Cancellation
+does not impose a fixed maximum response time.</p>
 <p>Explicit imports use <code>molecules</code> for molecular inputs, <code>config</code> for options,
 random distributions and validated scalars, <code>basis</code> for basis data, and
 <code>calculation</code> for execution and results. <code>Located&lt;T&gt;</code> remains available from
