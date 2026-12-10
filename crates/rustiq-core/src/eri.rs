@@ -214,7 +214,7 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     electron_repulsion_ints_cancellable(
         basis,
         schwarz_threshold,
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 
@@ -223,12 +223,28 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     schwarz_threshold: Option<PositiveFiniteF64>,
     token: &crate::cancellation::CancellationToken,
 ) -> Result<CompactEri, EriError> {
-    token.check()?;
+    match token.kind() {
+        crate::cancellation::CancellationRef::Never(token) => {
+            electron_repulsion_ints_checked(basis, schwarz_threshold, token)
+        }
+        crate::cancellation::CancellationRef::Cancellable(token) => {
+            electron_repulsion_ints_checked(basis, schwarz_threshold, token)
+        }
+    }
+}
+
+fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    token: &T,
+) -> Result<CompactEri, EriError> {
+    token.check_cancelled()?;
     let n = basis.nbasis();
     let pairs = build_pair_expansions(basis, token)?;
     let bounds = build_pair_schwarz_bounds(&pairs, token)?;
     let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
-    Ok(build_compact_eri(n, &pairs, &bounds, threshold, token)?)
+    Ok(build_compact_eri(n, &pairs, &bounds, threshold, token)
+        .map_err(Into::<crate::cancellation::Cancelled>::into)?)
 }
 
 #[cfg(feature = "bench")]
@@ -308,7 +324,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     basis: &Basis,
     mut observer: impl FnMut(&'static str, Duration),
 ) -> Result<(CompactEri, EriTimingBreakdown), EriError> {
-    let token = crate::cancellation::CancellationToken::new();
+    let token = crate::cancellation::CancellationToken::never();
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
@@ -351,13 +367,13 @@ pub fn electron_repulsion_ints_timed_with_observer(
     Ok((integrals, breakdown))
 }
 
-fn build_compact_eri(
+fn build_compact_eri<T: crate::cancellation::CancellationCheck>(
     basis_function_count: usize,
     pair_expansions: &[PairExpansion],
     pair_bounds: &[f64],
     schwarz_threshold: f64,
-    token: &crate::cancellation::CancellationToken,
-) -> Result<CompactEri, crate::cancellation::Cancelled> {
+    token: &T,
+) -> Result<CompactEri, T::Error> {
     CompactEri::from_cancellable_values(basis_function_count, token, |index| {
         let (pq, rs) = PairIndex(index).indices();
         let bound = pair_bounds[pq] * pair_bounds[rs];
@@ -381,14 +397,14 @@ struct PairPrimitive {
 
 type PairExpansion = Vec<PairPrimitive>;
 
-fn build_pair_expansions(
+fn build_pair_expansions<T: crate::cancellation::CancellationCheck>(
     basis: &Basis,
-    token: &crate::cancellation::CancellationToken,
+    token: &T,
 ) -> Result<Vec<PairExpansion>, EriError> {
     let n = basis.nbasis();
     let n_pairs = n * (n + 1) / 2;
     let expand = |pair_index| {
-        token.check()?;
+        token.check_cancelled()?;
         let (i, j) = PairIndex(pair_index).indices();
         Ok(build_pair_expansion(basis, i, j))
     };
@@ -444,12 +460,12 @@ fn build_pair_expansion(basis: &Basis, i: usize, j: usize) -> PairExpansion {
     expansion
 }
 
-fn build_pair_schwarz_bounds(
+fn build_pair_schwarz_bounds<T: crate::cancellation::CancellationCheck>(
     pair_expansions: &[PairExpansion],
-    token: &crate::cancellation::CancellationToken,
+    token: &T,
 ) -> Result<Vec<f64>, EriError> {
     let bound = |(pair_index, pair_expansion): (usize, &PairExpansion)| {
-        token.check()?;
+        token.check_cancelled()?;
         let raw = compute_eri_pair(pair_expansion, pair_expansion);
         schwarz_bound_from_self_integral(pair_index, raw)
     };

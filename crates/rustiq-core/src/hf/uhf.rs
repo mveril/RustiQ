@@ -262,7 +262,7 @@ impl<'a> UhfCalculation<'a> {
     {
         self.run_with_iterations_cancellable(
             &mut observer,
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
     }
 
@@ -436,7 +436,7 @@ impl<'a> UhfCalculation<'a> {
             delta_energy,
             iterations,
             observer,
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
         .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Uhf))
     }
@@ -463,17 +463,35 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        self.update_residual_norm_and_next_fock_cancellable(
-            &crate::cancellation::CancellationToken::new(),
-        )
-        .expect("fresh token cannot be cancelled");
+        match self.update_residual_norm_and_next_fock_cancellable_checked(
+            &crate::cancellation::NeverCancellationToken,
+        ) {
+            Ok(()) => {}
+            Err(never) => match never {},
+        }
     }
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
         token: &crate::cancellation::CancellationToken,
-    ) -> Result<(), NumericalError> {
-        let next_fock = self.build_fock_matrices_cancellable(&self.density, token)?;
+    ) -> Result<(), crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationRef::Never(never) => self
+                .update_residual_norm_and_next_fock_cancellable_checked(never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationRef::Cancellable(token) => {
+                self.update_residual_norm_and_next_fock_cancellable_checked(token)
+            }
+        }
+    }
+
+    fn update_residual_norm_and_next_fock_cancellable_checked<
+        T: crate::cancellation::CancellationCheck,
+    >(
+        &mut self,
+        token: &T,
+    ) -> Result<(), T::Error> {
+        let next_fock = self.build_fock_matrices_cancellable_checked(&self.density, token)?;
         let alpha_residual =
             scf_residual_norm(&next_fock.alpha, &self.density.alpha, &self.overlap_matrix);
         let beta_residual =
@@ -484,18 +502,35 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn build_fock_matrices(&self, density: &SpinMatrices) -> SpinMatrices {
-        self.build_fock_matrices_cancellable(
+        match self.build_fock_matrices_cancellable_checked(
             density,
-            &crate::cancellation::CancellationToken::new(),
-        )
-        .expect("fresh token cannot be cancelled")
+            &crate::cancellation::NeverCancellationToken,
+        ) {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
     }
 
     fn build_fock_matrices_cancellable(
         &self,
         density: &SpinMatrices,
         token: &crate::cancellation::CancellationToken,
-    ) -> Result<SpinMatrices, NumericalError> {
+    ) -> Result<SpinMatrices, crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationRef::Never(never) => self
+                .build_fock_matrices_cancellable_checked(density, never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationRef::Cancellable(token) => {
+                self.build_fock_matrices_cancellable_checked(density, token)
+            }
+        }
+    }
+
+    fn build_fock_matrices_cancellable_checked<T: crate::cancellation::CancellationCheck>(
+        &self,
+        density: &SpinMatrices,
+        token: &T,
+    ) -> Result<SpinMatrices, T::Error> {
         token.check()?;
         let total_density = &density.alpha + &density.beta;
         let nbasis = self.basis.nbasis();
@@ -527,7 +562,7 @@ impl<'a> UhfCalculation<'a> {
                     self.h_core[(mu, nu)] + beta,
                 ))
             })
-            .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
+            .collect::<Result<Vec<_>, T::Error>>()?;
 
         let mut fock = SpinMatrices {
             alpha: DMatrix::zeros(nbasis, nbasis),

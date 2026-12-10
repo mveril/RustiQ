@@ -231,7 +231,7 @@ pub(crate) fn correlation_energy_with_memory(
         input,
         budget,
         report,
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 
@@ -339,7 +339,7 @@ pub(crate) fn uhf_correlation_energy_with_memory(
         two_electron_integrals,
         budget,
         report,
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 

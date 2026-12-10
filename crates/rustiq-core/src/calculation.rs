@@ -262,7 +262,7 @@ impl<'a> HfCalculation<'a> {
             None,
             progress,
             |_| {},
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
     }
 
@@ -391,7 +391,7 @@ impl<'a> HfCalculation<'a> {
     ) -> Result<ScfOutcome, CalculationError> {
         self.run_with_iterations_cancellable(
             &mut observer,
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
     }
 

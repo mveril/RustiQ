@@ -62,7 +62,7 @@ impl<'a> IntegralBuilder<'a> {
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        self.electron_repulsion_cancellable(&crate::cancellation::CancellationToken::new())
+        self.electron_repulsion_cancellable(&crate::cancellation::CancellationToken::never())
     }
 
     pub(crate) fn electron_repulsion_cancellable(

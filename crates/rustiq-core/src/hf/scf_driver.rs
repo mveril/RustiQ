@@ -140,7 +140,7 @@ pub(super) fn run_iterations<M: MeanFieldModel>(
         model,
         controls,
         observer,
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 

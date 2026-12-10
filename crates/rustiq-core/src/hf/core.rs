@@ -10,8 +10,10 @@ use crate::{
 };
 
 pub fn nucl_attraction_ints(mol: &Geometry, basis: &Basis) -> DMatrix<f64> {
-    nucl_attraction_ints_cancellable(mol, basis, &crate::cancellation::CancellationToken::new())
-        .expect("fresh token cannot be cancelled")
+    match nucl_attraction_ints_checked(mol, basis, &crate::cancellation::NeverCancellationToken) {
+        Ok(value) => value,
+        Err(never) => match never {},
+    }
 }
 
 pub(crate) fn nucl_attraction_ints_cancellable(
@@ -19,6 +21,21 @@ pub(crate) fn nucl_attraction_ints_cancellable(
     basis: &Basis,
     token: &crate::cancellation::CancellationToken,
 ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+    match token.kind() {
+        crate::cancellation::CancellationRef::Never(never) => {
+            nucl_attraction_ints_checked(mol, basis, never).map_err(Into::into)
+        }
+        crate::cancellation::CancellationRef::Cancellable(token) => {
+            nucl_attraction_ints_checked(mol, basis, token)
+        }
+    }
+}
+
+pub(crate) fn nucl_attraction_ints_checked<T: crate::cancellation::CancellationCheck>(
+    mol: &Geometry,
+    basis: &Basis,
+    token: &T,
+) -> Result<DMatrix<f64>, T::Error> {
     token.check()?;
     let n = basis.nbasis();
     let mut result = DMatrix::<f64>::zeros(n, n);
@@ -110,7 +127,7 @@ pub(crate) fn nucl_attraction_ints_cancellable(
             }
             Ok((i, j, integral))
         })
-        .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
+        .collect::<Result<Vec<_>, T::Error>>()?;
 
     for (i, j, integral) in values {
         result[(i, j)] = integral;

@@ -73,6 +73,37 @@ fn library_runs_hf_and_mp2_with_public_types() {
 }
 
 #[test]
+fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
+    use rustiq_core::cancellation::CancellationToken;
+
+    let geometry =
+        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        let mut hf = HfConfig::default();
+        hf.method = method.into();
+        let calculation = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(hf)
+            .with_mp2(Mp2Config::default());
+        let default = calculation.execute().unwrap();
+        let token = CancellationToken::new();
+        let cancellable = calculation
+            .execute_with_context(ExecutionContext::builder().with_token(&token).build())
+            .unwrap();
+        assert_abs_diff_eq!(
+            default.hf.summary().scf.electronic_energy,
+            cancellable.hf.summary().scf.electronic_energy,
+            epsilon = 1e-12
+        );
+        assert_abs_diff_eq!(
+            default.mp2.unwrap().correlation_energy,
+            cancellable.mp2.unwrap().correlation_energy,
+            epsilon = 1e-12
+        );
+    }
+}
+
+#[test]
 fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},

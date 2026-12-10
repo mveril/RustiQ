@@ -198,7 +198,7 @@ pub(super) fn energy(
         budget,
         sector,
         report,
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 
@@ -211,7 +211,26 @@ pub(super) fn energy_cancellable(
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: &crate::cancellation::CancellationToken,
 ) -> Result<f64, Mp2Error> {
-    token.check()?;
+    match token.kind() {
+        crate::cancellation::CancellationRef::Never(token) => {
+            energy_checked(left, right, eri, budget, sector, report, token)
+        }
+        crate::cancellation::CancellationRef::Cancellable(token) => {
+            energy_checked(left, right, eri, budget, sector, report, token)
+        }
+    }
+}
+
+fn energy_checked<T: crate::cancellation::CancellationCheck>(
+    left: Mp2SpinInput<'_>,
+    right: Mp2SpinInput<'_>,
+    eri: &CompactEri,
+    budget: u64,
+    sector: Mp2Sector,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: &T,
+) -> Result<f64, Mp2Error> {
+    token.check_cancelled()?;
     if budget == 0 {
         return Err(Mp2Error::InvalidMemoryLimit);
     }
@@ -261,17 +280,19 @@ pub(super) fn energy_cancellable(
         dense_workspace_bytes: d.dense()?,
         resident_input_bytes: bytes(resident)?,
     });
-    token.check()?;
+    token.check_cancelled()?;
     let staged = StagedCoefficients::new(left, right);
     let mut total = 0.0;
     for start in (0..d.left).step_by(block_size) {
-        token.check()?;
+        token.check_cancelled()?;
         let b = block_size.min(d.left - start);
-        let (integrals, actual_payload) =
-            transform_cancellable(left, &staged, eri, d, start, b, token)?;
+        let (integrals, actual_payload) = transform_checked(left, &staged, eri, d, start, b, token)
+            .map_err(Into::<crate::cancellation::Cancelled>::into)?;
         debug_assert!(actual_payload <= workspace_bytes);
         for i in 0..b {
-            token.check()?;
+            token
+                .check()
+                .map_err(Into::<crate::cancellation::Cancelled>::into)?;
             let ii = left.frozen_orbitals + start + i;
             for j in 0..d.right {
                 let jj = right.frozen_orbitals + j;
@@ -346,27 +367,29 @@ fn transform(
     start: usize,
     b: usize,
 ) -> (DMatrix<f64>, u64) {
-    transform_cancellable(
+    match transform_checked(
         left,
         staged,
         eri,
         d,
         start,
         b,
-        &crate::cancellation::CancellationToken::new(),
-    )
-    .expect("fresh token cannot be cancelled")
+        &crate::cancellation::NeverCancellationToken,
+    ) {
+        Ok(value) => value,
+        Err(never) => match never {},
+    }
 }
 
-fn transform_cancellable(
+fn transform_checked<T: crate::cancellation::CancellationCheck>(
     left: Mp2SpinInput<'_>,
     staged: &StagedCoefficients<'_>,
     eri: &CompactEri,
     d: Dimensions,
     start: usize,
     b: usize,
-    token: &crate::cancellation::CancellationToken,
-) -> Result<(DMatrix<f64>, u64), Mp2Error> {
+    token: &T,
+) -> Result<(DMatrix<f64>, u64), T::Error> {
     let Dimensions {
         n,
         right: o,
@@ -425,7 +448,7 @@ fn transform_cancellable(
             token.check()?;
             let panel = DMatrixView::from_slice(&t1.as_slice()[sigma * b * n * n..], b * n, n);
             DMatrixViewMut::from_slice(output, b * n, o).gemm(1.0, &panel, cj, 0.0);
-            Ok::<_, crate::cancellation::Cancelled>(())
+            Ok::<_, T::Error>(())
         })?;
     drop(t1);
     // a, i, j, sigma: a small transposed view avoids a full tensor permutation.

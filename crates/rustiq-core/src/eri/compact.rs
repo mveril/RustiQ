@@ -159,11 +159,11 @@ impl CompactEri {
         })
     }
 
-    pub(crate) fn from_cancellable_values(
+    pub(crate) fn from_cancellable_values<T: crate::cancellation::CancellationCheck>(
         size: usize,
-        token: &crate::cancellation::CancellationToken,
+        token: &T,
         value: impl Fn(usize) -> f64 + Sync,
-    ) -> Result<Self, crate::cancellation::Cancelled> {
+    ) -> Result<Self, T::Error> {
         token.check()?;
         let len = Self::storage_len(size);
         Self::try_initialize_storage(len, |slots| {
@@ -182,7 +182,7 @@ impl CompactEri {
                     for (offset, slot) in slots.iter_mut().enumerate() {
                         slot.write(value(batch * 32 + offset));
                     }
-                    Ok::<_, crate::cancellation::Cancelled>(())
+                    Ok::<_, T::Error>(())
                 })?;
             token.check()
         })

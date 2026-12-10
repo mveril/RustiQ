@@ -73,7 +73,7 @@ pub(crate) fn prepare_scf_setup(
         None,
         progress,
         |_| {},
-        &crate::cancellation::CancellationToken::new(),
+        &crate::cancellation::CancellationToken::never(),
     )
 }
 

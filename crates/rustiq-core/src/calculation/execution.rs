@@ -108,7 +108,7 @@ pub enum CalculationEvent<'a> {
 
 /// Runtime controls for a calculation, independent of scientific configuration.
 ///
-/// The default context owns a fresh cancellation token and reports no events.
+/// The default context cannot be cancelled and reports no events.
 /// Use [`ExecutionContext::builder`] to provide a shared token, an event
 /// observer, or both.
 #[must_use]
@@ -137,6 +137,8 @@ impl Default for ExecutionContext<'_> {
 
 impl<O> ExecutionContext<'_, O> {
     /// Borrows the cancellation token and observer for an execution stage.
+    ///
+    /// If no token was supplied, the returned token cannot be cancelled.
     pub fn split(&mut self) -> (&CancellationToken, &mut O) {
         let token: &CancellationToken = match &self.token {
             ExecutionToken::Owned(token) => token,
@@ -203,11 +205,11 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         }
     }
 
-    /// Builds the context, creating a fresh token if none was supplied.
+    /// Builds the context, using a non-cancellable token if none was supplied.
     pub fn build(self) -> ExecutionContext<'a, O> {
         let token = match self.token {
             Some(token) => ExecutionToken::Borrowed(token),
-            None => ExecutionToken::Owned(CancellationToken::new()),
+            None => ExecutionToken::Owned(CancellationToken::never()),
         };
         ExecutionContext {
             token,
@@ -250,4 +252,28 @@ pub trait CalculationExecution {
         &self,
         context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_context_is_non_cancellable_and_explicit_token_is_shared() {
+        let mut default = ExecutionContext::default();
+        let (token, _) = default.split();
+        assert!(matches!(
+            token.kind(),
+            crate::cancellation::CancellationRef::Never(_)
+        ));
+        token.cancel();
+        assert_eq!(token.check(), Ok(()));
+
+        let supplied = CancellationToken::new();
+        let mut context = ExecutionContext::builder().with_token(&supplied).build();
+        let (token, _) = context.split();
+        assert!(std::ptr::eq(token, std::ptr::from_ref(&supplied)));
+        supplied.cancel();
+        assert!(token.check().is_err());
+    }
 }

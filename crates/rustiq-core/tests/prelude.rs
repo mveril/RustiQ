@@ -6,6 +6,14 @@ fn run_mp2<S: Mp2Calculation>(solution: &S) -> Result<Mp2Result, CalculationExec
 }
 
 #[test]
+fn prelude_exposes_infallible_zero_sized_token() {
+    let token = NeverCancellationToken::new();
+    let checked: Result<(), std::convert::Infallible> = token.check();
+    assert_eq!(checked, Ok(()));
+    assert_eq!(std::mem::size_of_val(&token), 0);
+}
+
+#[test]
 fn prelude_supports_builder_and_prepared_execution() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();

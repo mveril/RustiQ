@@ -279,7 +279,7 @@ impl<'a> ScfCalculation<'a> {
     {
         self.run_with_iterations_cancellable(
             &mut observer,
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
     }
 
@@ -388,7 +388,7 @@ impl<'a> ScfCalculation<'a> {
             delta_energy,
             iterations,
             observer,
-            &crate::cancellation::CancellationToken::new(),
+            &crate::cancellation::CancellationToken::never(),
         )
         .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rhf))
     }
@@ -403,17 +403,36 @@ impl<'a> ScfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        self.update_residual_norm_and_next_fock_cancellable(
-            &crate::cancellation::CancellationToken::new(),
-        )
-        .expect("fresh token cannot be cancelled");
+        match self.update_residual_norm_and_next_fock_cancellable_checked(
+            &crate::cancellation::NeverCancellationToken,
+        ) {
+            Ok(()) => {}
+            Err(never) => match never {},
+        }
     }
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
         token: &crate::cancellation::CancellationToken,
-    ) -> Result<(), NumericalError> {
-        let next_fock_matrix = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
+    ) -> Result<(), crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationRef::Never(never) => self
+                .update_residual_norm_and_next_fock_cancellable_checked(never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationRef::Cancellable(token) => {
+                self.update_residual_norm_and_next_fock_cancellable_checked(token)
+            }
+        }
+    }
+
+    fn update_residual_norm_and_next_fock_cancellable_checked<
+        T: crate::cancellation::CancellationCheck,
+    >(
+        &mut self,
+        token: &T,
+    ) -> Result<(), T::Error> {
+        let next_fock_matrix =
+            self.build_fock_matrix_cancellable_checked(&self.density_matrix, token)?;
         self.residual_norm = Self::scf_residual_norm(
             &next_fock_matrix,
             &self.density_matrix,
@@ -424,22 +443,39 @@ impl<'a> ScfCalculation<'a> {
     }
 
     fn build_fock_matrix(&self, density_matrix: &DMatrix<f64>) -> DMatrix<f64> {
-        self.build_fock_matrix_cancellable(
+        match self.build_fock_matrix_cancellable_checked(
             density_matrix,
-            &crate::cancellation::CancellationToken::new(),
-        )
-        .expect("fresh token cannot be cancelled")
+            &crate::cancellation::NeverCancellationToken,
+        ) {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
+    }
+
+    fn build_fock_matrix_cancellable(
+        &self,
+        density_matrix: &DMatrix<f64>,
+        token: &crate::cancellation::CancellationToken,
+    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+        match token.kind() {
+            crate::cancellation::CancellationRef::Never(never) => self
+                .build_fock_matrix_cancellable_checked(density_matrix, never)
+                .map_err(Into::into),
+            crate::cancellation::CancellationRef::Cancellable(token) => {
+                self.build_fock_matrix_cancellable_checked(density_matrix, token)
+            }
+        }
     }
 
     #[allow(
         clippy::manual_midpoint,
         reason = "Preserve the established floating-point evaluation order of the exchange contraction"
     )]
-    fn build_fock_matrix_cancellable(
+    fn build_fock_matrix_cancellable_checked<T: crate::cancellation::CancellationCheck>(
         &self,
         density_matrix: &DMatrix<f64>,
-        token: &crate::cancellation::CancellationToken,
-    ) -> Result<DMatrix<f64>, NumericalError> {
+        token: &T,
+    ) -> Result<DMatrix<f64>, T::Error> {
         token.check()?;
         let nbasis = self.basis.nbasis();
         let n_pairs = nbasis * (nbasis + 1) / 2;
@@ -470,7 +506,7 @@ impl<'a> ScfCalculation<'a> {
 
                 Ok((mu, nu, self.h_core[(mu, nu)] + g_term))
             })
-            .collect::<Result<Vec<_>, crate::cancellation::Cancelled>>()?;
+            .collect::<Result<Vec<_>, T::Error>>()?;
 
         let mut fock_matrix = DMatrix::zeros(nbasis, nbasis);
         for (mu, nu, value) in values {
