@@ -272,7 +272,10 @@ fn supplied_eri_respects_context_cancellation() {
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     let error = prepared
-        .run_hf_with_eri_and_context(eri, ExecutionContext::builder().with_token(token.token()).build())
+        .run_hf_with_eri_and_context(
+            eri,
+            ExecutionContext::builder().with_token(token.token()).build(),
+        )
         .unwrap_err();
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
 }

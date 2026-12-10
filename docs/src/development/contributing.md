@@ -68,7 +68,8 @@ path for the deprecated `execute_with_events()` convenience method. Without an
 explicit token, the context uses a non-cancellable token. `split()` returns a
 `CancellationToken` that can be forwarded to another context; to request cancellation,
 retain the original `CancellationTokenSource`. The token is opaque and can only be
-checked or forwarded. The source/token separation is inspired by [.NET's cancellation API](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource).
+checked or forwarded. The source/token separation is inspired by
+[.NET's cancellation API](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource).
 Use `CancellationToken::never()` or `CancellationToken::default()` for explicit
 non-cancellable execution. A source starts
 clear and can be cancelled once, including from another thread; use `Arc` when threads need

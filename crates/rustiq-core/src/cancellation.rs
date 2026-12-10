@@ -146,7 +146,7 @@ impl<'a> CancellationToken<'a> {
 }
 
 impl CancellationTokenSource {
-    /// Creates a token without a cancellation request.
+    /// Creates a source without a cancellation request.
     #[must_use]
     pub const fn new() -> Self {
         Self {

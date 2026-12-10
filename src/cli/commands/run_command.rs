@@ -565,8 +565,11 @@ impl RunCommand {
         I: IntoIterator<Item = Item>,
         Item: Executable<Output = CalculationSummary, Error = CalculationExecutionError>,
     {
-        let campaign = batch_orchestration::execute_batch(tasks, crate::cancellation::TOKEN_SOURCE.token())
-            .map_err(CalculationExecutionError::into_report)?;
+        let campaign = batch_orchestration::execute_batch(
+            tasks,
+            crate::cancellation::TOKEN_SOURCE.token(),
+        )
+        .map_err(CalculationExecutionError::into_report)?;
         let summary = campaign.summary();
         let publication = if summary.failed == 0 || crate::cancellation::TOKEN_SOURCE.is_cancelled() {
             artifacts.map_or(Ok(()), ArtifactSession::publish)

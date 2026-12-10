@@ -146,9 +146,9 @@ impl<'a, O> ExecutionContext<'a, O> {
 /// ```
 /// use rustiq_core::prelude::*;
 ///
-/// let token = CancellationTokenSource::new();
+/// let source = CancellationTokenSource::new();
 /// let context = ExecutionContext::builder()
-///     .with_token(token.token())
+///     .with_token(source.token())
 ///     .with_event(|event| println!("{event:?}"))
 ///     .build();
 /// ```

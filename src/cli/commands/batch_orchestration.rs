@@ -80,6 +80,7 @@ mod tests {
     use std::cell::RefCell;
 
     use rustiq_core::cancellation::CancellationTokenSource;
+
     use super::{
         execute_batch, BatchSummary, CancellationToken, Executable, ExecutionError, ExecutionResult,
     };
