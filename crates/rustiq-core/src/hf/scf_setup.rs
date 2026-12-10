@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::calculation::EriCacheEvent;
 use crate::{
     basis::gaussian::basis::Basis,
+    cancellation::CancellationRef,
     config::{
         validated::PositiveFiniteF64, IntegralConfig, OrthogonalizationConfig,
         DEFAULT_ERI_SCHWARZ_THRESHOLD,
@@ -73,7 +74,7 @@ pub(crate) fn prepare_scf_setup(
         None,
         progress,
         |_| {},
-        crate::cancellation::CancellationRef::Never(crate::cancellation::NeverCancellationToken),
+        CancellationRef::default(),
     )
 }
 
@@ -91,7 +92,7 @@ pub(crate) fn prepare_configured_scf_setup(
     supplied_eri: Option<CompactEri>,
     progress: impl FnMut(ScfSetupStep),
     cache_event: impl FnMut(EriCacheEvent),
-    token: crate::cancellation::CancellationRef<'_>,
+    token: CancellationRef<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
@@ -124,7 +125,7 @@ fn prepare_scf_setup_with_thresholds(
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
     mut cache_event: impl FnMut(EriCacheEvent),
-    token: crate::cancellation::CancellationRef<'_>,
+    token: CancellationRef<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();

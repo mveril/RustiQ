@@ -5,6 +5,7 @@ use mendeleev::Element;
 use std::time::Instant;
 
 use crate::{
+    cancellation::CancellationRef,
     config::{validated::DiisSize, DiisConfig},
     eri::{index::PairIndex, CompactEri, EriError},
     hf::numerical_error::{ensure_finite_values, NumericalError},
@@ -277,18 +278,13 @@ impl<'a> ScfCalculation<'a> {
     where
         O: FnMut(&ScfIteration),
     {
-        self.run_with_iterations_cancellable(
-            &mut observer,
-            crate::cancellation::CancellationRef::Never(
-                crate::cancellation::NeverCancellationToken,
-            ),
-        )
+        self.run_with_iterations_cancellable(&mut observer, CancellationRef::default())
     }
 
     pub(crate) fn run_with_iterations_cancellable<O>(
         &mut self,
         mut observer: O,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<ScfOutcome, NumericalError>
     where
         O: FnMut(&ScfIteration),
@@ -390,9 +386,7 @@ impl<'a> ScfCalculation<'a> {
             delta_energy,
             iterations,
             observer,
-            crate::cancellation::CancellationRef::Never(
-                crate::cancellation::NeverCancellationToken,
-            ),
+            CancellationRef::default(),
         )
         .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rhf))
     }
@@ -417,13 +411,13 @@ impl<'a> ScfCalculation<'a> {
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<(), crate::cancellation::Cancelled> {
         match token {
-            crate::cancellation::CancellationRef::Never(never) => self
+            CancellationRef::Never(never) => self
                 .update_residual_norm_and_next_fock_cancellable_checked(&never)
                 .map_err(Into::into),
-            crate::cancellation::CancellationRef::Cancellable(token) => {
+            CancellationRef::Cancellable(token) => {
                 self.update_residual_norm_and_next_fock_cancellable_checked(token)
             }
         }
@@ -459,13 +453,13 @@ impl<'a> ScfCalculation<'a> {
     fn build_fock_matrix_cancellable(
         &self,
         density_matrix: &DMatrix<f64>,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
         match token {
-            crate::cancellation::CancellationRef::Never(never) => self
+            CancellationRef::Never(never) => self
                 .build_fock_matrix_cancellable_checked(density_matrix, &never)
                 .map_err(Into::into),
-            crate::cancellation::CancellationRef::Cancellable(token) => {
+            CancellationRef::Cancellable(token) => {
                 self.build_fock_matrix_cancellable_checked(density_matrix, token)
             }
         }
@@ -595,18 +589,12 @@ impl ScfCalculation<'_> {
 impl MeanFieldModel for ScfCalculation<'_> {
     type Error = NumericalError;
 
-    fn initialize_operator(
-        &mut self,
-        token: crate::cancellation::CancellationRef<'_>,
-    ) -> Result<(), Self::Error> {
+    fn initialize_operator(&mut self, token: CancellationRef<'_>) -> Result<(), Self::Error> {
         self.fock_matrix = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
         Ok(())
     }
 
-    fn step(
-        &mut self,
-        token: crate::cancellation::CancellationRef<'_>,
-    ) -> Result<ScfStep, NumericalError> {
+    fn step(&mut self, token: CancellationRef<'_>) -> Result<ScfStep, NumericalError> {
         // ODA also stabilizes uphill ordinary SCF steps when DIIS has no
         // usable extrapolation. Never mix the Zero sentinel with N electrons.
         let previous_state = self
@@ -668,7 +656,7 @@ impl MeanFieldModel for ScfCalculation<'_> {
 
     fn canonical_density(
         &mut self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<Self::Density, NumericalError> {
         token.check()?;
         self.solve_roothaan_hall_equation()?;
@@ -682,7 +670,7 @@ impl MeanFieldModel for ScfCalculation<'_> {
     fn accept_density(
         &mut self,
         density: Self::Density,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<ScfStep, NumericalError> {
         self.density_matrix = density;
         self.update_residual_norm_and_next_fock_cancellable(token)?;

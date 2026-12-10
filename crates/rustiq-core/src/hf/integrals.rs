@@ -3,6 +3,7 @@ use nalgebra::DMatrix;
 use crate::calculation::{EriCacheAction, EriCacheEvent};
 use crate::{
     basis::gaussian::basis::Basis,
+    cancellation::CancellationRef,
     config::validated::PositiveFiniteF64,
     eri::{electron_repulsion_ints_cancellable, CompactEri, EriError},
     molecules::Molecule,
@@ -44,7 +45,7 @@ impl<'a> IntegralBuilder<'a> {
 
     pub(crate) fn core_hamiltonian(
         &self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<(DMatrix<f64>, DMatrix<f64>), crate::cancellation::Cancelled> {
         Ok((
             self.basis.kinetic_ints_cancellable(token)?,
@@ -54,7 +55,7 @@ impl<'a> IntegralBuilder<'a> {
 
     pub(crate) fn overlap(
         &self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
         self.basis.overlap_ints_cancellable(token)
     }
@@ -62,14 +63,12 @@ impl<'a> IntegralBuilder<'a> {
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        self.electron_repulsion_cancellable(crate::cancellation::CancellationRef::Never(
-            crate::cancellation::NeverCancellationToken,
-        ))
+        self.electron_repulsion_cancellable(CancellationRef::default())
     }
 
     pub(crate) fn electron_repulsion_cancellable(
         &self,
-        token: crate::cancellation::CancellationRef<'_>,
+        token: CancellationRef<'_>,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
         token.check()?;
         if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {
