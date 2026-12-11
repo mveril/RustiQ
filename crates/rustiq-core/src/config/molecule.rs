@@ -47,6 +47,34 @@ impl Default for MoleculeConfig {
 impl MoleculeConfig {
     /// Convert the scientific molecular settings using an application-supplied geometry path.
     ///
+    /// Available with the `input` feature. The returned record contains the
+    /// configured units, charge and spin multiplicity, together with the
+    /// supplied path. The path is not opened, resolved or relocated, and
+    /// optional source spans are not retained.
+    ///
+    /// Use the record to update an editable runfile configuration. This
+    /// operation does not validate the molecular state against a geometry
+    /// or validate the complete runfile.
+    ///
+    /// ```
+    /// use rustiq_core::{
+    ///     config::MoleculeConfig,
+    ///     input::resolved::ResolvedCalculationConfig,
+    ///     molecules::Units,
+    /// };
+    /// use std::path::PathBuf;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let mut config = MoleculeConfig::default();
+    /// config.units = Units::Angstrom;
+    /// let mut draft = ResolvedCalculationConfig::new("sto-3g")?.into_editable();
+    /// draft.molecule = config.to_input(PathBuf::from("molecule.xyz"))?;
+    /// let validated = draft.validate()?;
+    /// assert_eq!(validated.molecule.geometry, PathBuf::from("molecule.xyz"));
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
     /// # Errors
     ///
     /// Returns an error if the path is empty or cannot be represented in a runfile.

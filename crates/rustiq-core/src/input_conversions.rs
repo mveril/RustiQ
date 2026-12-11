@@ -2,8 +2,8 @@
 use crate as rustiq_core;
 use rustiq_input::resolved::{
     Distribution, Guess, HfMethod, ResolutionError, ResolvedDiisConfig, ResolvedHfConfig,
-    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config, ResolvedOrthogonalizationConfig,
-    Units,
+    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
+    ResolvedOrthogonalizationConfig, Units,
 };
 
 fn invalid(field: &'static str, error: impl std::fmt::Display) -> ResolutionError {

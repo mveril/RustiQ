@@ -340,7 +340,10 @@ impl CalculationExecution for CalculationBuilder<'_> {
 
 #[cfg(feature = "input")]
 impl CalculationBuilder<'_> {
-    /// Apply a frontend record to an existing builder.
+    /// Apply a validated runfile record to an existing builder.
+    ///
+    /// Available with the `input` feature. Use [`Self::with_input`] to apply
+    /// a record while consuming the builder instead.
     ///
     /// The requested basis label and scientific options replace the builder's
     /// current settings, including clearing MP2 when it is absent. The caller
@@ -384,7 +387,37 @@ impl CalculationBuilder<'_> {
         Ok(self)
     }
 
-    /// Apply a frontend record and return the configured builder.
+    /// Apply a validated runfile record and return the configured builder.
+    ///
+    /// Available with the `input` feature. This is the consuming counterpart
+    /// of [`Self::input`], suitable for chaining builder methods.
+    ///
+    /// The caller loads the geometry and basis independently of the runfile.
+    /// The record supplies scientific options, but does not choose the
+    /// builder's cache policy or trigger execution.
+    ///
+    /// ```no_run
+    /// use rustiq_core::{
+    ///     basis::BasisFile,
+    ///     calculation::CalculationBuilder,
+    ///     input::ParsedInput,
+    ///     molecules::Geometry,
+    /// };
+    ///
+    /// fn prepare(
+    ///     source: &str,
+    ///     geometry: &Geometry,
+    ///     basis: &BasisFile,
+    /// ) -> Result<(), Box<dyn std::error::Error>> {
+    ///     let input: ParsedInput = source.parse()?;
+    ///     let prepared = CalculationBuilder::new(geometry, basis)
+    ///         .with_input(input.single_calculation()?)?
+    ///         .prepare()?;
+    ///     // Use the prepared calculation or execute it later.
+    ///     let _ = prepared;
+    ///     Ok(())
+    /// }
+    /// ```
     ///
     /// # Errors
     /// Returns an error if the scientific options cannot be converted.
