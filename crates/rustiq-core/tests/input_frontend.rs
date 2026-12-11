@@ -51,7 +51,7 @@ fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::
     mp2.memory_limit = rustiq_input::MemoryLimit::Fixed(bytesize::ByteSize::b(513));
     let input = input.validate()?;
     assert_eq!(
-        parse_toml("edited.toml", &input.to_toml(Defaults::Omit)?)?,
+        parse_toml("edited.toml", &input.to_toml_with_defaults(Defaults::Omit)?)?,
         input
     );
     Ok(())

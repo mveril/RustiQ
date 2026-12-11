@@ -3,7 +3,11 @@
 //! Use the export methods on [`crate::ParsedInput`] for checked
 //! runfile serialization. The generic renderer does not validate its schema.
 
-use crate::nickel::{export_toml, parse_toml};
+use crate::{
+    nickel::{export_toml, parse_toml},
+    parser::configuration_report,
+    resolved::{ResolutionError, ResolvedCalculationConfig},
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -15,9 +19,35 @@ pub enum Defaults {
     Omit,
 }
 
+/// Failure to render a configuration or verify a lossless export.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct RenderError(pub String);
+#[non_exhaustive]
+pub enum RenderError {
+    /// A collection cannot be represented in the selected format.
+    #[error(transparent)]
+    Resolution(#[from] ResolutionError),
+    /// The configuration cannot be serialized as intermediate data.
+    #[error(transparent)]
+    Serialization(#[from] serde_json::Error),
+    /// The generated TOML cannot be formatted.
+    #[error(transparent)]
+    Toml(#[from] toml_edit::TomlError),
+    /// The Nickel literal could not be formatted.
+    #[error(transparent)]
+    Formatting(#[from] std::fmt::Error),
+    /// The requested representation is not supported.
+    #[error("{0}")]
+    UnsupportedRepresentation(String),
+    /// The embedded defaults could not be resolved.
+    #[error("could not resolve export defaults: {0}")]
+    Defaults(miette::Report),
+    /// The generated document could not be parsed and validated.
+    #[error("the generated configuration is invalid: {0}")]
+    Validation(miette::Report),
+    /// The generated document resolves to different values.
+    #[error("the exported input does not preserve the original configuration")]
+    RoundTripMismatch,
+}
 
 fn remove_null_fields(value: &mut serde_json::Value) {
     match value {
@@ -39,9 +69,9 @@ fn remove_null_fields(value: &mut serde_json::Value) {
 ///
 /// Returns an error if the value cannot be serialized or represented as TOML.
 pub fn render_toml_fragment(value: &impl Serialize) -> Result<String, RenderError> {
-    let mut value = serde_json::to_value(value).map_err(|error| RenderError(error.to_string()))?;
+    let mut value = serde_json::to_value(value)?;
     remove_null_fields(&mut value);
-    let json = serde_json::to_string(&value).map_err(|error| RenderError(error.to_string()))?;
+    let json = serde_json::to_string(&value)?;
     format_floats(&export_toml(&json)?)
 }
 
@@ -51,9 +81,7 @@ pub fn render_toml_fragment(value: &impl Serialize) -> Result<String, RenderErro
 ///
 /// Returns an error if the input cannot be represented or violates the contract.
 fn format_floats(toml: &str) -> Result<String, RenderError> {
-    let mut document = toml
-        .parse::<toml_edit::DocumentMut>()
-        .map_err(|error| RenderError(error.to_string()))?;
+    let mut document = toml.parse::<toml_edit::DocumentMut>()?;
     format_item(document.as_item_mut())?;
     Ok(document.to_string())
 }
@@ -84,9 +112,7 @@ fn format_value(value: &mut toml_edit::Value) -> Result<(), RenderError> {
             // LowerExp without a precision produces a shortest round-trip representation.
             let scientific = format!("{:e}", float.value());
             if scientific.len() < float.display_repr().len() {
-                let mut formatted = scientific
-                    .parse::<toml_edit::Value>()
-                    .map_err(|error| RenderError(error.to_string()))?;
+                let mut formatted = scientific.parse::<toml_edit::Value>()?;
                 *formatted.decor_mut() = value.decor().clone();
                 *value = formatted;
             }
@@ -116,20 +142,17 @@ pub(crate) struct RunfileData {
 impl RunfileData {
     pub(crate) fn new(policy: Defaults) -> Result<Self, RenderError> {
         let defaults = if policy == Defaults::Omit {
-            let input = parse_toml("[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n")
-                .map_err(|errors| {
-                    RenderError(
-                        errors
-                            .into_iter()
-                            .map(|error| error.message)
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    )
-                })?;
-            let record = input
-                .single_calculation()
-                .map_err(|error| RenderError(error.to_string()))?;
-            Some(serde_json::to_value(record).map_err(|error| RenderError(error.to_string()))?)
+            const SOURCE: &str = "[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n";
+            let input = parse_toml(SOURCE).map_err(|errors| {
+                RenderError::Defaults(configuration_report(
+                    "<input.toml>",
+                    SOURCE,
+                    None,
+                    errors,
+                ))
+            })?;
+            let record = input.single_calculation()?;
+            Some(serde_json::to_value(record)?)
         } else {
             None
         };
@@ -137,8 +160,7 @@ impl RunfileData {
     }
 
     pub(crate) fn record(&self, value: &impl Serialize) -> Result<Value, RenderError> {
-        let mut item =
-            serde_json::to_value(value).map_err(|error| RenderError(error.to_string()))?;
+        let mut item = serde_json::to_value(value)?;
         if let Some(defaults) = &self.defaults {
             omit_defaults(&mut item, defaults);
         }
@@ -158,6 +180,39 @@ impl RunfileData {
             .collect::<Result<Vec<_>, _>>()
             .map(Value::Array)
     }
+}
+
+pub(crate) fn export_toml_record(
+    record: &ResolvedCalculationConfig,
+    defaults: Defaults,
+) -> Result<String, RenderError> {
+    let output = render_toml_fragment(&RunfileData::new(defaults)?.record(record)?)?;
+    let restored = crate::parse_toml("<export.toml>", &output)
+        .map_err(RenderError::Validation)?;
+    check_round_trip(std::slice::from_ref(record), &restored)?;
+    Ok(output)
+}
+
+pub(crate) fn export_nickel_batch(
+    records: &[ResolvedCalculationConfig],
+    defaults: Defaults,
+) -> Result<String, RenderError> {
+    let data = RunfileData::new(defaults)?.batch(records)?;
+    let output = render_nickel(&data)?;
+    let restored = crate::parse_nickel("<export.ncl>", &output)
+        .map_err(RenderError::Validation)?;
+    check_round_trip(records, &restored)?;
+    Ok(output)
+}
+
+fn check_round_trip(
+    original: &[ResolvedCalculationConfig],
+    restored: &[ResolvedCalculationConfig],
+) -> Result<(), RenderError> {
+    if original != restored {
+        return Err(RenderError::RoundTripMismatch);
+    }
+    Ok(())
 }
 
 fn omit_defaults(item: &mut Value, defaults: &Value) {

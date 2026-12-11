@@ -1,7 +1,7 @@
 use crate::{
     nickel::{self, ConfigurationErrorKind},
-    output::{render_nickel, render_toml_fragment, Defaults, RenderError, RunfileData},
-    parse_nickel, parse_toml,
+    output::{export_nickel_batch, Defaults, RenderError},
+    parse_nickel,
     parser::configuration_report,
     resolved::{ResolutionError, ResolvedCalculationConfig},
     Editable, Validated,
@@ -195,23 +195,25 @@ impl ParsedInput<Validated> {
         }
     }
 
-    /// Serialize a single calculation as TOML.
+    /// Serialize a single calculation as TOML, including default settings.
     ///
     /// # Errors
     ///
     /// Returns an error for a batch or a value that cannot be serialized.
-    pub fn to_toml(&self, defaults: Defaults) -> Result<String, RenderError> {
-        let calculation = self
-            .single_calculation()
-            .map_err(|error| RenderError(error.to_string()))?;
-        let output = render_toml_fragment(&RunfileData::new(defaults)?.record(calculation)?)?;
-        let restored =
-            parse_toml("<export.toml>", &output).map_err(|error| RenderError(error.to_string()))?;
-        self.check_round_trip(&restored)?;
-        Ok(output)
+    pub fn to_toml(&self) -> Result<String, RenderError> {
+        self.to_toml_with_defaults(Defaults::Include)
     }
 
-    /// Serialize calculations as a Nickel array, preserving their order.
+    /// Serialize a single calculation as TOML with the given default policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a batch or a value that cannot be serialized.
+    pub fn to_toml_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
+        self.single_calculation()?.to_toml_with_defaults(defaults)
+    }
+
+    /// Serialize calculations as a Nickel array, preserving their order and defaults.
     ///
     /// # Errors
     ///
@@ -226,21 +228,16 @@ impl ParsedInput<Validated> {
     ///
     /// Returns an error if the exported data does not resolve to the original values.
     pub fn to_nickel_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
-        let data = RunfileData::new(defaults)?.batch(self)?;
-        let output = render_nickel(&data)?;
-        let restored = parse_nickel("<export.ncl>", &output)
-            .map_err(|error| RenderError(error.to_string()))?;
-        self.check_round_trip(&restored)?;
-        Ok(output)
+        export_nickel_batch(self, defaults)
     }
+}
 
-    fn check_round_trip(&self, restored: &Self) -> Result<(), RenderError> {
-        if self != restored {
-            return Err(RenderError(
-                "the exported input does not preserve the original configuration".into(),
-            ));
-        }
-        Ok(())
+impl Extend<ResolvedCalculationConfig<Editable>> for ParsedInput<Editable> {
+    fn extend<T>(&mut self, iter: T)
+    where
+        T: IntoIterator<Item = ResolvedCalculationConfig<Editable>>,
+    {
+        self.calculations.extend(iter);
     }
 }
 

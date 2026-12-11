@@ -3,6 +3,7 @@ use super::{
     ResolvedMoleculeConfig,
 };
 use crate::{
+    output::{export_nickel_batch, export_toml_record, Defaults, RenderError},
     parsed_input::{resolve_data, validate_records},
     Editable, ParsedInput, Validated,
 };
@@ -101,6 +102,42 @@ impl ResolvedCalculationConfig<Validated> {
         resolve_data(&data)?.try_into().into_diagnostic()
     }
 
+    /// Serialize this calculation as TOML, including default settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration cannot be represented losslessly.
+    pub fn to_toml(&self) -> Result<String, RenderError> {
+        self.to_toml_with_defaults(Defaults::Include)
+    }
+
+    /// Serialize this calculation as TOML with the given default inclusion policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration cannot be represented losslessly.
+    pub fn to_toml_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
+        export_toml_record(self, defaults)
+    }
+
+    /// Serialize this calculation as a single-element Nickel array.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration cannot be represented losslessly.
+    pub fn to_nickel(&self) -> Result<String, RenderError> {
+        self.to_nickel_with_defaults(Defaults::Include)
+    }
+
+    /// Serialize a single-element Nickel array with the given default policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration cannot be represented losslessly.
+    pub fn to_nickel_with_defaults(&self, defaults: Defaults) -> Result<String, RenderError> {
+        export_nickel_batch(std::slice::from_ref(self), defaults)
+    }
+
     /// Drop the validation guarantee to edit the record.
     #[must_use]
     pub fn into_editable(self) -> ResolvedCalculationConfig<Editable> {
@@ -109,6 +146,16 @@ impl ResolvedCalculationConfig<Validated> {
 }
 
 impl ResolvedCalculationConfig<Editable> {
+    /// Construct an editable calculation using the frontend's Nickel defaults.
+    ///
+    /// # Errors
+    ///
+    /// Returns diagnostics if the basis name violates the frontend contract.
+    pub fn with_defaults(basis_name: impl Into<String>) -> miette::Result<Self> {
+        ResolvedCalculationConfig::new(basis_name)
+            .map(ResolvedCalculationConfig::into_editable)
+    }
+
     /// Validate this record without consuming the editable data.
     ///
     /// This does not load resources or check scientific compatibility.

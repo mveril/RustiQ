@@ -241,14 +241,14 @@ pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
     );
     let value = context
         .eval(&source, true)
-        .map_err(|error| RenderError(context.configuration_error(None, error).message))?;
+        .map_err(|error| RenderError::UnsupportedRepresentation(context.configuration_error(None, error).message))?;
     let export = |value: &NickelValue| {
         nickel_lang_core::serialize::to_string(
             nickel_lang_core::serialize::ExportFormat::Toml,
             value,
         )
         .map_err(|error| {
-            RenderError(
+            RenderError::UnsupportedRepresentation(
                 context
                     .configuration_error(
                         None,

@@ -15,6 +15,6 @@ fn main() -> miette::Result<()> {
     println!("Geometry reference: {}", geometry.display());
     let nickel = input.to_nickel().into_diagnostic()?;
     let recovered = parse_nickel("export.ncl", &nickel)?;
-    println!("{}", recovered.to_toml(Defaults::Omit).into_diagnostic()?);
+    println!("{}", recovered.to_toml_with_defaults(Defaults::Omit).into_diagnostic()?);
     Ok(())
 }

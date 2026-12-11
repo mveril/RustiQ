@@ -14,7 +14,7 @@ fn round_trip_resolved_input() -> miette::Result<()> {
     assert_eq!(
         parse_toml(
             "export.toml",
-            &input.to_toml(Defaults::Include).into_diagnostic()?
+            &input.to_toml_with_defaults(Defaults::Include).into_diagnostic()?
         )?,
         input
     );
@@ -90,9 +90,9 @@ fn edited_guesses_and_special_paths_round_trip() {
             let input = ParsedInput::new(vec![record]).unwrap().validate().unwrap();
             for defaults in [Defaults::Include, Defaults::Omit] {
                 assert!(
-                    input.to_toml(defaults).is_ok(),
+                    input.to_toml_with_defaults(defaults).is_ok(),
                     "{:?}",
-                    input.to_toml(defaults)
+                    input.to_toml_with_defaults(defaults)
                 );
             }
             assert!(input.to_nickel().is_ok(), "{:?}", input.to_nickel());
@@ -309,7 +309,7 @@ fn checked_nickel_retains_large_seeds_and_mp2_intent() -> miette::Result<()> {
     assert_eq!(compact.matches("mp2 =").count(), 1);
     assert_eq!(compact.parse::<ParsedInput>()?, input);
     let single = ParsedInput::from(input[0].clone());
-    assert!(single.to_toml(Defaults::Include).is_err());
+    assert!(single.to_toml_with_defaults(Defaults::Include).is_err());
     Ok(())
 }
 
@@ -524,5 +524,58 @@ fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>
     ] {
         assert!(serde_json::from_value::<Guess>(value).is_err());
     }
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify public export and construction APIs"
+)]
+fn single_record_exports_match_batch_exports() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    use rustiq_input::{
+        output::RenderError,
+        resolved::{ResolutionError, ResolvedCalculationConfig},
+    };
+
+    let editable = ResolvedCalculationConfig::<Editable>::with_defaults("sto-3g")?;
+    let record = editable.validate()?;
+    let mut batch = ParsedInput::from(record.clone());
+    assert_eq!(
+        record.to_toml().into_diagnostic()?,
+        batch.to_toml().into_diagnostic()?
+    );
+    assert_eq!(
+        record.to_nickel().into_diagnostic()?,
+        batch.to_nickel().into_diagnostic()?
+    );
+    for defaults in [Defaults::Include, Defaults::Omit] {
+        assert_eq!(
+            record.to_toml_with_defaults(defaults).into_diagnostic()?,
+            batch.to_toml_with_defaults(defaults).into_diagnostic()?
+        );
+        assert_eq!(
+            record.to_nickel_with_defaults(defaults).into_diagnostic()?,
+            batch.to_nickel_with_defaults(defaults).into_diagnostic()?
+        );
+    }
+
+    let mut draft = batch.into_editable();
+    draft.extend(std::iter::empty());
+    assert_eq!(draft.len(), 1);
+    draft.extend([
+        ResolvedCalculationConfig::<Editable>::with_defaults("cc-pvdz")?,
+        ResolvedCalculationConfig::<Editable>::with_defaults("cc-pvtz")?,
+    ]);
+    batch = draft.validate()?;
+    assert_eq!(batch[1].basis.name, "cc-pvdz");
+    assert_eq!(batch[2].basis.name, "cc-pvtz");
+    assert!(matches!(
+        batch.to_toml(),
+        Err(RenderError::Resolution(ResolutionError::UnsupportedBatch {
+            count: 3
+        }))
+    ));
     Ok(())
 }

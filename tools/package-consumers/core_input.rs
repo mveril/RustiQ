@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .prepare()?;
 
     assert_eq!(
-        input.to_toml(Defaults::Omit)?.parse::<ParsedInput>()?,
+        input.to_toml_with_defaults(Defaults::Omit)?.parse::<ParsedInput>()?,
         input
     );
     assert_eq!(input.to_nickel()?.parse::<ParsedInput>()?, input);

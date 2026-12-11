@@ -8,7 +8,7 @@ use super::RenderError;
 
 pub(crate) fn render(value: &Value) -> Result<String, RenderError> {
     let mut output = String::new();
-    write_value(&mut output, value, 0).map_err(|error| RenderError(error.to_string()))?;
+    write_value(&mut output, value, 0)?;
     output.push('\n');
     Ok(output)
 }

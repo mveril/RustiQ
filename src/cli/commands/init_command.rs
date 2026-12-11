@@ -207,7 +207,7 @@ impl Runnable for InitCommand {
         {
             parsed.to_nickel_with_defaults(Defaults::Omit)
         } else {
-            parsed.to_toml(Defaults::Omit)
+            parsed.to_toml_with_defaults(Defaults::Omit)
         }
         .into_diagnostic()?;
         let mut temporary = tempfile::NamedTempFile::new_in(&directory).into_diagnostic()?;
@@ -361,7 +361,7 @@ mod tests {
         command(&input, &output, &["--mp2"]).run().unwrap();
         let content = fs::read_to_string(&output).unwrap();
         let parsed = parse_runfile("calculation.toml", &content).unwrap();
-        let expanded = parsed.resolved.to_toml(Defaults::Include).unwrap();
+        let expanded = parsed.resolved.to_toml_with_defaults(Defaults::Include).unwrap();
         for field in [
             "charge =",
             "multiplicity =",

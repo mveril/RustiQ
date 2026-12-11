@@ -197,7 +197,7 @@ mod tests {
             .is_none());
         let canonical = parsed
             .resolved
-            .to_toml(super::super::output::Defaults::Include)
+            .to_toml_with_defaults(super::super::output::Defaults::Include)
             .unwrap();
         let replay = parse_runfile("canonical.toml", &canonical).unwrap();
         assert_eq!(parsed.resolved, replay.resolved);

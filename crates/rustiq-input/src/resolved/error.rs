@@ -1,4 +1,5 @@
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ResolutionError {
     #[error("at least one calculation is required")]
     EmptyInput,
