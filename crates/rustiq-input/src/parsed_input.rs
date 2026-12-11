@@ -1,6 +1,6 @@
 use crate::{
     nickel::{self, ConfigurationErrorKind},
-    output::{export_nickel_batch, Defaults, RenderError},
+    output::{export_nickel_batch, render_nickel, Defaults, RenderError},
     parse_nickel,
     parser::configuration_report,
     resolved::{ResolutionError, ResolvedCalculationConfig},
