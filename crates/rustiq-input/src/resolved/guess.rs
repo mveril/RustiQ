@@ -1,9 +1,7 @@
 use super::serialize_finite;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-// Serde does not support deny_unknown_fields alongside flatten. Nickel checks
-// the closed guess records before they cross this boundary.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum Guess {
     CoreHamiltonian {
@@ -17,6 +15,33 @@ pub enum Guess {
         distribution: Distribution,
     },
     Zero,
+}
+
+// Use an internally tagged newtype variant instead of flattening during
+// deserialization. Both the outer guess and the distribution can then reject
+// unknown fields without changing the existing wire format or public enum.
+impl<'de> Deserialize<'de> for Guess {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(tag = "type", deny_unknown_fields)]
+        enum Wire {
+            CoreHamiltonian {
+                perturbation: Option<Distribution>,
+            },
+            OneElectron {
+                perturbation: Option<Distribution>,
+            },
+            Random(Distribution),
+            Zero {},
+        }
+
+        Ok(match Wire::deserialize(deserializer)? {
+            Wire::CoreHamiltonian { perturbation } => Self::CoreHamiltonian { perturbation },
+            Wire::OneElectron { perturbation } => Self::OneElectron { perturbation },
+            Wire::Random(distribution) => Self::Random { distribution },
+            Wire::Zero {} => Self::Zero,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]

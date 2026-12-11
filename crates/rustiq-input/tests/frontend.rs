@@ -423,3 +423,106 @@ fn serde_transport_requires_validation() -> Result<(), Box<dyn std::error::Error
     assert_eq!(editable.validate()?, batch);
     Ok(())
 }
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify editable batch operations and their invariants"
+)]
+fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
+    use miette::IntoDiagnostic;
+    use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
+
+    let record = |name| {
+        ResolvedCalculationConfig::new(name).map(ResolvedCalculationConfig::into_editable)
+    };
+    let mut batch = ParsedInput::from(record("sto-3g")?);
+    let initial = batch.clone();
+    assert!(matches!(batch.remove(0), Err(ResolutionError::EmptyInput)));
+    assert!(matches!(
+        batch.swap_remove(0),
+        Err(ResolutionError::EmptyInput)
+    ));
+    assert!(batch.pop().is_none());
+    assert!(matches!(
+        batch.remove(1),
+        Err(ResolutionError::IndexOutOfBounds { index: 1, len: 1 })
+    ));
+    assert!(matches!(
+        batch.swap_remove(usize::MAX),
+        Err(ResolutionError::IndexOutOfBounds {
+            index: usize::MAX,
+            len: 1
+        })
+    ));
+    assert!(matches!(
+        batch.insert(2, record("invalid-index")?),
+        Err(ResolutionError::IndexOutOfBounds { index: 2, len: 1 })
+    ));
+    assert_eq!(batch, initial);
+
+    batch.push(record("cc-pvdz")?);
+    batch.insert(1, record("6-31g")?).into_diagnostic()?;
+    batch.insert(3, record("cc-pvtz")?).into_diagnostic()?;
+    let names = |batch: &ParsedInput<Editable>| {
+        batch
+            .iter()
+            .map(|record| record.basis.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&batch), ["sto-3g", "6-31g", "cc-pvdz", "cc-pvtz"]);
+    assert_eq!(batch.remove(1).into_diagnostic()?.basis.name, "6-31g");
+    assert_eq!(names(&batch), ["sto-3g", "cc-pvdz", "cc-pvtz"]);
+    assert_eq!(batch.swap_remove(0).into_diagnostic()?.basis.name, "sto-3g");
+    assert_eq!(names(&batch), ["cc-pvtz", "cc-pvdz"]);
+    assert_eq!(
+        batch.pop().map(|record| record.basis.name.clone()).as_deref(),
+        Some("cc-pvdz")
+    );
+    assert!(batch.pop().is_none());
+    assert_eq!(batch.validate()?[0].basis.name, "cc-pvtz");
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify strict Serde decoding without changing the wire format"
+)]
+fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>> {
+    use rustiq_input::resolved::Guess;
+    use serde_json::json;
+
+    for value in [
+        json!({"type": "Zero"}),
+        json!({"type": "CoreHamiltonian", "perturbation": null}),
+        json!({"type": "OneElectron", "perturbation": {
+            "distribution": "Normal", "mean": 0.0, "std_dev": 0.01, "seed": 42
+        }}),
+        json!({"type": "Random", "distribution": "Normal", "mean": 0.0,
+            "std_dev": 1.0, "seed": u64::MAX}),
+        json!({"type": "Random", "distribution": "Uniform", "min": -1.0,
+            "max": 1.0, "seed": null}),
+    ] {
+        let guess: Guess = serde_json::from_value(value.clone())?;
+        assert_eq!(serde_json::to_value(&guess)?, value);
+
+        let mut unknown = value;
+        unknown["unexpected_parameter"] = json!(42);
+        assert!(serde_json::from_value::<Guess>(unknown).is_err());
+    }
+    for value in [
+        json!({"type": "Zero", "perturbation": null}),
+        json!({"type": "CoreHamiltonian", "distribution": "Normal"}),
+        json!({"type": "OneElectron", "perturbation": {
+            "distribution": "Normal", "mean": 0.0, "std_dev": 1.0, "min": 0.0
+        }}),
+        json!({"type": "Random", "distribution": "Normal", "mean": 0.0,
+            "std_dev": 1.0, "min": -1.0}),
+        json!({"type": "Random", "distribution": "Uniform", "min": -1.0,
+            "max": 1.0, "mean": 0.0}),
+    ] {
+        assert!(serde_json::from_value::<Guess>(value).is_err());
+    }
+    Ok(())
+}

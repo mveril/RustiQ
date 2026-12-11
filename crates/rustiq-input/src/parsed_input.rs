@@ -17,8 +17,8 @@ use std::{
 
 /// A nonempty collection of calculations parsed from a runfile or assembled in Rust.
 ///
-/// Validated inputs are read-only; editable inputs expose mutable slices.
-/// Both states preserve the nonempty batch invariant.
+/// Validated inputs are read-only; editable inputs expose mutable slices and
+/// collection operations that preserve the nonempty batch invariant.
 ///
 /// ```compile_fail
 /// use rustiq_input::ParsedInput;
@@ -35,6 +35,20 @@ use std::{
 /// use rustiq_input::ParsedInput;
 /// fn reorder(input: &mut ParsedInput) {
 ///     input.reverse();
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use rustiq_input::{ParsedInput, resolved::ResolvedCalculationConfig};
+/// fn append(input: &mut ParsedInput, record: ResolvedCalculationConfig) {
+///     input.push(record);
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use rustiq_input::ParsedInput;
+/// fn remove(input: &mut ParsedInput) {
+///     let _ = input.remove(0);
 /// }
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -68,6 +82,85 @@ impl<S> ParsedInput<S> {
 }
 
 impl ParsedInput<Editable> {
+    /// Append a calculation to the end of the batch.
+    pub fn push(&mut self, calculation: ResolvedCalculationConfig<Editable>) {
+        self.calculations.push(calculation);
+    }
+
+    /// Insert a calculation at an index, shifting later calculations to the right.
+    ///
+    /// An index equal to the batch length appends the calculation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the index exceeds the batch length.
+    pub fn insert(
+        &mut self,
+        index: usize,
+        calculation: ResolvedCalculationConfig<Editable>,
+    ) -> Result<(), ResolutionError> {
+        if index > self.len() {
+            return Err(ResolutionError::IndexOutOfBounds {
+                index,
+                len: self.len(),
+            });
+        }
+        self.calculations.insert(index, calculation);
+        Ok(())
+    }
+
+    /// Remove and return a calculation, preserving the order of the remaining ones.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the index is out of bounds or removal would leave
+    /// the batch empty. On error the batch is unchanged.
+    pub fn remove(
+        &mut self,
+        index: usize,
+    ) -> Result<ResolvedCalculationConfig<Editable>, ResolutionError> {
+        self.check_removal(index)?;
+        Ok(self.calculations.remove(index))
+    }
+
+    /// Remove and return a calculation by replacing it with the last one.
+    ///
+    /// Unlike [`Self::remove`], this does not preserve the order of the remaining
+    /// calculations and takes constant time.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the index is out of bounds or removal would leave
+    /// the batch empty. On error the batch is unchanged.
+    pub fn swap_remove(
+        &mut self,
+        index: usize,
+    ) -> Result<ResolvedCalculationConfig<Editable>, ResolutionError> {
+        self.check_removal(index)?;
+        Ok(self.calculations.swap_remove(index))
+    }
+
+    /// Remove and return the last calculation, or return `None` if only one
+    /// calculation remains.
+    pub fn pop(&mut self) -> Option<ResolvedCalculationConfig<Editable>> {
+        if self.len() > 1 {
+            self.calculations.pop()
+        } else {
+            None
+        }
+    }
+
+    fn check_removal(&self, index: usize) -> Result<(), ResolutionError> {
+        let len = self.len();
+        if index >= len {
+            return Err(ResolutionError::IndexOutOfBounds { index, len });
+        }
+        if len == 1 {
+            return Err(ResolutionError::EmptyInput);
+        }
+        Ok(())
+    }
+
     /// Validate every record against the frontend contracts, retaining the
     /// editable input even if validation fails. No resources are loaded.
     ///
