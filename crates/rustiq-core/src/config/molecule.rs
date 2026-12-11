@@ -3,6 +3,9 @@ use std::num::NonZeroU8;
 use miette::{Diagnostic, SourceSpan};
 use thiserror::Error;
 
+#[cfg(feature = "input")]
+use rustiq_input::resolved::{ResolutionError, ResolvedMoleculeConfig};
+
 use super::Located;
 use crate::molecules::{Geometry, Molecule, MoleculeError, Units};
 
@@ -42,6 +45,34 @@ impl Default for MoleculeConfig {
 }
 
 impl MoleculeConfig {
+    /// Convert the scientific molecular settings using an application-supplied geometry path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the path is empty or cannot be represented in a runfile.
+    #[cfg(feature = "input")]
+    pub fn to_input(
+        &self,
+        geometry: std::path::PathBuf,
+    ) -> Result<ResolvedMoleculeConfig, ResolutionError> {
+        use rustiq_input::resolved::validate_geometry_path;
+
+        let invalid = |message: String| ResolutionError::InvalidValue {
+            field: "molecule.geometry",
+            message,
+        };
+        let path = geometry
+            .to_str()
+            .ok_or_else(|| invalid("expected a UTF-8 path".into()))?;
+        validate_geometry_path(path).map_err(|error| invalid(error.to_string()))?;
+        Ok(ResolvedMoleculeConfig {
+            geometry,
+            units: self.units.into(),
+            charge: self.charge.value,
+            multiplicity: self.multiplicity.value,
+        })
+    }
+
     /// Builds and validates a molecule from its geometry and configuration.
     ///
     /// # Errors

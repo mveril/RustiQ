@@ -1,8 +1,7 @@
 //! Resolve a runfile and configure a calculation using application-owned resources.
 
 use rustiq_core::{
-    basis::BasisFile, calculation::CalculationBuilder, input::frontend::ParsedInput,
-    molecules::Geometry,
+    basis::BasisFile, calculation::CalculationBuilder, input::ParsedInput, molecules::Geometry,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

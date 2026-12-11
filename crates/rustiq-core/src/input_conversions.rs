@@ -1,77 +1,15 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
-pub use frontend::{parse_nickel, parse_nickel_file, parse_toml, parse_toml_file};
-/// Runfile parsing, editable records, and checked serialization.
-pub use rustiq_input as frontend;
 use rustiq_input::resolved::{
-    Distribution, Guess, HfMethod, ResolutionError, ResolvedCalculationConfig, ResolvedDiisConfig,
-    ResolvedHfConfig, ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
-    ResolvedOrthogonalizationConfig, Units,
+    Distribution, Guess, HfMethod, ResolutionError, ResolvedDiisConfig, ResolvedHfConfig,
+    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config, ResolvedOrthogonalizationConfig,
+    Units,
 };
 
 fn invalid(field: &'static str, error: impl std::fmt::Display) -> ResolutionError {
     ResolutionError::InvalidValue {
         field,
         message: error.to_string(),
-    }
-}
-
-impl crate::calculation::CalculationBuilder<'_> {
-    /// Apply a frontend record to an existing builder.
-    ///
-    /// The requested basis label and scientific options replace the builder's
-    /// current settings, including clearing MP2 when it is absent. The caller
-    /// remains responsible for supplying the matching geometry and basis and
-    /// choosing a cache policy. The existing cache is not changed.
-    ///
-    /// This accepts only validated frontend records and does not re-evaluate
-    /// Nickel. Use [`Self::prepare`] to check compatibility with loaded resources.
-    ///
-    /// ```compile_fail
-    /// use rustiq_core::{calculation::CalculationBuilder, input::frontend::{
-    ///     resolved::ResolvedCalculationConfig, Editable,
-    /// }};
-    /// fn apply(builder: &mut CalculationBuilder<'_>, draft: &ResolvedCalculationConfig<Editable>) {
-    ///     builder.input(draft).unwrap();
-    /// }
-    /// ```
-    ///
-    /// # Errors
-    /// Returns a conversion error without modifying the builder if an option
-    /// cannot be represented by the scientific core.
-    pub fn input(
-        &mut self,
-        config: &ResolvedCalculationConfig,
-    ) -> Result<&mut Self, ResolutionError> {
-        let molecule = crate::config::MoleculeConfig::from(&config.molecule);
-        let hf = crate::config::HfConfig::try_from(&config.method.hf)?;
-        let integrals = crate::config::IntegralConfig::try_from(&config.integrals)?;
-        let mp2 = config
-            .method
-            .mp2
-            .as_ref()
-            .map(crate::config::Mp2Config::try_from)
-            .transpose()?;
-
-        self.basis_label(&config.basis.name);
-        self.molecule_config(molecule);
-        self.hf(hf);
-        self.integrals(integrals);
-        self.mp2(mp2);
-        Ok(self)
-    }
-
-    /// Apply a frontend record and return the configured builder.
-    ///
-    /// # Errors
-    /// Returns an error if the scientific options cannot be converted.
-    /// See [`Self::input`] for resource ownership and validation semantics.
-    pub fn with_input(
-        mut self,
-        config: &ResolvedCalculationConfig,
-    ) -> Result<Self, ResolutionError> {
-        self.input(config)?;
-        Ok(self)
     }
 }
 
@@ -101,28 +39,6 @@ impl From<&ResolvedMoleculeConfig> for crate::config::MoleculeConfig {
             multiplicity: value.multiplicity.into(),
         }
     }
-}
-
-/// Convert the scientific molecular settings using an application-supplied geometry path.
-///
-/// # Errors
-///
-/// Returns an error if the path is empty or cannot be represented in a runfile.
-pub fn molecule_record(
-    config: &crate::config::MoleculeConfig,
-    geometry: std::path::PathBuf,
-) -> Result<ResolvedMoleculeConfig, ResolutionError> {
-    let path = geometry
-        .to_str()
-        .ok_or_else(|| invalid("molecule.geometry", "expected a UTF-8 path"))?;
-    rustiq_input::resolved::validate_geometry_path(path)
-        .map_err(|error| invalid("molecule.geometry", error))?;
-    Ok(ResolvedMoleculeConfig {
-        geometry,
-        units: config.units.into(),
-        charge: config.charge.value,
-        multiplicity: config.multiplicity.value,
-    })
 }
 
 impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {

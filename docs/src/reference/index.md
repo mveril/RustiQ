@@ -68,7 +68,7 @@ resolved calculation converts into a one-item batch with `From`. Use
 Nickel calculation directly.
 
 Applications using the core's optional `input` feature can access the
-complete frontend as `rustiq_core::input::frontend`. This is the same API
+complete frontend as `rustiq_core::input`. This is the same API
 available directly from `rustiq_input`.
 
 The named TOML parser can also return source locations for fields that were

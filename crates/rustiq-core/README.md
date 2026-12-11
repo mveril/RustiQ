@@ -6,7 +6,7 @@ quantum chemistry software, alongside numerical validation and performance.
 
 The library provides molecular and basis data, scientific configuration,
 calculation execution, and persistence. The optional `input` feature exposes
-runfile parsing through `rustiq_core::input::frontend`; terminal output stays
+runfile parsing through `rustiq_core::input`; terminal output stays
 with the application. The Cargo package is `rustiq-chem-core`;
 its Rust import name is `rustiq_core`.
 

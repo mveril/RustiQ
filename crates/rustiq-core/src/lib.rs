@@ -274,5 +274,9 @@ pub mod bench_support {
 #[cfg(test)]
 mod integral_reference_tests;
 
+/// Runfile parsing, editable records, and checked serialization.
 #[cfg(feature = "input")]
-pub mod input;
+pub use rustiq_input as input;
+
+#[cfg(feature = "input")]
+mod input_conversions;

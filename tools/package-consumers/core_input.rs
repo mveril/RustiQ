@@ -1,7 +1,7 @@
 use rustiq_core::{
     basis::BasisFile,
     calculation::CalculationBuilder,
-    input::frontend::{
+    input::{
         output::Defaults,
         resolved::{ResolvedCalculationConfig, ResolvedMp2Config},
         ParsedInput,
