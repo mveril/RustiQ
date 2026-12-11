@@ -152,8 +152,7 @@ impl ResolvedCalculationConfig<Editable> {
     ///
     /// Returns diagnostics if the basis name violates the frontend contract.
     pub fn with_defaults(basis_name: impl Into<String>) -> miette::Result<Self> {
-        ResolvedCalculationConfig::new(basis_name)
-            .map(ResolvedCalculationConfig::into_editable)
+        ResolvedCalculationConfig::new(basis_name).map(ResolvedCalculationConfig::into_editable)
     }
 
     /// Validate this record without consuming the editable data.

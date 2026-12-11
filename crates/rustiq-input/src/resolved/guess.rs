@@ -25,12 +25,8 @@ impl<'de> Deserialize<'de> for Guess {
         #[derive(Deserialize)]
         #[serde(tag = "type", deny_unknown_fields)]
         enum Wire {
-            CoreHamiltonian {
-                perturbation: Option<Distribution>,
-            },
-            OneElectron {
-                perturbation: Option<Distribution>,
-            },
+            CoreHamiltonian { perturbation: Option<Distribution> },
+            OneElectron { perturbation: Option<Distribution> },
             Random(Distribution),
             Zero {},
         }

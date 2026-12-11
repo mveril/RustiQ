@@ -361,7 +361,10 @@ mod tests {
         command(&input, &output, &["--mp2"]).run().unwrap();
         let content = fs::read_to_string(&output).unwrap();
         let parsed = parse_runfile("calculation.toml", &content).unwrap();
-        let expanded = parsed.resolved.to_toml_with_defaults(Defaults::Include).unwrap();
+        let expanded = parsed
+            .resolved
+            .to_toml_with_defaults(Defaults::Include)
+            .unwrap();
         for field in [
             "charge =",
             "multiplicity =",

@@ -239,9 +239,9 @@ pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
             .expect("serializing a string cannot fail")
             .replace("%{", "\\%{")
     );
-    let value = context
-        .eval(&source, true)
-        .map_err(|error| RenderError::UnsupportedRepresentation(context.configuration_error(None, error).message))?;
+    let value = context.eval(&source, true).map_err(|error| {
+        RenderError::UnsupportedRepresentation(context.configuration_error(None, error).message)
+    })?;
     let export = |value: &NickelValue| {
         nickel_lang_core::serialize::to_string(
             nickel_lang_core::serialize::ExportFormat::Toml,

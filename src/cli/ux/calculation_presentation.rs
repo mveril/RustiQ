@@ -241,7 +241,9 @@ fn unit_name(unit: Units) -> Result<&'static str, RenderError> {
     match unit {
         Units::Bohr => Ok("Bohr"),
         Units::Angstrom => Ok("Angstrom"),
-        _ => Err(RenderError::UnsupportedRepresentation("unsupported coordinate unit".into())),
+        _ => Err(RenderError::UnsupportedRepresentation(
+            "unsupported coordinate unit".into(),
+        )),
     }
 }
 

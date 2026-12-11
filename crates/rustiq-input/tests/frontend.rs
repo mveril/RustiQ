@@ -14,7 +14,9 @@ fn round_trip_resolved_input() -> miette::Result<()> {
     assert_eq!(
         parse_toml(
             "export.toml",
-            &input.to_toml_with_defaults(Defaults::Include).into_diagnostic()?
+            &input
+                .to_toml_with_defaults(Defaults::Include)
+                .into_diagnostic()?
         )?,
         input
     );
@@ -433,9 +435,8 @@ fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     use miette::IntoDiagnostic;
     use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
 
-    let record = |name| {
-        ResolvedCalculationConfig::new(name).map(ResolvedCalculationConfig::into_editable)
-    };
+    let record =
+        |name| ResolvedCalculationConfig::new(name).map(ResolvedCalculationConfig::into_editable);
     let mut batch = ParsedInput::from(record("sto-3g")?);
     let initial = batch.clone();
     assert!(matches!(batch.remove(0), Err(ResolutionError::EmptyInput)));
@@ -476,7 +477,10 @@ fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     assert_eq!(batch.swap_remove(0).into_diagnostic()?.basis.name, "sto-3g");
     assert_eq!(names(&batch), ["cc-pvtz", "cc-pvdz"]);
     assert_eq!(
-        batch.pop().map(|record| record.basis.name.clone()).as_deref(),
+        batch
+            .pop()
+            .map(|record| record.basis.name.clone())
+            .as_deref(),
         Some("cc-pvdz")
     );
     assert!(batch.pop().is_none());

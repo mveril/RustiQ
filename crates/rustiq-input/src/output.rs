@@ -144,12 +144,7 @@ impl RunfileData {
         let defaults = if policy == Defaults::Omit {
             const SOURCE: &str = "[basis]\nname = \"rustiq-default-probe\"\n[method.mp2]\n";
             let input = parse_toml(SOURCE).map_err(|errors| {
-                RenderError::Defaults(configuration_report(
-                    "<input.toml>",
-                    SOURCE,
-                    None,
-                    errors,
-                ))
+                RenderError::Defaults(configuration_report("<input.toml>", SOURCE, None, errors))
             })?;
             let record = input.single_calculation()?;
             Some(serde_json::to_value(record)?)
@@ -187,8 +182,7 @@ pub(crate) fn export_toml_record(
     defaults: Defaults,
 ) -> Result<String, RenderError> {
     let output = render_toml_fragment(&RunfileData::new(defaults)?.record(record)?)?;
-    let restored = crate::parse_toml("<export.toml>", &output)
-        .map_err(RenderError::Validation)?;
+    let restored = crate::parse_toml("<export.toml>", &output).map_err(RenderError::Validation)?;
     check_round_trip(std::slice::from_ref(record), &restored)?;
     Ok(output)
 }
@@ -199,8 +193,7 @@ pub(crate) fn export_nickel_batch(
 ) -> Result<String, RenderError> {
     let data = RunfileData::new(defaults)?.batch(records)?;
     let output = render_nickel(&data)?;
-    let restored = crate::parse_nickel("<export.ncl>", &output)
-        .map_err(RenderError::Validation)?;
+    let restored = crate::parse_nickel("<export.ncl>", &output).map_err(RenderError::Validation)?;
     check_round_trip(records, &restored)?;
     Ok(output)
 }
