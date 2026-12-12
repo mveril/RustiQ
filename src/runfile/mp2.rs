@@ -29,7 +29,8 @@ mod tests {
             let source = format!("memory_limit = {text:?}");
             let parsed: Mp2Config = parse_mp2(&source).unwrap();
             assert_eq!(parsed.memory_limit, value);
-            let serialized = crate::runfile::output::render_unvalidated_toml_fragment(&parsed).unwrap();
+            let serialized =
+                crate::runfile::output::render_unvalidated_toml_fragment(&parsed).unwrap();
             let restored: Mp2Config = parse_mp2(&serialized).unwrap();
             assert_eq!(restored.memory_limit, value);
         }

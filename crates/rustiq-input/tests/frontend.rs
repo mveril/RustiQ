@@ -177,10 +177,7 @@ fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Re
     use rustiq_input::MemoryLimit;
 
     let source = "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n";
-    assert_eq!(
-        source.parse::<Input>()?,
-        parse_toml("input.toml", source)?
-    );
+    assert_eq!(source.parse::<Input>()?, parse_toml("input.toml", source)?);
     let record = source.parse::<rustiq_input::config::CalculationConfig>()?;
     let parsed = source.parse::<Input>()?;
     assert_eq!(&record, parsed.single_calculation().into_diagnostic()?);
@@ -260,10 +257,7 @@ fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
     );
     let list = batch.parse::<Input>()?;
     assert_eq!(list.as_ref().len(), 2);
-    assert_eq!(
-        single.parse::<CalculationConfig>()?.basis.name,
-        "sto-3g"
-    );
+    assert_eq!(single.parse::<CalculationConfig>()?.basis.name, "sto-3g");
     assert!(batch.parse::<CalculationConfig>().is_err());
 
     let invalid_toml = "[basis]\nname = 17\n";
@@ -276,9 +270,7 @@ fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
             .expect_err("invalid input must fail")
             .to_string(),
     );
-    let invalid = "{"
-        .parse::<Input>()
-        .expect_err("invalid input must fail");
+    let invalid = "{".parse::<Input>().expect_err("invalid input must fail");
     let diagnostic: &dyn miette::Diagnostic = invalid.as_ref();
     assert_eq!(diagnostic.related().map(Iterator::count), Some(2));
     Ok(())
@@ -435,15 +427,11 @@ fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     use miette::IntoDiagnostic;
     use rustiq_input::{config::CalculationConfig, BatchError};
 
-    let record =
-        |name| CalculationConfig::new(name).map(CalculationConfig::into_editable);
+    let record = |name| CalculationConfig::new(name).map(CalculationConfig::into_editable);
     let mut batch = Input::from(record("sto-3g")?);
     let initial = batch.clone();
     assert!(matches!(batch.remove(0), Err(BatchError::EmptyInput)));
-    assert!(matches!(
-        batch.swap_remove(0),
-        Err(BatchError::EmptyInput)
-    ));
+    assert!(matches!(batch.swap_remove(0), Err(BatchError::EmptyInput)));
     assert!(batch.pop().is_none());
     assert!(matches!(
         batch.remove(1),
@@ -538,11 +526,7 @@ fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>
 )]
 fn single_record_exports_match_batch_exports() -> miette::Result<()> {
     use miette::IntoDiagnostic;
-    use rustiq_input::{
-        config::CalculationConfig,
-        output::RenderError,
-        BatchError,
-    };
+    use rustiq_input::{config::CalculationConfig, output::RenderError, BatchError};
 
     let editable = CalculationConfig::new("sto-3g")?.into_editable();
     let record = editable.validate()?;

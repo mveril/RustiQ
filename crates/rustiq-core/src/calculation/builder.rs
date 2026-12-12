@@ -365,10 +365,7 @@ impl CalculationBuilder<'_> {
     /// # Errors
     /// Returns a conversion error without modifying the builder if an option
     /// cannot be represented by the scientific core.
-    pub fn input(
-        &mut self,
-        config: &CalculationConfig,
-    ) -> Result<&mut Self, ConversionError> {
+    pub fn input(&mut self, config: &CalculationConfig) -> Result<&mut Self, ConversionError> {
         let molecule = crate::config::MoleculeConfig::from(&config.molecule);
         let hf = crate::config::HfConfig::try_from(&config.method.hf)?;
         let integrals = crate::config::IntegralConfig::try_from(&config.integrals)?;
@@ -422,10 +419,7 @@ impl CalculationBuilder<'_> {
     /// # Errors
     /// Returns an error if the scientific options cannot be converted.
     /// See [`Self::input`] for resource ownership and validation semantics.
-    pub fn with_input(
-        mut self,
-        config: &CalculationConfig,
-    ) -> Result<Self, ConversionError> {
+    pub fn with_input(mut self, config: &CalculationConfig) -> Result<Self, ConversionError> {
         self.input(config)?;
         Ok(self)
     }

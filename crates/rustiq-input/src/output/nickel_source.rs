@@ -88,7 +88,7 @@ mod tests {
     use serde_json::json;
 
     use super::render;
-    use crate::{parse_nickel, config::Units};
+    use crate::{config::Units, parse_nickel};
 
     #[test]
     fn data_literals_escape_fields_and_strings() {

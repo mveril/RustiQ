@@ -115,10 +115,7 @@ impl Input<Editable> {
     ///
     /// Returns an error if the index is out of bounds or removal would leave
     /// the batch empty. On error the batch is unchanged.
-    pub fn remove(
-        &mut self,
-        index: usize,
-    ) -> Result<CalculationConfig<Editable>, BatchError> {
+    pub fn remove(&mut self, index: usize) -> Result<CalculationConfig<Editable>, BatchError> {
         self.check_removal(index)?;
         Ok(self.calculations.remove(index))
     }
@@ -132,10 +129,7 @@ impl Input<Editable> {
     ///
     /// Returns an error if the index is out of bounds or removal would leave
     /// the batch empty. On error the batch is unchanged.
-    pub fn swap_remove(
-        &mut self,
-        index: usize,
-    ) -> Result<CalculationConfig<Editable>, BatchError> {
+    pub fn swap_remove(&mut self, index: usize) -> Result<CalculationConfig<Editable>, BatchError> {
         self.check_removal(index)?;
         Ok(self.calculations.swap_remove(index))
     }

@@ -115,8 +115,8 @@ fn edited_values_still_have_to_satisfy_scientific_invariants(
 )]
 fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_core::{
-        basis::BasisFile, calculation::CalculationBuilder,
-        input::config::CalculationConfig, molecules::Geometry,
+        basis::BasisFile, calculation::CalculationBuilder, input::config::CalculationConfig,
+        molecules::Geometry,
     };
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
