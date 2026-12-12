@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c37d0ab2.js";
+            window.path_to_searchindex_js = "searchindex-b9913b02.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -1625,6 +1625,25 @@ See the <a href="#authoritative-references">authoritative Nickel input contracts
 and <code>memory_limit</code>; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.</p>
+<p><code>[integrals].memory_limit</code> sets a budget for the dense AO ERI payload. It accepts
+<code>"auto"</code> (the default) or a byte size such as <code>"2 GiB"</code>. Automatic selection
+uses half the available memory, considering container limits when available,
+and falls back to 512 MiB when memory cannot be discovered. The check applies
+before computing or loading AO ERIs, including cache and compatible bundle
+reuse. Supplied ERIs are already allocated by their owner and are excluded.
+Rust API callers restoring a portable calculation can replace its saved policy
+with <code>PreparedCalculation::with_eri_memory_limit</code> without changing scientific
+compatibility.</p>
+<p>This budget covers the ERI values, not total process memory: pair expansions,
+matrices, other calculation data and allocation overhead are additional. RustiQ
+checks addressable size and reserves the ERI buffer fallibly, but operating
+system overcommit and unrelated allocations can still cause process failure.
+Screening currently reduces computation, not the size of the dense buffer.
+For Rust API users, <code>CompactEri::try_zeroed</code> provides budgeted construction.
+Clones share their ERI storage; use <code>try_make_mut</code> to obtain an exclusively
+mutable view or <code>try_set</code> to update one integral with an explicit budget.
+Mutable indexing is available on the view, not on the shared tensor.
+The former unbudgeted <code>Zeroed</code> constructor has been removed; use <code>try_zeroed</code>.</p>
 <h2 id="optional-local-ao-eri-cache"><a class="header" href="#optional-local-ao-eri-cache">Optional local AO ERI cache</a></h2>
 <p>The directory-backed AO ERI cache is local, disposable storage. It is disabled
 by default; enable it in the runfile to allow reuse across runs. The checked-in
@@ -3662,7 +3681,7 @@ cross-field validation remain defined by the linked Nickel contract.</p>
 <tr><td><code>[basis]</code></td><td><code>name</code></td></tr>
 <tr><td><code>[method.hf]</code></td><td><code>method</code> (<code>Auto</code>, <code>Rhf</code>, <code>Uhf</code>), <code>max_iterations</code>, <code>convergence_threshold</code>, <code>guess</code>, <code>diis.enabled</code>, <code>diis.max_history</code>, <code>orthogonalization.linear_dependency_threshold</code></td></tr>
 <tr><td><code>[method.mp2]</code></td><td><code>frozen_orbitals</code>, <code>memory_limit</code></td></tr>
-<tr><td><code>[integrals]</code></td><td><code>schwarz_threshold</code> for integral screening</td></tr>
+<tr><td><code>[integrals]</code></td><td><code>schwarz_threshold</code>, <code>memory_limit</code> for the AO ERI payload</td></tr>
 <tr><td><code>[cache]</code></td><td><code>enabled</code> for the disposable local AO ERI cache</td></tr>
 </tbody>
 </table>
