@@ -41,6 +41,24 @@ pub struct EriCacheEvent {
     pub fingerprint: String,
 }
 
+/// Progress of a newly constructed compact AO ERI tensor.
+///
+/// Counts include entries set to zero by screening. A build emits `Started`,
+/// optionally one or more strictly increasing `Advanced` counts, then
+/// `Finished` or `Interrupted`. Reused tensors produce no progress events.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EriProgress {
+    /// Construction started, before the pair expansions and Schwarz bounds.
+    Started { total: usize },
+    /// A throttled update after completing compact storage entries.
+    Advanced { completed: usize, total: usize },
+    /// All entries were written, including entries set to zero by screening.
+    Finished { total: usize },
+    /// Construction returned an error, including cooperative cancellation.
+    Interrupted,
+}
+
 /// Per-artifact reuse decision.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +85,7 @@ pub struct CalculationResult {
     pub mp2: Option<Mp2Result>,
 }
 
-/// Synchronous notifications in scientific execution order.
+/// Synchronous notifications in scientific execution order on the calling thread.
 ///
 /// References are valid during the callback; retaining data requires copying it.
 /// Basis preparation precedes HF setup and iterations (including finalization).
@@ -92,6 +110,7 @@ pub enum CalculationEvent<'a> {
         config: &'a HfConfig,
     },
     EriCache(EriCacheEvent),
+    EriProgress(EriProgress),
     ArtifactReuse(ArtifactReuseEvent),
     ScfSetup(ScfSetupStep),
     ScfIteration(&'a ScfIteration),
@@ -115,6 +134,7 @@ pub enum CalculationEvent<'a> {
 pub struct ExecutionContext<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
+    eri_progress: bool,
 }
 
 impl ExecutionContext<'_> {
@@ -131,6 +151,10 @@ impl Default for ExecutionContext<'_> {
 }
 
 impl<'a, O> ExecutionContext<'a, O> {
+    pub(crate) fn reports_eri_progress(&self) -> bool {
+        self.eri_progress
+    }
+
     /// Returns the cancellation selection and borrows the observer.
     pub fn split(&mut self) -> (CancellationToken<'a>, &mut O) {
         (self.token, &mut self.observer)
@@ -139,9 +163,9 @@ impl<'a, O> ExecutionContext<'a, O> {
 
 /// Configures the runtime controls of an execution.
 ///
-/// Both options are independent and optional. The observer retains its
-/// concrete type, so no heap allocation or dynamic dispatch is required
-/// for a caller-provided observer.
+/// The cancellation token and observer are independently optional. The observer
+/// retains its concrete type. Installing an observer enables ERI progress by
+/// default.
 ///
 /// ```
 /// use rustiq_core::prelude::*;
@@ -156,6 +180,7 @@ impl<'a, O> ExecutionContext<'a, O> {
 pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
+    eri_progress: bool,
 }
 
 impl ExecutionContextBuilder<'_> {
@@ -164,6 +189,7 @@ impl ExecutionContextBuilder<'_> {
         Self {
             token: CancellationToken::default(),
             observer: |_| {},
+            eri_progress: false,
         }
     }
 }
@@ -180,10 +206,11 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token,
             observer: self.observer,
+            eri_progress: self.eri_progress,
         }
     }
 
-    /// Replaces the synchronous event observer, preserving the token.
+    /// Installs a synchronous observer and enables ERI progress, preserving the token.
     pub fn with_event<F>(self, observer: F) -> ExecutionContextBuilder<'a, F>
     where
         F: FnMut(CalculationEvent<'_>),
@@ -191,7 +218,15 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token: self.token,
             observer,
+            eri_progress: true,
         }
+    }
+
+    /// Enables or disables AO ERI progress. Call after [`Self::with_event`],
+    /// which enables progress when it installs an observer.
+    pub fn with_eri_progress(mut self, enabled: bool) -> Self {
+        self.eri_progress = enabled;
+        self
     }
 
     /// Builds the context, using a non-cancellable token if none was supplied.
@@ -199,6 +234,7 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContext {
             token: self.token,
             observer: self.observer,
+            eri_progress: self.eri_progress,
         }
     }
 }

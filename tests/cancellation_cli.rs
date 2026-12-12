@@ -92,7 +92,7 @@ fn sigint_during_integrals_exits_130_without_publishing() {
         for line in BufReader::new(stdout).lines() {
             if line
                 .expect("read progress")
-                .contains("Building electron repulsion integrals")
+                .contains("Preparing electron repulsion integrals")
                 && progress.send(()).is_err()
             {
                 break;

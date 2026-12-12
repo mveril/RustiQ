@@ -282,6 +282,13 @@ read-only and provides its resolved basis and inputs. Archive reruns do not use
 the local ERI cache or basis-download settings. Text output shows SCF progress;
 JSON output suppresses progress and writes only the result document.
 
+For a fresh build of atomic-orbital electron repulsion integrals (AO ERIs),
+an interactive standard error stream shows the percentage and number of unique compact
+entries completed. Entries resolved by Schwarz screening count toward
+completion. The display ends at 100% on success and clears on interruption.
+Cache hits, portable bundle reuse, and redirected text output omit the live
+display.
+
 Important options:
 
 | Option                                        | Behavior                                                                                                                                                                                                                                                         |

@@ -2,7 +2,7 @@ use crate::cli::ux::diagnostics::with_code;
 use rustiq_input::Input;
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, IsTerminal, Read, Write},
     path::PathBuf,
     time::Instant,
 };
@@ -482,6 +482,7 @@ impl RunCommand {
         let mut collector = CalculationSummaryCollector::default();
         {
             let stdout = cli::color::stdout();
+            let eri_progress = !json_output && std::io::stderr().is_terminal();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
             let context = ExecutionContext::builder()
                 .with_token(crate::cancellation::TOKEN_SOURCE.token())
@@ -489,6 +490,7 @@ impl RunCommand {
                     collector.on_event(&event);
                     reporter.on_event(event);
                 })
+                .with_eri_progress(eri_progress)
                 .build();
             let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {
@@ -786,6 +788,7 @@ impl RunCommand {
         let mut collector = CalculationSummaryCollector::default();
         let result = {
             let stdout = cli::color::stdout();
+            let eri_progress = !json_output && std::io::stderr().is_terminal();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
             let context = ExecutionContext::builder()
                 .with_token(crate::cancellation::TOKEN_SOURCE.token())
@@ -796,6 +799,7 @@ impl RunCommand {
                     }
                     reporter.on_event(event);
                 })
+                .with_eri_progress(eri_progress)
                 .build();
             let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {

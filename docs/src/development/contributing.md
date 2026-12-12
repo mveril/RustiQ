@@ -93,6 +93,15 @@ construct a context internally and are deprecated.
 All three legacy observer entry points are deprecated since `0.1.0-beta.3`
 and are scheduled for removal in `0.1.0-beta.4`.
 
+When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
+observer receives `CalculationEvent::EriProgress` on the calling thread. The
+first event gives the total number of unique compact entries. Intermediate
+updates count entries after their storage values are written, including entries
+set to zero by screening. The last event is `Finished` on success or
+`Interrupted` on error. Reused ERIs produce no progress events. Call
+`.with_eri_progress(false)` after `.with_event(observer)` to disable these events
+while retaining the other notifications.
+
 Run the complete cancellation examples from the workspace root. They read the
 checked-in H2 geometry and STO-3G basis fixture, so no download is required:
 
@@ -561,7 +570,14 @@ by name or geometry path, and `RUSTIQ_BENCH_BASIS_STORE` selects a basis store.
 It reports compact ERI storage elements processed per second. This count is the
 size of the compact representation; Schwarz screening may skip evaluations or
 leave stored elements zero, so it is not a count of integrals evaluated per
-second.
+second. Set `RUSTIQ_BENCH_PROGRESS=1` to compare the production ERI path
+with and without an observer under the same settings. The observer consumes
+events without writing terminal output.
+
+```sh
+RAYON_NUM_THREADS=4 RUSTIQ_BENCH_HEAVY=1 RUSTIQ_BENCH_FILTER=ethanol \
+  RUSTIQ_BENCH_PROGRESS=1 cargo bench --bench eri_timings --features bench -- progress
+```
 
 The `eri_storage_allocation` benchmark compares Vec-then-Arc construction with
 the exact-size-iterator Arc initialization path for identical compact tensor

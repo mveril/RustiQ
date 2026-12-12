@@ -47,19 +47,23 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         .prepare_calculation()
         .unwrap();
     let mut decisions = Vec::new();
+    let mut eri_progress = false;
     let result = restored
         .execute_with_context(
             ExecutionContext::builder()
-                .with_event(|event| {
-                    if let CalculationEvent::ArtifactReuse(event) = event {
+                .with_event(|event| match event {
+                    CalculationEvent::ArtifactReuse(event) => {
                         assert_eq!(event.artifact, "ao_eri");
                         decisions.push(event.decision);
                     }
+                    CalculationEvent::EriProgress(_) => eri_progress = true,
+                    _ => {}
                 })
                 .build(),
         )
         .unwrap();
     assert_eq!(decisions, [ArtifactReuseDecision::Reused]);
+    assert!(!eri_progress);
     assert_eq!(
         result.hf.summary().scf.total_energy,
         expected.hf.summary().scf.total_energy

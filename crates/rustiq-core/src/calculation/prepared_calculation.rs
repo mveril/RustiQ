@@ -220,8 +220,9 @@ impl PreparedCalculation {
         &self,
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<HfOutcome, CalculationExecutionError> {
+        let eri_progress = context.reports_eri_progress();
         let (token, events) = context.split();
-        self.run_hf_from_eri(None, events, token)
+        self.run_hf_from_eri(None, events, token, eri_progress)
     }
 
     /// Runs HF with an owned AO ERI, bypassing integral computation and the ERI cache.
@@ -242,8 +243,9 @@ impl PreparedCalculation {
         eri: CompactEri,
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<HfOutcome, CalculationExecutionError> {
+        let eri_progress = context.reports_eri_progress();
         let (token, events) = context.split();
-        self.run_hf_from_eri(Some(eri), events, token)
+        self.run_hf_from_eri(Some(eri), events, token, eri_progress)
     }
 
     fn run_hf_from_eri(
@@ -251,6 +253,7 @@ impl PreparedCalculation {
         eri: Option<CompactEri>,
         events: impl FnMut(CalculationEvent<'_>),
         token: crate::cancellation::CancellationToken<'_>,
+        eri_progress: bool,
     ) -> Result<HfOutcome, CalculationExecutionError> {
         token.check().map_err(CalculationError::from)?;
         let events = RefCell::new(events);
@@ -272,6 +275,8 @@ impl PreparedCalculation {
             (None, CalculationSource::Configuration) => None,
         };
         token.check().map_err(CalculationError::from)?;
+        let mut report_eri =
+            |progress| events.borrow_mut()(CalculationEvent::EriProgress(progress));
         let mut calculation = HfCalculation::new_with_progress_and_cache(
             &self.molecule,
             &self.basis,
@@ -285,6 +290,7 @@ impl PreparedCalculation {
             eri,
             |step| events.borrow_mut()(CalculationEvent::ScfSetup(step)),
             |event| events.borrow_mut()(CalculationEvent::EriCache(event)),
+            eri_progress.then_some(&mut report_eri as &mut dyn FnMut(_)),
             token,
         )?;
         token.check().map_err(CalculationError::from)?;
@@ -336,8 +342,9 @@ impl PreparedCalculation {
         eri: CompactEri,
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
+        let eri_progress = context.reports_eri_progress();
         let (token, events) = context.split();
-        self.execute_from_eri(Some(eri), events, token)
+        self.execute_from_eri(Some(eri), events, token, eri_progress)
     }
 
     fn execute_from_eri(
@@ -345,8 +352,9 @@ impl PreparedCalculation {
         eri: Option<CompactEri>,
         mut events: impl FnMut(CalculationEvent<'_>),
         token: crate::cancellation::CancellationToken<'_>,
+        eri_progress: bool,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let hf = self.run_hf_from_eri(eri, &mut events, token)?;
+        let hf = self.run_hf_from_eri(eri, &mut events, token, eri_progress)?;
         let mp2 = self
             .mp2
             .as_ref()
@@ -383,7 +391,8 @@ impl CalculationExecution for PreparedCalculation {
         &self,
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
+        let eri_progress = context.reports_eri_progress();
         let (token, events) = context.split();
-        self.execute_from_eri(None, events, token)
+        self.execute_from_eri(None, events, token, eri_progress)
     }
 }

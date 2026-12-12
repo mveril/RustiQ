@@ -1,13 +1,22 @@
 use std::{
     mem::MaybeUninit,
     ops::{Index, IndexMut},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::{Duration, Instant},
 };
 
 use rayon::prelude::*;
 use thiserror::Error;
 
 use super::index::EriIndex;
+use crate::cancellation::CancellationCheck;
+
+const FILL_BATCH_SIZE: usize = 32;
+const UPDATE_INTERVAL: Duration = Duration::from_millis(125);
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub(crate) enum CompactEriBuildError {
@@ -159,9 +168,10 @@ impl CompactEri {
         })
     }
 
-    pub(crate) fn from_cancellable_values<T: crate::cancellation::CancellationCheck>(
+    pub(crate) fn from_cancellable_values<T: CancellationCheck>(
         size: usize,
         token: &T,
+        progress: Option<&mut dyn FnMut(usize)>,
         value: impl Fn(usize) -> f64 + Sync,
     ) -> Result<Self, T::Error> {
         token.check()?;
@@ -174,16 +184,11 @@ impl CompactEri {
                 }
                 return token.check();
             }
-            slots
-                .par_chunks_mut(32)
-                .enumerate()
-                .try_for_each(|(batch, slots)| {
-                    token.check()?;
-                    for (offset, slot) in slots.iter_mut().enumerate() {
-                        slot.write(value(batch * 32 + offset));
-                    }
-                    Ok::<_, T::Error>(())
-                })?;
+            if let Some(report) = progress {
+                fill_with_progress(slots, token, &value, report)?;
+            } else {
+                fill_batches(slots, 0, token, &value, |_| {})?;
+            }
             token.check()
         })
     }
@@ -223,6 +228,97 @@ impl CompactEri {
         let storage = unsafe { storage.assume_init() };
         Ok(Self { storage })
     }
+}
+
+fn fill_batches<T: CancellationCheck>(
+    slots: &mut [MaybeUninit<f64>],
+    offset: usize,
+    token: &T,
+    value: &(impl Fn(usize) -> f64 + Sync),
+    batch_completed: impl Fn(usize) + Sync,
+) -> Result<(), T::Error> {
+    slots
+        .par_chunks_mut(FILL_BATCH_SIZE)
+        .enumerate()
+        .try_for_each(|(batch, slots)| {
+            token.check()?;
+            for (index, slot) in slots.iter_mut().enumerate() {
+                slot.write(value(offset + batch * FILL_BATCH_SIZE + index));
+            }
+            batch_completed(slots.len());
+            Ok(())
+        })
+}
+
+fn fill_with_progress<T: CancellationCheck>(
+    slots: &mut [MaybeUninit<f64>],
+    token: &T,
+    value: &(impl Fn(usize) -> f64 + Sync),
+    report: &mut dyn FnMut(usize),
+) -> Result<(), T::Error> {
+    let len = slots.len();
+    // An external caller can observe progress while Rayon fills one continuous
+    // range. Blocking a Rayon worker here could starve its own pool.
+    if rayon::current_thread_index().is_none() {
+        let completed = AtomicUsize::new(0);
+        let result = thread::scope(|scope| {
+            let (done, completion) = mpsc::channel::<()>();
+            let slots = &mut *slots;
+            let completed = &completed;
+            let worker = thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    let _done = done;
+                    fill_batches(slots, 0, token, value, |count| {
+                        // This counter describes completed writes. The observer
+                        // never reads the storage while the workers own it.
+                        completed.fetch_add(count, Ordering::Relaxed);
+                    })
+                })
+                .ok()?;
+            let mut last = 0;
+            while completion.recv_timeout(UPDATE_INTERVAL) == Err(mpsc::RecvTimeoutError::Timeout) {
+                let count = completed.load(Ordering::Relaxed);
+                if count > last && count < len {
+                    report(count);
+                    last = count;
+                }
+            }
+            Some(
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            )
+        });
+        if let Some(result) = result {
+            return result;
+        }
+    }
+
+    // Keep nested executions in the caller's Rayon pool. Each window returns
+    // control to the observer and adapts to changes in the cost of the entries.
+    let mut completed = 0;
+    let mut window = FILL_BATCH_SIZE * rayon::current_num_threads();
+    let mut last_update = Instant::now();
+    while completed < len {
+        let end = completed + window.min(len - completed);
+        let start = Instant::now();
+        fill_batches(&mut slots[completed..end], completed, token, value, |_| {})?;
+        completed = end;
+        token.check()?;
+        let now = Instant::now();
+        if completed < len && now.duration_since(last_update) >= UPDATE_INTERVAL {
+            report(completed);
+            last_update = now;
+            token.check()?;
+        }
+        let elapsed = now.duration_since(start);
+        if elapsed < Duration::from_millis(25) {
+            window = window.saturating_mul(2);
+        } else if elapsed > Duration::from_millis(100) {
+            window = (window / 2).max(FILL_BATCH_SIZE);
+        }
+    }
+    Ok(())
 }
 
 impl Index<EriIndex> for CompactEri {
@@ -265,7 +361,7 @@ mod tests {
             .build()
             .unwrap();
         let result = pool.install(|| {
-            super::CompactEri::from_cancellable_values(16, &token, |index| {
+            super::CompactEri::from_cancellable_values(16, &token, None, |index| {
                 assert!(rayon::current_thread_index().is_some());
                 if index == 0 {
                     token.cancel();
@@ -274,6 +370,44 @@ mod tests {
             })
         });
         assert!(matches!(result, Err(crate::cancellation::Cancelled)));
+    }
+
+    #[test]
+    fn observed_parallel_fill_reports_ordered_counts_and_preserves_storage() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let caller = std::thread::current().id();
+            let token = crate::cancellation::NeverCancellationToken;
+            let mut counts = Vec::new();
+            let observed = CompactEri::from_cancellable_values(
+                16,
+                &token,
+                Some(&mut |count| {
+                    assert_eq!(std::thread::current().id(), caller);
+                    counts.push(count);
+                }),
+                |index| {
+                    if index == 0 {
+                        std::thread::sleep(Duration::from_millis(130));
+                    }
+                    f64::from(u32::try_from(index).unwrap())
+                },
+            )
+            .unwrap();
+            let expected = CompactEri::from_cancellable_values(16, &token, None, |index| {
+                f64::from(u32::try_from(index).unwrap())
+            })
+            .unwrap();
+            assert_eq!(observed.ordered_values(), expected.ordered_values());
+            assert_ne!(counts, [] as [usize; 0]);
+            assert!(counts.windows(2).all(|pair| pair[0] < pair[1]));
+            assert!(counts
+                .into_iter()
+                .all(|count| count > 0 && count < expected.len()));
+        });
     }
 
     use super::*;
