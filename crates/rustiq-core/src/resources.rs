@@ -11,17 +11,17 @@ use sysinfo::{
 
 use crate::config::MemoryLimit;
 
-const FALLBACK_MP2_MEMORY: u64 = 512 * 1024 * 1024;
+const FALLBACK_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 
-/// Resolve an MP2 memory policy once before transformation buffers are allocated.
-pub(crate) fn resolve_mp2_memory_limit(limit: MemoryLimit) -> ByteSize {
+/// Resolve a memory policy before allocating resource buffers.
+pub(crate) fn resolve_memory_limit(limit: MemoryLimit) -> ByteSize {
     match limit {
-        MemoryLimit::Auto => automatic_mp2_memory_limit(),
+        MemoryLimit::Auto => automatic_memory_limit(),
         MemoryLimit::Fixed(value) => value,
     }
 }
 
-fn automatic_mp2_memory_limit() -> ByteSize {
+fn automatic_memory_limit() -> ByteSize {
     from_available_memory(available_memory())
 }
 
@@ -48,7 +48,7 @@ fn available_memory() -> Option<u64> {
 }
 
 fn from_available_memory(available: Option<u64>) -> ByteSize {
-    let bytes = available.map_or(FALLBACK_MP2_MEMORY, |bytes| bytes / 2);
+    let bytes = available.map_or(FALLBACK_MEMORY_LIMIT, |bytes| bytes / 2);
     ByteSize::b(bytes.min(isize::MAX as u64))
 }
 
@@ -62,7 +62,7 @@ mod tests {
             (Some(4 * 1024 * 1024), 2 * 1024 * 1024),
             (Some(1), 0),
             (Some(0), 0),
-            (None, FALLBACK_MP2_MEMORY),
+            (None, FALLBACK_MEMORY_LIMIT),
             (Some(u64::MAX), isize::MAX as u64),
         ] {
             assert_eq!(from_available_memory(input).as_u64(), expected);
@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn fixed_memory_limit_is_preserved_exactly() {
         assert_eq!(
-            resolve_mp2_memory_limit(MemoryLimit::Fixed(ByteSize::b(513))).as_u64(),
+            resolve_memory_limit(MemoryLimit::Fixed(ByteSize::b(513))).as_u64(),
             513
         );
     }

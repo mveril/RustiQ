@@ -22,7 +22,7 @@ pub use npy::validate_matching_npy_shapes;
 mod payload;
 mod storage;
 
-pub use crate::eri::CompactEri;
+pub use crate::eri::{CompactEri, CompactEriMut};
 pub use checksum::{sha256, sha256_reader, verify_sha256, Sha256Digest, Sha256DigestParseError};
 pub use data::{
     AoEriArtifact, AoEriReuse, Artifact, ArtifactCheck, ArtifactCheckStatus, ArtifactCheckSummary,

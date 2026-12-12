@@ -149,6 +149,7 @@ pub fn parse_runfile(
     molecule_config.charge.span = span(&["molecule", "charge"]);
     molecule_config.multiplicity.span = span(&["molecule", "multiplicity"]);
     integral_config.schwarz_threshold.span = span(&["integrals", "schwarz_threshold"]);
+    integral_config.memory_limit.span = span(&["integrals", "memory_limit"]);
 
     Ok(ParsedRunFile {
         #[cfg(test)]

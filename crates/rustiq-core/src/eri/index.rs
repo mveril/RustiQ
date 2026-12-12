@@ -3,9 +3,12 @@ pub struct PairIndex(pub usize);
 
 impl PairIndex {
     pub fn new(i: usize, j: usize) -> Self {
-        let (a, b) = if i >= j { (i, j) } else { (j, i) };
+        Self::checked_new(i, j).expect("AO pair index overflows")
+    }
 
-        Self(a * (a + 1) / 2 + b)
+    pub fn checked_new(i: usize, j: usize) -> Option<Self> {
+        let (hi, lo) = (i.max(j), i.min(j));
+        triangular_number(hi)?.checked_add(lo).map(Self)
     }
 
     pub fn indices(self) -> (usize, usize) {
@@ -26,19 +29,30 @@ impl PairIndex {
     }
 }
 
-fn triangular_number(value: usize) -> Option<usize> {
-    value.checked_add(1)?.checked_mul(value).map(|n| n / 2)
+pub(super) fn triangular_number(value: usize) -> Option<usize> {
+    let next = value.checked_add(1)?;
+    if value.is_multiple_of(2) {
+        (value / 2).checked_mul(next)
+    } else {
+        value.checked_mul(next / 2)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EriIndex(pub usize);
 impl EriIndex {
     pub fn from_pairs(p: PairIndex, q: PairIndex) -> EriIndex {
-        let PairIndex(p) = p;
-        let PairIndex(q) = q;
-        let (a, b) = if p >= q { (p, q) } else { (q, p) };
+        EriIndex(
+            PairIndex::checked_new(p.0, q.0)
+                .expect("ERI index overflows")
+                .0,
+        )
+    }
 
-        EriIndex(a * (a + 1) / 2 + b)
+    pub fn checked_new(mu: usize, nu: usize, lambda: usize, sigma: usize) -> Option<Self> {
+        let p = PairIndex::checked_new(mu, nu)?.0;
+        let q = PairIndex::checked_new(lambda, sigma)?.0;
+        PairIndex::checked_new(p, q).map(|index| Self(index.0))
     }
 
     pub fn new(mu: usize, nu: usize, lambda: usize, sigma: usize) -> EriIndex {
@@ -50,6 +64,32 @@ impl EriIndex {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn checked_indices_reject_overflow_and_preserve_layout() {
+        assert_eq!(PairIndex::checked_new(usize::MAX, 0), None);
+        assert_eq!(EriIndex::checked_new(usize::MAX, 0, 0, 0), None);
+        for i in 0..5 {
+            for j in 0..5 {
+                assert_eq!(PairIndex::checked_new(i, j), Some(PairIndex::new(i, j)));
+                assert_eq!(
+                    EriIndex::checked_new(i, j, j, i),
+                    Some(EriIndex::new(i, j, j, i))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pair_index_avoids_intermediate_multiplication_overflow() {
+        if usize::BITS >= 64 {
+            let index = usize::try_from(1_u64 << 32).unwrap();
+            assert_eq!(
+                PairIndex::new(index, 0),
+                PairIndex::checked_new(index, 0).unwrap()
+            );
+        }
+    }
 
     #[test]
     fn test_pair_index_matches_triangular_layout() {

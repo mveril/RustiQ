@@ -29,13 +29,19 @@ fn public_api_creates_inspects_and_recovers_a_portable_artifact() {
         (1, 1, 1, 0),
         (1, 1, 1, 1),
     ];
-    let mut eri = CompactEri::Zeroed(2);
-    for (index, value) in indices.into_iter().zip(&values) {
-        eri[index] = *value;
+    let mut eri = CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap();
+    {
+        let mut storage = eri
+            .try_make_mut(rustiq_core::config::MemoryLimit::Auto)
+            .unwrap();
+        for (index, value) in indices.into_iter().zip(&values) {
+            storage[index] = *value;
+        }
     }
     data.set::<AoEriArtifact>(&eri).unwrap();
     // The caller keeps its tensor; later mutations do not change the staged snapshot.
-    eri[(0, 0, 0, 0)] = 9.0;
+    eri.try_set((0, 0, 0, 0), 9.0, rustiq_core::config::MemoryLimit::Auto)
+        .unwrap();
     assert_eq!(
         data.artifact_representations().collect::<Vec<_>>(),
         vec![("ao_eri", "rustiq-compact-eri-v1")]
@@ -123,7 +129,9 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
         .add_source("input.ncl", b"opaque input".as_slice())
         .unwrap();
     bundle.calculations_mut()[1]
-        .set::<AoEriArtifact>(&CompactEri::Zeroed(2))
+        .set::<AoEriArtifact>(
+            &CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap(),
+        )
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bundle.rustiq");
@@ -220,8 +228,14 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
         ordinary.mp2.unwrap().correlation_energy,
         supplied.mp2.unwrap().correlation_energy
     );
-    assert!(cached.execute_with_eri(CompactEri::Zeroed(3)).is_err());
-    let zero = cached.run_hf_with_eri(CompactEri::Zeroed(2)).unwrap();
+    assert!(cached
+        .execute_with_eri(
+            CompactEri::try_zeroed(3, rustiq_core::config::MemoryLimit::Auto).unwrap()
+        )
+        .is_err());
+    let zero = cached
+        .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     assert_eq!(zero.ao_eri()[(0, 0, 0, 0)], 0.0);
     assert!(!cache_root.exists());
 }
@@ -242,7 +256,8 @@ fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
         data.take_compatible_eri(&prepared),
         Err(PortableError::Artifact(ArtifactError::Missing))
     ));
-    data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    data.set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let changed = CalculationBuilder::new(&geometry, &basis)
         .with_integrals({
             let mut updated_config = IntegralConfig::default();

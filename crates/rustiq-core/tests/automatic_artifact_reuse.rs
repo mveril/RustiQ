@@ -73,7 +73,9 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         expected.mp2.unwrap().correlation_energy
     );
 
-    let overridden = restored.run_hf_with_eri(CompactEri::Zeroed(2)).unwrap();
+    let overridden = restored
+        .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     assert_eq!(overridden.ao_eri()[(0, 0, 0, 0)], 0.0);
     let repeated = restored.execute().unwrap();
     let hf_only = restored.run_hf().unwrap();
@@ -88,6 +90,53 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         assert_eq!(result.hf.ao_eri()[index], hf_only.ao_eri()[index]);
     }
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
+}
+
+#[test]
+fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
+    use rustiq_core::{
+        calculation::{CalculationError, EriError},
+        config::MemoryLimit,
+        persistence::{ArtifactError, NpyError},
+    };
+
+    let (geometry, basis) = inputs(1.4);
+    let limited = MemoryLimit::Fixed(bytesize::ByteSize::b(1));
+    let original = CalculationBuilder::new(&geometry, &basis)
+        .prepare()
+        .unwrap()
+        .with_eri_memory_limit(limited);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("limited.rustiq");
+    RustiQData::from_calculation(&original)
+        .unwrap()
+        .write_with_eri(
+            &path,
+            &CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap(),
+        )
+        .unwrap();
+    let restored = RustiQData::open(path)
+        .unwrap()
+        .prepare_calculation()
+        .unwrap();
+    assert_eq!(restored.integral_config().memory_limit.value, limited);
+    let error = restored.run_hf().unwrap_err();
+    assert!(matches!(
+        error.cause(),
+        CalculationError::Artifact(ArtifactError::Npy(NpyError::EriMemoryLimit(
+            EriError::MemoryBudgetExceeded {
+                required: 48,
+                limit: 1
+            }
+        )))
+    ));
+    let sufficient = MemoryLimit::Fixed(bytesize::ByteSize::b(48));
+    let restored = restored.with_eri_memory_limit(sufficient);
+    assert_eq!(
+        restored.request().integrals().memory_limit.value,
+        sufficient
+    );
+    assert!(restored.run_hf().is_ok());
 }
 
 #[test]
@@ -166,7 +215,9 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
         .prepare()
         .unwrap();
     let mut source = RustiQData::from_calculation(&source_calculation).unwrap();
-    source.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    source
+        .set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let (geometry, _) = inputs(1.6);
     let expected = CalculationBuilder::new(&geometry, &basis)
         .execute()
@@ -215,7 +266,9 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
         .prepare()
         .unwrap();
     let mut source = RustiQData::from_calculation(&original).unwrap();
-    source.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    source
+        .set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let cache_root = directory.path().join("unused-cache");
     let calculation = CalculationBuilder::new(&geometry, &basis)

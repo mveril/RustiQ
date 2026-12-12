@@ -5,7 +5,7 @@ use std::{
     str::FromStr,
 };
 
-/// Memory limit selected for an MP2 calculation.
+/// Memory limit selected for a calculation resource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MemoryLimit {
     /// Choose a limit from available system memory.

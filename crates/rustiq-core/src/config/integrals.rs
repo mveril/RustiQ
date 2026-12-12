@@ -1,4 +1,4 @@
-use super::{validated::PositiveFiniteF64, Located};
+use super::{validated::PositiveFiniteF64, Located, MemoryLimit};
 
 /// Default Schwarz screening threshold for electron-repulsion integrals.
 pub const DEFAULT_ERI_SCHWARZ_THRESHOLD: f64 = 1e-12;
@@ -10,6 +10,8 @@ pub struct IntegralConfig {
     /// integrals, reducing ERI computation time at the cost of accuracy;
     /// `None` disables screening.
     pub schwarz_threshold: Located<Option<PositiveFiniteF64>>,
+    /// Maximum bytes used by the AO ERI payload, excluding other allocations.
+    pub memory_limit: Located<MemoryLimit>,
 }
 
 impl Default for IntegralConfig {
@@ -20,6 +22,7 @@ impl Default for IntegralConfig {
                     .expect("default ERI Schwarz threshold is valid"),
             )
             .into(),
+            memory_limit: MemoryLimit::Auto.into(),
         }
     }
 }

@@ -473,7 +473,7 @@ cross-field validation remain defined by the linked Nickel contract.
 | `[basis]`      | `name`                                                                                                                                                                   |
 | `[method.hf]`  | `method` (`Auto`, `Rhf`, `Uhf`), `max_iterations`, `convergence_threshold`, `guess`, `diis.enabled`, `diis.max_history`, `orthogonalization.linear_dependency_threshold` |
 | `[method.mp2]` | `frozen_orbitals`, `memory_limit`                                                                                                                                        |
-| `[integrals]`  | `schwarz_threshold` for integral screening                                                                                                                               |
+| `[integrals]`  | `schwarz_threshold`, `memory_limit` for the AO ERI payload                                                                                                               |
 | `[cache]`      | `enabled` for the disposable local AO ERI cache                                                                                                                          |
 
 The accepted density guesses and their fields are defined in the Nickel

@@ -70,6 +70,7 @@ pub(crate) fn prepare_scf_setup(
             PositiveFiniteF64::try_new(DEFAULT_ERI_SCHWARZ_THRESHOLD)
                 .expect("default ERI Schwarz threshold is valid"),
         ),
+        crate::config::MemoryLimit::Auto,
         None,
         None,
         progress,
@@ -105,6 +106,7 @@ pub(crate) fn prepare_configured_scf_setup(
             .value
             .into_inner(),
         integrals.schwarz_threshold.value,
+        integrals.memory_limit.value,
         eri_cache,
         supplied_eri,
         progress,
@@ -124,6 +126,7 @@ fn prepare_scf_setup_with_thresholds(
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
+    eri_memory_limit: crate::config::MemoryLimit,
     eri_cache: Option<&EriCache>,
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
@@ -133,7 +136,13 @@ fn prepare_scf_setup_with_thresholds(
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
-    let builder = IntegralBuilder::new(molecule, basis, eri_schwarz_threshold, eri_cache);
+    let builder = IntegralBuilder::new(
+        molecule,
+        basis,
+        eri_schwarz_threshold,
+        eri_cache,
+        eri_memory_limit,
+    );
 
     progress(ScfSetupStep::CoreHamiltonian);
     token.check().map_err(NumericalError::from)?;
@@ -167,7 +176,8 @@ fn prepare_scf_setup_with_thresholds(
     let (electron_repulsion, eri_cache_event) = match supplied_eri {
         Some(eri) => {
             let basis_functions = basis.nbasis();
-            let expected = CompactEri::storage_len(basis_functions);
+            let expected = CompactEri::checked_storage_len(basis_functions)
+                .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
             if eri.len() != expected {
                 return Err(EriError::InvalidValueCount {
                     basis_functions,

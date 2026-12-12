@@ -143,6 +143,10 @@ pub(crate) fn humanized_runfile_error(
             "The ERI Schwarz threshold must be a non-negative finite number.".to_string(),
             "expected a non-negative finite threshold".to_string(),
         ),
+        "integrals.memory_limit" => (
+            "The AO ERI memory limit must be a positive byte size or auto.".to_string(),
+            "expected a byte size such as \"512 MiB\" or \"auto\"".to_string(),
+        ),
         "method.hf.diis.enabled" => (
             "The DIIS flag must be a boolean.".to_string(),
             "expected true or false".to_string(),

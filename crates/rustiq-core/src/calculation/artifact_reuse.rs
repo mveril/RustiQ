@@ -27,7 +27,7 @@ impl ArtifactReuse {
         } else if !A::is_compatible(&self.source, calculation) {
             (None, ArtifactReuseDecision::Incompatible)
         } else {
-            let value = self.source.get::<A>()?;
+            let value = A::get_for_calculation(&self.source, calculation)?;
             let decision = if value.is_some() {
                 ArtifactReuseDecision::Reused
             } else {

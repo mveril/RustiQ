@@ -84,13 +84,13 @@ pub enum MemoryLimit {
 }
 
 impl MemoryLimit {
-    /// Resolve once per MP2 calculation, before allocating transformation buffers.
+    /// Resolve a resource budget before allocating its buffers.
     ///
     /// Machine-dependent resource discovery is owned by the execution-resource
     /// layer rather than by scientific configuration.
     #[must_use]
     pub fn resolve(self) -> ByteSize {
-        crate::resources::resolve_mp2_memory_limit(self)
+        crate::resources::resolve_memory_limit(self)
     }
 }
 

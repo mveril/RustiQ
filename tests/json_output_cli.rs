@@ -305,6 +305,25 @@ fn single_nickel_sample_runs_transparently_like_toml() {
 }
 
 #[test]
+fn eri_budget_returns_a_recoverable_cli_error() {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("eri-memory.toml");
+    fs::copy(
+        repo_root().join("samples/h2/molecule.xyz"),
+        directory.path().join("molecule.xyz"),
+    )
+    .unwrap();
+    fs::write(&path, "[molecule]\ngeometry = 'molecule.xyz'\n[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '1 B'\n").unwrap();
+    let output = run_command(path.to_str().unwrap(), Some("text"));
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("48 bytes") && stderr.contains("1-byte"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn mp2_human_memory_budget_reaches_cli_and_preserves_json() {
     let directory = TempDir::new().unwrap();
     let path = directory.path().join("memory.toml");
