@@ -145,8 +145,9 @@ impl ArtifactSession {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
-        data.set::<AoEriArtifact>(result.hf.ao_eri())
-            .into_diagnostic()?;
+        if let Some(eri) = result.hf.ao_eri() {
+            data.set::<AoEriArtifact>(eri).into_diagnostic()?;
+        }
         if let Some(solution) = result.hf.as_converged() {
             let hf = ConvergedHf::from_solution(solution).into_diagnostic()?;
             data.set::<ConvergedHfArtifact>(&hf).into_diagnostic()?;

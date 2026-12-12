@@ -1,5 +1,7 @@
 //! Paired alpha and beta data independent of the orbital layout.
 
+pub(crate) type SpinMatrices = Spin<nalgebra::DMatrix<f64>>;
+
 /// A value for each electron spin component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -846,7 +846,7 @@ fn hf_bundle(root: &Path, unrestricted: bool) {
     let mut data = RustiQData::from_calculation(&prepared).unwrap();
     data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
         .unwrap();
-    data.write_with_eri(root.join("hf.rustiq"), solution.ao_eri())
+    data.write_with_eri(root.join("hf.rustiq"), solution.ao_eri().unwrap())
         .unwrap();
 }
 

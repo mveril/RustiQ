@@ -283,7 +283,7 @@ mod tests {
             let solution = prepared.run_hf().unwrap().into_converged().unwrap();
             data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
                 .unwrap();
-            data.set_eri(solution.ao_eri()).unwrap();
+            data.set_eri(solution.ao_eri().unwrap()).unwrap();
         }
         data
     }

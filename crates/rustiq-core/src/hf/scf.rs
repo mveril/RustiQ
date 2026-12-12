@@ -62,7 +62,8 @@ pub struct ScfCalculation<'a> {
     pub(crate) residual_norm: f64,
     diis: Option<DiisAccelerator>,
     /// Two-electron integrals.
-    pub(crate) two_electron_integrals: CompactEri,
+    pub(crate) two_electron_integrals: Option<CompactEri>,
+    direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
     /// One-electron integrals - Hcore (kinetic + nuclear potential integrals combined).
     pub(crate) h_core: DMatrix<f64>,
     /// Kinetic energy matrix (T).
@@ -161,7 +162,7 @@ impl<'a> ScfCalculation<'a> {
         basis: &'a Basis,
         controls: ScfControls,
         density_guess_builder: G,
-        prepared: PreparedScfSetup,
+        prepared: PreparedScfSetup<'a>,
         mut progress: F,
     ) -> Result<Self, ScfSetupError<G::Error>>
     where
@@ -172,6 +173,8 @@ impl<'a> ScfCalculation<'a> {
         let setup_start = Instant::now();
         let PreparedScfSetup {
             integrals,
+            stored_eri: two_electron_integrals,
+            direct_fock,
             orthogonalizer,
             orthogonalization,
             mut timings,
@@ -180,7 +183,6 @@ impl<'a> ScfCalculation<'a> {
             overlap: overlap_matrix,
             kinetic: t_matrix,
             nuclear_attraction: v_matrix,
-            electron_repulsion: two_electron_integrals,
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
         let occupied_orbitals = molecule.occupied_orbitals();
@@ -226,6 +228,7 @@ impl<'a> ScfCalculation<'a> {
             residual_norm: f64::INFINITY,
             diis: None,
             two_electron_integrals,
+            direct_fock,
             h_core,
             t_matrix,
             v_matrix,
@@ -401,85 +404,49 @@ impl<'a> ScfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        match self.update_residual_norm_and_next_fock_cancellable_checked(
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(()) => {}
-            Err(never) => match never {},
-        }
+        self.update_residual_norm_and_next_fock_cancellable(CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
         token: CancellationToken<'_>,
-    ) -> Result<(), crate::cancellation::Cancelled> {
-        match token.kind() {
-            CancellationKind::Never(never) => self
-                .update_residual_norm_and_next_fock_cancellable_checked(&never)
-                .map_err(Into::into),
-            CancellationKind::Cancellable(token) => {
-                self.update_residual_norm_and_next_fock_cancellable_checked(token)
-            }
-        }
-    }
-
-    fn update_residual_norm_and_next_fock_cancellable_checked<
-        T: crate::cancellation::CancellationCheck,
-    >(
-        &mut self,
-        token: &T,
-    ) -> Result<(), T::Error> {
-        let next_fock_matrix =
-            self.build_fock_matrix_cancellable_checked(&self.density_matrix, token)?;
-        self.residual_norm = Self::scf_residual_norm(
-            &next_fock_matrix,
-            &self.density_matrix,
-            &self.overlap_matrix,
-        );
-        self.fock_matrix = next_fock_matrix;
+    ) -> Result<(), NumericalError> {
+        let next = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
+        self.residual_norm =
+            Self::scf_residual_norm(&next, &self.density_matrix, &self.overlap_matrix);
+        self.fock_matrix = next;
         Ok(())
     }
 
     fn build_fock_matrix(&self, density_matrix: &DMatrix<f64>) -> DMatrix<f64> {
-        match self.build_fock_matrix_cancellable_checked(
-            density_matrix,
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(value) => value,
-            Err(never) => match never {},
-        }
+        self.build_fock_matrix_cancellable(density_matrix, CancellationToken::default())
+            .expect("test Fock construction succeeds")
     }
 
     fn build_fock_matrix_cancellable(
         &self,
         density_matrix: &DMatrix<f64>,
         token: CancellationToken<'_>,
-    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        if let Some(builder) = &self.direct_fock {
+            token.check()?;
+            return builder.restricted(&self.h_core, density_matrix, token);
+        }
+        let eri = self
+            .two_electron_integrals
+            .as_ref()
+            .ok_or(NumericalError::MissingFockOperator)?;
         match token.kind() {
-            CancellationKind::Never(never) => self
-                .build_fock_matrix_cancellable_checked(density_matrix, &never)
-                .map_err(Into::into),
+            CancellationKind::Never(never) => {
+                super::fock::restricted(&self.h_core, eri, density_matrix, &never)
+                    .map_err(|never| match never {})
+            }
             CancellationKind::Cancellable(token) => {
-                self.build_fock_matrix_cancellable_checked(density_matrix, token)
+                super::fock::restricted(&self.h_core, eri, density_matrix, token)
+                    .map_err(Into::into)
             }
         }
-    }
-
-    #[allow(
-        clippy::manual_midpoint,
-        reason = "Preserve the established floating-point evaluation order of the exchange contraction"
-    )]
-    fn build_fock_matrix_cancellable_checked<T: crate::cancellation::CancellationCheck>(
-        &self,
-        density_matrix: &DMatrix<f64>,
-        token: &T,
-    ) -> Result<DMatrix<f64>, T::Error> {
-        super::fock::restricted(
-            &self.h_core,
-            &self.two_electron_integrals,
-            density_matrix,
-            token,
-        )
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {

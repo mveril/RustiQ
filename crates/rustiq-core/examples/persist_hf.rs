@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("h2.rustiq");
     // Include the existing AO ERIs required to restore an executable solution.
-    data.write_with_eri(&path, solution.ao_eri())?;
+    data.write_with_eri(&path, solution.ao_eri().ok_or("no stored AO ERIs")?)?;
     println!("Saved HF bundle: {}", path.display());
     let restored = RustiQData::open(&path)?;
     if !restored.hf_is_compatible(&prepared) {

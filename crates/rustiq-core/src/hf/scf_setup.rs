@@ -39,8 +39,10 @@ pub enum ScfSetupStep {
 }
 
 /// Shared SCF setup state, prepared before constructing either SCF engine.
-pub(crate) struct PreparedScfSetup {
+pub(crate) struct PreparedScfSetup<'a> {
     pub(crate) integrals: ScfIntegrals,
+    pub(crate) stored_eri: Option<CompactEri>,
+    pub(crate) direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
     pub(crate) orthogonalizer: DMatrix<f64>,
     pub(crate) orthogonalization: OrthogonalizationInfo,
     pub(crate) timings: ScfSetupTimings,
@@ -54,13 +56,13 @@ pub(crate) enum ScfPreparationError {
     Numerical(#[from] NumericalError),
 }
 
-pub(crate) fn prepare_scf_setup(
+pub(crate) fn prepare_scf_setup<'a>(
     molecule: &Molecule,
     basis: &Basis,
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     progress: impl FnMut(ScfSetupStep),
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
         basis,
@@ -84,7 +86,7 @@ pub(crate) fn prepare_scf_setup(
     clippy::too_many_arguments,
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
-pub(crate) fn prepare_configured_scf_setup(
+pub(crate) fn prepare_configured_scf_setup<'a>(
     molecule: &Molecule,
     basis: &Basis,
     required_occupied_orbitals: usize,
@@ -96,7 +98,7 @@ pub(crate) fn prepare_configured_scf_setup(
     cache_event: impl FnMut(EriCacheEvent),
     eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
         basis,
@@ -120,7 +122,7 @@ pub(crate) fn prepare_configured_scf_setup(
     clippy::too_many_arguments,
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
-fn prepare_scf_setup_with_thresholds(
+fn prepare_scf_setup_with_thresholds<'a>(
     molecule: &Molecule,
     basis: &Basis,
     required_occupied_orbitals: usize,
@@ -133,7 +135,7 @@ fn prepare_scf_setup_with_thresholds(
     mut cache_event: impl FnMut(EriCacheEvent),
     eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
     let builder = IntegralBuilder::new(
@@ -190,8 +192,9 @@ fn prepare_scf_setup_with_thresholds(
             overlap,
             kinetic,
             nuclear_attraction,
-            electron_repulsion,
         },
+        stored_eri: Some(electron_repulsion),
+        direct_fock: None,
         orthogonalizer,
         orthogonalization,
         timings,
@@ -247,5 +250,44 @@ fn prepare_one_electron_setup(
         nuclear_attraction,
         orthogonalizer,
         orthogonalization,
+    })
+}
+
+#[cfg(test)]
+pub(super) fn prepare_direct_scf_setup<'a>(
+    molecule: &Molecule,
+    basis: &Basis,
+    occupied: usize,
+    direct_fock: Box<dyn super::fock::DirectFock + 'a>,
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
+    let start = Instant::now();
+    let mut timings = ScfSetupTimings::default();
+    let builder = IntegralBuilder::new(
+        molecule,
+        basis,
+        None,
+        None,
+        crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+    );
+    let one = prepare_one_electron_setup(
+        &builder,
+        occupied,
+        1e-8,
+        &mut |_| {},
+        &mut timings,
+        CancellationToken::default(),
+    )?;
+    timings.total = start.elapsed();
+    Ok(PreparedScfSetup {
+        integrals: ScfIntegrals {
+            overlap: one.overlap,
+            kinetic: one.kinetic,
+            nuclear_attraction: one.nuclear_attraction,
+        },
+        orthogonalizer: one.orthogonalizer,
+        orthogonalization: one.orthogonalization,
+        stored_eri: None,
+        direct_fock: Some(direct_fock),
+        timings,
     })
 }

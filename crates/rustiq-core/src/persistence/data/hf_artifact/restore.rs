@@ -29,10 +29,9 @@ fn restore_hf(
             "HF artifact is incompatible with the prepared calculation".into(),
         ));
     }
-    if !AoEriArtifact::is_present(data) {
-        return Err(PortableError::MissingArtifact(AoEriArtifact::NAME));
-    }
-    let integrals = data.take_compatible_eri(prepared)?;
+    let integrals = AoEriArtifact::is_present(data)
+        .then(|| data.take_compatible_eri(prepared))
+        .transpose()?;
     // The getter returns a fresh, independently owned record. Moving it into the
     // executable solution avoids copying any decoded orbital buffers.
     let record = std::sync::Arc::try_unwrap(artifact.0).map_err(|_| {

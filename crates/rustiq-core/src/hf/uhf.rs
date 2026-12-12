@@ -38,7 +38,7 @@ where
 
 pub(crate) use super::spin::Spin;
 
-pub(crate) type SpinMatrices = Spin<DMatrix<f64>>;
+use super::spin::SpinMatrices;
 pub struct UhfCalculation<'a> {
     pub molecule: &'a Molecule,
     pub basis: &'a Basis,
@@ -52,7 +52,9 @@ pub struct UhfCalculation<'a> {
     pub fock: SpinMatrices,
     pub residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    pub two_electron_integrals: CompactEri,
+    /// Stored AO integrals, if the Fock builder retains them.
+    pub two_electron_integrals: Option<CompactEri>,
+    direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
     pub h_core: DMatrix<f64>,
     pub t_matrix: DMatrix<f64>,
     pub v_matrix: DMatrix<f64>,
@@ -148,7 +150,7 @@ impl<'a> UhfCalculation<'a> {
         basis: &'a Basis,
         controls: ScfControls,
         density_guess_builder: G,
-        prepared: PreparedScfSetup,
+        prepared: PreparedScfSetup<'a>,
         mut progress: F,
     ) -> Result<Self, UhfSetupError<G::Error>>
     where
@@ -160,6 +162,8 @@ impl<'a> UhfCalculation<'a> {
         let setup_start = Instant::now();
         let PreparedScfSetup {
             integrals,
+            stored_eri: two_electron_integrals,
+            direct_fock,
             orthogonalizer,
             orthogonalization,
             mut timings,
@@ -168,7 +172,6 @@ impl<'a> UhfCalculation<'a> {
             overlap: overlap_matrix,
             kinetic: t_matrix,
             nuclear_attraction: v_matrix,
-            electron_repulsion: two_electron_integrals,
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
 
@@ -224,6 +227,7 @@ impl<'a> UhfCalculation<'a> {
             residual_norm: f64::INFINITY,
             diis: None,
             two_electron_integrals,
+            direct_fock,
             h_core,
             t_matrix,
             v_matrix,
@@ -461,75 +465,50 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        match self.update_residual_norm_and_next_fock_cancellable_checked(
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(()) => {}
-            Err(never) => match never {},
-        }
+        self.update_residual_norm_and_next_fock_cancellable(CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
         token: CancellationToken<'_>,
-    ) -> Result<(), crate::cancellation::Cancelled> {
-        match token.kind() {
-            CancellationKind::Never(never) => self
-                .update_residual_norm_and_next_fock_cancellable_checked(&never)
-                .map_err(Into::into),
-            CancellationKind::Cancellable(token) => {
-                self.update_residual_norm_and_next_fock_cancellable_checked(token)
-            }
-        }
-    }
-
-    fn update_residual_norm_and_next_fock_cancellable_checked<
-        T: crate::cancellation::CancellationCheck,
-    >(
-        &mut self,
-        token: &T,
-    ) -> Result<(), T::Error> {
-        let next_fock = self.build_fock_matrices_cancellable_checked(&self.density, token)?;
-        let alpha_residual =
-            scf_residual_norm(&next_fock.alpha, &self.density.alpha, &self.overlap_matrix);
-        let beta_residual =
-            scf_residual_norm(&next_fock.beta, &self.density.beta, &self.overlap_matrix);
-        self.residual_norm = alpha_residual.hypot(beta_residual);
-        self.fock = next_fock;
+    ) -> Result<(), NumericalError> {
+        let next = self.build_fock_matrices_cancellable(&self.density, token)?;
+        self.residual_norm =
+            scf_residual_norm(&next.alpha, &self.density.alpha, &self.overlap_matrix).hypot(
+                scf_residual_norm(&next.beta, &self.density.beta, &self.overlap_matrix),
+            );
+        self.fock = next;
         Ok(())
     }
 
     fn build_fock_matrices(&self, density: &SpinMatrices) -> SpinMatrices {
-        match self.build_fock_matrices_cancellable_checked(
-            density,
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(value) => value,
-            Err(never) => match never {},
-        }
+        self.build_fock_matrices_cancellable(density, CancellationToken::default())
+            .expect("test Fock construction succeeds")
     }
 
     fn build_fock_matrices_cancellable(
         &self,
         density: &SpinMatrices,
         token: CancellationToken<'_>,
-    ) -> Result<SpinMatrices, crate::cancellation::Cancelled> {
+    ) -> Result<SpinMatrices, NumericalError> {
+        if let Some(builder) = &self.direct_fock {
+            token.check()?;
+            return builder.unrestricted(&self.h_core, density, token);
+        }
+        let eri = self
+            .two_electron_integrals
+            .as_ref()
+            .ok_or(NumericalError::MissingFockOperator)?;
         match token.kind() {
-            CancellationKind::Never(never) => self
-                .build_fock_matrices_cancellable_checked(density, &never)
-                .map_err(Into::into),
+            CancellationKind::Never(never) => {
+                super::fock::unrestricted(&self.h_core, eri, density, &never)
+                    .map_err(|never| match never {})
+            }
             CancellationKind::Cancellable(token) => {
-                self.build_fock_matrices_cancellable_checked(density, token)
+                super::fock::unrestricted(&self.h_core, eri, density, token).map_err(Into::into)
             }
         }
-    }
-
-    fn build_fock_matrices_cancellable_checked<T: crate::cancellation::CancellationCheck>(
-        &self,
-        density: &SpinMatrices,
-        token: &T,
-    ) -> Result<SpinMatrices, T::Error> {
-        super::fock::unrestricted(&self.h_core, &self.two_electron_integrals, density, token)
     }
 
     fn update_total_energy_from_current_fock(&mut self) {
@@ -1118,9 +1097,11 @@ mod tests {
                     for lambda in 0..n {
                         for sigma in 0..n {
                             correction += total_density[(lambda, sigma)]
-                                * uhf.two_electron_integrals[(mu, nu, lambda, sigma)]
+                                * uhf.two_electron_integrals.as_ref().unwrap()
+                                    [(mu, nu, lambda, sigma)]
                                 - spin[(lambda, sigma)]
-                                    * uhf.two_electron_integrals[(mu, sigma, lambda, nu)];
+                                    * uhf.two_electron_integrals.as_ref().unwrap()
+                                        [(mu, sigma, lambda, nu)];
                         }
                     }
                     uhf.h_core[(mu, nu)] + correction

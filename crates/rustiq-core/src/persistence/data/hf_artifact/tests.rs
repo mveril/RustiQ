@@ -145,7 +145,8 @@ fn preserves_existing_integrals_and_old_archives() {
     let old = dir.path().join("old.rustiq");
     data.manifest.artifacts.remove(ConvergedHfArtifact::NAME);
     data.staged.remove(ConvergedHfArtifact::NAME);
-    data.write_with_eri(&old, solution.ao_eri()).unwrap();
+    data.write_with_eri(&old, solution.ao_eri().unwrap())
+        .unwrap();
     let mut restored = RustiQData::open(&old).unwrap();
     assert!(restored.get::<ConvergedHfArtifact>().unwrap().is_none());
     restored
@@ -157,7 +158,7 @@ fn preserves_existing_integrals_and_old_archives() {
     assert!(reopened.get::<ConvergedHfArtifact>().unwrap().is_some());
     assert_eq!(
         reopened.read_eri().unwrap().ordered_values(),
-        solution.ao_eri().ordered_values()
+        solution.ao_eri().unwrap().ordered_values()
     );
 }
 
@@ -575,7 +576,8 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
                 .unwrap();
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("hf.rustiq");
-            data.write_with_eri(&path, solution.ao_eri()).unwrap();
+            data.write_with_eri(&path, solution.ao_eri().unwrap())
+                .unwrap();
             let bytes = std::fs::read(&path).unwrap();
             let data = RustiQData::open(&path).unwrap();
             let restored: AnyHfSolution = data.restore().unwrap();
@@ -610,8 +612,8 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
             );
             assert_eq!(summary.timings.total, std::time::Duration::ZERO);
             assert_eq!(
-                restored.ao_eri().ordered_values(),
-                solution.ao_eri().ordered_values()
+                restored.ao_eri().unwrap().ordered_values(),
+                solution.ao_eri().unwrap().ordered_values()
             );
             match &solution {
                 AnyHfSolution::Restricted(hf) => {
@@ -642,14 +644,23 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
 }
 
 #[test]
-fn restore_hf_requires_both_artifacts_and_valid_payloads() {
+fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
+    let restored = data.restore::<AnyHfSolution>().unwrap();
+    assert!(restored.ao_eri().is_none());
+    let rhf = restored.as_restricted().unwrap();
+    assert_eq!(rhf.mo_coefficients().nrows(), 2);
+    let error = rhf.mp2(crate::config::Mp2Config::default()).unwrap_err();
     assert!(matches!(
-        data.restore::<AnyHfSolution>(),
-        Err(PortableError::MissingArtifact("ao_eri"))
+        error.cause(),
+        crate::calculation::CalculationError::Mp2 {
+            error: crate::mp2::Mp2Error::MissingAoEri,
+            ..
+        }
     ));
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let hf = data
         .manifest
         .artifacts
@@ -669,7 +680,8 @@ fn restore_hf_requires_both_artifacts_and_valid_payloads() {
         .unwrap();
     eri.digest = crate::persistence::sha256(b"corrupt");
     assert!(data.restore::<AnyHfSolution>().is_err());
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let mut other = RustiQData::from_calculation(&calculation(HfMethod::Uhf, 1, 2, false)).unwrap();
     data.context = other.context.take();
     assert!(data.restore::<AnyHfSolution>().is_err());
@@ -704,7 +716,7 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
             crate::persistence::ArtifactRef::new::<ConvergedHfArtifact>(
                 &ConvergedHf::from_solution(&solution).unwrap(),
             ),
-            crate::persistence::ArtifactRef::new::<AoEriArtifact>(solution.ao_eri()),
+            crate::persistence::ArtifactRef::new::<AoEriArtifact>(solution.ao_eri().unwrap()),
         ],
     )
     .unwrap();
@@ -742,7 +754,8 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
 fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let original = data.manifest.artifacts[ConvergedHfArtifact::NAME].clone();
     data.manifest
         .artifacts

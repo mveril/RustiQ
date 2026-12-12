@@ -384,14 +384,20 @@ fn borrowed_accessors_preserve_reference_state_and_shared_data() {
                 let restricted = hf.as_restricted().unwrap();
                 assert!(hf.as_unrestricted().is_none());
                 assert!(std::ptr::eq(hf.summary(), restricted.summary()));
-                assert!(std::ptr::eq(hf.ao_eri(), restricted.ao_eri()));
+                assert!(std::ptr::eq(
+                    hf.ao_eri().unwrap(),
+                    restricted.ao_eri().unwrap()
+                ));
                 assert_eq!(*restricted.occupied_orbitals(), 1);
             }
             ResolvedHfMethod::Uhf => {
                 let unrestricted = hf.as_unrestricted().unwrap();
                 assert!(hf.as_restricted().is_none());
                 assert!(std::ptr::eq(hf.summary(), unrestricted.summary()));
-                assert!(std::ptr::eq(hf.ao_eri(), unrestricted.ao_eri()));
+                assert!(std::ptr::eq(
+                    hf.ao_eri().unwrap(),
+                    unrestricted.ao_eri().unwrap()
+                ));
                 assert_eq!(*unrestricted.occupied_orbitals().alpha(), 1);
                 assert_eq!(*unrestricted.occupied_orbitals().beta(), 1);
             }
@@ -426,7 +432,10 @@ fn try_from_converged_output_retains_unconverged_output_in_errors() {
             if iterations == 100 {
                 let converged: AnyHfSolution<Converged> = outcome.try_into().unwrap();
                 assert!(std::ptr::eq(converged.summary(), retained.summary()));
-                assert!(std::ptr::eq(converged.ao_eri(), retained.ao_eri()));
+                assert!(std::ptr::eq(
+                    converged.ao_eri().unwrap(),
+                    retained.ao_eri().unwrap()
+                ));
                 assert_eq!(converged.method(), retained.method());
             } else {
                 let error = AnyHfSolution::<Converged>::try_from(outcome).unwrap_err();
@@ -438,7 +447,10 @@ fn try_from_converged_output_retains_unconverged_output_in_errors() {
                 assert!(recovered.as_converged().is_none());
                 assert!(recovered.as_unconverged().is_some());
                 assert!(std::ptr::eq(recovered.summary(), retained.summary()));
-                assert!(std::ptr::eq(recovered.ao_eri(), retained.ao_eri()));
+                assert!(std::ptr::eq(
+                    recovered.ao_eri().unwrap(),
+                    retained.ao_eri().unwrap()
+                ));
                 assert_eq!(recovered.method(), retained.method());
             }
         }
@@ -462,7 +474,10 @@ fn taking_wrong_reference_returns_a_typed_error_and_retains_the_original_solutio
     assert!(std::ptr::eq(original.summary(), retained.summary()));
     let restricted = original.into_restricted().unwrap();
     assert!(std::ptr::eq(restricted.summary(), retained.summary()));
-    assert!(std::ptr::eq(restricted.ao_eri(), retained.ao_eri()));
+    assert!(std::ptr::eq(
+        restricted.ao_eri().unwrap(),
+        retained.ao_eri().unwrap()
+    ));
 
     let unrestricted = solution(HfMethod::Uhf, 100).into_converged().unwrap();
     let retained = unrestricted.clone();
@@ -479,7 +494,10 @@ fn taking_wrong_reference_returns_a_typed_error_and_retains_the_original_solutio
     assert!(std::ptr::eq(original.summary(), retained.summary()));
     let unrestricted = original.into_unrestricted().unwrap();
     assert!(std::ptr::eq(unrestricted.summary(), retained.summary()));
-    assert!(std::ptr::eq(unrestricted.ao_eri(), retained.ao_eri()));
+    assert!(std::ptr::eq(
+        unrestricted.ao_eri().unwrap(),
+        retained.ao_eri().unwrap()
+    ));
 }
 
 #[test]
@@ -524,7 +542,10 @@ fn standard_reference_conversions_round_trip_both_convergence_states() {
             _ => panic!("unexpected future HF method variant"),
         };
         assert!(std::ptr::eq(wrapped.summary(), retained.summary()));
-        assert!(std::ptr::eq(wrapped.ao_eri(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            wrapped.ao_eri().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         wrapped
     }
 
@@ -539,7 +560,10 @@ fn standard_reference_conversions_round_trip_both_convergence_states() {
             assert_eq!(restored.is_converged(), retained.is_converged());
             assert_eq!(restored.method(), retained.method());
             assert!(std::ptr::eq(restored.summary(), retained.summary()));
-            assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+            assert!(std::ptr::eq(
+                restored.ao_eri().unwrap(),
+                retained.ao_eri().unwrap()
+            ));
         }
     }
 }
@@ -583,7 +607,10 @@ fn generic_owned_output_preserves_hf_storage_state_and_mp2() {
         assert!(std::ptr::eq(hf.as_scf(), hf.as_ref()));
         let scf: ScfSolution<HfMethodDescriptor<R>, State> = hf.into();
         assert_shared_scf_output(&scf, retained.as_scf());
-        assert!(std::ptr::eq(scf.retained_data(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            scf.retained_data().as_ref().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         assert!(std::ptr::eq(
             scf.occupations(),
             retained.occupied_orbitals()
@@ -691,7 +718,10 @@ fn generic_runtime_conversions_preserve_data_on_success_and_reference_mismatch()
         };
         assert_eq!(restored.method(), retained.method());
         assert!(std::ptr::eq(restored.summary(), retained.summary()));
-        assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            restored.ao_eri().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         match &restored {
             AnyHfSolution::Restricted(hf) => {
                 assert_shared_scf_output(hf.as_scf(), retained.as_restricted().unwrap().as_scf());
@@ -715,7 +745,10 @@ fn generic_runtime_conversions_preserve_data_on_success_and_reference_mismatch()
             assert_eq!(restored.is_converged(), retained.is_converged());
             assert_eq!(restored.method(), retained.method());
             assert!(std::ptr::eq(restored.summary(), retained.summary()));
-            assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+            assert!(std::ptr::eq(
+                restored.ao_eri().unwrap(),
+                retained.ao_eri().unwrap()
+            ));
         }
     }
 }

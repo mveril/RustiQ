@@ -44,8 +44,9 @@ impl<State> Clone for AnyHfSolution<State> {
 }
 
 impl<State> AnyHfSolution<State> {
+    /// Borrows the stored AO ERIs if present. This never generates integrals.
     #[must_use]
-    pub fn ao_eri(&self) -> &CompactEri {
+    pub fn ao_eri(&self) -> Option<&CompactEri> {
         match self {
             Self::Restricted(hf) => hf.ao_eri(),
             Self::Unrestricted(hf) => hf.ao_eri(),

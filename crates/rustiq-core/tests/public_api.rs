@@ -843,7 +843,7 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
         )
         .unwrap();
     let built = uncached.run_hf().unwrap();
-    let supplied = built.ao_eri().clone();
+    let supplied = built.ao_eri().unwrap().clone();
     uncached
         .run_hf_with_eri_and_context(
             supplied,

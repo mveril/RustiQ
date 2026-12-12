@@ -15,7 +15,7 @@ impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {
     type OrbitalEnergies = OrbitalEnergies<R>;
     type Occupations = Occupations<R>;
     type Summary = HfCalculationResult;
-    type RetainedData = CompactEri;
+    type RetainedData = Option<CompactEri>;
 }
 
 impl<R: HfReference> HfMethodDescriptor<R> {

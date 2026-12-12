@@ -3,7 +3,7 @@
 use nalgebra::DMatrix;
 use rayon::prelude::*;
 
-use super::uhf::SpinMatrices;
+use super::spin::SpinMatrices;
 use crate::eri::{index::PairIndex, CompactEri};
 
 #[allow(
@@ -102,4 +102,108 @@ pub(crate) fn unrestricted<T: crate::cancellation::CancellationCheck>(
         }
     }
     Ok(fock)
+}
+
+/// Iteration workspace for a Fock builder that does not retain AO integrals.
+pub(crate) trait DirectFock: Send + Sync {
+    fn restricted(
+        &self,
+        core: &DMatrix<f64>,
+        density: &DMatrix<f64>,
+        token: crate::cancellation::CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, super::numerical_error::NumericalError>;
+    fn unrestricted(
+        &self,
+        core: &DMatrix<f64>,
+        density: &SpinMatrices,
+        token: crate::cancellation::CancellationToken<'_>,
+    ) -> Result<SpinMatrices, super::numerical_error::NumericalError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        cancellation::CancellationToken,
+        hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, numerical_error::NumericalError,
+            scf::ScfCalculation, scf_driver::ScfControls, scf_result::ScfOutcome,
+            scf_setup::prepare_direct_scf_setup, uhf::UhfCalculation,
+        },
+        molecules::{Molecule, Units},
+        test_utils,
+    };
+
+    // A one-electron Hamiltonian exercises the full iteration lifecycle
+    // without allocating any two-electron integral storage.
+    struct CoreOnly;
+
+    impl DirectFock for CoreOnly {
+        fn restricted(
+            &self,
+            core: &DMatrix<f64>,
+            _: &DMatrix<f64>,
+            token: CancellationToken<'_>,
+        ) -> Result<DMatrix<f64>, NumericalError> {
+            token.check()?;
+            Ok(core.clone())
+        }
+
+        fn unrestricted(
+            &self,
+            core: &DMatrix<f64>,
+            _: &SpinMatrices,
+            token: CancellationToken<'_>,
+        ) -> Result<SpinMatrices, NumericalError> {
+            token.check()?;
+            Ok(SpinMatrices::duplicate(core.clone()))
+        }
+    }
+
+    #[test]
+    fn both_references_converge_without_stored_integrals() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let prepare =
+            || prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(CoreOnly)).unwrap();
+        let controls = ScfControls {
+            max_iterations: 30,
+            convergence_threshold: 1e-8,
+        };
+        let mut rhf = ScfCalculation::new_with_prepared(
+            &molecule,
+            &basis,
+            controls,
+            CoreHamiltonian::default(),
+            prepare(),
+            |_| {},
+        )
+        .unwrap();
+        let mut uhf = UhfCalculation::new_with_prepared(
+            &molecule,
+            &basis,
+            controls,
+            CoreHamiltonian::default(),
+            prepare(),
+            |_| {},
+        )
+        .unwrap();
+        let cancelled = crate::cancellation::CancellationTokenSource::new();
+        cancelled.cancel();
+        assert!(matches!(
+            rhf.run_with_iterations_cancellable(|_| {}, cancelled.token()),
+            Err(NumericalError::Cancelled(_))
+        ));
+        assert!(matches!(
+            uhf.run_with_iterations_cancellable(|_| {}, cancelled.token()),
+            Err(NumericalError::Cancelled(_))
+        ));
+        assert!(matches!(rhf.run().unwrap(), ScfOutcome::Converged(_)));
+        assert!(matches!(uhf.run().unwrap(), ScfOutcome::Converged(_)));
+        assert!(rhf.two_electron_integrals.is_none());
+        assert!(uhf.two_electron_integrals.is_none());
+        assert!((rhf.energy - uhf.energy).abs() < 1e-12);
+    }
 }
