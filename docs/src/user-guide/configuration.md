@@ -72,7 +72,7 @@ For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
 Clones share their ERI storage; use `try_make_mut` to obtain an exclusively
 mutable view or `try_set` to update one integral with an explicit budget.
 Mutable indexing is available on the view, not on the shared tensor.
-The legacy `Zeroed` constructor remains unbudgeted.
+The former unbudgeted `Zeroed` constructor has been removed; use `try_zeroed`.
 
 ## Optional local AO ERI cache
 

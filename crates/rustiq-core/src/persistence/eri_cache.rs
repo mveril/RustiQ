@@ -567,7 +567,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
         assert_eq!(
             cache
@@ -582,7 +582,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
         assert!(matches!(
             cache.load_with_reference(
@@ -600,7 +600,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
 
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
 
@@ -615,7 +615,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
 
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -642,7 +642,7 @@ mod tests {
                 &molecule,
                 &basis,
                 threshold(),
-                &CompactEri::Zeroed(basis.nbasis()),
+                &CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap(),
             )
             .unwrap();
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -655,7 +655,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
         fs::write(cache.entry_path(identity).join(AO_ERI_PATH), b"corrupt").unwrap();
@@ -676,7 +676,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         let (molecule, basis) = input();
-        let eri = CompactEri::Zeroed(basis.nbasis());
+        let eri = CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap();
         cache.store(&molecule, &basis, threshold(), &eri).unwrap();
 
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -714,7 +714,7 @@ mod tests {
                 &molecule,
                 &basis,
                 threshold(),
-                &CompactEri::Zeroed(basis.nbasis()),
+                &CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap(),
             )
             .unwrap();
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -736,7 +736,7 @@ mod tests {
                 &molecule,
                 &basis,
                 threshold(),
-                &CompactEri::Zeroed(basis.nbasis()),
+                &CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap(),
             )
             .unwrap();
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -763,7 +763,7 @@ mod tests {
                 &molecule,
                 &basis,
                 threshold(),
-                &CompactEri::Zeroed(basis.nbasis()),
+                &CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap(),
             )
             .unwrap();
         let identity = ao_eri_identity(molecule.geometry(), &basis, threshold());
@@ -806,7 +806,7 @@ mod tests {
                 &molecule,
                 &basis,
                 threshold(),
-                &CompactEri::Zeroed(basis.nbasis()),
+                &CompactEri::try_zeroed(basis.nbasis(), crate::config::MemoryLimit::Auto).unwrap(),
             )
             .unwrap();
         let fingerprint = ao_eri_identity(molecule.geometry(), &basis, threshold())

@@ -834,7 +834,9 @@ mod tests {
                 .unwrap();
             for basis_functions in [0, 1, 2, 5] {
                 let pair_count = basis_function_pair_count(basis_functions);
-                let mut eri = CompactEri::Zeroed(basis_functions);
+                let mut eri =
+                    CompactEri::try_zeroed(basis_functions, crate::config::MemoryLimit::Auto)
+                        .unwrap();
                 let mut expected = DMatrix::zeros(pair_count, pair_count);
                 // Previous builder: read the lower triangle and mirror each value.
                 for left in 0..pair_count {
@@ -933,7 +935,7 @@ mod tests {
     fn test_rhf_and_opposite_spin_reject_near_zero_denominators() {
         let coefficients = DMatrix::identity(2, 2);
         let integrals = DMatrix::from_element(1, 1, 1.0);
-        let mut eri = CompactEri::Zeroed(2);
+        let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
         eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
             .unwrap();
         for gap in [0.0, 1e-15, -1e-15] {
@@ -995,7 +997,7 @@ mod tests {
     fn test_closed_shell_mp2_distinguishes_iajb_from_ijab() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let orbital_energies = DVector::from_vec(vec![-1.0, 1.0]);
-        let mut eri = CompactEri::Zeroed(2);
+        let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
         eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
             .unwrap();
 
@@ -1019,7 +1021,7 @@ mod tests {
     fn test_closed_shell_mp2_is_zero_without_virtual_coupling() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,
@@ -1045,7 +1047,7 @@ mod tests {
             ],
         );
         let orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,
             orbital_energies: &orbital_energies,
@@ -1064,7 +1066,7 @@ mod tests {
         let mo_coefficients = DMatrix::identity(2, 2);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![0.25, 0.75]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
@@ -1096,7 +1098,7 @@ mod tests {
         );
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![0.25, 0.75]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
             orbital_energies: &alpha_orbital_energies,
@@ -1120,7 +1122,7 @@ mod tests {
         let mo_coefficients = DMatrix::identity(2, 2);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, -0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![-0.75, 0.25]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
@@ -1144,7 +1146,7 @@ mod tests {
         let mo_coefficients = DMatrix::identity(3, 3);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, -0.5, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![-0.75, 0.25, 0.75]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,

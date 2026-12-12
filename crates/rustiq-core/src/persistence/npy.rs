@@ -370,7 +370,8 @@ mod tests {
     )]
     fn compact_eri_round_trips_through_npy_in_stable_order() {
         let basis_functions = 4;
-        let mut source = CompactEri::Zeroed(basis_functions);
+        let mut source =
+            CompactEri::try_zeroed(basis_functions, crate::config::MemoryLimit::Auto).unwrap();
         {
             let len = source.len();
             let mut values = source
@@ -538,7 +539,7 @@ mod tests {
 
     #[test]
     fn rejects_truncated_payload() {
-        let source = CompactEri::Zeroed(3);
+        let source = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let mut bytes = Vec::new();
         write_compact_eri(&mut bytes, &source).unwrap();
         bytes.truncate(bytes.len() - 1);
@@ -589,7 +590,7 @@ mod tests {
     fn writes_npy_for_numpy_interoperability() {
         let output = std::env::var_os("RUSTIQ_NPY_TEST_OUTPUT")
             .expect("RUSTIQ_NPY_TEST_OUTPUT must name the NPY output file");
-        let mut source = CompactEri::Zeroed(2);
+        let mut source = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
         {
             let len = source.len();
             let mut values = source

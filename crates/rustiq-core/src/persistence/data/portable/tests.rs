@@ -53,7 +53,7 @@ fn borrowed_eri_writer_rejects_multi_calculation_input() {
         &[],
         &destination,
         &[crate::persistence::ArtifactRef::new::<AoEriArtifact>(
-            &CompactEri::Zeroed(2),
+            &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
         )],
     )
     .unwrap_err();
@@ -69,7 +69,7 @@ fn borrowed_artifact_publication_is_transient_and_rejects_duplicate_names() {
     let path = directory.path().join("direct.rustiq");
     let stored = data();
     let original = stored.manifest.clone();
-    let replacement = CompactEri::Zeroed(2);
+    let replacement = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
     let artifact = ArtifactRef::new::<AoEriArtifact>(&replacement);
     stored.write_with_artifacts(&path, &[artifact]).unwrap();
     assert_eq!(stored.manifest, original);
@@ -572,7 +572,7 @@ fn unknown_artifacts_survive_verified_streaming_copy() {
     write_members(&source, &contents);
     let restored = RustiQData::open(&source).unwrap();
     let output = dir.path().join("copy.rustiq");
-    let replacement = CompactEri::Zeroed(2);
+    let replacement = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
     restored
         .write_with_artifacts(
             &output,
@@ -1183,7 +1183,9 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     second
         .add_source("batch.ncl", b"shared source".as_slice())
         .unwrap();
-    second.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    second
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let mut bundle = RustiQBundle::new(vec![first, second]).unwrap();
     assert_eq!(bundle.sources().len(), 1);
     let dir = tempfile::tempdir().unwrap();
@@ -1424,7 +1426,9 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
         .prepare()
         .unwrap();
     let mut incompatible = RustiQData::from_calculation(&changed).unwrap();
-    incompatible.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    incompatible
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let bundle = RustiQBundle::new(vec![incompatible, data(), data()]).unwrap();
     let ignored = bundle.select_ao_eri(&prepared, false).unwrap();
     assert_eq!(ignored.decision, ArtifactReuseDecision::Ignored);
@@ -1515,7 +1519,7 @@ fn replacement_validates_before_publication_and_collects_entry_sources() {
         .add_source("latest.toml", b"exact source".as_slice())
         .unwrap();
     replacement.calculations_mut()[0]
-        .set_eri(&CompactEri::Zeroed(2))
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
         .unwrap();
     replacement.replace(&path).unwrap();
     let restored = RustiQBundle::open(&path).unwrap();

@@ -195,19 +195,6 @@ impl CompactEri {
         })
     }
 
-    #[allow(
-        dead_code,
-        reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
-    )]
-    /// Allocates a zeroed tensor without a budget. Prefer [`Self::try_zeroed`].
-    /// This legacy constructor can panic or abort if the allocation fails.
-    #[must_use]
-    pub fn Zeroed(size: usize) -> Self {
-        Self {
-            storage: Arc::new((0..Self::storage_len(size)).map(|_| 0.0).collect()),
-        }
-    }
-
     /// Builds a compact ERI tensor from values yielded in compact storage order.
     pub(crate) fn from_ordered_values_par_iter<I>(
         size: usize,
@@ -587,7 +574,7 @@ mod tests {
         reason = "Persistence and copy-on-write tests require exact preservation of stored values"
     )]
     fn clones_share_values_and_detach_on_mutation() {
-        let mut original = CompactEri::Zeroed(2);
+        let mut original = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
         original
             .try_set((0, 0, 0, 0), 1.0, crate::config::MemoryLimit::Auto)
             .unwrap();
@@ -640,7 +627,8 @@ mod tests {
         let pair_count = basis_functions * (basis_functions + 1) / 2;
         let unique_quartets = pair_count * (pair_count + 1) / 2;
 
-        let eri = CompactEri::Zeroed(basis_functions);
+        let eri =
+            CompactEri::try_zeroed(basis_functions, crate::config::MemoryLimit::Auto).unwrap();
 
         assert_eq!(eri.storage.len(), unique_quartets);
     }
@@ -688,7 +676,7 @@ mod tests {
         reason = "Symmetry and storage indexing must retrieve the exact stored fixture values"
     )]
     fn test_compact_eri_indexes_eightfold_symmetry() {
-        let mut eri = CompactEri::Zeroed(4);
+        let mut eri = CompactEri::try_zeroed(4, crate::config::MemoryLimit::Auto).unwrap();
 
         eri.try_set((0, 1, 2, 3), 42.0, crate::config::MemoryLimit::Auto)
             .unwrap();
@@ -720,7 +708,8 @@ mod tests {
             basis_functions,
             basis_functions,
         ));
-        let mut compact = CompactEri::Zeroed(basis_functions);
+        let mut compact =
+            CompactEri::try_zeroed(basis_functions, crate::config::MemoryLimit::Auto).unwrap();
 
         for mu in 0..basis_functions {
             for nu in 0..=mu {
@@ -865,7 +854,7 @@ mod tests {
 
     #[test]
     fn test_compact_eri_zero_size_has_no_storage() {
-        let eri = CompactEri::Zeroed(0);
+        let eri = CompactEri::try_zeroed(0, crate::config::MemoryLimit::Auto).unwrap();
 
         assert!(eri.storage.is_empty());
     }

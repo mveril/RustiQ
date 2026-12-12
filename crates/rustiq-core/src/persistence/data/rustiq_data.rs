@@ -462,7 +462,10 @@ mod tests {
     fn read_eri_obeys_explicit_payload_budget() {
         use crate::config::MemoryLimit;
         let mut data = new_data();
-        data.set_eri(&crate::eri::CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(
+            &crate::eri::CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
+        )
+        .unwrap();
         assert!(matches!(
             data.read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1))),
             Err(ArtifactError::Npy(
@@ -499,7 +502,8 @@ mod tests {
         let entry = root.path().join("entry");
         fs::create_dir(&entry).unwrap();
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         data.write_to(Storage::folder(&entry)).unwrap();
         let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
         fs::remove_file(entry.join(AO_ERI_PATH)).unwrap();
@@ -524,7 +528,10 @@ mod tests {
         fs::create_dir(&entry).unwrap();
         let mut data = new_data();
         assert!(data.get::<AoEriArtifact>().unwrap().is_none());
-        data.set::<AoEriArtifact>(&CompactEri::Zeroed(2)).unwrap();
+        data.set::<AoEriArtifact>(
+            &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
+        )
+        .unwrap();
         data.write_to(Storage::folder(&entry)).unwrap();
         let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
         let first = restored.get::<AoEriArtifact>().unwrap().unwrap();
@@ -550,7 +557,8 @@ mod tests {
     #[test]
     fn set_stages_immediately_and_cleans_up_on_replacement_and_drop() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let first = data
             .staged
             .get(AO_ERI_ARTIFACT)
@@ -560,10 +568,13 @@ mod tests {
             .to_path_buf();
         assert!(first.join(AO_ERI_PATH).is_file());
         let before = data.manifest.clone();
-        assert!(data.set_eri(&CompactEri::Zeroed(3)).is_err());
+        assert!(data
+            .set_eri(&CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap())
+            .is_err());
         assert_eq!(data.manifest, before);
         assert!(first.exists());
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         assert!(!first.exists());
         let second = data
             .staged
@@ -580,7 +591,8 @@ mod tests {
     #[test]
     fn clones_share_payload_lifetimes_but_replace_independently() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let original_path = data.staged[AO_ERI_ARTIFACT].0.path().to_path_buf();
         let copy = data.clone();
         let replacement = CompactEri::from_ordered_values(2, vec![2.0; 6]).unwrap();
@@ -602,7 +614,8 @@ mod tests {
     #[test]
     fn staging_io_failure_keeps_the_previous_payload() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let before = data.manifest.clone();
         let previous = data
             .staged
@@ -616,7 +629,9 @@ mod tests {
         fs::write(directory.path().join("arrays"), b"blocks payload directory").unwrap();
         assert!(data
             .stage_artifact(
-                ArtifactRef::new::<AoEriArtifact>(&CompactEri::Zeroed(2)),
+                ArtifactRef::new::<AoEriArtifact>(
+                    &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap()
+                ),
                 directory
             )
             .is_err());
@@ -635,7 +650,8 @@ mod tests {
         fs::create_dir(&second).unwrap();
 
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         data.write_to(Storage::folder(&first)).unwrap();
 
         let unknown = b"opaque future data";
@@ -676,8 +692,12 @@ mod tests {
             Arc::new((future_directory, future_storage)),
         );
         // Staging or replacing AO ERIs must leave other staged artifacts available.
-        restored.set_eri(&CompactEri::Zeroed(2)).unwrap();
-        restored.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        restored
+            .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
+        restored
+            .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         assert!(future_root.exists());
         restored.write_to(Storage::folder(&second)).unwrap();
         assert_eq!(
@@ -724,7 +744,8 @@ mod tests {
         fs::create_dir(&second).unwrap();
 
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         data.write_to(Storage::folder(&first)).unwrap();
         fs::write(first.join(AO_ERI_PATH), b"bad").unwrap();
 
