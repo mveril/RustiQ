@@ -26,6 +26,46 @@
 //! text for scientific diagnostics and terminal presentation. Machine-resource
 //! discovery used by scientific execution is isolated from scientific configuration.
 //!
+//! # Optional runfile integration
+//!
+//! Enable the `input` Cargo feature to parse, edit, validate and serialize TOML
+//! or Nickel runfiles. The `rustiq_core::input` namespace is a direct re-export
+//! of the `rustiq_input` crate (Cargo package `rustiq-chem-input`). Both paths
+//! expose the same types and functions. Without this feature, the core does
+//! not depend on the input crate or its Nickel evaluator.
+//!
+//! Parsing produces validated records describing one or more calculations.
+//! Use `into_editable()` to modify a record or batch and `validate()` to
+//! obtain a new validated snapshot. Only validated records can configure
+//! a calculation builder or be exported through checked runfile serializers.
+//! Nickel evaluation is intended for trusted sources because imports can
+//! access the filesystem with the process's permissions.
+//!
+//! The application supplies geometry and basis data, resolves resource paths,
+//! selects a cache policy and decides which calculations to execute. The
+//! builder's preparation step checks scientific compatibility with the
+//! loaded resources separately from runfile validation.
+//!
+//! ```
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # #[cfg(feature = "input")]
+//! # {
+//! use rustiq_core::input::Input;
+//!
+//! let input: Input = "[basis]\nname = 'sto-3g'\n".parse()?;
+//! let mut draft = input.into_editable();
+//! draft[0].molecule.charge = 1;
+//! let validated = draft.validate()?;
+//! assert_eq!(validated.single_calculation()?.molecule.charge, 1);
+//! # }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! With the feature enabled, see `CalculationBuilder::with_input` for
+//! applying a validated record and `MoleculeConfig::to_input` for exporting
+//! molecular settings back to a runfile record.
+//!
 //! # Scientific conventions
 //!
 //! RustiQ uses atomic units throughout the electronic-structure calculation:
@@ -273,3 +313,14 @@ pub mod bench_support {
 
 #[cfg(test)]
 mod integral_reference_tests;
+
+/// Runfile parsing, editable records, validation, and checked serialization.
+///
+/// Available with the `input` feature. This is the complete public API of
+/// `rustiq_input`, not a separate set of input types. Resource loading and
+/// execution remain the responsibility of the calling application.
+#[cfg(feature = "input")]
+pub use rustiq_input as input;
+
+#[cfg(feature = "input")]
+mod input_conversions;

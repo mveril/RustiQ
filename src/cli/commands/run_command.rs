@@ -1,4 +1,5 @@
 use crate::cli::ux::diagnostics::with_code;
+use rustiq_input::Input;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -359,8 +360,8 @@ impl Runnable for RunCommand {
                 &artifacts,
             );
         }
-        let resolved = crate::runfile::parser::resolve_nickel(&source_name, &source_content)?;
-        if resolved.calculations().len() == 1 {
+        let resolved = crate::runfile::parser::parse_nickel(&source_name, &source_content)?;
+        if resolved.len() == 1 {
             let calculation = resolved.into_iter().next().ok_or_else(|| {
                 miette!(
                     code = "rustiq::run::empty_study",
@@ -534,13 +535,13 @@ impl RunCommand {
 
     fn execute_batch(
         &self,
-        resolved: crate::runfile::resolved::ResolvedInput,
+        resolved: Input,
         source_name: &str,
         source_content: &str,
         json_output: bool,
         artifacts: &ArtifactSession,
     ) -> CommandResult {
-        let total = resolved.calculations().len();
+        let total = resolved.len();
         let tasks = resolved
             .into_iter()
             .enumerate()

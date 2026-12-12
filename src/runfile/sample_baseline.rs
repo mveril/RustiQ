@@ -677,7 +677,7 @@ fn post_scf_sample_has_expected_mp2_configuration() {
         .join("samples")
         .join(POST_SCF_SAMPLE);
     let source = std::fs::read_to_string(path).unwrap();
-    let config = super::parser::resolve_post_scf(POST_SCF_SAMPLE, &source).unwrap();
+    let config = super::parser::parse_post_scf(POST_SCF_SAMPLE, &source).unwrap();
     let mp2 = config.mp2.unwrap();
     assert_eq!(mp2.frozen_orbitals.value, 0);
     assert_eq!(

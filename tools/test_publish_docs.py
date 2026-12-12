@@ -218,11 +218,17 @@ def test_workflow_release_validation(tmp_path, tag, on_main, error):
     shutil.copy(root / "tools/publish-docs.py", tmp_path / "tools")
     shutil.copy(root / "tools/check-release.py", tmp_path / "tools")
     (tmp_path / "crates/rustiq-core").mkdir(parents=True)
+    (tmp_path / "crates/rustiq-input").mkdir(parents=True)
     release_version = "1.0.0-beta.1" if tag == "v1.0.0-beta.1" else "1.0.0"
+    input_dependency = f'rustiq-input = {{version = "{release_version}"}}\n'
     (tmp_path / "Cargo.toml").write_text(
-        f'[package]\nversion = "{release_version}"\n[dependencies]\nrustiq-core = {{version = "{release_version}"}}\n'
+        f'[package]\nversion = "{release_version}"\n[dependencies]\n'
+        f'rustiq-core = {{version = "{release_version}"}}\n{input_dependency}'
     )
     (tmp_path / "crates/rustiq-core/Cargo.toml").write_text(
+        f'[package]\nversion = "{release_version}"\n[dependencies]\n{input_dependency}'
+    )
+    (tmp_path / "crates/rustiq-input/Cargo.toml").write_text(
         f'[package]\nversion = "{release_version}"\n'
     )
     (tmp_path / "CITATION.cff").write_text(f"version: {release_version}\n")
@@ -234,12 +240,6 @@ def test_workflow_release_validation(tmp_path, tag, on_main, error):
     if not on_main:
         git("checkout", "-b", "side")
         git("commit", "--allow-empty", "-m", "Outside main")
-    if tag == "v1.0.0-beta.1":
-        (tmp_path / "Cargo.toml").write_text(
-            '[package]\nversion = "1.0.0-beta.1"\n[dependencies]\nrustiq-core = {version = "1.0.0-beta.1"}\n'
-        )
-        git("add", "Cargo.toml")
-        git("commit", "--allow-empty", "-m", "Prerelease")
     result = subprocess.run(
         ["bash", "-c", script],
         check=False,

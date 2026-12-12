@@ -6,7 +6,9 @@ use nickel_lang_core::{
 };
 use std::collections::BTreeMap;
 
-pub(crate) struct TomlSourceMap {
+/// Byte ranges for values explicitly supplied in a TOML document.
+#[derive(Debug, Clone)]
+pub struct TomlSourceMap {
     locations: BTreeMap<String, SourceSpan>,
 }
 
@@ -48,7 +50,8 @@ impl TomlSourceMap {
         Self { locations }
     }
 
-    pub(crate) fn span(&self, path: &[&str]) -> Option<SourceSpan> {
+    #[must_use]
+    pub fn span(&self, path: &[&str]) -> Option<SourceSpan> {
         self.locations.get(&path.join(".")).copied()
     }
 

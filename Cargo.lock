@@ -4713,13 +4713,13 @@ dependencies = [
  "mendeleev",
  "miette",
  "nalgebra",
- "nickel-lang-core",
  "proptest",
  "rand",
  "rayon",
  "relative-path 2.0.3",
  "rstest",
  "rustiq-chem-core",
+ "rustiq-chem-input",
  "rusty-figlet",
  "same-file",
  "serde",
@@ -4763,6 +4763,7 @@ dependencies = [
  "relative-path 2.0.3",
  "reqwest",
  "rstest",
+ "rustiq-chem-input",
  "serde",
  "serde_json",
  "sha2",
@@ -4773,6 +4774,19 @@ dependencies = [
  "thiserror",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "rustiq-chem-input"
+version = "0.1.0-beta.3.dev"
+dependencies = [
+ "bytesize 2.7.0",
+ "miette",
+ "nickel-lang-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml_edit",
 ]
 
 [[package]]

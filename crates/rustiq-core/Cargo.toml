@@ -17,6 +17,7 @@ categories = ["science::computational-chemistry::electronic-structure"]
 name = "rustiq_core"
 
 [package.metadata.docs.rs]
+features = ["online", "input"]
 rustdoc-args = ["--html-in-header", "docs/rustdoc-mathjax.html"]
 
 [lints]
@@ -26,8 +27,10 @@ workspace = true
 default = []
 online = ["dep:reqwest", "dep:tokio"]
 bench = []
+input = ["dep:rustiq-input"]
 
 [dependencies]
+rustiq-input = { package = "rustiq-chem-input", path = "../rustiq-input", version = "0.1.0-beta.3.dev", optional = true }
 itertools = { version = "0.14", default-features = false }
 miette.workspace = true
 reqwest = { version = "0.13", default-features = false, optional = true, features = [
@@ -70,3 +73,7 @@ nalgebra = { workspace = true, features = ["macros"] }
 ndarray = "0.17"
 proptest.workspace = true
 rstest.workspace = true
+
+[[example]]
+name = "parse_input"
+required-features = ["input"]

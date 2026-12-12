@@ -34,6 +34,8 @@ On Windows:
 .\tools\generate-rustdoc.ps1 -Open
 ```
 
+Both scripts enable the core runtime features `online` and `input`, as does
+the docs.rs build.
 The generated entry point is `target/doc/rustiq_core/index.html`.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.
@@ -188,10 +190,25 @@ shows how to combine them with the calculation prelude.
 ## Architecture and calculation lifecycle
 
 The root CLI package owns terminal reports, application directories, and
-`src/runfile/`, which resolves TOML/Nickel through the embedded Nickel schema.
-The library owns scientific configuration and calculations without a Nickel
-dependency. This boundary lets a different frontend supply scientific options
-without embedding its input syntax or terminal behavior into numerical code.
+resource loading. It uses `rustiq-chem-input` to resolve TOML and Nickel
+through the embedded Nickel contracts. The `rustiq-chem-core` library owns
+scientific options and calculations. Its optional `input` feature adds
+conversions from resolved records. Builds of the core without `input` have
+no Nickel dependency.
+
+The arrows point from a crate to its dependencies. The dashed arrow is
+enabled only by the core's `input` feature, which the CLI enables.
+
+```mermaid
+flowchart TD
+    CLI["rustiq-chem (CLI)<br/>Commands, resource loading, execution orchestration, reports"]
+    CORE["rustiq-chem-core<br/>Scientific options, calculation preparation and execution, results"]
+    INPUT["rustiq-chem-input<br/>TOML and Nickel parsing, defaults, validation, serialization"]
+
+    CLI --> CORE
+    CLI --> INPUT
+    CORE -. optional input feature .-> INPUT
+```
 
 Within the core, `molecules` owns geometry, units, charge and electron counts;
 `basis` constructs Gaussian functions; `eri` computes and stores electron

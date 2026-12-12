@@ -93,14 +93,14 @@ portable scientific snapshot.
 
 The migration was delivered by #99, #100, #101, and #103. TOML and native `.ncl`
 inputs share Nickel defaults, contracts, and normalization into a non-empty
-`ResolvedInput` collection. Nickel evaluates in-process; no external Nickel
+`Input` collection. Nickel evaluates in-process; no external Nickel
 executable is needed. The CLI executes calculations sequentially, retaining
 ordered per-entry outcomes after recoverable failures.
 
 ```text
 .toml ----\
-          +--> Nickel resolution --> ResolvedInput
-.ncl  ----/                         Vec<ResolvedCalculationConfig>
+          +--> Nickel resolution --> Input
+.ncl  ----/                         Vec<CalculationConfig>
                                             |
                                             v
                               individual rustiq-core calculations
@@ -112,7 +112,7 @@ also enforces scientific invariants for direct API consumers.
 
 The nested-record contract workaround discovered during the migration remains
 private to the frontend. Its current rationale and removal conditions are
-maintained in the [Nickel schema README](src/runfile/nickel/README.md).
+maintained in the [Nickel schema README](crates/rustiq-input/src/nickel/README.md).
 
 ### Portable artifacts in execution and the CLI — delivered (#108)
 

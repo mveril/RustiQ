@@ -261,11 +261,11 @@ change, build the workspace:
 cargo check --workspace --locked
 ```
 
-Promotion requires registry availability and a successful workspace publication dry run.
+Promotion requires registry availability and a successful workspace build and package rehearsal.
 There is currently no local Nickel patch or corresponding crates.io
 publication block. Before publishing crates, review the acknowledged
 upstream advisories described in [crates.io publication](#cratesio-publication)
-and run `cargo publish --dry-run --workspace --locked`.
+and run `python3 tools/check-release.py --dry-run`.
 
 Regenerate and commit notices after changing dependencies, license
 configuration, the notice template or generator. Review supplemental upstream
@@ -307,7 +307,7 @@ cargo install cargo-dist --version 0.34.0 --locked
 ```
 
 Development takes place on the `develop` branch. Use a version ending
-in `.dev`, keeping both crate versions and the internal dependency synchronized.
+in `.dev`, keeping all crate versions and internal dependencies synchronized.
 Prepare a release on a `chore/*` task branch from `develop`: remove the development
 identifier, finalize the dated changelog, and update `Cargo.lock`.
 
@@ -324,16 +324,16 @@ present as a tag, GitHub Release, crates.io package, or published manual. Lookup
 failures block release eligibility. The check also runs:
 
 ```sh
-cargo publish --workspace --locked --dry-run
+python3 tools/check-release.py --dry-run
 ```
 
-Cargo packages and compiles both crates, including the unpublished core dependency.
+Cargo packages and compiles all three crates, including the unpublished core dependency.
 Keep package verification enabled. A failure blocks the merge. Update the branch
 with `main` before merging so checks apply to the prospective merged result.
 Every merge into `main`, including documentation changes, requires a fresh version.
 Alpha and beta versions are allowed; a complete `dev` prerelease identifier is not.
 
-After merging, Promote release repeats validation and the publication dry run,
+After merging, Promote release repeats validation and the package rehearsal,
 creates `vVERSION` at the merged commit, and explicitly dispatches the binary,
 crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
@@ -358,14 +358,14 @@ Review these exceptions and upstream fixes before each release; see
 [dependency review](licensing.md#dependency-review).
 
 The crates.io workflow is **not blocked** by these exceptions. A merge into `main`
-can trigger publication of both crates while the upstream vulnerability remains
+can trigger publication of all three crates while the upstream vulnerability remains
 present. Decide whether to publish that version with the documented risk or
 hold the release pull request until Nickel publishes a compatible fix.
 
-`.github/workflows/publish-crates.yml` publishes both workspace crates when a
+`.github/workflows/publish-crates.yml` publishes all three workspace crates when a
 release is promoted from `main`. Cargo publishes workspace members in dependency
 order, so
-`rustiq-chem-core` is available before `rustiq-chem`. Before publishing, the
+`rustiq-chem-input` is published first, followed by `rustiq-chem-core` and `rustiq-chem`. Before publishing, the
 workflow uses the crates.io API to exclude package versions that already
 exist. If a run publishes the core crate and then fails while publishing the
 CLI, rerunning the same tag skips the existing core version and retries the
@@ -386,6 +386,26 @@ publisher with these values.
 | Workflow filename | `publish-crates.yml` |
 | Environment | Leave blank |
 
+The release rehearsal builds the actual extracted crate archives with
+`tools/verify-package-archives.py`. Cargo 1.99.1 can fail workspace package
+verification with a missing checksum for the locally staged core package
+when it verifies the CLI. The rehearsal builds the normalized manifests
+from the archives and resolves their RustiQ dependencies against the other
+extracted archives. The rehearsal also runs three independent Cargo
+consumers against those archives: the frontend alone, core alone, and core
+with its frontend re-export enabled. This checks packaged sources and assets without using
+Cargo's temporary staging registry for the builds. Individual packages
+are verified again by Cargo during ordered publication.
+
+For the first release of `rustiq-chem-input`, configure the GitHub Actions
+repository secret `CRATES_IO_INPUT_BOOTSTRAP_TOKEN` before merging the release
+into `main`. Use a crates.io API token with `publish-new` permission. Promotion
+checks for this secret before creating the tag when the crate name is absent
+from the registry index. The publication job uses it for the first input
+version and uses Trusted Publishing for the core and CLI packages. After the
+first release, configure Trusted Publishing for the input crate and remove the
+bootstrap secret.
+
 Cargo may time out while waiting for a published version to appear in the
 registry index even when the upload succeeded. Check the version on crates.io
 before retrying; the workflow's existence check will skip a version already
@@ -402,8 +422,8 @@ already published crates, and the documentation publisher checks immutable conte
 For binaries, inspect an existing GitHub Release and its assets before retrying.
 
 Resume development through a task pull request to `develop`. Port any release-only
-fixes or changelog changes, then synchronize both crate versions, the internal
-dependency, and `Cargo.lock` with the next version ending in `.dev`. Do not merge
+fixes or changelog changes, then synchronize all crate versions, the internal
+dependencies, and `Cargo.lock` with the next version ending in `.dev`. Do not merge
 release versions back without restoring the development suffix.
 
 For an existing release tag, explicitly select that tag when retrying:

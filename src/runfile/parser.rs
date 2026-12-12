@@ -1,15 +1,34 @@
 #[cfg(test)]
 use crate::runfile::RunFile;
 use miette::IntoDiagnostic;
+use rustiq_input::Input;
 
-pub(crate) use super::nickel::{resolve_nickel, resolve_post_scf};
+pub(crate) use rustiq_input::parse_nickel;
+
+pub(crate) fn parse_post_scf(
+    name: &str,
+    toml: &str,
+) -> miette::Result<super::resolved::PostScfMethods> {
+    let (post_scf, locations) = rustiq_input::parse_post_scf_toml(name, toml)?;
+    let mp2 = post_scf
+        .mp2()
+        .map(|options| {
+            let mut config = rustiq_core::config::Mp2Config::try_from(options)?;
+            config.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
+            config.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
+            Ok::<_, rustiq_input::config::ConversionError>(config)
+        })
+        .transpose()
+        .into_diagnostic()?;
+    Ok(super::resolved::PostScfMethods { mp2 })
+}
 
 #[derive(Debug)]
 pub struct ParsedRunFile {
     #[cfg(test)]
     pub runfile: RunFile,
     pub basis_name_span: Option<miette::SourceSpan>,
-    pub resolved: super::resolved::ResolvedInput,
+    pub resolved: Input,
     /// Scientific options with locations in the original input, not the formatted output.
     pub hf_config: Option<rustiq_core::config::HfConfig>,
     pub mp2_config: Option<rustiq_core::config::Mp2Config>,
@@ -18,30 +37,33 @@ pub struct ParsedRunFile {
 }
 
 pub fn parsed_calculation(
-    calculation: super::resolved::ResolvedCalculationConfig,
+    calculation: super::resolved::CalculationConfig,
 ) -> miette::Result<ParsedRunFile> {
-    let hf_config = calculation.hf_config().into_diagnostic()?;
-    let mp2_config = calculation.mp2_config();
+    let hf_config =
+        rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?;
+    let mp2_config = calculation
+        .method
+        .mp2
+        .as_ref()
+        .map(rustiq_core::config::Mp2Config::try_from)
+        .transpose()
+        .into_diagnostic()?;
     #[cfg(test)]
     let runfile = {
         let hf = crate::runfile::hf::HfConfig::try_from(&hf_config).into_diagnostic()?;
-        let mp2 = mp2_config
-            .as_ref()
-            .map(crate::runfile::mp2::Mp2Config::try_from)
-            .transpose()
-            .into_diagnostic()?;
+        let mp2 = calculation.method.mp2;
         super::RunFile {
             molecule: super::molecule::MoleculeConfig {
                 geometry: calculation.molecule.geometry.clone(),
                 charge: calculation.molecule.charge,
                 multiplicity: calculation.molecule.multiplicity,
-                units: calculation.molecule_config().units,
+                units: rustiq_core::config::MoleculeConfig::from(&calculation.molecule).units,
             },
             basis: super::basis::BasisConfig {
                 name: calculation.basis.name.clone(),
             },
             method: super::method::MethodConfig { hf: Some(hf), mp2 },
-            integrals: (&calculation.integral_config().into_diagnostic()?).into(),
+            integrals: calculation.integrals.clone(),
             cache: super::cache::CacheConfig {
                 enabled: calculation.cache.enabled,
             },
@@ -53,9 +75,10 @@ pub fn parsed_calculation(
         basis_name_span: None,
         hf_config: Some(hf_config),
         mp2_config,
-        molecule_config: calculation.molecule_config(),
-        integral_config: calculation.integral_config().into_diagnostic()?,
-        resolved: super::resolved::ResolvedInput::new(vec![calculation]).into_diagnostic()?,
+        molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
+        integral_config: rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
+            .into_diagnostic()?,
+        resolved: Input::from(calculation),
     })
 }
 
@@ -65,16 +88,20 @@ pub fn parse_runfile(
 ) -> miette::Result<ParsedRunFile> {
     let source_name = source_name.into();
     let (resolved, source_map) =
-        super::nickel::resolve_toml_with_locations(&source_name, toml_content);
-    let resolved = resolved.map_err(|errors| {
-        configuration_report(&source_name, toml_content, source_map.as_ref(), errors)
-    })?;
-    let source_map = source_map.expect("successfully parsed input has source locations");
+        rustiq_input::parse_toml_with_locations(&source_name, toml_content)?;
     let calculation = resolved.single_calculation().into_diagnostic()?;
-    let mut hf_config = Some(calculation.hf_config().into_diagnostic()?);
-    let mut mp2_config = calculation.mp2_config();
-    let mut molecule_config = calculation.molecule_config();
-    let mut integral_config = calculation.integral_config().into_diagnostic()?;
+    let mut hf_config =
+        Some(rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?);
+    let mut mp2_config = calculation
+        .method
+        .mp2
+        .as_ref()
+        .map(rustiq_core::config::Mp2Config::try_from)
+        .transpose()
+        .into_diagnostic()?;
+    let mut molecule_config = rustiq_core::config::MoleculeConfig::from(&calculation.molecule);
+    let mut integral_config =
+        rustiq_core::config::IntegralConfig::try_from(&calculation.integrals).into_diagnostic()?;
 
     #[cfg(test)]
     let runfile_hf_config = hf_config
@@ -82,13 +109,6 @@ pub fn parse_runfile(
         .map(crate::runfile::hf::HfConfig::try_from)
         .transpose()
         .into_diagnostic()?;
-    #[cfg(test)]
-    let runfile_mp2_config = mp2_config
-        .as_ref()
-        .map(crate::runfile::mp2::Mp2Config::try_from)
-        .transpose()
-        .into_diagnostic()?;
-
     #[cfg(test)]
     let runfile = RunFile {
         molecule: super::molecule::MoleculeConfig {
@@ -102,9 +122,9 @@ pub fn parse_runfile(
         },
         method: super::method::MethodConfig {
             hf: source_map.span(&["method", "hf"]).and(runfile_hf_config),
-            mp2: runfile_mp2_config,
+            mp2: calculation.method.mp2,
         },
-        integrals: (&integral_config).into(),
+        integrals: calculation.integrals.clone(),
         cache: super::cache::CacheConfig {
             enabled: calculation.cache.enabled,
         },
@@ -142,46 +162,13 @@ pub fn parse_runfile(
     })
 }
 
-pub(super) fn configuration_report(
-    source_name: &str,
-    toml_content: &str,
-    source_map: Option<&super::source_map::TomlSourceMap>,
-    errors: Vec<super::nickel::ConfigurationError>,
-) -> miette::Report {
-    let diagnostics = errors
-        .into_iter()
-        .map(|error| {
-            let (path, span) = match source_map {
-                Some(source_map) => {
-                    source_map.error_location(error.path.as_deref(), &error.message)
-                }
-                None => (None, error.span),
-            };
-            let default_label = error
-                .message
-                .lines()
-                .next()
-                .unwrap_or("invalid configuration");
-            let (message, label) = super::diagnostics::humanized_runfile_error(
-                error.kind,
-                path.as_deref(),
-                &error.message,
-                default_label,
-            );
-            super::diagnostics::nickel_error(source_name, toml_content, message, label, span)
-                .with_details(error.details)
-        })
-        .collect();
-    super::diagnostics::group_nickel_errors(diagnostics)
-}
-
 #[cfg(test)]
 mod tests {
     use super::parse_runfile;
 
     #[test]
     fn computed_nickel_configuration_has_no_scientific_spans() {
-        let input = super::resolve_nickel(
+        let input = super::parse_nickel(
             "input.ncl",
             r#"
             let iterations = 50 + 50 in {
@@ -194,7 +181,7 @@ mod tests {
         "#,
         )
         .unwrap();
-        let parsed = super::parsed_calculation(input.calculations()[0].clone()).unwrap();
+        let parsed = super::parsed_calculation(input[0].clone()).unwrap();
         let hf = parsed.hf_config.as_ref().unwrap();
         assert!(hf.method.span.is_none());
         assert!(hf.guess.span.is_none());
@@ -209,9 +196,8 @@ mod tests {
             .span
             .is_none());
         let canonical = parsed
-            .runfile
-            .output(super::super::output::Defaults::Include)
-            .render()
+            .resolved
+            .to_toml_with_defaults(super::super::output::Defaults::Include)
             .unwrap();
         let replay = parse_runfile("canonical.toml", &canonical).unwrap();
         assert_eq!(parsed.resolved, replay.resolved);
