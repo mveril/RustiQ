@@ -55,6 +55,15 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
             )
         }
         .into();
+        value
+            .memory_limit
+            .validate()
+            .map_err(|error| invalid("integrals.memory_limit", error))?;
+        config.memory_limit = match value.memory_limit {
+            rustiq_input::MemoryLimit::Auto => crate::config::MemoryLimit::Auto,
+            rustiq_input::MemoryLimit::Fixed(size) => crate::config::MemoryLimit::Fixed(size),
+        }
+        .into();
         Ok(config)
     }
 }
@@ -354,6 +363,10 @@ impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
                 .schwarz_threshold
                 .value
                 .map_or(0.0, crate::config::PositiveFiniteF64::into_inner),
+            memory_limit: match value.memory_limit.value {
+                crate::config::MemoryLimit::Auto => rustiq_input::MemoryLimit::Auto,
+                crate::config::MemoryLimit::Fixed(size) => rustiq_input::MemoryLimit::Fixed(size),
+            },
         }
     }
 }

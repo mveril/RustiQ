@@ -77,6 +77,6 @@ let Hf = {
     hf | Hf | default = {},
     mp2 | Nullable (import "mp2.ncl") | default = null,
   } | default = {},
-  integrals | { schwarz_threshold | NonNegative | default = 0.000000000001 } | default = {},
+  integrals | { schwarz_threshold | NonNegative | default = 0.000000000001, memory_limit | String | default = "auto" } | default = {},
   cache | { enabled | Bool | default = false } | default = {},
 }

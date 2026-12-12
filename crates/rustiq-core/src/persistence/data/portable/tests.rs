@@ -473,6 +473,7 @@ fn compatibility_depends_on_effective_integral_inputs_only() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &load_minimal_basis_file())
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1170,6 +1171,7 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1417,6 +1419,7 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1430,6 +1433,28 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     assert!(bundle.calculations()[1]
         .staged
         .contains_key(AO_ERI_ARTIFACT));
+    let limited = CalculationBuilder::new(prepared.get_molecule(), &basis)
+        .with_integrals(crate::config::IntegralConfig {
+            memory_limit: crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+            ..Default::default()
+        })
+        .prepare()
+        .unwrap();
+    let unlimited_identity = RustiQData::from_calculation(&prepared).unwrap();
+    let limited_identity = RustiQData::from_calculation(&limited).unwrap();
+    assert_eq!(
+        unlimited_identity.manifest.scientific_identity,
+        limited_identity.manifest.scientific_identity
+    );
+    assert!(bundle.calculations()[1].eri_is_compatible(&limited));
+    assert!(matches!(
+        bundle.select_ao_eri(&limited, true),
+        Err(PortableError::Artifact(ArtifactError::Npy(
+            crate::persistence::NpyError::EriMemoryLimit(
+                crate::eri::EriError::MemoryBudgetExceeded { limit: 1, .. }
+            )
+        )))
+    ));
     let selected = bundle.select_ao_eri(&prepared, true).unwrap();
     assert_eq!(selected.decision, ArtifactReuseDecision::Reused);
     assert_eq!(selected.source_index, Some(1));

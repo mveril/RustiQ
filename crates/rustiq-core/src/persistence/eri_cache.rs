@@ -240,13 +240,15 @@ impl EriCache {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn load(
         &self,
         molecule: &Molecule,
         basis: &Basis,
         threshold: Option<PositiveFiniteF64>,
     ) -> Option<CompactEri> {
-        self.load_with_reference(molecule, basis, threshold)
+        self.load_with_reference(molecule, basis, threshold, crate::config::MemoryLimit::Auto)
+            .expect("cache read resource failure")
             .map(|(eri, _)| eri)
     }
 
@@ -255,10 +257,12 @@ impl EriCache {
         molecule: &Molecule,
         basis: &Basis,
         threshold: Option<PositiveFiniteF64>,
-    ) -> Option<(CompactEri, EriCacheReference)> {
+        limit: crate::config::MemoryLimit,
+    ) -> Result<Option<(CompactEri, EriCacheReference)>, crate::eri::EriError> {
         let identity = ao_eri_identity(molecule.geometry(), basis, threshold);
-        self.load_identity(identity, basis.nbasis())
-            .map(|eri| (eri, self.reference(identity)))
+        Ok(self
+            .load_identity_with_limit(identity, basis.nbasis(), limit)?
+            .map(|eri| (eri, self.reference(identity))))
     }
 
     fn reference(&self, identity: ScientificIdentity) -> EriCacheReference {
@@ -327,24 +331,65 @@ impl EriCache {
         self.root.join("eri").join(identity.digest.to_hex())
     }
 
-    fn load_identity(
+    fn valid_identity(&self, identity: ScientificIdentity, basis_functions: usize) -> bool {
+        let entry = self.entry_path(identity);
+        let Ok(metadata) = fs::symlink_metadata(&entry) else {
+            return false;
+        };
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return false;
+        }
+        let Ok(data) = RustiQData::read_from(Storage::folder(&entry)) else {
+            return false;
+        };
+        let manifest = data.manifest();
+        let Some(artifact) = manifest.artifacts.get(AO_ERI_ARTIFACT) else {
+            return false;
+        };
+        let Some(attributes) = ao_eri_attributes(artifact) else {
+            return false;
+        };
+        manifest_is_valid(manifest, identity)
+            && attributes.basis_functions == basis_functions
+            && data.check_eri().is_ok()
+    }
+
+    fn load_identity_with_limit(
         &self,
         identity: ScientificIdentity,
         basis_functions: usize,
-    ) -> Option<CompactEri> {
+        limit: crate::config::MemoryLimit,
+    ) -> Result<Option<CompactEri>, crate::eri::EriError> {
+        use super::{ArtifactError, NpyError};
+
         let entry = self.entry_path(identity);
-        let metadata = fs::symlink_metadata(&entry).ok()?;
+        let Ok(metadata) = fs::symlink_metadata(&entry) else {
+            return Ok(None);
+        };
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return None;
+            return Ok(None);
         }
-        let data = RustiQData::read_from(Storage::folder(&entry)).ok()?;
+        let Ok(data) = RustiQData::read_from(Storage::folder(&entry)) else {
+            return Ok(None);
+        };
         let manifest = data.manifest();
-        let artifact = manifest.artifacts.get(AO_ERI_ARTIFACT)?;
-        let attributes = ao_eri_attributes(artifact)?;
+        let Some(artifact) = manifest.artifacts.get(AO_ERI_ARTIFACT) else {
+            return Ok(None);
+        };
+        let Some(attributes) = ao_eri_attributes(artifact) else {
+            return Ok(None);
+        };
         if !manifest_is_valid(manifest, identity) || attributes.basis_functions != basis_functions {
-            return None;
+            return Ok(None);
         }
-        data.read_eri().ok()
+        match data.read_eri_with_memory_limit(limit) {
+            Ok(eri) => Ok(Some(eri)),
+            Err(ArtifactError::Npy(NpyError::EriMemoryLimit(error))) => Err(error),
+            Err(ArtifactError::Npy(NpyError::EriAllocationFailed { values })) => {
+                Err(crate::eri::EriError::AllocationFailed { values })
+            }
+            Err(_) => Ok(None),
+        }
     }
 
     fn store_identity(
@@ -360,7 +405,7 @@ impl EriCache {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
-        if self.load_identity(identity, basis_functions).is_some() {
+        if self.valid_identity(identity, basis_functions) {
             return Ok(());
         }
         fs::create_dir_all(parent)?;
@@ -372,7 +417,7 @@ impl EriCache {
             .map_err(io::Error::other)?;
         let temporary_path = temporary.keep();
         if fs::symlink_metadata(&final_entry).is_ok() {
-            if self.load_identity(identity, basis_functions).is_some() {
+            if self.valid_identity(identity, basis_functions) {
                 // The published winner is valid; temporary cleanup failure does not invalidate it.
                 drop(fs::remove_dir_all(temporary_path));
                 return Ok(());
@@ -388,7 +433,7 @@ impl EriCache {
             Err(error) => {
                 // The published winner is valid; temporary cleanup failure does not invalidate it.
                 drop(fs::remove_dir_all(temporary_path));
-                if self.load_identity(identity, basis_functions).is_some() {
+                if self.valid_identity(identity, basis_functions) {
                     Ok(())
                 } else {
                     Err(error)
@@ -532,6 +577,24 @@ mod tests {
             eri.ordered_values()
         );
     }
+    #[test]
+    fn cache_load_propagates_resource_errors() {
+        let temporary = tempfile::tempdir().unwrap();
+        let cache = EriCache::new(temporary.path());
+        let (molecule, basis) = input();
+        let eri = CompactEri::Zeroed(basis.nbasis());
+        cache.store(&molecule, &basis, threshold(), &eri).unwrap();
+        assert!(matches!(
+            cache.load_with_reference(
+                &molecule,
+                &basis,
+                threshold(),
+                crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+            ),
+            Err(crate::eri::EriError::MemoryBudgetExceeded { limit: 1, .. })
+        ));
+    }
+
     #[test]
     fn stored_entry_is_explicitly_an_integral_cache_with_ao_eri() {
         let temporary = tempfile::tempdir().unwrap();

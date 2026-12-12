@@ -206,6 +206,9 @@ fn decode_compact_eri<R: Read>(
                         actual,
                     }
                 }
+                crate::eri::CompactEriBuildError::AllocationFailed { values } => {
+                    NpyError::EriAllocationFailed { values }
+                }
             }
         })?;
 
@@ -368,8 +371,14 @@ mod tests {
     fn compact_eri_round_trips_through_npy_in_stable_order() {
         let basis_functions = 4;
         let mut source = CompactEri::Zeroed(basis_functions);
-        for index in 0..source.len() {
-            source[EriIndex(index)] = index as f64 + 0.5;
+        {
+            let len = source.len();
+            let mut values = source
+                .try_make_mut(crate::config::MemoryLimit::Auto)
+                .unwrap();
+            for index in 0..len {
+                values[EriIndex(index)] = index as f64 + 0.5;
+            }
         }
         let mut bytes = Vec::new();
         write_compact_eri(&mut bytes, &source).unwrap();
@@ -581,8 +590,14 @@ mod tests {
         let output = std::env::var_os("RUSTIQ_NPY_TEST_OUTPUT")
             .expect("RUSTIQ_NPY_TEST_OUTPUT must name the NPY output file");
         let mut source = CompactEri::Zeroed(2);
-        for index in 0..source.len() {
-            source[EriIndex(index)] = index as f64 + 0.5;
+        {
+            let len = source.len();
+            let mut values = source
+                .try_make_mut(crate::config::MemoryLimit::Auto)
+                .unwrap();
+            for index in 0..len {
+                values[EriIndex(index)] = index as f64 + 0.5;
+            }
         }
 
         write_compact_eri(File::create(output).unwrap(), &source).unwrap();

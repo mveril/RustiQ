@@ -26,6 +26,7 @@ pub(crate) struct IntegralBuilder<'a> {
     basis: &'a Basis,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_cache: Option<&'a EriCache>,
+    eri_memory_limit: crate::config::MemoryLimit,
 }
 
 impl<'a> IntegralBuilder<'a> {
@@ -34,12 +35,14 @@ impl<'a> IntegralBuilder<'a> {
         basis: &'a Basis,
         eri_schwarz_threshold: Option<PositiveFiniteF64>,
         eri_cache: Option<&'a EriCache>,
+        eri_memory_limit: crate::config::MemoryLimit,
     ) -> Self {
         Self {
             molecule,
             basis,
             eri_schwarz_threshold,
             eri_cache,
+            eri_memory_limit,
         }
     }
 
@@ -73,9 +76,18 @@ impl<'a> IntegralBuilder<'a> {
         progress: Option<&mut dyn FnMut(EriProgress)>,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
         token.check()?;
-        if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {
-            cache.load_with_reference(self.molecule, self.basis, self.eri_schwarz_threshold)
-        }) {
+        let resolved_limit = self.eri_memory_limit.resolve();
+        crate::eri::check_eri_budget(self.basis.nbasis(), resolved_limit.as_u64())?;
+        let cached = match self.eri_cache {
+            Some(cache) => cache.load_with_reference(
+                self.molecule,
+                self.basis,
+                self.eri_schwarz_threshold,
+                crate::config::MemoryLimit::Fixed(resolved_limit),
+            )?,
+            None => None,
+        };
+        if let Some((eri, reference)) = cached {
             return Ok((
                 eri,
                 Some(EriCacheEvent {
@@ -88,6 +100,7 @@ impl<'a> IntegralBuilder<'a> {
         let eri = electron_repulsion_ints_cancellable(
             self.basis,
             self.eri_schwarz_threshold,
+            resolved_limit,
             token,
             progress,
         )?;
@@ -117,6 +130,36 @@ mod tests {
     };
 
     #[test]
+    fn memory_budget_applies_before_cache_and_computation() {
+        let molecule = Molecule::try_new(
+            load_sample_geometry_in_bohr("samples/h2/molecule.xyz"),
+            Units::Bohr,
+            0,
+            std::num::NonZeroU8::MIN,
+        )
+        .unwrap();
+        let basis = load_sto3g_basis(molecule.geometry());
+        let temporary = tempfile::tempdir().unwrap();
+        let cache = EriCache::new(temporary.path());
+        IntegralBuilder::new(
+            &molecule,
+            &basis,
+            None,
+            Some(&cache),
+            crate::config::MemoryLimit::Auto,
+        )
+        .electron_repulsion()
+        .unwrap();
+        let limit = crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1));
+        for cache in [None, Some(&cache)] {
+            assert!(matches!(
+                IntegralBuilder::new(&molecule, &basis, None, cache, limit).electron_repulsion(),
+                Err(EriError::MemoryBudgetExceeded { limit: 1, .. })
+            ));
+        }
+    }
+
+    #[test]
     fn cache_reuse_preserves_ao_eri_values() {
         let molecule = Molecule::try_new(
             load_sample_geometry_in_bohr("samples/h2/molecule.xyz"),
@@ -130,18 +173,36 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
 
-        let uncached = IntegralBuilder::new(&molecule, &basis, threshold, None)
-            .electron_repulsion()
-            .unwrap()
-            .0;
-        let cached = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
-            .electron_repulsion()
-            .unwrap()
-            .0;
-        let reused = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
-            .electron_repulsion()
-            .unwrap()
-            .0;
+        let uncached = IntegralBuilder::new(
+            &molecule,
+            &basis,
+            threshold,
+            None,
+            crate::config::MemoryLimit::Auto,
+        )
+        .electron_repulsion()
+        .unwrap()
+        .0;
+        let cached = IntegralBuilder::new(
+            &molecule,
+            &basis,
+            threshold,
+            Some(&cache),
+            crate::config::MemoryLimit::Auto,
+        )
+        .electron_repulsion()
+        .unwrap()
+        .0;
+        let reused = IntegralBuilder::new(
+            &molecule,
+            &basis,
+            threshold,
+            Some(&cache),
+            crate::config::MemoryLimit::Auto,
+        )
+        .electron_repulsion()
+        .unwrap()
+        .0;
 
         assert_eq!(cached.ordered_values(), uncached.ordered_values());
         assert_eq!(reused.ordered_values(), uncached.ordered_values());

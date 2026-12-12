@@ -680,6 +680,9 @@ pub struct Mp2BenchInput {
 #[cfg(feature = "bench")]
 impl Mp2BenchInput {
     /// Creates deterministic synthetic input for comparing MP2 implementations.
+    ///
+    /// # Panics
+    /// Panics if the synthetic ERI storage cannot be constructed.
     #[must_use]
     #[allow(
         clippy::cast_precision_loss,
@@ -695,10 +698,11 @@ impl Mp2BenchInput {
                 0.5 + i as f64 / n as f64
             }
         });
-        let mut eri = CompactEri::Zeroed(n);
-        for k in 0..eri.len() {
-            eri[EriIndex(k)] = (k as f64 * 0.7).cos() / 3.0;
-        }
+        let eri = CompactEri::from_ordered_values_iter(
+            n,
+            (0..CompactEri::storage_len(n)).map(|k| (k as f64 * 0.7).cos() / 3.0),
+        )
+        .expect("synthetic ERI storage");
 
         Self {
             coefficients,
@@ -838,7 +842,12 @@ mod tests {
                     for right in 0..=left {
                         let (lambda, sigma) = PairIndex(right).indices();
                         let value = (left as f64 - 2.0 * right as f64) / 7.0;
-                        eri[(mu, nu, lambda, sigma)] = value;
+                        eri.try_set(
+                            (mu, nu, lambda, sigma),
+                            value,
+                            crate::config::MemoryLimit::Auto,
+                        )
+                        .unwrap();
                         expected[(left, right)] = value;
                         expected[(right, left)] = value;
                     }
@@ -925,7 +934,8 @@ mod tests {
         let coefficients = DMatrix::identity(2, 2);
         let integrals = DMatrix::from_element(1, 1, 1.0);
         let mut eri = CompactEri::Zeroed(2);
-        eri[(0, 1, 0, 1)] = 1.0;
+        eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
         for gap in [0.0, 1e-15, -1e-15] {
             let energies = DVector::from_vec(vec![0.0, gap]);
             let input = Mp2Input {
@@ -986,7 +996,8 @@ mod tests {
         let mo_coefficients = DMatrix::identity(2, 2);
         let orbital_energies = DVector::from_vec(vec![-1.0, 1.0]);
         let mut eri = CompactEri::Zeroed(2);
-        eri[(0, 1, 0, 1)] = 1.0;
+        eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
 
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,

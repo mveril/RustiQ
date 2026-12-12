@@ -195,17 +195,30 @@ impl RustiQData {
     /// # Errors
     /// Returns an error for missing, invalid, corrupt or unreadable artifacts.
     pub fn read_eri(&self) -> Result<CompactEri, ArtifactError> {
-        self.with_checked_eri(super::super::npy::read_checked_compact_eri)
+        self.read_eri_with_memory_limit(crate::config::MemoryLimit::Auto)
     }
 
-    pub(super) fn check_eri(&self) -> Result<(), ArtifactError> {
-        self.with_checked_eri(|reader, basis, size| {
+    /// Reads an AO ERI with a limit on its decoded payload.
+    ///
+    /// # Errors
+    /// Returns an error if the payload exceeds the limit or cannot be read.
+    pub fn read_eri_with_memory_limit(
+        &self,
+        limit: crate::config::MemoryLimit,
+    ) -> Result<CompactEri, ArtifactError> {
+        let bytes = limit.resolve().as_u64();
+        self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)
+    }
+
+    pub(crate) fn check_eri(&self) -> Result<(), ArtifactError> {
+        self.with_checked_eri(None, |reader, basis, size| {
             super::super::npy::checked_eri_prefix(reader, basis, size).map(|_| ())
         })
     }
 
     fn with_checked_eri<T>(
         &self,
+        budget: Option<u64>,
         read: impl FnOnce(&mut dyn std::io::Read, usize, u64) -> Result<T, crate::persistence::NpyError>,
     ) -> Result<T, ArtifactError> {
         let artifact = self
@@ -227,6 +240,11 @@ impl RustiQData {
             ));
         }
 
+        if let Some(limit) = budget {
+            crate::eri::check_eri_budget(attributes.basis_functions, limit)
+                .map_err(crate::persistence::NpyError::EriMemoryLimit)?;
+        }
+
         let source = self
             .artifact_source(AO_ERI_ARTIFACT)
             .ok_or(ArtifactError::Missing)?;
@@ -238,6 +256,12 @@ impl RustiQData {
             // Buffer above the hasher so NPY's small reads hash blocks rather than individual values.
             let mut reader = std::io::BufReader::with_capacity(64 * 1024, hashing);
             let value = read(&mut reader, attributes.basis_functions, artifact.size);
+            if matches!(
+                &value,
+                Err(crate::persistence::NpyError::EriAllocationFailed { .. })
+            ) {
+                return value.map_err(Into::into);
+            }
             std::io::copy(&mut reader, &mut std::io::sink()).map_err(StorageError::from)?;
             let (size, digest) = reader.into_inner().finish();
             if size != artifact.size || digest != artifact.digest {
@@ -434,6 +458,23 @@ fn paths_conflict(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn read_eri_obeys_explicit_payload_budget() {
+        use crate::config::MemoryLimit;
+        let mut data = new_data();
+        data.set_eri(&crate::eri::CompactEri::Zeroed(2)).unwrap();
+        assert!(matches!(
+            data.read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1))),
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded {
+                        required: 48,
+                        limit: 1
+                    }
+                )
+            ))
+        ));
+    }
     use std::fs;
 
     use super::*;
@@ -450,6 +491,30 @@ mod tests {
             2,
             ManifestKind::Unknown("test-data".to_owned()),
         )
+    }
+
+    #[test]
+    fn budget_rejection_precedes_access_to_the_payload() {
+        let root = tempfile::tempdir().unwrap();
+        let entry = root.path().join("entry");
+        fs::create_dir(&entry).unwrap();
+        let mut data = new_data();
+        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.write_to(Storage::folder(&entry)).unwrap();
+        let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
+        fs::remove_file(entry.join(AO_ERI_PATH)).unwrap();
+
+        assert!(matches!(
+            restored.read_eri_with_memory_limit(crate::config::MemoryLimit::Fixed(
+                bytesize::ByteSize::b(1)
+            )),
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded { .. }
+                )
+            ))
+        ));
+        assert!(restored.read_eri().is_err());
     }
 
     #[test]

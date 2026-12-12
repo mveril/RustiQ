@@ -272,6 +272,7 @@ impl CalculationBuilder<'_> {
 pub(super) fn normalized_integral_config(config: &IntegralConfig) -> IntegralConfig {
     IntegralConfig {
         schwarz_threshold: config.schwarz_threshold.value.into(),
+        memory_limit: config.memory_limit.value.into(),
     }
 }
 

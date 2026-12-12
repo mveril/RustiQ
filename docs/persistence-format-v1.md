@@ -354,6 +354,10 @@ spans, source paths, cache configuration, and output/UI settings are excluded.
 The V1 wire fields remain independent of Rust struct organization: integral screening
 is encoded as `hf.eri_schwarz_threshold`, orthogonalization as
 `hf.linear_dependency_threshold`, and DIIS as `hf.diis` / `hf.diis_size`.
+An explicitly fixed AO ERI payload budget is encoded as the optional
+`hf.eri_memory_limit` object `{"kind":"fixed","bytes":...}`. Its absence
+means automatic selection, including in older V1 snapshots. Readers predating
+this optional field may reject snapshots that contain it.
 The decoder maps these to `IntegralConfig`, `OrthogonalizationConfig`, and
 `DiisConfig`, respectively.
 The basis label is informational; resolved AO contents define scientific identity.
