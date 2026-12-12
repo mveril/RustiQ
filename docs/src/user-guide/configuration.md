@@ -59,6 +59,9 @@ uses half the available memory, considering container limits when available,
 and falls back to 512 MiB when memory cannot be discovered. The check applies
 before computing or loading AO ERIs, including cache and compatible bundle
 reuse. Supplied ERIs are already allocated by their owner and are excluded.
+Rust API callers restoring a portable calculation can replace its saved policy
+with `PreparedCalculation::with_eri_memory_limit` without changing scientific
+compatibility.
 
 This budget covers the ERI values, not total process memory: pair expansions,
 matrices, other calculation data and allocation overhead are additional. RustiQ

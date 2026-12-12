@@ -492,6 +492,28 @@ mod tests {
     }
 
     #[test]
+    fn budget_rejection_precedes_access_to_the_payload() {
+        let root = tempfile::tempdir().unwrap();
+        let entry = root.path().join("entry");
+        fs::create_dir(&entry).unwrap();
+        let mut data = new_data();
+        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.write_to(Storage::folder(&entry)).unwrap();
+        let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
+        fs::remove_file(entry.join(AO_ERI_PATH)).unwrap();
+
+        assert!(matches!(
+            restored.read_eri_with_memory_limit(crate::config::MemoryLimit::Fixed(
+                bytesize::ByteSize::b(1)
+            )),
+            Err(ArtifactError::Npy(crate::persistence::NpyError::EriMemoryLimit(
+                crate::eri::EriError::MemoryBudgetExceeded { .. }
+            )))
+        ));
+        assert!(restored.read_eri().is_err());
+    }
+
+    #[test]
     fn every_read_checks_storage_and_returns_an_owned_value() {
         let root = tempfile::tempdir().unwrap();
         let entry = root.path().join("entry");

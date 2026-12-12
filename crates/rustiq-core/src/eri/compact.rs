@@ -620,7 +620,11 @@ mod tests {
         assert_eq!(original[(0, 0, 0, 0)], 1.0);
         assert_eq!(cloned[(0, 0, 0, 0)], 2.0);
         original
-            .try_set((0, 0, 0, 0), 3.0, crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(0)))
+            .try_set(
+                (0, 0, 0, 0),
+                3.0,
+                crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+            )
             .unwrap();
         assert_eq!(cloned[(0, 0, 0, 0)], 2.0);
     }

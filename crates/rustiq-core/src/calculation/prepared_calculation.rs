@@ -133,6 +133,17 @@ impl PreparedCalculation {
         Ok(self)
     }
 
+    /// Overrides the AO ERI payload budget without changing the scientific inputs.
+    ///
+    /// Useful when replaying a portable request on a machine with different resources.
+    /// The new policy applies to subsequent computation and artifact loading.
+    #[must_use]
+    pub fn with_eri_memory_limit(mut self, limit: crate::config::MemoryLimit) -> Self {
+        self.integrals.memory_limit = limit.into();
+        self.request.integrals.memory_limit = limit.into();
+        self
+    }
+
     /// Returns the normalized inputs as requested before scientific resolution.
     #[must_use]
     pub fn request(&self) -> &CalculationRequest {
