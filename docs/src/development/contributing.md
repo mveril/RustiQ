@@ -34,6 +34,8 @@ On Windows:
 .\tools\generate-rustdoc.ps1 -Open
 ```
 
+Both scripts enable the core runtime features `online` and `input`, as does
+the docs.rs build.
 The generated entry point is `target/doc/rustiq_core/index.html`.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.
