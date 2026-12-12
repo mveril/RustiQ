@@ -17,7 +17,6 @@ categories = ["science::computational-chemistry::electronic-structure"]
 name = "rustiq_core"
 
 [package.metadata.docs.rs]
-features = ["input"]
 features = ["online", "input"]
 rustdoc-args = ["--html-in-header", "docs/rustdoc-mathjax.html"]
 
