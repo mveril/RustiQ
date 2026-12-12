@@ -12,7 +12,7 @@ use std::{
 use rayon::prelude::*;
 use thiserror::Error;
 
-use super::index::EriIndex;
+use super::index::{triangular_number, EriIndex};
 use crate::cancellation::CancellationCheck;
 
 const FILL_BATCH_SIZE: usize = 32;
@@ -31,42 +31,27 @@ enum StorageInitError<E> {
     Initialization(E),
 }
 
-/// Compact AO ERI values. Clones share storage; use `try_set` to modify shared data.
-/// Mutable indexing requires unique ownership and panics on a shared tensor.
+/// Compact AO ERI values. Clones share storage; use [`Self::try_make_mut`]
+/// or [`Self::try_set`] to request explicit, budgeted mutable access.
 #[derive(Debug, Clone)]
 pub struct CompactEri {
     storage: Arc<Vec<f64>>,
 }
 
 impl CompactEri {
-    /// Sets an integral, copying shared storage only when it fits `limit`.
+    /// Obtains mutable access, reserving a copy only when storage is shared.
+    ///
+    /// The budget applies to the additional payload, not existing allocations.
     ///
     /// # Errors
-    /// Returns an error for an invalid index, insufficient budget or failed allocation.
+    /// Returns an error if detaching exceeds the budget or allocation fails.
     ///
     /// # Panics
-    /// Panics if the internal unique-ownership invariant is violated.
-    ///
-    pub fn try_set(
+    /// Panics only if the internal unique-ownership invariant is violated.
+    pub fn try_make_mut(
         &mut self,
-        index: (usize, usize, usize, usize),
-        value: f64,
         limit: crate::config::MemoryLimit,
-    ) -> Result<(), super::EriError> {
-        let pair = |a: usize, b: usize| {
-            let (hi, lo) = (a.max(b), a.min(b));
-            let next = hi.checked_add(1)?;
-            let triangular = if hi.is_multiple_of(2) {
-                (hi / 2).checked_mul(next)?
-            } else {
-                hi.checked_mul(next / 2)?
-            };
-            triangular.checked_add(lo)
-        };
-        let i = pair(index.0, index.1)
-            .and_then(|p| pair(index.2, index.3).and_then(|q| pair(p, q)))
-            .filter(|&i| i < self.storage.len())
-            .ok_or(super::EriError::InvalidIndex { index })?;
+    ) -> Result<CompactEriMut<'_>, super::EriError> {
         if Arc::get_mut(&mut self.storage).is_none() {
             let len = self.storage.len();
             let required = (len * std::mem::size_of::<f64>()) as u64;
@@ -84,9 +69,30 @@ impl CompactEri {
             values.extend_from_slice(&self.storage);
             self.storage = Arc::new(values);
         }
-        Arc::get_mut(&mut self.storage).expect("ERI storage is unique")[i] = value;
+        Ok(CompactEriMut {
+            storage: Arc::get_mut(&mut self.storage)
+                .expect("ERI storage is unique")
+                .as_mut_slice(),
+        })
+    }
+
+    /// Sets an integral, copying shared storage only when it fits the budget.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid index, insufficient budget or failed allocation.
+    pub fn try_set(
+        &mut self,
+        index: (usize, usize, usize, usize),
+        value: f64,
+        limit: crate::config::MemoryLimit,
+    ) -> Result<(), super::EriError> {
+        let i = EriIndex::checked_new(index.0, index.1, index.2, index.3)
+            .filter(|i| i.0 < self.storage.len())
+            .ok_or(super::EriError::InvalidIndex { index })?;
+        self.try_make_mut(limit)?[i] = value;
         Ok(())
     }
+
     #[allow(
         dead_code,
         reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -106,24 +112,11 @@ impl CompactEri {
     }
 
     pub(crate) fn storage_len(size: usize) -> usize {
-        if size == 0 {
-            0
-        } else {
-            EriIndex::new(size - 1, size - 1, size - 1, size - 1).0 + 1
-        }
+        Self::checked_storage_len(size).expect("compact ERI length fits")
     }
 
     pub(crate) fn checked_storage_len(basis_functions: usize) -> Option<usize> {
-        fn triangular(value: usize) -> Option<usize> {
-            let next = value.checked_add(1)?;
-            if value.is_multiple_of(2) {
-                (value / 2).checked_mul(next)
-            } else {
-                value.checked_mul(next / 2)
-            }
-        }
-
-        triangular(triangular(basis_functions)?)
+        triangular_number(triangular_number(basis_functions)?)
     }
 
     /// Allocates a zeroed tensor within the given payload budget.
@@ -216,10 +209,6 @@ impl CompactEri {
     }
 
     /// Builds a compact ERI tensor from values yielded in compact storage order.
-    #[allow(
-        unsafe_code,
-        reason = "Initializing the Arc slice in place avoids duplicating the potentially multi-gigabyte ERI buffer"
-    )]
     pub(crate) fn from_ordered_values_par_iter<I>(
         size: usize,
         par_iter: I,
@@ -427,13 +416,6 @@ impl Index<EriIndex> for CompactEri {
     }
 }
 
-impl IndexMut<EriIndex> for CompactEri {
-    fn index_mut(&mut self, index: EriIndex) -> &mut Self::Output {
-        &mut Arc::get_mut(&mut self.storage)
-            .expect("shared AO ERI mutation requires try_set with a memory budget")[index.0]
-    }
-}
-
 impl Index<(usize, usize, usize, usize)> for CompactEri {
     type Output = f64;
 
@@ -443,7 +425,38 @@ impl Index<(usize, usize, usize, usize)> for CompactEri {
     }
 }
 
-impl IndexMut<(usize, usize, usize, usize)> for CompactEri {
+/// Exclusive mutable view of compact AO ERI values.
+///
+/// Constructed by [`CompactEri::try_make_mut`]; indexing never allocates.
+#[derive(Debug)]
+pub struct CompactEriMut<'a> {
+    storage: &'a mut [f64],
+}
+
+impl Index<EriIndex> for CompactEriMut<'_> {
+    type Output = f64;
+
+    fn index(&self, index: EriIndex) -> &Self::Output {
+        &self.storage[index.0]
+    }
+}
+
+impl IndexMut<EriIndex> for CompactEriMut<'_> {
+    fn index_mut(&mut self, index: EriIndex) -> &mut Self::Output {
+        &mut self.storage[index.0]
+    }
+}
+
+impl Index<(usize, usize, usize, usize)> for CompactEriMut<'_> {
+    type Output = f64;
+
+    fn index(&self, index: (usize, usize, usize, usize)) -> &Self::Output {
+        let (mu, nu, lambda, sigma) = index;
+        &self[EriIndex::new(mu, nu, lambda, sigma)]
+    }
+}
+
+impl IndexMut<(usize, usize, usize, usize)> for CompactEriMut<'_> {
     fn index_mut(&mut self, index: (usize, usize, usize, usize)) -> &mut Self::Output {
         let (mu, nu, lambda, sigma) = index;
         &mut self[EriIndex::new(mu, nu, lambda, sigma)]
@@ -575,7 +588,9 @@ mod tests {
     )]
     fn clones_share_values_and_detach_on_mutation() {
         let mut original = CompactEri::Zeroed(2);
-        original[(0, 0, 0, 0)] = 1.0;
+        original
+            .try_set((0, 0, 0, 0), 1.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
         let mut cloned = original.clone();
         assert!(matches!(
             cloned.try_set((usize::MAX, 0, 0, 0), 2.0, crate::config::MemoryLimit::Auto),
@@ -593,12 +608,20 @@ mod tests {
             ),
             Err(crate::eri::EriError::MemoryBudgetExceeded { .. })
         ));
-        cloned
-            .try_set((0, 0, 0, 0), 2.0, crate::config::MemoryLimit::Auto)
-            .unwrap();
+        {
+            let mut values = cloned
+                .try_make_mut(crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(48)))
+                .unwrap();
+            values[(0, 0, 0, 0)] = 2.0;
+            values[(0, 0, 1, 1)] = 4.0;
+        }
+        assert_eq!(original[(0, 0, 1, 1)], 0.0);
+        assert_eq!(cloned[(0, 0, 1, 1)], 4.0);
         assert_eq!(original[(0, 0, 0, 0)], 1.0);
         assert_eq!(cloned[(0, 0, 0, 0)], 2.0);
-        original[(0, 0, 0, 0)] = 3.0;
+        original
+            .try_set((0, 0, 0, 0), 3.0, crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(0)))
+            .unwrap();
         assert_eq!(cloned[(0, 0, 0, 0)], 2.0);
     }
 
@@ -658,7 +681,8 @@ mod tests {
     fn test_compact_eri_indexes_eightfold_symmetry() {
         let mut eri = CompactEri::Zeroed(4);
 
-        eri[(0, 1, 2, 3)] = 42.0;
+        eri.try_set((0, 1, 2, 3), 42.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
 
         for index in [
             (0, 1, 2, 3),
@@ -700,7 +724,9 @@ mod tests {
                         }
 
                         let value = unique_value(mu, nu, lambda, sigma);
-                        compact[(mu, nu, lambda, sigma)] = value;
+                        compact
+                            .try_set((mu, nu, lambda, sigma), value, crate::config::MemoryLimit::Auto)
+                            .unwrap();
                         for index in eri_permutations(mu, nu, lambda, sigma) {
                             dense[index] = value;
                         }

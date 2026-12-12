@@ -478,7 +478,6 @@ fn transform_checked<T: crate::cancellation::CancellationCheck>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eri::index::EriIndex;
     use approx::assert_relative_eq;
     use nalgebra::DVector;
 
@@ -495,11 +494,11 @@ mod tests {
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
     )]
     fn integrals(n: usize) -> CompactEri {
-        let mut eri = CompactEri::Zeroed(n);
-        for k in 0..eri.len() {
-            eri[EriIndex(k)] = (k as f64 * 0.7).cos() / 3.0;
-        }
-        eri
+        CompactEri::from_ordered_values_iter(
+            n,
+            (0..CompactEri::storage_len(n)).map(|k| (k as f64 * 0.7).cos() / 3.0),
+        )
+        .unwrap()
     }
 
     #[allow(

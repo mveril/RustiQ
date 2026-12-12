@@ -66,9 +66,10 @@ checks addressable size and reserves the ERI buffer fallibly, but operating
 system overcommit and unrelated allocations can still cause process failure.
 Screening currently reduces computation, not the size of the dense buffer.
 For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
-Clones share their ERI storage; use `try_set` to detach a shared tensor with an
-explicit budget. Mutable indexing on a shared tensor panics rather than making
-an implicit full copy. The legacy `Zeroed` constructor remains unbudgeted.
+Clones share their ERI storage; use `try_make_mut` to obtain an exclusively
+mutable view or `try_set` to update one integral with an explicit budget.
+Mutable indexing is available on the view, not on the shared tensor.
+The legacy `Zeroed` constructor remains unbudgeted.
 
 ## Optional local AO ERI cache
 
