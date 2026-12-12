@@ -371,7 +371,8 @@ impl RustiQData {
         if !self.eri_is_compatible(calculation) {
             return Err(PortableError::IncompatibleEri);
         }
-        self.read_eri().map_err(Into::into)
+        self.read_eri_with_memory_limit(calculation.integral_config().memory_limit.value)
+            .map_err(Into::into)
     }
 
     pub(crate) fn validate_unloaded_eri(&self) -> Result<(), PortableError> {

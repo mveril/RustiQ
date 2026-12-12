@@ -84,7 +84,7 @@ pub enum MemoryLimit {
 }
 
 impl MemoryLimit {
-    /// Resolve once per MP2 calculation, before allocating transformation buffers.
+    /// Resolve a resource budget before allocating its buffers.
     ///
     /// Machine-dependent resource discovery is owned by the execution-resource
     /// layer rather than by scientific configuration.

@@ -473,6 +473,7 @@ fn compatibility_depends_on_effective_integral_inputs_only() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &load_minimal_basis_file())
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1170,6 +1171,7 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1417,6 +1419,7 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();

@@ -246,7 +246,7 @@ impl EriCache {
         basis: &Basis,
         threshold: Option<PositiveFiniteF64>,
     ) -> Option<CompactEri> {
-        self.load_with_reference(molecule, basis, threshold)
+        self.load_with_reference(molecule, basis, threshold, crate::config::MemoryLimit::Auto)
             .map(|(eri, _)| eri)
     }
 
@@ -255,9 +255,10 @@ impl EriCache {
         molecule: &Molecule,
         basis: &Basis,
         threshold: Option<PositiveFiniteF64>,
+        limit: crate::config::MemoryLimit,
     ) -> Option<(CompactEri, EriCacheReference)> {
         let identity = ao_eri_identity(molecule.geometry(), basis, threshold);
-        self.load_identity(identity, basis.nbasis())
+        self.load_identity_with_limit(identity, basis.nbasis(), limit)
             .map(|eri| (eri, self.reference(identity)))
     }
 
@@ -327,10 +328,34 @@ impl EriCache {
         self.root.join("eri").join(identity.digest.to_hex())
     }
 
-    fn load_identity(
+    fn valid_identity(&self, identity: ScientificIdentity, basis_functions: usize) -> bool {
+        let entry = self.entry_path(identity);
+        let Ok(metadata) = fs::symlink_metadata(&entry) else {
+            return false;
+        };
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return false;
+        }
+        let Ok(data) = RustiQData::read_from(Storage::folder(&entry)) else {
+            return false;
+        };
+        let manifest = data.manifest();
+        let Some(artifact) = manifest.artifacts.get(AO_ERI_ARTIFACT) else {
+            return false;
+        };
+        let Some(attributes) = ao_eri_attributes(artifact) else {
+            return false;
+        };
+        manifest_is_valid(manifest, identity)
+            && attributes.basis_functions == basis_functions
+            && data.check_eri().is_ok()
+    }
+
+    fn load_identity_with_limit(
         &self,
         identity: ScientificIdentity,
         basis_functions: usize,
+        limit: crate::config::MemoryLimit,
     ) -> Option<CompactEri> {
         let entry = self.entry_path(identity);
         let metadata = fs::symlink_metadata(&entry).ok()?;
@@ -344,7 +369,7 @@ impl EriCache {
         if !manifest_is_valid(manifest, identity) || attributes.basis_functions != basis_functions {
             return None;
         }
-        data.read_eri().ok()
+        data.read_eri_with_memory_limit(limit).ok()
     }
 
     fn store_identity(
@@ -360,7 +385,7 @@ impl EriCache {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
-        if self.load_identity(identity, basis_functions).is_some() {
+        if self.valid_identity(identity, basis_functions) {
             return Ok(());
         }
         fs::create_dir_all(parent)?;
@@ -372,7 +397,7 @@ impl EriCache {
             .map_err(io::Error::other)?;
         let temporary_path = temporary.keep();
         if fs::symlink_metadata(&final_entry).is_ok() {
-            if self.load_identity(identity, basis_functions).is_some() {
+            if self.valid_identity(identity, basis_functions) {
                 // The published winner is valid; temporary cleanup failure does not invalidate it.
                 drop(fs::remove_dir_all(temporary_path));
                 return Ok(());
@@ -388,7 +413,7 @@ impl EriCache {
             Err(error) => {
                 // The published winner is valid; temporary cleanup failure does not invalidate it.
                 drop(fs::remove_dir_all(temporary_path));
-                if self.load_identity(identity, basis_functions).is_some() {
+                if self.valid_identity(identity, basis_functions) {
                     Ok(())
                 } else {
                     Err(error)

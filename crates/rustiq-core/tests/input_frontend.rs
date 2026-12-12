@@ -35,6 +35,29 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
 #[test]
 #[allow(
     clippy::panic_in_result_fn,
+    reason = "The test asserts the converted budget"
+)]
+fn integral_memory_limit_is_parsed_and_converted() -> Result<(), Box<dyn std::error::Error>> {
+    let input = parse_toml(
+        "input.toml",
+        "[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '513 B'\n",
+    )?;
+    let config = IntegralConfig::try_from(&input.single_calculation()?.integrals)?;
+    assert_eq!(
+        config.memory_limit.value,
+        MemoryLimit::Fixed(bytesize::ByteSize::b(513))
+    );
+    assert!(parse_toml(
+        "invalid.toml",
+        "[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '0 B'\n"
+    )
+    .is_err());
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::panic_in_result_fn,
     reason = "Assertions verify scientific round-trip semantics"
 )]
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {

@@ -74,6 +74,10 @@ impl From<PersistenceWriteError> for PortableError {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum NpyError {
+    #[error("could not allocate storage for {values} AO ERI values")]
+    EriAllocationFailed { values: usize },
+    #[error(transparent)]
+    EriMemoryLimit(#[from] crate::eri::EriError),
     #[error("could not read NPY data: {0}")]
     Read(#[source] io::Error),
     #[error("could not write NPY data: {0}")]

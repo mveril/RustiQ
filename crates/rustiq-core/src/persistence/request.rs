@@ -65,6 +65,8 @@ struct RequestedHf {
     convergence_threshold: f64,
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_memory_limit: Option<RequestedMemory>,
     diis: bool,
     diis_size: u64,
     guess: Guess,
@@ -77,7 +79,7 @@ struct RequestedMp2 {
     memory_limit: RequestedMemory,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum RequestedMemory {
     Auto,
@@ -125,6 +127,12 @@ impl RequestSnapshot {
                     .schwarz_threshold
                     .value
                     .map(crate::config::validated::PositiveFiniteF64::into_inner),
+                eri_memory_limit: match request.integrals().memory_limit.value {
+                    MemoryLimit::Auto => None,
+                    MemoryLimit::Fixed(bytes) => Some(RequestedMemory::Fixed {
+                        bytes: bytes.as_u64(),
+                    }),
+                },
                 diis: hf.diis.enabled,
                 diis_size: u64::try_from(hf.diis.max_history.value.into_inner())
                     .map_err(|_| invalid())?,
@@ -222,6 +230,16 @@ impl RequestSnapshot {
             basis_name: self.basis.clone(),
             hf,
             integrals: IntegralConfig {
+                memory_limit: match self.hf.eri_memory_limit {
+                    None | Some(RequestedMemory::Auto) => MemoryLimit::Auto,
+                    Some(RequestedMemory::Fixed { bytes }) => {
+                        if bytes == 0 || bytes > isize::MAX as u64 {
+                            return Err(invalid());
+                        }
+                        MemoryLimit::Fixed(bytesize::ByteSize(bytes))
+                    }
+                }
+                .into(),
                 schwarz_threshold: self
                     .hf
                     .eri_schwarz_threshold
@@ -270,6 +288,36 @@ mod tests {
             "../../tests/data/persistence/request-h2-v1.json"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn eri_memory_limit_round_trips_and_rejects_zero() {
+        let mut value = golden();
+        value["hf"]["eri_memory_limit"] = json!({"kind": "fixed", "bytes": 513});
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../../schemas/request-snapshot-v1.schema.json"
+        ))
+        .unwrap();
+        assert!(schema["$defs"]["hf"]["properties"]
+            .get("eri_memory_limit")
+            .is_some());
+        let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().memory_limit.value,
+            MemoryLimit::Fixed(bytesize::ByteSize::b(513))
+        );
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value
+        );
+        value["hf"]["eri_memory_limit"]["bytes"] = json!(0);
+        assert!(serde_json::from_value::<RequestSnapshot>(value)
+            .unwrap()
+            .to_request()
+            .is_err());
     }
 
     #[test]

@@ -274,6 +274,25 @@
             }
           ]
         },
+        "eri_memory_limit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {"kind": {"const": "auto"}}
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "bytes"],
+              "properties": {
+                "kind": {"const": "fixed"},
+                "bytes": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807}
+              }
+            }
+          ]
+        },
         "diis_size": {
           "type": "integer",
           "minimum": 2,

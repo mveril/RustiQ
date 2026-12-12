@@ -181,6 +181,16 @@ pub fn compute_eri_primitive(
 pub enum EriError {
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
+    #[error(
+        "AO ERI storage size overflows the addressable range for {basis_functions} basis functions"
+    )]
+    StorageSizeOverflow { basis_functions: usize },
+    #[error("AO ERI payload requires {required} bytes, exceeding its {limit}-byte memory budget")]
+    MemoryBudgetExceeded { required: u64, limit: u64 },
+    #[error("could not allocate storage for {values} AO ERI values")]
+    AllocationFailed { values: usize },
+    #[error("AO ERI index {index:?} is out of bounds")]
+    InvalidIndex { index: (usize, usize, usize, usize) },
     #[error("supplied AO ERI has {actual} values, expected {expected} for {basis_functions} basis functions")]
     InvalidValueCount {
         basis_functions: usize,
@@ -200,6 +210,10 @@ pub enum EriError {
 }
 
 pub fn electron_repulsion_ints(basis: &Basis) -> Result<CompactEri, EriError> {
+    check_eri_budget(
+        basis.nbasis(),
+        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+    )?;
     electron_repulsion_ints_with_threshold(
         basis,
         Some(
@@ -227,6 +241,8 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     token: CancellationToken<'_>,
     progress: Option<&mut dyn FnMut(EriProgress)>,
 ) -> Result<CompactEri, EriError> {
+    token.check()?;
+    let total = checked_eri_storage_len(basis.nbasis())?;
     let build = |advance: Option<&mut dyn FnMut(usize)>| match token.kind() {
         CancellationKind::Never(token) => {
             electron_repulsion_ints_checked(basis, schwarz_threshold, &token, advance)
@@ -240,7 +256,6 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     };
 
     token.check()?;
-    let total = CompactEri::storage_len(basis.nbasis());
     report(EriProgress::Started { total });
     let result = build(Some(&mut |completed| {
         report(EriProgress::Advanced { completed, total });
@@ -251,6 +266,24 @@ pub(crate) fn electron_repulsion_ints_cancellable(
         EriProgress::Interrupted
     });
     result
+}
+
+fn checked_eri_storage_len(basis_functions: usize) -> Result<usize, EriError> {
+    let len = CompactEri::checked_storage_len(basis_functions)
+        .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
+    len.checked_mul(std::mem::size_of::<f64>())
+        .filter(|&bytes| isize::try_from(bytes).is_ok())
+        .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
+    Ok(len)
+}
+
+pub(crate) fn check_eri_budget(basis_functions: usize, limit: u64) -> Result<(), EriError> {
+    let len = checked_eri_storage_len(basis_functions)?;
+    let required = (len * std::mem::size_of::<f64>()) as u64;
+    if required > limit {
+        return Err(EriError::MemoryBudgetExceeded { required, limit });
+    }
+    Ok(())
 }
 
 fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
@@ -264,10 +297,7 @@ fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
     let pairs = build_pair_expansions(basis, token)?;
     let bounds = build_pair_schwarz_bounds(&pairs, token)?;
     let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
-    Ok(
-        build_compact_eri(n, &pairs, &bounds, threshold, token, progress)
-            .map_err(Into::<crate::cancellation::Cancelled>::into)?,
-    )
+    build_compact_eri(n, &pairs, &bounds, threshold, token, progress)
 }
 
 #[cfg(feature = "bench")]
@@ -351,6 +381,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
+    check_eri_budget(n, crate::config::MemoryLimit::Auto.resolve().as_u64())?;
 
     let pair_expansions_start = Instant::now();
     let pair_expansions = build_pair_expansions(basis, &token)?;
@@ -363,7 +394,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     observer("schwarz bounds", schwarz_bounds_elapsed);
 
     let compact_fill_start = Instant::now();
-    let integrals = match build_compact_eri(
+    let integrals = build_compact_eri(
         n,
         &pair_expansions,
         &pair_bounds,
@@ -372,10 +403,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
             .into_inner(),
         &token,
         None,
-    ) {
-        Ok(value) => value,
-        Err(never) => match never {},
-    };
+    )?;
     let compact_fill_elapsed = compact_fill_start.elapsed();
     observer("compact fill", compact_fill_elapsed);
     let total_elapsed = total_start.elapsed();
@@ -401,7 +429,7 @@ fn build_compact_eri<T: crate::cancellation::CancellationCheck>(
     schwarz_threshold: f64,
     token: &T,
     progress: Option<&mut dyn FnMut(usize)>,
-) -> Result<CompactEri, T::Error> {
+) -> Result<CompactEri, EriError> {
     CompactEri::from_cancellable_values(basis_function_count, token, progress, |index| {
         let (pq, rs) = PairIndex(index).indices();
         let bound = pair_bounds[pq] * pair_bounds[rs];
@@ -782,6 +810,41 @@ impl CoulombAuxiliaryCache {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checked_storage_length_rejects_overflow() {
+        assert_eq!(super::checked_eri_storage_len(4).unwrap(), 55);
+        assert!(matches!(
+            super::checked_eri_storage_len(usize::MAX),
+            Err(super::EriError::StorageSizeOverflow { .. })
+        ));
+        if usize::BITS >= 64 {
+            assert_eq!(
+                super::checked_eri_storage_len(556).unwrap() as u64,
+                11_988_719_281
+            );
+        }
+    }
+
+    #[test]
+    fn dense_payload_budget_is_checked_before_allocation() {
+        assert!(super::check_eri_budget(2, 48).is_ok());
+        assert!(matches!(
+            super::check_eri_budget(2, 47),
+            Err(super::EriError::MemoryBudgetExceeded {
+                required: 48,
+                limit: 47
+            })
+        ));
+        if usize::BITS >= 64 {
+            assert!(matches!(
+                super::check_eri_budget(556, 16 * 1024 * 1024 * 1024),
+                Err(super::EriError::MemoryBudgetExceeded {
+                    required: 95_909_754_248,
+                    ..
+                })
+            ));
+        }
+    }
     use super::*;
     use crate::basis::gaussian::contraction::Contraction;
     use crate::molecules::Atom;

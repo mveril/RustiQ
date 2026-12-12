@@ -195,7 +195,9 @@ impl RustiQBundle {
                 });
             }
             return Ok(AoEriReuse {
-                value: data.get::<AoEriArtifact>()?,
+                value: Some(data.read_eri_with_memory_limit(
+                    calculation.integral_config().memory_limit.value,
+                )?),
                 decision: ArtifactReuseDecision::Reused,
                 source_index: Some(source_index),
             });

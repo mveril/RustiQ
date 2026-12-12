@@ -206,6 +206,9 @@ fn decode_compact_eri<R: Read>(
                         actual,
                     }
                 }
+                crate::eri::CompactEriBuildError::AllocationFailed { values } => {
+                    NpyError::EriAllocationFailed { values }
+                }
             }
         })?;
 

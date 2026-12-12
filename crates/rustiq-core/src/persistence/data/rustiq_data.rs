@@ -195,10 +195,26 @@ impl RustiQData {
     /// # Errors
     /// Returns an error for missing, invalid, corrupt or unreadable artifacts.
     pub fn read_eri(&self) -> Result<CompactEri, ArtifactError> {
-        self.with_checked_eri(super::super::npy::read_checked_compact_eri)
+        self.read_eri_with_memory_limit(crate::config::MemoryLimit::Auto)
     }
 
-    pub(super) fn check_eri(&self) -> Result<(), ArtifactError> {
+    /// Reads an AO ERI with a limit on its decoded payload.
+    ///
+    /// # Errors
+    /// Returns an error if the payload exceeds the limit or cannot be read.
+    pub fn read_eri_with_memory_limit(
+        &self,
+        limit: crate::config::MemoryLimit,
+    ) -> Result<CompactEri, ArtifactError> {
+        let bytes = limit.resolve().as_u64();
+        self.with_checked_eri(|reader, basis, size| {
+            crate::eri::check_eri_budget(basis, bytes)
+                .map_err(crate::persistence::NpyError::EriMemoryLimit)?;
+            super::super::npy::read_checked_compact_eri(reader, basis, size)
+        })
+    }
+
+    pub(crate) fn check_eri(&self) -> Result<(), ArtifactError> {
         self.with_checked_eri(|reader, basis, size| {
             super::super::npy::checked_eri_prefix(reader, basis, size).map(|_| ())
         })
@@ -434,6 +450,15 @@ fn paths_conflict(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn read_eri_obeys_explicit_payload_budget() {
+        use crate::config::MemoryLimit;
+        let mut data = new_data();
+        data.set_eri(&crate::eri::CompactEri::Zeroed(2)).unwrap();
+        assert!(data
+            .read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1)))
+            .is_err());
+    }
     use std::fs;
 
     use super::*;

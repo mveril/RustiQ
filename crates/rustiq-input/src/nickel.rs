@@ -171,6 +171,8 @@ fn evaluate_input_with_context(
             let message = error.to_string();
             let path = if message.contains("molecule.geometry") {
                 Some("molecule.geometry".to_owned())
+            } else if message.contains("AO ERI memory limit") {
+                Some("integrals.memory_limit".to_owned())
             } else {
                 (message.contains("MP2 memory limit") || message.contains("couldn't parse"))
                     .then(|| "method.mp2.memory_limit".to_owned())

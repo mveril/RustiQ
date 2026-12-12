@@ -53,6 +53,23 @@ and `memory_limit`; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
+`[integrals].memory_limit` sets a budget for the dense AO ERI payload. It accepts
+`"auto"` (the default) or a byte size such as `"2 GiB"`. Automatic selection
+uses half the available memory, considering container limits when available,
+and falls back to 512 MiB when memory cannot be discovered. The check applies
+before computing or loading AO ERIs, including cache and compatible bundle
+reuse. Supplied ERIs are already allocated by their owner and are excluded.
+
+This budget covers the ERI values, not total process memory: pair expansions,
+matrices, other calculation data and allocation overhead are additional. RustiQ
+checks addressable size and reserves the ERI buffer fallibly, but operating
+system overcommit and unrelated allocations can still cause process failure.
+Screening currently reduces computation, not the size of the dense buffer.
+For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
+Clones share their ERI storage; use `try_set` to detach a shared tensor with an
+explicit budget. Mutable indexing on a shared tensor panics rather than making
+an implicit full copy. The legacy `Zeroed` constructor remains unbudgeted.
+
 ## Optional local AO ERI cache
 
 The directory-backed AO ERI cache is local, disposable storage. It is disabled
