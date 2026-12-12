@@ -1614,6 +1614,31 @@ mod tests {
     }
 
     #[test]
+    fn mixed_basis_only_rejects_elements_that_use_ecps() {
+        let basis_file =
+            BasisFile::from_reader(include_bytes!("../../../tests/data/mixed-ecp.json").as_slice())
+                .unwrap();
+        let basis = Basis::try_load(&basis_file, &hydrogen_geometry()).unwrap();
+        assert_eq!(basis.nbasis(), 1);
+
+        let geometry = Geometry {
+            comment: "Rubidium atom".to_string(),
+            atoms: vec![Atom {
+                element: Element::list()[36],
+                position: Point3::origin(),
+            }],
+        };
+        assert_eq!(
+            Basis::try_load(&basis_file, &geometry),
+            Err(BasisError::UnsupportedEcp {
+                atomic_number: 37,
+                ecp_electrons: 28,
+                potential_count: 1,
+            })
+        );
+    }
+
+    #[test]
     fn try_load_rejects_unsupported_function_type() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         basis_file.function_types = HashSet::from([FunctionType::Sto]);
