@@ -207,21 +207,18 @@ impl RustiQData {
         limit: crate::config::MemoryLimit,
     ) -> Result<CompactEri, ArtifactError> {
         let bytes = limit.resolve().as_u64();
-        self.with_checked_eri(|reader, basis, size| {
-            crate::eri::check_eri_budget(basis, bytes)
-                .map_err(crate::persistence::NpyError::EriMemoryLimit)?;
-            super::super::npy::read_checked_compact_eri(reader, basis, size)
-        })
+        self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)
     }
 
     pub(crate) fn check_eri(&self) -> Result<(), ArtifactError> {
-        self.with_checked_eri(|reader, basis, size| {
+        self.with_checked_eri(None, |reader, basis, size| {
             super::super::npy::checked_eri_prefix(reader, basis, size).map(|_| ())
         })
     }
 
     fn with_checked_eri<T>(
         &self,
+        budget: Option<u64>,
         read: impl FnOnce(&mut dyn std::io::Read, usize, u64) -> Result<T, crate::persistence::NpyError>,
     ) -> Result<T, ArtifactError> {
         let artifact = self
@@ -243,6 +240,11 @@ impl RustiQData {
             ));
         }
 
+        if let Some(limit) = budget {
+            crate::eri::check_eri_budget(attributes.basis_functions, limit)
+                .map_err(crate::persistence::NpyError::EriMemoryLimit)?;
+        }
+
         let source = self
             .artifact_source(AO_ERI_ARTIFACT)
             .ok_or(ArtifactError::Missing)?;
@@ -254,6 +256,12 @@ impl RustiQData {
             // Buffer above the hasher so NPY's small reads hash blocks rather than individual values.
             let mut reader = std::io::BufReader::with_capacity(64 * 1024, hashing);
             let value = read(&mut reader, attributes.basis_functions, artifact.size);
+            if matches!(
+                &value,
+                Err(crate::persistence::NpyError::EriAllocationFailed { .. })
+            ) {
+                return value.map_err(Into::into);
+            }
             std::io::copy(&mut reader, &mut std::io::sink()).map_err(StorageError::from)?;
             let (size, digest) = reader.into_inner().finish();
             if size != artifact.size || digest != artifact.digest {
@@ -455,9 +463,15 @@ mod tests {
         use crate::config::MemoryLimit;
         let mut data = new_data();
         data.set_eri(&crate::eri::CompactEri::Zeroed(2)).unwrap();
-        assert!(data
-            .read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1)))
-            .is_err());
+        assert!(matches!(
+            data.read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1))),
+            Err(ArtifactError::Npy(crate::persistence::NpyError::EriMemoryLimit(
+                crate::eri::EriError::MemoryBudgetExceeded {
+                    required: 48,
+                    limit: 1
+                }
+            )))
+        ));
     }
     use std::fs;
 

@@ -90,7 +90,7 @@ impl MemoryLimit {
     /// layer rather than by scientific configuration.
     #[must_use]
     pub fn resolve(self) -> ByteSize {
-        crate::resources::resolve_mp2_memory_limit(self)
+        crate::resources::resolve_memory_limit(self)
     }
 }
 

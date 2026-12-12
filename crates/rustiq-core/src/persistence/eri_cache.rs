@@ -247,6 +247,8 @@ impl EriCache {
         threshold: Option<PositiveFiniteF64>,
     ) -> Option<CompactEri> {
         self.load_with_reference(molecule, basis, threshold, crate::config::MemoryLimit::Auto)
+            .ok()
+            .flatten()
             .map(|(eri, _)| eri)
     }
 
@@ -256,10 +258,11 @@ impl EriCache {
         basis: &Basis,
         threshold: Option<PositiveFiniteF64>,
         limit: crate::config::MemoryLimit,
-    ) -> Option<(CompactEri, EriCacheReference)> {
+    ) -> Result<Option<(CompactEri, EriCacheReference)>, crate::eri::EriError> {
         let identity = ao_eri_identity(molecule.geometry(), basis, threshold);
-        self.load_identity_with_limit(identity, basis.nbasis(), limit)
-            .map(|eri| (eri, self.reference(identity)))
+        Ok(self
+            .load_identity_with_limit(identity, basis.nbasis(), limit)?
+            .map(|eri| (eri, self.reference(identity))))
     }
 
     fn reference(&self, identity: ScientificIdentity) -> EriCacheReference {
@@ -356,20 +359,37 @@ impl EriCache {
         identity: ScientificIdentity,
         basis_functions: usize,
         limit: crate::config::MemoryLimit,
-    ) -> Option<CompactEri> {
+    ) -> Result<Option<CompactEri>, crate::eri::EriError> {
+        use super::{ArtifactError, NpyError};
+
         let entry = self.entry_path(identity);
-        let metadata = fs::symlink_metadata(&entry).ok()?;
+        let Ok(metadata) = fs::symlink_metadata(&entry) else {
+            return Ok(None);
+        };
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return None;
+            return Ok(None);
         }
-        let data = RustiQData::read_from(Storage::folder(&entry)).ok()?;
+        let Ok(data) = RustiQData::read_from(Storage::folder(&entry)) else {
+            return Ok(None);
+        };
         let manifest = data.manifest();
-        let artifact = manifest.artifacts.get(AO_ERI_ARTIFACT)?;
-        let attributes = ao_eri_attributes(artifact)?;
+        let Some(artifact) = manifest.artifacts.get(AO_ERI_ARTIFACT) else {
+            return Ok(None);
+        };
+        let Some(attributes) = ao_eri_attributes(artifact) else {
+            return Ok(None);
+        };
         if !manifest_is_valid(manifest, identity) || attributes.basis_functions != basis_functions {
-            return None;
+            return Ok(None);
         }
-        data.read_eri_with_memory_limit(limit).ok()
+        match data.read_eri_with_memory_limit(limit) {
+            Ok(eri) => Ok(Some(eri)),
+            Err(ArtifactError::Npy(NpyError::EriMemoryLimit(error))) => Err(error),
+            Err(ArtifactError::Npy(NpyError::EriAllocationFailed { values })) => {
+                Err(crate::eri::EriError::AllocationFailed { values })
+            }
+            Err(_) => Ok(None),
+        }
     }
 
     fn store_identity(
@@ -557,6 +577,24 @@ mod tests {
             eri.ordered_values()
         );
     }
+    #[test]
+    fn cache_load_propagates_resource_errors() {
+        let temporary = tempfile::tempdir().unwrap();
+        let cache = EriCache::new(temporary.path());
+        let (molecule, basis) = input();
+        let eri = CompactEri::Zeroed(basis.nbasis());
+        cache.store(&molecule, &basis, threshold(), &eri).unwrap();
+        assert!(matches!(
+            cache.load_with_reference(
+                &molecule,
+                &basis,
+                threshold(),
+                crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+            ),
+            Err(crate::eri::EriError::MemoryBudgetExceeded { limit: 1, .. })
+        ));
+    }
+
     #[test]
     fn stored_entry_is_explicitly_an_integral_cache_with_ao_eri() {
         let temporary = tempfile::tempdir().unwrap();

@@ -1433,6 +1433,21 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     assert!(bundle.calculations()[1]
         .staged
         .contains_key(AO_ERI_ARTIFACT));
+    let limited = CalculationBuilder::new(prepared.get_molecule(), &basis)
+        .with_integrals(crate::config::IntegralConfig {
+            memory_limit: crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+            ..Default::default()
+        })
+        .prepare()
+        .unwrap();
+    assert!(matches!(
+        bundle.select_ao_eri(&limited, true),
+        Err(PortableError::Artifact(ArtifactError::Npy(
+            crate::persistence::NpyError::EriMemoryLimit(
+                crate::eri::EriError::MemoryBudgetExceeded { limit: 1, .. }
+            )
+        )))
+    ));
     let selected = bundle.select_ao_eri(&prepared, true).unwrap();
     assert_eq!(selected.decision, ArtifactReuseDecision::Reused);
     assert_eq!(selected.source_index, Some(1));

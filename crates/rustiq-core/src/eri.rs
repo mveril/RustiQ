@@ -210,10 +210,6 @@ pub enum EriError {
 }
 
 pub fn electron_repulsion_ints(basis: &Basis) -> Result<CompactEri, EriError> {
-    check_eri_budget(
-        basis.nbasis(),
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
-    )?;
     electron_repulsion_ints_with_threshold(
         basis,
         Some(
@@ -230,6 +226,7 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     electron_repulsion_ints_cancellable(
         basis,
         schwarz_threshold,
+        crate::config::MemoryLimit::Auto.resolve(),
         CancellationToken::default(),
         None,
     )
@@ -238,10 +235,12 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
 pub(crate) fn electron_repulsion_ints_cancellable(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
+    memory_limit: bytesize::ByteSize,
     token: CancellationToken<'_>,
     progress: Option<&mut dyn FnMut(EriProgress)>,
 ) -> Result<CompactEri, EriError> {
     token.check()?;
+    check_eri_budget(basis.nbasis(), memory_limit.as_u64())?;
     let total = checked_eri_storage_len(basis.nbasis())?;
     let build = |advance: Option<&mut dyn FnMut(usize)>| match token.kind() {
         CancellationKind::Never(token) => {
@@ -1061,6 +1060,7 @@ mod tests {
         let screened_eri = electron_repulsion_ints_cancellable(
             &basis,
             threshold,
+            crate::config::MemoryLimit::Auto.resolve(),
             CancellationToken::never(),
             Some(&mut |event| progress.push(event)),
         )

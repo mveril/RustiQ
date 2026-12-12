@@ -78,14 +78,16 @@ impl<'a> IntegralBuilder<'a> {
         token.check()?;
         let resolved_limit = self.eri_memory_limit.resolve();
         crate::eri::check_eri_budget(self.basis.nbasis(), resolved_limit.as_u64())?;
-        if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {
-            cache.load_with_reference(
+        let cached = match self.eri_cache {
+            Some(cache) => cache.load_with_reference(
                 self.molecule,
                 self.basis,
                 self.eri_schwarz_threshold,
                 crate::config::MemoryLimit::Fixed(resolved_limit),
-            )
-        }) {
+            )?,
+            None => None,
+        };
+        if let Some((eri, reference)) = cached {
             return Ok((
                 eri,
                 Some(EriCacheEvent {
@@ -98,6 +100,7 @@ impl<'a> IntegralBuilder<'a> {
         let eri = electron_repulsion_ints_cancellable(
             self.basis,
             self.eri_schwarz_threshold,
+            resolved_limit,
             token,
             progress,
         )?;
