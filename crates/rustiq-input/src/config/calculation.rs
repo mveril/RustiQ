@@ -4,8 +4,8 @@ use super::{
 };
 use crate::{
     output::{export_nickel_batch, export_toml_record, Defaults, RenderError},
-    parsed_input::{resolve_data, validate_records},
-    Editable, ParsedInput, Validated,
+    input::{resolve_data, validate_records},
+    Editable, Input, Validated,
 };
 use miette::{IntoDiagnostic, Report};
 use serde::{Deserialize, Serialize};
@@ -31,24 +31,24 @@ pub struct CalculationConfigData {
 /// Validated records can only be obtained through the frontend contracts.
 ///
 /// ```compile_fail
-/// use rustiq_input::resolved::ResolvedCalculationConfig;
-/// let mut record = ResolvedCalculationConfig::new("sto-3g").unwrap();
+/// use rustiq_input::config::CalculationConfig;
+/// let mut record = CalculationConfig::new("sto-3g").unwrap();
 /// record.method.hf.convergence_threshold = -1.0;
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::resolved::ResolvedCalculationConfig;
-/// let _: ResolvedCalculationConfig = serde_json::from_str("{}").unwrap();
+/// use rustiq_input::config::CalculationConfig;
+/// let _: CalculationConfig = serde_json::from_str("{}").unwrap();
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(transparent, bound(serialize = ""))]
-pub struct ResolvedCalculationConfig<S = Validated> {
+pub struct CalculationConfig<S = Validated> {
     data: CalculationConfigData,
     #[serde(skip)]
     state: PhantomData<S>,
 }
 
-impl<S> Deref for ResolvedCalculationConfig<S> {
+impl<S> Deref for CalculationConfig<S> {
     type Target = CalculationConfigData;
 
     fn deref(&self) -> &Self::Target {
@@ -56,25 +56,25 @@ impl<S> Deref for ResolvedCalculationConfig<S> {
     }
 }
 
-impl DerefMut for ResolvedCalculationConfig<Editable> {
+impl DerefMut for CalculationConfig<Editable> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.data
     }
 }
 
-impl<S> AsRef<CalculationConfigData> for ResolvedCalculationConfig<S> {
+impl<S> AsRef<CalculationConfigData> for CalculationConfig<S> {
     fn as_ref(&self) -> &CalculationConfigData {
         self
     }
 }
 
-impl AsMut<CalculationConfigData> for ResolvedCalculationConfig<Editable> {
+impl AsMut<CalculationConfigData> for CalculationConfig<Editable> {
     fn as_mut(&mut self) -> &mut CalculationConfigData {
         self
     }
 }
 
-impl From<CalculationConfigData> for ResolvedCalculationConfig<Editable> {
+impl From<CalculationConfigData> for CalculationConfig<Editable> {
     fn from(data: CalculationConfigData) -> Self {
         Self {
             data,
@@ -83,13 +83,13 @@ impl From<CalculationConfigData> for ResolvedCalculationConfig<Editable> {
     }
 }
 
-impl<'de> Deserialize<'de> for ResolvedCalculationConfig<Editable> {
+impl<'de> Deserialize<'de> for CalculationConfig<Editable> {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         CalculationConfigData::deserialize(deserializer).map(Self::from)
     }
 }
 
-impl ResolvedCalculationConfig<Validated> {
+impl CalculationConfig<Validated> {
     /// Construct a calculation with the frontend's Nickel defaults.
     ///
     /// The basis name is data, not a Nickel expression. No resources are loaded.
@@ -140,42 +140,33 @@ impl ResolvedCalculationConfig<Validated> {
 
     /// Drop the validation guarantee to edit the record.
     #[must_use]
-    pub fn into_editable(self) -> ResolvedCalculationConfig<Editable> {
+    pub fn into_editable(self) -> CalculationConfig<Editable> {
         self.data.into()
     }
 }
 
-impl ResolvedCalculationConfig<Editable> {
-    /// Construct an editable calculation using the frontend's Nickel defaults.
-    ///
-    /// # Errors
-    ///
-    /// Returns diagnostics if the basis name violates the frontend contract.
-    pub fn with_defaults(basis_name: impl Into<String>) -> miette::Result<Self> {
-        ResolvedCalculationConfig::new(basis_name).map(ResolvedCalculationConfig::into_editable)
-    }
-
+impl CalculationConfig<Editable> {
     /// Validate this record without consuming the editable data.
     ///
     /// This does not load resources or check scientific compatibility.
     ///
     /// # Errors
     /// Returns diagnostics if the record violates the contracts or cannot be represented.
-    pub fn validate(&self) -> miette::Result<ResolvedCalculationConfig<Validated>> {
+    pub fn validate(&self) -> miette::Result<CalculationConfig<Validated>> {
         validate_records(std::slice::from_ref(self))?
             .try_into()
             .into_diagnostic()
     }
 
-    pub(crate) fn assume_validated(self) -> ResolvedCalculationConfig<Validated> {
-        ResolvedCalculationConfig {
+    pub(crate) fn assume_validated(self) -> CalculationConfig<Validated> {
+        CalculationConfig {
             data: self.data,
             state: PhantomData,
         }
     }
 }
 
-impl<S> ResolvedCalculationConfig<S> {
+impl<S> CalculationConfig<S> {
     #[must_use]
     pub fn resource_path(&self, input: Option<&Path>) -> PathBuf {
         let base = input
@@ -185,12 +176,12 @@ impl<S> ResolvedCalculationConfig<S> {
     }
 }
 
-impl FromStr for ResolvedCalculationConfig<Validated> {
+impl FromStr for CalculationConfig<Validated> {
     type Err = Report;
 
-    /// Parse one calculation from trusted TOML or Nickel. See [`ParsedInput`]
+    /// Parse one calculation from trusted TOML or Nickel. See [`Input`]
     /// for the format selection and import policy.
     fn from_str(source: &str) -> Result<Self, Self::Err> {
-        ParsedInput::from_str(source)?.try_into().into_diagnostic()
+        Input::from_str(source)?.try_into().into_diagnostic()
     }
 }

@@ -3,17 +3,17 @@ use rustiq_core::{
     calculation::CalculationBuilder,
     input::{
         output::Defaults,
-        resolved::{ResolvedCalculationConfig, ResolvedMp2Config},
-        ParsedInput,
+        config::{CalculationConfig, ResolvedMp2Config},
+        Input,
     },
     molecules::Geometry,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut record = ResolvedCalculationConfig::new("sto-3g")?.into_editable();
+    let mut record = CalculationConfig::new("sto-3g")?.into_editable();
     record.method.mp2 = Some(ResolvedMp2Config::default());
     record.integrals.schwarz_threshold = 0.0;
-    let input = ParsedInput::from(record).validate()?;
+    let input = Input::from(record).validate()?;
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(
@@ -27,9 +27,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .prepare()?;
 
     assert_eq!(
-        input.to_toml_with_defaults(Defaults::Omit)?.parse::<ParsedInput>()?,
+        input.to_toml_with_defaults(Defaults::Omit)?.parse::<Input>()?,
         input
     );
-    assert_eq!(input.to_nickel()?.parse::<ParsedInput>()?, input);
+    assert_eq!(input.to_nickel()?.parse::<Input>()?, input);
     Ok(())
 }

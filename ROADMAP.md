@@ -93,14 +93,14 @@ portable scientific snapshot.
 
 The migration was delivered by #99, #100, #101, and #103. TOML and native `.ncl`
 inputs share Nickel defaults, contracts, and normalization into a non-empty
-`ParsedInput` collection. Nickel evaluates in-process; no external Nickel
+`Input` collection. Nickel evaluates in-process; no external Nickel
 executable is needed. The CLI executes calculations sequentially, retaining
 ordered per-entry outcomes after recoverable failures.
 
 ```text
 .toml ----\
-          +--> Nickel resolution --> ParsedInput
-.ncl  ----/                         Vec<ResolvedCalculationConfig>
+          +--> Nickel resolution --> Input
+.ncl  ----/                         Vec<CalculationConfig>
                                             |
                                             v
                               individual rustiq-core calculations

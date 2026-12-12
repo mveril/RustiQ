@@ -1,4 +1,4 @@
-pub use rustiq_input::resolved::*;
+pub use rustiq_input::config::*;
 
 pub(crate) struct PostScfMethods {
     pub mp2: Option<rustiq_core::config::Mp2Config>,
@@ -6,9 +6,9 @@ pub(crate) struct PostScfMethods {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustiq_input::{Editable, ParsedInput};
+    use rustiq_input::{BatchError, Editable, Input};
 
-    fn resolved() -> ResolvedCalculationConfig<Editable> {
+    fn resolved() -> CalculationConfig<Editable> {
         super::super::parser::parse_runfile("input.toml", "[basis]\nname = \"sto-3g\"\n")
             .unwrap()
             .resolved[0]
@@ -18,8 +18,8 @@ mod tests {
 
     #[test]
     fn empty_inputs_cannot_cross_boundary() {
-        assert!(ParsedInput::<Editable>::new(vec![]).is_err());
-        assert!(serde_json::from_str::<ParsedInput<Editable>>(r#"{"calculations":[]}"#).is_err());
+        assert!(Input::<Editable>::new(vec![]).is_err());
+        assert!(serde_json::from_str::<Input<Editable>>(r#"{"calculations":[]}"#).is_err());
     }
 
     #[test]
@@ -67,10 +67,10 @@ mod tests {
             super::super::parser::parse_runfile("input.toml", "[basis]\nname = 'sto-3g'\n")
                 .unwrap();
         let calculation = parsed.resolved.single_calculation().unwrap().clone();
-        let batch = ParsedInput::new(vec![calculation.clone(), calculation]).unwrap();
+        let batch = Input::new(vec![calculation.clone(), calculation]).unwrap();
         assert!(matches!(
             batch.single_calculation(),
-            Err(ResolutionError::UnsupportedBatch { count: 2 })
+            Err(BatchError::UnsupportedBatch { count: 2 })
         ));
         assert_eq!(batch.len(), 2);
     }
@@ -121,7 +121,7 @@ mod tests {
             let mut incomplete = value.clone();
             incomplete[section].as_object_mut().unwrap().remove(field);
             assert!(
-                serde_json::from_value::<ResolvedCalculationConfig<Editable>>(incomplete).is_err(),
+                serde_json::from_value::<CalculationConfig<Editable>>(incomplete).is_err(),
                 "{section}.{field}"
             );
         }

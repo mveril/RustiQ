@@ -1,12 +1,13 @@
 //! Formatting policies and low-level renderers for application-owned records.
 //!
-//! Use the export methods on [`crate::ParsedInput`] for checked
+//! Use the export methods on [`crate::Input`] for checked
 //! runfile serialization. The generic renderer does not validate its schema.
 
 use crate::{
     nickel::{export_toml, parse_toml},
     parser::configuration_report,
-    resolved::{ResolutionError, ResolvedCalculationConfig},
+    config::CalculationConfig,
+    BatchError,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -25,7 +26,7 @@ pub enum Defaults {
 pub enum RenderError {
     /// A collection cannot be represented in the selected format.
     #[error(transparent)]
-    Resolution(#[from] ResolutionError),
+    Batch(#[from] BatchError),
     /// The configuration cannot be serialized as intermediate data.
     #[error(transparent)]
     Serialization(#[from] serde_json::Error),
@@ -63,12 +64,12 @@ fn remove_null_fields(value: &mut serde_json::Value) {
 /// Render a generic Serde value as a TOML fragment.
 ///
 /// This low-level formatter omits null object fields and does not apply the
-/// runfile contracts. Use [`crate::ParsedInput::to_toml`] for checked exports.
+/// runfile contracts. Use [`crate::Input::to_toml`] for checked exports.
 ///
 /// # Errors
 ///
 /// Returns an error if the value cannot be serialized or represented as TOML.
-pub fn render_toml_fragment(value: &impl Serialize) -> Result<String, RenderError> {
+pub fn render_unvalidated_toml_fragment(value: &impl Serialize) -> Result<String, RenderError> {
     let mut value = serde_json::to_value(value)?;
     remove_null_fields(&mut value);
     let json = serde_json::to_string(&value)?;
@@ -167,7 +168,7 @@ impl RunfileData {
 
     pub(crate) fn batch(
         &self,
-        records: &[crate::resolved::ResolvedCalculationConfig],
+        records: &[crate::config::CalculationConfig],
     ) -> Result<Value, RenderError> {
         records
             .iter()
@@ -178,17 +179,17 @@ impl RunfileData {
 }
 
 pub(crate) fn export_toml_record(
-    record: &ResolvedCalculationConfig,
+    record: &CalculationConfig,
     defaults: Defaults,
 ) -> Result<String, RenderError> {
-    let output = render_toml_fragment(&RunfileData::new(defaults)?.record(record)?)?;
+    let output = render_unvalidated_toml_fragment(&RunfileData::new(defaults)?.record(record)?)?;
     let restored = crate::parse_toml("<export.toml>", &output).map_err(RenderError::Validation)?;
     check_round_trip(std::slice::from_ref(record), &restored)?;
     Ok(output)
 }
 
 pub(crate) fn export_nickel_batch(
-    records: &[ResolvedCalculationConfig],
+    records: &[CalculationConfig],
     defaults: Defaults,
 ) -> Result<String, RenderError> {
     let data = RunfileData::new(defaults)?.batch(records)?;
@@ -199,8 +200,8 @@ pub(crate) fn export_nickel_batch(
 }
 
 fn check_round_trip(
-    original: &[ResolvedCalculationConfig],
-    restored: &[ResolvedCalculationConfig],
+    original: &[CalculationConfig],
+    restored: &[CalculationConfig],
 ) -> Result<(), RenderError> {
     if original != restored {
         return Err(RenderError::RoundTripMismatch);

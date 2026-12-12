@@ -1,4 +1,4 @@
-//! Editable frontend records, independent of input syntax and source locations.
+//! Configuration records, independent of input syntax and source locations.
 //!
 //! Parsers apply the Nickel contracts. Direct construction and Serde access
 //! are for editing or transport. Validate edited records explicitly before
@@ -18,9 +18,9 @@ mod orthogonalization;
 
 pub use basis::ResolvedBasisConfig;
 pub use cache::ResolvedCacheConfig;
-pub use calculation::{CalculationConfigData, ResolvedCalculationConfig};
+pub use calculation::{CalculationConfigData, CalculationConfig};
 pub use diis::ResolvedDiisConfig;
-pub use error::ResolutionError;
+pub use error::ConversionError;
 pub use guess::{Distribution, Guess};
 pub use hf::{HfMethod, ResolvedHfConfig};
 pub use integral::ResolvedIntegralConfig;

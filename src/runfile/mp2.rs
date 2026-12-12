@@ -1,4 +1,4 @@
-pub use rustiq_input::resolved::ResolvedMp2Config as Mp2Config;
+pub use rustiq_input::config::ResolvedMp2Config as Mp2Config;
 
 #[cfg(test)]
 mod tests {
@@ -29,7 +29,7 @@ mod tests {
             let source = format!("memory_limit = {text:?}");
             let parsed: Mp2Config = parse_mp2(&source).unwrap();
             assert_eq!(parsed.memory_limit, value);
-            let serialized = crate::runfile::output::render_toml_fragment(&parsed).unwrap();
+            let serialized = crate::runfile::output::render_unvalidated_toml_fragment(&parsed).unwrap();
             let restored: Mp2Config = parse_mp2(&serialized).unwrap();
             assert_eq!(restored.memory_limit, value);
         }
@@ -39,7 +39,7 @@ mod tests {
             assert_eq!(text.parse::<MemoryLimit>().unwrap(), MemoryLimit::Auto);
         }
         assert_eq!(MemoryLimit::Auto.to_string(), "auto");
-        let serialized = crate::runfile::output::render_toml_fragment(&config).unwrap();
+        let serialized = crate::runfile::output::render_unvalidated_toml_fragment(&config).unwrap();
         assert_eq!(
             parse_mp2(&serialized).unwrap().memory_limit,
             MemoryLimit::Auto

@@ -38,7 +38,7 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
     reason = "Assertions verify scientific round-trip semantics"
 )]
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {
-    use rustiq_core::input::{output::Defaults, resolved::ResolvedHfConfig};
+    use rustiq_core::input::{output::Defaults, config::ResolvedHfConfig};
     let mut input =
         parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?.into_editable();
     let record = &mut input[0];
@@ -65,11 +65,11 @@ fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::
 fn edited_values_still_have_to_satisfy_scientific_invariants(
 ) -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_core::input::{
-        resolved::{Distribution, Guess},
-        ParsedInput,
+        config::{Distribution, Guess},
+        Input,
     };
 
-    let input: ParsedInput = "[basis]\nname = 'sto-3g'\n".parse()?;
+    let input: Input = "[basis]\nname = 'sto-3g'\n".parse()?;
     let mut input = input.into_editable();
     let hf = &mut input[0].method.hf;
     let threshold = hf.convergence_threshold;
@@ -116,12 +116,12 @@ fn edited_values_still_have_to_satisfy_scientific_invariants(
 fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> {
     use rustiq_core::{
         basis::BasisFile, calculation::CalculationBuilder,
-        input::resolved::ResolvedCalculationConfig, molecules::Geometry,
+        input::config::CalculationConfig, molecules::Geometry,
     };
 
     let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])?;
-    let record: ResolvedCalculationConfig =
+    let record: CalculationConfig =
         "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n".parse()?;
     let mut builder = CalculationBuilder::new(&geometry, &basis).with_input(&record)?;
     assert_eq!(
@@ -132,8 +132,8 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
     let initial_charge = builder.get_molecule_config().charge.value;
     let mut record = record.into_editable();
     record.molecule.charge = 1;
-    record.method.hf.guess = rustiq_core::input::resolved::Guess::Random {
-        distribution: rustiq_core::input::resolved::Distribution::Uniform {
+    record.method.hf.guess = rustiq_core::input::config::Guess::Random {
+        distribution: rustiq_core::input::config::Distribution::Uniform {
             min: -1e308,
             max: 1e308,
             seed: None,
@@ -148,7 +148,7 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
 
     record.molecule.charge = 0;
     record.method.mp2 = None;
-    record.method.hf.guess = rustiq_core::input::resolved::Guess::Zero;
+    record.method.hf.guess = rustiq_core::input::config::Guess::Zero;
     builder.input(&record.validate()?)?;
     assert!(builder.get_mp2().is_none());
     let prepared = builder.prepare()?;

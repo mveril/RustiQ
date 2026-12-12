@@ -12,9 +12,9 @@ use super::{CommandResult, Runnable};
 use crate::runfile::hf::HfMethod;
 use rustiq_core::molecules::{Geometry, Molecule, Units};
 use rustiq_input::{
-    output::{render_toml_fragment, Defaults},
+    output::{render_unvalidated_toml_fragment, Defaults},
     parse_toml,
-    resolved::Units as InputUnits,
+    config::Units as InputUnits,
 };
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]
@@ -199,7 +199,7 @@ impl Runnable for InitCommand {
             "basis": { "name": self.basis },
             "method": method_options,
         });
-        let source = render_toml_fragment(&record).into_diagnostic()?;
+        let source = render_unvalidated_toml_fragment(&record).into_diagnostic()?;
         let parsed = parse_toml("<init>", &source)?;
         let content = if output
             .extension()

@@ -94,8 +94,8 @@ frozen_orbitals = 1
             .unwrap();
         let restored = parse_runfile("compact", &compact).unwrap();
         assert_eq!(
-            render_toml_fragment(&parsed.runfile).unwrap(),
-            render_toml_fragment(&restored.runfile).unwrap()
+            render_unvalidated_toml_fragment(&parsed.runfile).unwrap(),
+            render_unvalidated_toml_fragment(&restored.runfile).unwrap()
         );
         assert!(compact.contains("OneElectron"));
         assert!(!compact.contains("linear_dependency_threshold"));

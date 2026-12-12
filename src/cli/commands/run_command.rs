@@ -1,5 +1,5 @@
 use crate::cli::ux::diagnostics::with_code;
-use rustiq_input::ParsedInput;
+use rustiq_input::Input;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -535,7 +535,7 @@ impl RunCommand {
 
     fn execute_batch(
         &self,
-        resolved: ParsedInput,
+        resolved: Input,
         source_name: &str,
         source_content: &str,
         json_output: bool,

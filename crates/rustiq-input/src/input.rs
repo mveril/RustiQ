@@ -3,8 +3,8 @@ use crate::{
     output::{export_nickel_batch, render_nickel, Defaults, RenderError},
     parse_nickel,
     parser::configuration_report,
-    resolved::{ResolutionError, ResolvedCalculationConfig},
-    Editable, Validated,
+    config::CalculationConfig,
+    BatchError, Editable, Validated,
 };
 use miette::{miette, Diagnostic, IntoDiagnostic, Report};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
@@ -21,49 +21,49 @@ use std::{
 /// collection operations that preserve the nonempty batch invariant.
 ///
 /// ```compile_fail
-/// use rustiq_input::ParsedInput;
-/// let mut input: ParsedInput = "[basis]\n/// name = 'sto-3g'".parse().unwrap();
+/// use rustiq_input::Input;
+/// let mut input: Input = "[basis]\n/// name = 'sto-3g'".parse().unwrap();
 /// input[0].molecule.charge = 1;
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::ParsedInput;
-/// let _: ParsedInput = serde_json::from_str("{}").unwrap();
+/// use rustiq_input::Input;
+/// let _: Input = serde_json::from_str("{}").unwrap();
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::ParsedInput;
-/// fn reorder(input: &mut ParsedInput) {
+/// use rustiq_input::Input;
+/// fn reorder(input: &mut Input) {
 ///     input.reverse();
 /// }
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::{ParsedInput, resolved::ResolvedCalculationConfig};
-/// fn append(input: &mut ParsedInput, record: ResolvedCalculationConfig) {
+/// use rustiq_input::{Input, config::CalculationConfig};
+/// fn append(input: &mut Input, record: CalculationConfig) {
 ///     input.push(record);
 /// }
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::ParsedInput;
-/// fn remove(input: &mut ParsedInput) {
+/// use rustiq_input::Input;
+/// fn remove(input: &mut Input) {
 ///     let _ = input.remove(0);
 /// }
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(bound(serialize = ""))]
-pub struct ParsedInput<S = Validated> {
-    calculations: Vec<ResolvedCalculationConfig<S>>,
+pub struct Input<S = Validated> {
+    calculations: Vec<CalculationConfig<S>>,
 }
 
-impl<S> ParsedInput<S> {
+impl<S> Input<S> {
     /// Construct a nonempty collection of calculations.
     ///
     /// # Errors
     ///
     /// Returns an error if the collection is empty.
-    pub fn new(calculations: Vec<ResolvedCalculationConfig<S>>) -> Result<Self, ResolutionError> {
+    pub fn new(calculations: Vec<CalculationConfig<S>>) -> Result<Self, BatchError> {
         calculations.try_into()
     }
 
@@ -71,19 +71,19 @@ impl<S> ParsedInput<S> {
     ///
     /// # Errors
     /// Returns an error if the batch contains more than one calculation.
-    pub fn single_calculation(&self) -> Result<&ResolvedCalculationConfig<S>, ResolutionError> {
+    pub fn single_calculation(&self) -> Result<&CalculationConfig<S>, BatchError> {
         match &**self {
             [calculation] => Ok(calculation),
-            calculations => Err(ResolutionError::UnsupportedBatch {
+            calculations => Err(BatchError::UnsupportedBatch {
                 count: calculations.len(),
             }),
         }
     }
 }
 
-impl ParsedInput<Editable> {
+impl Input<Editable> {
     /// Append a calculation to the end of the batch.
-    pub fn push(&mut self, calculation: ResolvedCalculationConfig<Editable>) {
+    pub fn push(&mut self, calculation: CalculationConfig<Editable>) {
         self.calculations.push(calculation);
     }
 
@@ -97,10 +97,10 @@ impl ParsedInput<Editable> {
     pub fn insert(
         &mut self,
         index: usize,
-        calculation: ResolvedCalculationConfig<Editable>,
-    ) -> Result<(), ResolutionError> {
+        calculation: CalculationConfig<Editable>,
+    ) -> Result<(), BatchError> {
         if index > self.len() {
-            return Err(ResolutionError::IndexOutOfBounds {
+            return Err(BatchError::IndexOutOfBounds {
                 index,
                 len: self.len(),
             });
@@ -118,7 +118,7 @@ impl ParsedInput<Editable> {
     pub fn remove(
         &mut self,
         index: usize,
-    ) -> Result<ResolvedCalculationConfig<Editable>, ResolutionError> {
+    ) -> Result<CalculationConfig<Editable>, BatchError> {
         self.check_removal(index)?;
         Ok(self.calculations.remove(index))
     }
@@ -135,14 +135,14 @@ impl ParsedInput<Editable> {
     pub fn swap_remove(
         &mut self,
         index: usize,
-    ) -> Result<ResolvedCalculationConfig<Editable>, ResolutionError> {
+    ) -> Result<CalculationConfig<Editable>, BatchError> {
         self.check_removal(index)?;
         Ok(self.calculations.swap_remove(index))
     }
 
     /// Remove and return the last calculation, or return `None` if only one
     /// calculation remains.
-    pub fn pop(&mut self) -> Option<ResolvedCalculationConfig<Editable>> {
+    pub fn pop(&mut self) -> Option<CalculationConfig<Editable>> {
         if self.len() > 1 {
             self.calculations.pop()
         } else {
@@ -150,13 +150,13 @@ impl ParsedInput<Editable> {
         }
     }
 
-    fn check_removal(&self, index: usize) -> Result<(), ResolutionError> {
+    fn check_removal(&self, index: usize) -> Result<(), BatchError> {
         let len = self.len();
         if index >= len {
-            return Err(ResolutionError::IndexOutOfBounds { index, len });
+            return Err(BatchError::IndexOutOfBounds { index, len });
         }
         if len == 1 {
-            return Err(ResolutionError::EmptyInput);
+            return Err(BatchError::EmptyInput);
         }
         Ok(())
     }
@@ -166,31 +166,31 @@ impl ParsedInput<Editable> {
     ///
     /// # Errors
     /// Returns diagnostics if a record violates the contracts or cannot be represented.
-    pub fn validate(&self) -> miette::Result<ParsedInput<Validated>> {
+    pub fn validate(&self) -> miette::Result<Input<Validated>> {
         validate_records(self)
     }
 
     // Only the embedded evaluator may use this after applying the contracts.
-    pub(crate) fn assume_validated(self) -> ParsedInput<Validated> {
-        ParsedInput {
+    pub(crate) fn assume_validated(self) -> Input<Validated> {
+        Input {
             calculations: self
                 .calculations
                 .into_iter()
-                .map(ResolvedCalculationConfig::assume_validated)
+                .map(CalculationConfig::assume_validated)
                 .collect(),
         }
     }
 }
 
-impl ParsedInput<Validated> {
+impl Input<Validated> {
     /// Drop the validation guarantee to edit or reorder records.
     #[must_use]
-    pub fn into_editable(self) -> ParsedInput<Editable> {
-        ParsedInput {
+    pub fn into_editable(self) -> Input<Editable> {
+        Input {
             calculations: self
                 .calculations
                 .into_iter()
-                .map(ResolvedCalculationConfig::into_editable)
+                .map(CalculationConfig::into_editable)
                 .collect(),
         }
     }
@@ -232,25 +232,25 @@ impl ParsedInput<Validated> {
     }
 }
 
-impl Extend<ResolvedCalculationConfig<Editable>> for ParsedInput<Editable> {
+impl Extend<CalculationConfig<Editable>> for Input<Editable> {
     fn extend<T>(&mut self, iter: T)
     where
-        T: IntoIterator<Item = ResolvedCalculationConfig<Editable>>,
+        T: IntoIterator<Item = CalculationConfig<Editable>>,
     {
         self.calculations.extend(iter);
     }
 }
 
 // Resolve generated data literals, never interpolated user-provided Nickel code.
-pub(crate) fn resolve_data(data: &(impl Serialize + ?Sized)) -> miette::Result<ParsedInput> {
+pub(crate) fn resolve_data(data: &(impl Serialize + ?Sized)) -> miette::Result<Input> {
     let value = serde_json::to_value(data).into_diagnostic()?;
     let source = render_nickel(&value).into_diagnostic()?;
     parse_nickel("<configuration.ncl>", &source)
 }
 
 pub(crate) fn validate_records(
-    records: &[ResolvedCalculationConfig<Editable>],
-) -> miette::Result<ParsedInput<Validated>> {
+    records: &[CalculationConfig<Editable>],
+) -> miette::Result<Input<Validated>> {
     let restored = resolve_data(records)?;
     if restored.len() != records.len()
         || !restored
@@ -266,49 +266,49 @@ pub(crate) fn validate_records(
 }
 
 // Keep the invariant even when the embedded evaluator crosses the Serde boundary.
-impl<'de> Deserialize<'de> for ParsedInput<Editable> {
+impl<'de> Deserialize<'de> for Input<Editable> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Transport {
-            calculations: Vec<ResolvedCalculationConfig<Editable>>,
+            calculations: Vec<CalculationConfig<Editable>>,
         }
         let transport = Transport::deserialize(deserializer)?;
         Self::new(transport.calculations).map_err(D::Error::custom)
     }
 }
 
-impl<S> From<ResolvedCalculationConfig<S>> for ParsedInput<S> {
-    fn from(calculation: ResolvedCalculationConfig<S>) -> Self {
+impl<S> From<CalculationConfig<S>> for Input<S> {
+    fn from(calculation: CalculationConfig<S>) -> Self {
         Self {
             calculations: vec![calculation],
         }
     }
 }
 
-impl<S> TryFrom<Vec<ResolvedCalculationConfig<S>>> for ParsedInput<S> {
-    type Error = ResolutionError;
+impl<S> TryFrom<Vec<CalculationConfig<S>>> for Input<S> {
+    type Error = BatchError;
 
-    fn try_from(calculations: Vec<ResolvedCalculationConfig<S>>) -> Result<Self, Self::Error> {
+    fn try_from(calculations: Vec<CalculationConfig<S>>) -> Result<Self, Self::Error> {
         if calculations.is_empty() {
-            return Err(ResolutionError::EmptyInput);
+            return Err(BatchError::EmptyInput);
         }
         Ok(Self { calculations })
     }
 }
 
-impl<S> From<ParsedInput<S>> for Vec<ResolvedCalculationConfig<S>> {
-    fn from(input: ParsedInput<S>) -> Self {
+impl<S> From<Input<S>> for Vec<CalculationConfig<S>> {
+    fn from(input: Input<S>) -> Self {
         input.calculations
     }
 }
 
-impl<S> TryFrom<ParsedInput<S>> for ResolvedCalculationConfig<S> {
-    type Error = ResolutionError;
+impl<S> TryFrom<Input<S>> for CalculationConfig<S> {
+    type Error = BatchError;
 
-    fn try_from(input: ParsedInput<S>) -> Result<Self, Self::Error> {
+    fn try_from(input: Input<S>) -> Result<Self, Self::Error> {
         let [calculation] = <[Self; 1]>::try_from(input.calculations).map_err(|calculations| {
-            ResolutionError::UnsupportedBatch {
+            BatchError::UnsupportedBatch {
                 count: calculations.len(),
             }
         })?;
@@ -316,53 +316,53 @@ impl<S> TryFrom<ParsedInput<S>> for ResolvedCalculationConfig<S> {
     }
 }
 
-impl<S> Deref for ParsedInput<S> {
-    type Target = [ResolvedCalculationConfig<S>];
+impl<S> Deref for Input<S> {
+    type Target = [CalculationConfig<S>];
 
     fn deref(&self) -> &Self::Target {
         &self.calculations
     }
 }
 
-impl DerefMut for ParsedInput<Editable> {
+impl DerefMut for Input<Editable> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.calculations
     }
 }
 
-impl<S> AsRef<[ResolvedCalculationConfig<S>]> for ParsedInput<S> {
-    fn as_ref(&self) -> &[ResolvedCalculationConfig<S>] {
+impl<S> AsRef<[CalculationConfig<S>]> for Input<S> {
+    fn as_ref(&self) -> &[CalculationConfig<S>] {
         self
     }
 }
 
-impl AsMut<[ResolvedCalculationConfig<Editable>]> for ParsedInput<Editable> {
-    fn as_mut(&mut self) -> &mut [ResolvedCalculationConfig<Editable>] {
+impl AsMut<[CalculationConfig<Editable>]> for Input<Editable> {
+    fn as_mut(&mut self) -> &mut [CalculationConfig<Editable>] {
         self
     }
 }
 
-impl<'a, S> IntoIterator for &'a ParsedInput<S> {
-    type Item = &'a ResolvedCalculationConfig<S>;
-    type IntoIter = Iter<'a, ResolvedCalculationConfig<S>>;
+impl<'a, S> IntoIterator for &'a Input<S> {
+    type Item = &'a CalculationConfig<S>;
+    type IntoIter = Iter<'a, CalculationConfig<S>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
 }
 
-impl<'a> IntoIterator for &'a mut ParsedInput<Editable> {
-    type Item = &'a mut ResolvedCalculationConfig<Editable>;
-    type IntoIter = IterMut<'a, ResolvedCalculationConfig<Editable>>;
+impl<'a> IntoIterator for &'a mut Input<Editable> {
+    type Item = &'a mut CalculationConfig<Editable>;
+    type IntoIter = IterMut<'a, CalculationConfig<Editable>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter_mut()
     }
 }
 
-impl<S> IntoIterator for ParsedInput<S> {
-    type Item = ResolvedCalculationConfig<S>;
-    type IntoIter = IntoIter<ResolvedCalculationConfig<S>>;
+impl<S> IntoIterator for Input<S> {
+    type Item = CalculationConfig<S>;
+    type IntoIter = IntoIter<CalculationConfig<S>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.calculations.into_iter()
@@ -376,7 +376,7 @@ struct UnrecognizedInput {
     attempts: Vec<Box<dyn Diagnostic + Send + Sync>>,
 }
 
-impl FromStr for ParsedInput<Validated> {
+impl FromStr for Input<Validated> {
     type Err = Report;
 
     /// Parse unnamed TOML or Nickel. Nickel is tried only if TOML has a syntax

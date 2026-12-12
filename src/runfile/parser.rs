@@ -1,7 +1,7 @@
 #[cfg(test)]
 use crate::runfile::RunFile;
 use miette::IntoDiagnostic;
-use rustiq_input::ParsedInput;
+use rustiq_input::Input;
 
 pub(crate) use rustiq_input::parse_nickel;
 
@@ -9,14 +9,14 @@ pub(crate) fn parse_post_scf(
     name: &str,
     toml: &str,
 ) -> miette::Result<super::resolved::PostScfMethods> {
-    let (mp2, locations) = rustiq_input::parse_post_scf_toml(name, toml)?;
-    let mp2 = mp2
-        .as_ref()
+    let (post_scf, locations) = rustiq_input::parse_post_scf_toml(name, toml)?;
+    let mp2 = post_scf
+        .mp2()
         .map(|options| {
             let mut config = rustiq_core::config::Mp2Config::try_from(options)?;
             config.frozen_orbitals.span = locations.span(&["method", "mp2", "frozen_orbitals"]);
             config.memory_limit.span = locations.span(&["method", "mp2", "memory_limit"]);
-            Ok::<_, rustiq_input::resolved::ResolutionError>(config)
+            Ok::<_, rustiq_input::config::ConversionError>(config)
         })
         .transpose()
         .into_diagnostic()?;
@@ -28,7 +28,7 @@ pub struct ParsedRunFile {
     #[cfg(test)]
     pub runfile: RunFile,
     pub basis_name_span: Option<miette::SourceSpan>,
-    pub resolved: ParsedInput,
+    pub resolved: Input,
     /// Scientific options with locations in the original input, not the formatted output.
     pub hf_config: Option<rustiq_core::config::HfConfig>,
     pub mp2_config: Option<rustiq_core::config::Mp2Config>,
@@ -37,7 +37,7 @@ pub struct ParsedRunFile {
 }
 
 pub fn parsed_calculation(
-    calculation: super::resolved::ResolvedCalculationConfig,
+    calculation: super::resolved::CalculationConfig,
 ) -> miette::Result<ParsedRunFile> {
     let hf_config =
         rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?;
@@ -78,7 +78,7 @@ pub fn parsed_calculation(
         molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
         integral_config: rustiq_core::config::IntegralConfig::try_from(&calculation.integrals)
             .into_diagnostic()?,
-        resolved: ParsedInput::from(calculation),
+        resolved: Input::from(calculation),
     })
 }
 

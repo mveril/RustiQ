@@ -50,9 +50,9 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # #[cfg(feature = "input")]
 //! # {
-//! use rustiq_core::input::ParsedInput;
+//! use rustiq_core::input::Input;
 //!
-//! let input: ParsedInput = "[basis]\nname = 'sto-3g'\n".parse()?;
+//! let input: Input = "[basis]\nname = 'sto-3g'\n".parse()?;
 //! let mut draft = input.into_editable();
 //! draft[0].molecule.charge = 1;
 //! let validated = draft.validate()?;

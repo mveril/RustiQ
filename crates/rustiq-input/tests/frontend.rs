@@ -1,4 +1,4 @@
-use rustiq_input::{output::Defaults, parse_nickel, parse_toml, Editable, ParsedInput};
+use rustiq_input::{output::Defaults, parse_nickel, parse_toml, Editable, Input};
 
 #[test]
 #[allow(
@@ -52,7 +52,7 @@ fn round_trip_nickel_batch() -> miette::Result<()> {
     reason = "The fixtures and programmatic edits are expected to be valid"
 )]
 fn edited_guesses_and_special_paths_round_trip() {
-    use rustiq_input::resolved::{Distribution, Guess, HfMethod};
+    use rustiq_input::config::{Distribution, Guess, HfMethod};
     let defaults = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
     let normal = Distribution::Normal {
         mean: f64::MIN_POSITIVE,
@@ -89,7 +89,7 @@ fn edited_guesses_and_special_paths_round_trip() {
             record.method.hf.method = method;
             record.method.hf.guess = guess.clone();
             record.integrals.schwarz_threshold = 0.0;
-            let input = ParsedInput::new(vec![record]).unwrap().validate().unwrap();
+            let input = Input::new(vec![record]).unwrap().validate().unwrap();
             for defaults in [Defaults::Include, Defaults::Omit] {
                 assert!(
                     input.to_toml_with_defaults(defaults).is_ok(),
@@ -108,13 +108,13 @@ fn edited_guesses_and_special_paths_round_trip() {
     reason = "Construct valid fixtures before applying deliberately invalid edits"
 )]
 fn invalid_edits_do_not_validate() {
-    use rustiq_input::resolved::ResolvedCalculationConfig;
+    use rustiq_input::config::CalculationConfig;
     let parsed = parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n").unwrap();
     let original = parsed.single_calculation().unwrap().clone().into_editable();
     for edit in [
-        (|c: &mut ResolvedCalculationConfig<Editable>| {
+        (|c: &mut CalculationConfig<Editable>| {
             c.method.hf.convergence_threshold = f64::NAN;
-        }) as fn(&mut ResolvedCalculationConfig<Editable>),
+        }) as fn(&mut CalculationConfig<Editable>),
         |c| c.method.hf.convergence_threshold = 0.0,
         |c| c.method.hf.diis.max_history = 1,
         |c| c.basis.name = "  ".into(),
@@ -128,7 +128,7 @@ fn invalid_edits_do_not_validate() {
     ] {
         let mut record = original.clone();
         edit(&mut record);
-        let input = ParsedInput::new(vec![record]).unwrap();
+        let input = Input::new(vec![record]).unwrap();
         assert!(input[0].validate().is_err());
         assert!(input.validate().is_err());
     }
@@ -141,8 +141,8 @@ fn invalid_edits_do_not_validate() {
 )]
 fn parse_post_scf_with_locations() {
     let source = "[method.mp2]\nmemory_limit = '513 B'\n";
-    let (mp2, locations) = rustiq_input::parse_post_scf_toml("post.toml", source).unwrap();
-    assert_eq!(mp2.unwrap().memory_limit.to_string(), "513 B");
+    let (post_scf, locations) = rustiq_input::parse_post_scf_toml("post.toml", source).unwrap();
+    assert_eq!(post_scf.mp2().unwrap().memory_limit.to_string(), "513 B");
     let span = locations.span(&["method", "mp2", "memory_limit"]).unwrap();
     assert_eq!(
         &source[span.offset()..span.offset() + span.len()],
@@ -178,11 +178,11 @@ fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Re
 
     let source = "[basis]\nname = 'sto-3g'\n[method.mp2]\nmemory_limit = '513 B'\n";
     assert_eq!(
-        source.parse::<ParsedInput>()?,
+        source.parse::<Input>()?,
         parse_toml("input.toml", source)?
     );
-    let record = source.parse::<rustiq_input::resolved::ResolvedCalculationConfig>()?;
-    let parsed = source.parse::<ParsedInput>()?;
+    let record = source.parse::<rustiq_input::config::CalculationConfig>()?;
+    let parsed = source.parse::<Input>()?;
     assert_eq!(&record, parsed.single_calculation().into_diagnostic()?);
     let limit = "513 B"
         .parse::<MemoryLimit>()
@@ -202,11 +202,11 @@ fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Re
 )]
 fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()> {
     use miette::IntoDiagnostic;
-    use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
+    use rustiq_input::{config::CalculationConfig, BatchError};
 
     assert!(matches!(
-        ParsedInput::<Editable>::try_from(Vec::new()),
-        Err(ResolutionError::EmptyInput)
+        Input::<Editable>::try_from(Vec::new()),
+        Err(BatchError::EmptyInput)
     ));
     let mut batch = parse_nickel(
         "study.ncl",
@@ -222,8 +222,8 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
         .iter()
         .all(|record| record.molecule.charge == 1));
     assert!(matches!(
-        ResolvedCalculationConfig::<Editable>::try_from(batch.clone()),
-        Err(ResolutionError::UnsupportedBatch { count: 2 })
+        CalculationConfig::<Editable>::try_from(batch.clone()),
+        Err(BatchError::UnsupportedBatch { count: 2 })
     ));
     assert_eq!(batch.len(), 2);
     batch.swap(0, 1);
@@ -231,14 +231,14 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
     batch[0].molecule.charge = 2;
     assert_eq!(batch[0].molecule.charge, 2);
     let records = Vec::from(batch);
-    let restored = ParsedInput::try_from(records).into_diagnostic()?;
+    let restored = Input::try_from(records).into_diagnostic()?;
     let first = restored
         .into_iter()
         .next()
         .ok_or_else(|| miette::miette!("missing record"))?;
-    let singleton = ParsedInput::from(first.clone());
+    let singleton = Input::from(first.clone());
     assert_eq!(
-        ResolvedCalculationConfig::<Editable>::try_from(singleton).into_diagnostic()?,
+        CalculationConfig::<Editable>::try_from(singleton).into_diagnostic()?,
         first
     );
     Ok(())
@@ -250,26 +250,26 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
     reason = "Assertions verify format detection and diagnostics"
 )]
 fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
-    use rustiq_input::resolved::ResolvedCalculationConfig;
+    use rustiq_input::config::CalculationConfig;
 
     let single = r#"let name = "sto-3g" in { basis.name = name }"#;
     let batch = r#"[{ basis.name = "sto-3g" }, { basis.name = "cc-pvdz" }]"#;
     assert_eq!(
-        single.parse::<ParsedInput>()?,
+        single.parse::<Input>()?,
         parse_nickel("single.ncl", single)?
     );
-    let list = batch.parse::<ParsedInput>()?;
+    let list = batch.parse::<Input>()?;
     assert_eq!(list.as_ref().len(), 2);
     assert_eq!(
-        single.parse::<ResolvedCalculationConfig>()?.basis.name,
+        single.parse::<CalculationConfig>()?.basis.name,
         "sto-3g"
     );
-    assert!(batch.parse::<ResolvedCalculationConfig>().is_err());
+    assert!(batch.parse::<CalculationConfig>().is_err());
 
     let invalid_toml = "[basis]\nname = 17\n";
     assert_eq!(
         invalid_toml
-            .parse::<ParsedInput>()
+            .parse::<Input>()
             .expect_err("invalid input must fail")
             .to_string(),
         parse_toml("<input.toml>", invalid_toml)
@@ -277,7 +277,7 @@ fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
             .to_string(),
     );
     let invalid = "{"
-        .parse::<ParsedInput>()
+        .parse::<Input>()
         .expect_err("invalid input must fail");
     let diagnostic: &dyn miette::Diagnostic = invalid.as_ref();
     assert_eq!(diagnostic.related().map(Iterator::count), Some(2));
@@ -309,8 +309,8 @@ fn checked_nickel_retains_large_seeds_and_mp2_intent() -> miette::Result<()> {
         .into_diagnostic()?;
     assert!(compact.contains("18446744073709551615"));
     assert_eq!(compact.matches("mp2 =").count(), 1);
-    assert_eq!(compact.parse::<ParsedInput>()?, input);
-    let single = ParsedInput::from(input[0].clone());
+    assert_eq!(compact.parse::<Input>()?, input);
+    let single = Input::from(input[0].clone());
     assert!(single.to_toml_with_defaults(Defaults::Include).is_err());
     Ok(())
 }
@@ -322,7 +322,7 @@ fn ambiguous_syntax_prefers_toml() {
     let expected = parse_toml("<input.toml>", source).expect_err("missing basis name");
     assert_eq!(
         source
-            .parse::<ParsedInput>()
+            .parse::<Input>()
             .expect_err("missing basis name")
             .to_string(),
         expected.to_string(),
@@ -350,7 +350,7 @@ fn nickel_strings_round_trip_for_control_characters() -> miette::Result<()> {
             record
         })
         .collect::<Vec<_>>();
-    let input = ParsedInput::try_from(calculations)
+    let input = Input::try_from(calculations)
         .into_diagnostic()?
         .validate()?;
     let output = input.to_nickel().into_diagnostic()?;
@@ -380,19 +380,19 @@ fn validation_rejects_non_utf8_paths() -> miette::Result<()> {
 )]
 fn construct_and_validate_editable_records() -> miette::Result<()> {
     use miette::IntoDiagnostic;
-    use rustiq_input::resolved::ResolvedCalculationConfig;
+    use rustiq_input::config::CalculationConfig;
 
-    let first = ResolvedCalculationConfig::new("sto-3g")?;
-    let expected: ResolvedCalculationConfig = "[basis]\nname = 'sto-3g'\n".parse()?;
+    let first = CalculationConfig::new("sto-3g")?;
+    let expected: CalculationConfig = "[basis]\nname = 'sto-3g'\n".parse()?;
     assert_eq!(first, expected);
-    assert!(ResolvedCalculationConfig::new("  ").is_err());
+    assert!(CalculationConfig::new("  ").is_err());
 
     let name = "quoted\"\\%{not_code}雪";
-    let second = ResolvedCalculationConfig::new(name)?;
+    let second = CalculationConfig::new(name)?;
     assert_eq!(second.basis.name, name);
 
     let history = second.method.hf.diis.max_history;
-    let mut batch = ParsedInput::new(vec![first, second])
+    let mut batch = Input::new(vec![first, second])
         .into_diagnostic()?
         .into_editable();
     let validated = batch.validate()?;
@@ -410,18 +410,18 @@ fn construct_and_validate_editable_records() -> miette::Result<()> {
     reason = "Assertions verify transport and typestate transitions"
 )]
 fn serde_transport_requires_validation() -> Result<(), Box<dyn std::error::Error>> {
-    use rustiq_input::resolved::ResolvedCalculationConfig;
+    use rustiq_input::config::CalculationConfig;
 
-    let validated = ResolvedCalculationConfig::new("sto-3g")?;
+    let validated = CalculationConfig::new("sto-3g")?;
     let encoded = serde_json::to_string(&validated)?;
-    let mut editable: ResolvedCalculationConfig<Editable> = serde_json::from_str(&encoded)?;
+    let mut editable: CalculationConfig<Editable> = serde_json::from_str(&encoded)?;
     assert_eq!(editable.validate()?, validated);
     editable.method.hf.convergence_threshold = -1.0;
     assert!(editable.validate().is_err());
 
-    let batch = ParsedInput::from(validated);
+    let batch = Input::from(validated);
     let encoded = serde_json::to_string(&batch)?;
-    let editable: ParsedInput<Editable> = serde_json::from_str(&encoded)?;
+    let editable: Input<Editable> = serde_json::from_str(&encoded)?;
     assert_eq!(editable.validate()?, batch);
     Ok(())
 }
@@ -433,39 +433,39 @@ fn serde_transport_requires_validation() -> Result<(), Box<dyn std::error::Error
 )]
 fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     use miette::IntoDiagnostic;
-    use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
+    use rustiq_input::{config::CalculationConfig, BatchError};
 
     let record =
-        |name| ResolvedCalculationConfig::new(name).map(ResolvedCalculationConfig::into_editable);
-    let mut batch = ParsedInput::from(record("sto-3g")?);
+        |name| CalculationConfig::new(name).map(CalculationConfig::into_editable);
+    let mut batch = Input::from(record("sto-3g")?);
     let initial = batch.clone();
-    assert!(matches!(batch.remove(0), Err(ResolutionError::EmptyInput)));
+    assert!(matches!(batch.remove(0), Err(BatchError::EmptyInput)));
     assert!(matches!(
         batch.swap_remove(0),
-        Err(ResolutionError::EmptyInput)
+        Err(BatchError::EmptyInput)
     ));
     assert!(batch.pop().is_none());
     assert!(matches!(
         batch.remove(1),
-        Err(ResolutionError::IndexOutOfBounds { index: 1, len: 1 })
+        Err(BatchError::IndexOutOfBounds { index: 1, len: 1 })
     ));
     assert!(matches!(
         batch.swap_remove(usize::MAX),
-        Err(ResolutionError::IndexOutOfBounds {
+        Err(BatchError::IndexOutOfBounds {
             index: usize::MAX,
             len: 1
         })
     ));
     assert!(matches!(
         batch.insert(2, record("invalid-index")?),
-        Err(ResolutionError::IndexOutOfBounds { index: 2, len: 1 })
+        Err(BatchError::IndexOutOfBounds { index: 2, len: 1 })
     ));
     assert_eq!(batch, initial);
 
     batch.push(record("cc-pvdz")?);
     batch.insert(1, record("6-31g")?).into_diagnostic()?;
     batch.insert(3, record("cc-pvtz")?).into_diagnostic()?;
-    let names = |batch: &ParsedInput<Editable>| {
+    let names = |batch: &Input<Editable>| {
         batch
             .iter()
             .map(|record| record.basis.name.clone())
@@ -494,7 +494,7 @@ fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     reason = "Assertions verify strict Serde decoding without changing the wire format"
 )]
 fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>> {
-    use rustiq_input::resolved::Guess;
+    use rustiq_input::config::Guess;
     use serde_json::json;
 
     for value in [
@@ -540,12 +540,13 @@ fn single_record_exports_match_batch_exports() -> miette::Result<()> {
     use miette::IntoDiagnostic;
     use rustiq_input::{
         output::RenderError,
-        resolved::{ResolutionError, ResolvedCalculationConfig},
+        config::CalculationConfig,
+        BatchError,
     };
 
-    let editable = ResolvedCalculationConfig::<Editable>::with_defaults("sto-3g")?;
+    let editable = CalculationConfig::new("sto-3g")?.into_editable();
     let record = editable.validate()?;
-    let mut batch = ParsedInput::from(record.clone());
+    let mut batch = Input::from(record.clone());
     assert_eq!(
         record.to_toml().into_diagnostic()?,
         batch.to_toml().into_diagnostic()?
@@ -569,15 +570,15 @@ fn single_record_exports_match_batch_exports() -> miette::Result<()> {
     draft.extend(std::iter::empty());
     assert_eq!(draft.len(), 1);
     draft.extend([
-        ResolvedCalculationConfig::<Editable>::with_defaults("cc-pvdz")?,
-        ResolvedCalculationConfig::<Editable>::with_defaults("cc-pvtz")?,
+        CalculationConfig::new("cc-pvdz")?.into_editable(),
+        CalculationConfig::new("cc-pvtz")?.into_editable(),
     ]);
     batch = draft.validate()?;
     assert_eq!(batch[1].basis.name, "cc-pvdz");
     assert_eq!(batch[2].basis.name, "cc-pvtz");
     assert!(matches!(
         batch.to_toml(),
-        Err(RenderError::Resolution(ResolutionError::UnsupportedBatch {
+        Err(RenderError::Batch(BatchError::UnsupportedBatch {
             count: 3
         }))
     ));

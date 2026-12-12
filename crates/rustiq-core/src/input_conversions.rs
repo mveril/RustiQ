@@ -1,13 +1,13 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
-use rustiq_input::resolved::{
-    Distribution, Guess, HfMethod, ResolutionError, ResolvedDiisConfig, ResolvedHfConfig,
+use rustiq_input::config::{
+    Distribution, Guess, HfMethod, ConversionError, ResolvedDiisConfig, ResolvedHfConfig,
     ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
     ResolvedOrthogonalizationConfig, Units,
 };
 
-fn invalid(field: &'static str, error: impl std::fmt::Display) -> ResolutionError {
-    ResolutionError::InvalidValue {
+fn invalid(field: &'static str, error: impl std::fmt::Display) -> ConversionError {
+    ConversionError::InvalidValue {
         field,
         message: error.to_string(),
     }
@@ -42,7 +42,7 @@ impl From<&ResolvedMoleculeConfig> for crate::config::MoleculeConfig {
 }
 
 impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &ResolvedIntegralConfig) -> Result<Self, Self::Error> {
         let mut config = rustiq_core::config::IntegralConfig::default();
@@ -60,7 +60,7 @@ impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {
 }
 
 impl TryFrom<&ResolvedHfConfig> for crate::config::HfConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(hf: &ResolvedHfConfig) -> Result<Self, Self::Error> {
         use crate::config::{self as core, PositiveFiniteF64};
@@ -98,7 +98,7 @@ impl From<crate::config::HfMethod> for HfMethod {
 }
 
 impl TryFrom<&ResolvedDiisConfig> for crate::config::DiisConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &ResolvedDiisConfig) -> Result<Self, Self::Error> {
         Ok(Self {
@@ -120,7 +120,7 @@ impl From<&crate::config::DiisConfig> for ResolvedDiisConfig {
 }
 
 impl TryFrom<&ResolvedOrthogonalizationConfig> for crate::config::OrthogonalizationConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &ResolvedOrthogonalizationConfig) -> Result<Self, Self::Error> {
         Ok(Self {
@@ -142,11 +142,11 @@ impl From<&crate::config::OrthogonalizationConfig> for ResolvedOrthogonalization
 }
 
 impl TryFrom<&Guess> for crate::config::DensityGuessConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(guess: &Guess) -> Result<Self, Self::Error> {
         use crate::config::{GuessPerturbationConfig, RandomGuessConfig};
-        let perturbation = |value: Option<&Distribution>| -> Result<_, ResolutionError> {
+        let perturbation = |value: Option<&Distribution>| -> Result<_, ConversionError> {
             value
                 .map(|value| {
                     Ok(GuessPerturbationConfig {
@@ -177,7 +177,7 @@ impl TryFrom<&Guess> for crate::config::DensityGuessConfig {
 }
 
 impl TryFrom<crate::config::DensityGuessConfig> for Guess {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(guess: crate::config::DensityGuessConfig) -> Result<Self, Self::Error> {
         use crate::config::DensityGuessConfig as CoreGuess;
@@ -206,7 +206,7 @@ impl TryFrom<crate::config::DensityGuessConfig> for Guess {
 }
 
 impl TryFrom<&crate::config::RandomConfig> for Distribution {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &crate::config::RandomConfig) -> Result<Self, Self::Error> {
         use crate::config::DistributionConfig;
@@ -236,7 +236,7 @@ impl TryFrom<&crate::config::RandomConfig> for Distribution {
 }
 
 impl TryFrom<&crate::config::HfConfig> for ResolvedHfConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &crate::config::HfConfig) -> Result<Self, Self::Error> {
         Ok(Self {
@@ -251,7 +251,7 @@ impl TryFrom<&crate::config::HfConfig> for ResolvedHfConfig {
 }
 
 impl TryFrom<rustiq_input::MemoryLimit> for crate::config::MemoryLimit {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(limit: rustiq_input::MemoryLimit) -> Result<Self, Self::Error> {
         limit
@@ -265,7 +265,7 @@ impl TryFrom<rustiq_input::MemoryLimit> for crate::config::MemoryLimit {
 }
 
 impl TryFrom<crate::config::MemoryLimit> for rustiq_input::MemoryLimit {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(limit: crate::config::MemoryLimit) -> Result<Self, Self::Error> {
         let limit = match limit {
@@ -280,7 +280,7 @@ impl TryFrom<crate::config::MemoryLimit> for rustiq_input::MemoryLimit {
 }
 
 impl TryFrom<&ResolvedMp2Config> for crate::config::Mp2Config {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &ResolvedMp2Config) -> Result<Self, Self::Error> {
         Ok(Self {
@@ -291,11 +291,11 @@ impl TryFrom<&ResolvedMp2Config> for crate::config::Mp2Config {
 }
 
 impl TryFrom<&Distribution> for crate::config::RandomConfig {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(
         value: &Distribution,
-    ) -> Result<rustiq_core::config::RandomConfig, ResolutionError> {
+    ) -> Result<rustiq_core::config::RandomConfig, ConversionError> {
         use rustiq_core::config::{
             self as core, DistributionConfig, NormalDistributionConfig, UniformDistributionConfig,
         };
@@ -337,7 +337,7 @@ impl TryFrom<&Distribution> for crate::config::RandomConfig {
     }
 }
 impl TryFrom<&crate::config::Mp2Config> for ResolvedMp2Config {
-    type Error = ResolutionError;
+    type Error = ConversionError;
 
     fn try_from(value: &crate::config::Mp2Config) -> Result<Self, Self::Error> {
         Ok(Self {

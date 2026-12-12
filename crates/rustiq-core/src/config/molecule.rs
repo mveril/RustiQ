@@ -4,7 +4,7 @@ use miette::{Diagnostic, SourceSpan};
 use thiserror::Error;
 
 #[cfg(feature = "input")]
-use rustiq_input::resolved::{ResolutionError, ResolvedMoleculeConfig};
+use rustiq_input::config::{ConversionError, ResolvedMoleculeConfig};
 
 use super::Located;
 use crate::molecules::{Geometry, Molecule, MoleculeError, Units};
@@ -59,7 +59,7 @@ impl MoleculeConfig {
     /// ```
     /// use rustiq_core::{
     ///     config::MoleculeConfig,
-    ///     input::resolved::ResolvedCalculationConfig,
+    ///     input::config::CalculationConfig,
     ///     molecules::Units,
     /// };
     /// use std::path::PathBuf;
@@ -67,7 +67,7 @@ impl MoleculeConfig {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let mut config = MoleculeConfig::default();
     /// config.units = Units::Angstrom;
-    /// let mut draft = ResolvedCalculationConfig::new("sto-3g")?.into_editable();
+    /// let mut draft = CalculationConfig::new("sto-3g")?.into_editable();
     /// draft.molecule = config.to_input(PathBuf::from("molecule.xyz"))?;
     /// let validated = draft.validate()?;
     /// assert_eq!(validated.molecule.geometry, PathBuf::from("molecule.xyz"));
@@ -82,10 +82,10 @@ impl MoleculeConfig {
     pub fn to_input(
         &self,
         geometry: std::path::PathBuf,
-    ) -> Result<ResolvedMoleculeConfig, ResolutionError> {
-        use rustiq_input::resolved::validate_geometry_path;
+    ) -> Result<ResolvedMoleculeConfig, ConversionError> {
+        use rustiq_input::config::validate_geometry_path;
 
-        let invalid = |message: String| ResolutionError::InvalidValue {
+        let invalid = |message: String| ConversionError::InvalidValue {
             field: "molecule.geometry",
             message,
         };

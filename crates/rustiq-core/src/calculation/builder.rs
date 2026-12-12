@@ -7,7 +7,7 @@ use crate::{
 use std::time::Instant;
 
 #[cfg(feature = "input")]
-use rustiq_input::resolved::{ResolutionError, ResolvedCalculationConfig};
+use rustiq_input::config::{ConversionError, CalculationConfig};
 
 use super::{
     CalculationError, CalculationEvent, CalculationExecution, CalculationExecutionError,
@@ -355,9 +355,9 @@ impl CalculationBuilder<'_> {
     ///
     /// ```compile_fail
     /// use rustiq_core::{calculation::CalculationBuilder, input::{
-    ///     resolved::ResolvedCalculationConfig, Editable,
+    ///     config::CalculationConfig, Editable,
     /// }};
-    /// fn apply(builder: &mut CalculationBuilder<'_>, draft: &ResolvedCalculationConfig<Editable>) {
+    /// fn apply(builder: &mut CalculationBuilder<'_>, draft: &CalculationConfig<Editable>) {
     ///     builder.input(draft).unwrap();
     /// }
     /// ```
@@ -367,8 +367,8 @@ impl CalculationBuilder<'_> {
     /// cannot be represented by the scientific core.
     pub fn input(
         &mut self,
-        config: &ResolvedCalculationConfig,
-    ) -> Result<&mut Self, ResolutionError> {
+        config: &CalculationConfig,
+    ) -> Result<&mut Self, ConversionError> {
         let molecule = crate::config::MoleculeConfig::from(&config.molecule);
         let hf = crate::config::HfConfig::try_from(&config.method.hf)?;
         let integrals = crate::config::IntegralConfig::try_from(&config.integrals)?;
@@ -400,7 +400,7 @@ impl CalculationBuilder<'_> {
     /// use rustiq_core::{
     ///     basis::BasisFile,
     ///     calculation::CalculationBuilder,
-    ///     input::ParsedInput,
+    ///     input::Input,
     ///     molecules::Geometry,
     /// };
     ///
@@ -409,7 +409,7 @@ impl CalculationBuilder<'_> {
     ///     geometry: &Geometry,
     ///     basis: &BasisFile,
     /// ) -> Result<(), Box<dyn std::error::Error>> {
-    ///     let input: ParsedInput = source.parse()?;
+    ///     let input: Input = source.parse()?;
     ///     let prepared = CalculationBuilder::new(geometry, basis)
     ///         .with_input(input.single_calculation()?)?
     ///         .prepare()?;
@@ -424,8 +424,8 @@ impl CalculationBuilder<'_> {
     /// See [`Self::input`] for resource ownership and validation semantics.
     pub fn with_input(
         mut self,
-        config: &ResolvedCalculationConfig,
-    ) -> Result<Self, ResolutionError> {
+        config: &CalculationConfig,
+    ) -> Result<Self, ConversionError> {
         self.input(config)?;
         Ok(self)
     }

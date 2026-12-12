@@ -1,14 +1,15 @@
 //! Parse and serialize RustiQ runfiles independently of scientific execution.
 //!
-//! String parsing via [`ParsedInput`] accepts trusted TOML or Nickel. Use the
+//! String parsing via [`Input`] accepts trusted TOML or Nickel. Use the
 //! named functions when the format or source origin is known.
 mod diagnostics;
 mod memory_limit;
 mod nickel;
 pub mod output;
-mod parsed_input;
+mod input;
 mod parser;
-pub mod resolved;
+mod post_scf;
+pub mod config;
 mod source_map;
 use miette::{miette, IntoDiagnostic, Result};
 use std::{fs::read_to_string, path::Path};
@@ -16,7 +17,20 @@ use std::{fs::read_to_string, path::Path};
 use parser::configuration_report;
 
 pub use memory_limit::MemoryLimit;
-pub use parsed_input::ParsedInput;
+pub use input::Input;
+pub use post_scf::PostScfInput;
+
+/// Errors from operations on a nonempty calculation batch.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum BatchError {
+    #[error("at least one calculation is required")]
+    EmptyInput,
+    #[error("calculation index {index} is out of bounds for a batch of length {len}")]
+    IndexOutOfBounds { index: usize, len: usize },
+    #[error("expected one calculation, found {count}")]
+    UnsupportedBatch { count: usize },
+}
 pub use source_map::TomlSourceMap;
 
 /// A configuration that may be edited and must be validated before use.
@@ -28,7 +42,7 @@ pub struct Editable;
 pub struct Validated;
 
 /// Parse a named TOML source using the embedded Nickel contracts.
-/// Returns a read-only [`ParsedInput<Validated>`].
+/// Returns a read-only [`Input<Validated>`].
 ///
 /// The name labels diagnostics. Geometry paths remain unresolved and no
 /// external resources are loaded.
@@ -36,7 +50,7 @@ pub struct Validated;
 /// # Errors
 ///
 /// Returns a report containing syntax or configuration diagnostics.
-pub fn parse_toml(name: &str, source: &str) -> Result<ParsedInput> {
+pub fn parse_toml(name: &str, source: &str) -> Result<Input> {
     parse_toml_with_locations(name, source).map(|(input, _)| input)
 }
 
@@ -45,7 +59,7 @@ pub fn parse_toml(name: &str, source: &str) -> Result<ParsedInput> {
 /// # Errors
 ///
 /// Returns structured diagnostics for invalid input.
-pub fn parse_toml_with_locations(name: &str, source: &str) -> Result<(ParsedInput, TomlSourceMap)> {
+pub fn parse_toml_with_locations(name: &str, source: &str) -> Result<(Input, TomlSourceMap)> {
     let (result, locations) = nickel::parse_toml_with_locations(name, source);
     let input =
         result.map_err(|errors| configuration_report(name, source, locations.as_ref(), errors))?;
@@ -54,6 +68,7 @@ pub fn parse_toml_with_locations(name: &str, source: &str) -> Result<(ParsedInpu
 }
 
 /// Read the optional MP2 settings from named TOML for an existing HF result.
+/// The returned input is read-only and has passed the post-SCF contracts.
 /// Other calculation sections are not used by this operation.
 ///
 /// # Errors
@@ -77,7 +92,7 @@ pub use nickel::parse_nickel;
 /// # Errors
 ///
 /// Returns a report if the file cannot be read or its contents are invalid.
-pub fn parse_toml_file(path: &Path) -> Result<ParsedInput> {
+pub fn parse_toml_file(path: &Path) -> Result<Input> {
     let source = read_to_string(path).into_diagnostic()?;
     parse_toml(&path.to_string_lossy(), &source)
 }
@@ -87,7 +102,7 @@ pub fn parse_toml_file(path: &Path) -> Result<ParsedInput> {
 /// # Errors
 ///
 /// Returns a report if the file or an import cannot be read or the input is invalid.
-pub fn parse_nickel_file(path: &Path) -> Result<ParsedInput> {
+pub fn parse_nickel_file(path: &Path) -> Result<Input> {
     let source = read_to_string(path).into_diagnostic()?;
     parse_nickel(&path.to_string_lossy(), &source)
 }

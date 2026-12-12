@@ -49,8 +49,8 @@ For parsing and serialization without the core, run
 Run `cargo run -p rustiq-chem-input --example nickel_batch` to resolve and
 inspect a Nickel study.
 
-The frontend returns a `ParsedInput` containing resolved calculations.
-Use `str::parse::<ParsedInput>()` for trusted in-memory TOML or Nickel.
+The frontend returns a `Input` containing resolved calculations.
+Use `str::parse::<Input>()` for trusted in-memory TOML or Nickel.
 It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
 configuration produces TOML diagnostics. Use the named parsers to select
 a format, provide an import origin, or obtain TOML source locations. If
@@ -58,13 +58,13 @@ both syntaxes accept the text, TOML takes precedence.
 `str::parse::<MemoryLimit>()` accepts the same byte sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
 with an exact byte size and can be constructed from a checked `ByteSize`.
 
-A `ParsedInput<Validated>` supports iteration by value and shared reference.
-Call `into_editable()` to obtain a `ParsedInput<Editable>` supporting mutable
+A `Input<Validated>` supports iteration by value and shared reference.
+Call `into_editable()` to obtain a `Input<Editable>` supporting mutable
 iteration, editing and reordering while keeping the batch length fixed. Use
 `TryFrom<Vec<_>>` to construct a nonempty batch or
-`TryFrom<ParsedInput>` to take ownership of its only calculation. A single
+`TryFrom<Input>` to take ownership of its only calculation. A single
 resolved calculation converts into a one-item batch with `From`. Use
-`str::parse::<ResolvedCalculationConfig>()` to parse a single TOML or
+`str::parse::<CalculationConfig>()` to parse a single TOML or
 Nickel calculation directly.
 
 Applications using the core's optional `input` feature can access the
@@ -86,7 +86,7 @@ conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable
 records and arrays and are checked by reading the generated input back.
 `Defaults::Omit` keeps an explicitly requested MP2 section even if it has
-no nondefault settings. The low-level `output::render_toml_fragment`
+no nondefault settings. The low-level `output::render_unvalidated_toml_fragment`
 formats a generic Serde value without applying the runfile contracts.
 
 The Nickel API is for trusted inputs. The embedded evaluation path uses
