@@ -144,31 +144,20 @@ fn prepare_scf_setup_with_thresholds(
         eri_memory_limit,
     );
 
-    progress(ScfSetupStep::CoreHamiltonian);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let (kinetic, nuclear_attraction) = builder
-        .core_hamiltonian(token)
-        .map_err(NumericalError::from)?;
-    timings.core_hamiltonian = step_start.elapsed();
-
-    progress(ScfSetupStep::OverlapMatrix);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let overlap = builder.overlap(token).map_err(NumericalError::from)?;
-    timings.overlap = step_start.elapsed();
-    crate::math_utils::debug_assert_is_symmetric!(&overlap, 1e-8);
-
-    progress(ScfSetupStep::OverlapOrthogonalizer);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let orthogonalization_result =
-        orthogonalizer(&overlap, "overlap", linear_dependency_threshold)?;
-    let orthogonalization = orthogonalization_result.info;
-    ensure_sufficient_rank(orthogonalization, required_occupied_orbitals)?;
-    let orthogonalizer = orthogonalization_result.matrix;
-    timings.orthogonalizer = step_start.elapsed();
-    progress(ScfSetupStep::OverlapOrthogonalized(orthogonalization));
+    let OneElectronSetup {
+        overlap,
+        kinetic,
+        nuclear_attraction,
+        orthogonalizer,
+        orthogonalization,
+    } = prepare_one_electron_setup(
+        &builder,
+        required_occupied_orbitals,
+        linear_dependency_threshold,
+        &mut progress,
+        &mut timings,
+        token,
+    )?;
 
     progress(ScfSetupStep::ElectronRepulsionIntegrals);
     token.check().map_err(NumericalError::from)?;
@@ -206,5 +195,57 @@ fn prepare_scf_setup_with_thresholds(
         orthogonalizer,
         orthogonalization,
         timings,
+    })
+}
+
+struct OneElectronSetup {
+    overlap: DMatrix<f64>,
+    kinetic: DMatrix<f64>,
+    nuclear_attraction: DMatrix<f64>,
+    orthogonalizer: DMatrix<f64>,
+    orthogonalization: OrthogonalizationInfo,
+}
+
+/// Prepare the one-electron matrices independently of the two-electron operator.
+fn prepare_one_electron_setup(
+    builder: &IntegralBuilder<'_>,
+    required_occupied_orbitals: usize,
+    linear_dependency_threshold: f64,
+    progress: &mut impl FnMut(ScfSetupStep),
+    timings: &mut ScfSetupTimings,
+    token: CancellationToken<'_>,
+) -> Result<OneElectronSetup, ScfPreparationError> {
+    progress(ScfSetupStep::CoreHamiltonian);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let (kinetic, nuclear_attraction) = builder
+        .core_hamiltonian(token)
+        .map_err(NumericalError::from)?;
+    timings.core_hamiltonian = step_start.elapsed();
+
+    progress(ScfSetupStep::OverlapMatrix);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let overlap = builder.overlap(token).map_err(NumericalError::from)?;
+    timings.overlap = step_start.elapsed();
+    crate::math_utils::debug_assert_is_symmetric!(&overlap, 1e-8);
+
+    progress(ScfSetupStep::OverlapOrthogonalizer);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let orthogonalization_result =
+        orthogonalizer(&overlap, "overlap", linear_dependency_threshold)?;
+    let orthogonalization = orthogonalization_result.info;
+    ensure_sufficient_rank(orthogonalization, required_occupied_orbitals)?;
+    let orthogonalizer = orthogonalization_result.matrix;
+    timings.orthogonalizer = step_start.elapsed();
+    progress(ScfSetupStep::OverlapOrthogonalized(orthogonalization));
+
+    Ok(OneElectronSetup {
+        overlap,
+        kinetic,
+        nuclear_attraction,
+        orthogonalizer,
+        orthogonalization,
     })
 }
