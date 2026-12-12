@@ -1,5 +1,6 @@
 #[cfg(test)]
 use mendeleev::Element;
+use rayon::prelude::*;
 // src/scf_calculation.rs
 
 use std::time::Instant;
@@ -7,11 +8,10 @@ use std::time::Instant;
 use crate::{
     cancellation::{CancellationKind, CancellationToken},
     config::{validated::DiisSize, DiisConfig},
-    eri::{index::PairIndex, CompactEri, EriError},
+    eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_values, NumericalError},
 };
 use nalgebra::{DMatrix, DVector};
-use rayon::prelude::*;
 
 use crate::basis::gaussian::basis::Basis;
 use crate::molecules::Molecule;
@@ -474,46 +474,12 @@ impl<'a> ScfCalculation<'a> {
         density_matrix: &DMatrix<f64>,
         token: &T,
     ) -> Result<DMatrix<f64>, T::Error> {
-        token.check()?;
-        let nbasis = self.basis.nbasis();
-        let n_pairs = nbasis * (nbasis + 1) / 2;
-        let values = (0..n_pairs)
-            .into_par_iter()
-            .map(|index| {
-                token.check()?;
-                let (mu, nu) = PairIndex(index).indices();
-                let mut g_term = 0.0;
-
-                for lambda in 0..nbasis {
-                    for sigma in 0..=lambda {
-                        let density_element = density_matrix[(lambda, sigma)];
-                        let coulomb_term = self.two_electron_integrals[(mu, nu, lambda, sigma)];
-                        let exchange_term = self.two_electron_integrals[(mu, sigma, lambda, nu)];
-
-                        if lambda == sigma {
-                            g_term += density_element * (coulomb_term - 0.5 * exchange_term);
-                        } else {
-                            let swapped_exchange_term =
-                                self.two_electron_integrals[(mu, lambda, sigma, nu)];
-                            g_term += density_element
-                                * (2.0 * coulomb_term
-                                    - 0.5 * (exchange_term + swapped_exchange_term));
-                        }
-                    }
-                }
-
-                Ok((mu, nu, self.h_core[(mu, nu)] + g_term))
-            })
-            .collect::<Result<Vec<_>, T::Error>>()?;
-
-        let mut fock_matrix = DMatrix::zeros(nbasis, nbasis);
-        for (mu, nu, value) in values {
-            fock_matrix[(mu, nu)] = value;
-            if mu != nu {
-                fock_matrix[(nu, mu)] = value;
-            }
-        }
-        Ok(fock_matrix)
+        super::fock::restricted(
+            &self.h_core,
+            &self.two_electron_integrals,
+            density_matrix,
+            token,
+        )
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {

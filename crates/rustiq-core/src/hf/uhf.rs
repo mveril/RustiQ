@@ -1,14 +1,14 @@
+use rayon::prelude::*;
 use std::time::Instant;
 
 use nalgebra::{DMatrix, DVector};
-use rayon::prelude::*;
 use thiserror::Error;
 
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::{CancellationKind, CancellationToken},
     config::DiisConfig,
-    eri::{index::PairIndex, CompactEri, EriError},
+    eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
     molecules::Molecule,
 };
@@ -529,52 +529,7 @@ impl<'a> UhfCalculation<'a> {
         density: &SpinMatrices,
         token: &T,
     ) -> Result<SpinMatrices, T::Error> {
-        token.check()?;
-        let total_density = &density.alpha + &density.beta;
-        let nbasis = self.basis.nbasis();
-        let n_pairs = nbasis * (nbasis + 1) / 2;
-        let values = (0..n_pairs)
-            .into_par_iter()
-            .map(|index| {
-                token.check()?;
-                let (mu, nu) = PairIndex(index).indices();
-                let mut alpha = 0.0;
-                let mut beta = 0.0;
-
-                for lambda in 0..nbasis {
-                    for sigma in 0..nbasis {
-                        let coulomb = total_density[(lambda, sigma)]
-                            * self.two_electron_integrals[(mu, nu, lambda, sigma)];
-                        let exchange = self.two_electron_integrals[(mu, sigma, lambda, nu)];
-                        // Share integral loads and Coulomb work, retaining each spin's
-                        // exchange density and the established accumulation order.
-                        alpha += coulomb - density.alpha[(lambda, sigma)] * exchange;
-                        beta += coulomb - density.beta[(lambda, sigma)] * exchange;
-                    }
-                }
-
-                Ok((
-                    mu,
-                    nu,
-                    self.h_core[(mu, nu)] + alpha,
-                    self.h_core[(mu, nu)] + beta,
-                ))
-            })
-            .collect::<Result<Vec<_>, T::Error>>()?;
-
-        let mut fock = SpinMatrices {
-            alpha: DMatrix::zeros(nbasis, nbasis),
-            beta: DMatrix::zeros(nbasis, nbasis),
-        };
-        for (mu, nu, alpha, beta) in values {
-            fock.alpha[(mu, nu)] = alpha;
-            fock.beta[(mu, nu)] = beta;
-            if mu != nu {
-                fock.alpha[(nu, mu)] = alpha;
-                fock.beta[(nu, mu)] = beta;
-            }
-        }
-        Ok(fock)
+        super::fock::unrestricted(&self.h_core, &self.two_electron_integrals, density, token)
     }
 
     fn update_total_energy_from_current_fock(&mut self) {
