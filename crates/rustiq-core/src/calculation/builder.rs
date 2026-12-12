@@ -322,7 +322,7 @@ impl CalculationExecution for CalculationBuilder<'_> {
         &self,
         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let eri_progress = context.reports_eri_progress();
+        let progress = context.reports_progress();
         let (token, events) = context.split();
         self.prepare_with_context(
             ExecutionContext::builder()
@@ -334,7 +334,7 @@ impl CalculationExecution for CalculationBuilder<'_> {
             ExecutionContext::builder()
                 .with_token(token)
                 .with_event(events)
-                .with_eri_progress(eri_progress)
+                .with_progress(progress)
                 .build(),
         )
     }

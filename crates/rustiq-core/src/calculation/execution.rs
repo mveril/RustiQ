@@ -136,7 +136,7 @@ pub enum CalculationEvent<'a> {
 pub struct ExecutionContext<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
-    eri_progress: bool,
+    progress: bool,
 }
 
 impl ExecutionContext<'_> {
@@ -153,8 +153,8 @@ impl Default for ExecutionContext<'_> {
 }
 
 impl<'a, O> ExecutionContext<'a, O> {
-    pub(crate) fn reports_eri_progress(&self) -> bool {
-        self.eri_progress
+    pub(crate) fn reports_progress(&self) -> bool {
+        self.progress
     }
 
     /// Returns the cancellation selection and borrows the observer.
@@ -166,8 +166,8 @@ impl<'a, O> ExecutionContext<'a, O> {
 /// Configures the runtime controls of an execution.
 ///
 /// The cancellation token and observer are independently optional. The observer
-/// retains its concrete type. Installing an observer enables ERI progress by
-/// default unless explicitly overridden with [`Self::with_eri_progress`].
+/// retains its concrete type. Installing an observer enables detailed progress by
+/// default unless explicitly overridden with [`Self::with_progress`].
 ///
 /// ```
 /// use rustiq_core::prelude::*;
@@ -182,7 +182,7 @@ impl<'a, O> ExecutionContext<'a, O> {
 pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
-    eri_progress: Option<bool>,
+    progress: Option<bool>,
 }
 
 impl ExecutionContextBuilder<'_> {
@@ -191,7 +191,7 @@ impl ExecutionContextBuilder<'_> {
         Self {
             token: CancellationToken::default(),
             observer: |_| {},
-            eri_progress: None,
+            progress: None,
         }
     }
 }
@@ -208,12 +208,12 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token,
             observer: self.observer,
-            eri_progress: self.eri_progress,
+            progress: self.progress,
         }
     }
 
     /// Installs a synchronous observer, preserving the token and any explicit
-    /// ERI progress setting. Progress is enabled by default.
+    /// progress setting. Detailed progress is enabled by default.
     pub fn with_event<F>(self, observer: F) -> ExecutionContextBuilder<'a, F>
     where
         F: FnMut(CalculationEvent<'_>),
@@ -221,14 +221,17 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token: self.token,
             observer,
-            eri_progress: self.eri_progress.or(Some(true)),
+            progress: self.progress.or(Some(true)),
         }
     }
 
-    /// Overrides AO ERI progress reporting, independently of the order of
-    /// calls to [`Self::with_event`].
-    pub fn with_eri_progress(mut self, enabled: bool) -> Self {
-        self.eri_progress = Some(enabled);
+    /// Enables or disables detailed progress reporting, independently of the order
+    /// of calls to [`Self::with_event`]. Regular calculation events are unaffected.
+    /// Detailed progress is disabled by default without an observer and enabled
+    /// by default when an observer is installed. This setting currently controls
+    /// AO ERI construction progress.
+    pub fn with_progress(mut self, enabled: bool) -> Self {
+        self.progress = Some(enabled);
         self
     }
 
@@ -237,7 +240,7 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContext {
             token: self.token,
             observer: self.observer,
-            eri_progress: self.eri_progress.unwrap_or(false),
+            progress: self.progress.unwrap_or(false),
         }
     }
 }
@@ -301,6 +304,36 @@ mod tests {
         assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&supplied)));
         supplied.cancel();
         assert!(token.check().is_err());
+    }
+
+    #[test]
+    fn detailed_progress_defaults_and_explicit_overrides() {
+        assert!(!ExecutionContext::default().reports_progress());
+        let observer = |_: CalculationEvent<'_>| {};
+        assert!(ExecutionContext::builder()
+            .with_event(observer)
+            .build()
+            .reports_progress());
+
+        for enabled in [false, true] {
+            assert_eq!(
+                ExecutionContext::builder()
+                    .with_progress(enabled)
+                    .with_event(observer)
+                    .build()
+                    .reports_progress(),
+                enabled
+            );
+            assert_eq!(
+                ExecutionContext::builder()
+                    .with_event(observer)
+                    .with_progress(enabled)
+                    .with_token(CancellationToken::never())
+                    .build()
+                    .reports_progress(),
+                enabled
+            );
+        }
     }
 
     #[test]

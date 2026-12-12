@@ -830,14 +830,14 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
         .run_hf_with_context(
             ExecutionContext::builder()
                 .with_event(&mut observer)
-                .with_eri_progress(false)
+                .with_progress(false)
                 .build(),
         )
         .unwrap();
     uncached
         .run_hf_with_context(
             ExecutionContext::builder()
-                .with_eri_progress(false)
+                .with_progress(false)
                 .with_event(&mut observer)
                 .build(),
         )
@@ -859,6 +859,30 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
             EriProgress::Finished { total: 6 }
         ]
     );
+}
+
+#[test]
+fn disabling_detailed_progress_preserves_regular_calculation_events() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let mut setup_seen = false;
+    let mut iteration_seen = false;
+    let mut completion_seen = false;
+    CalculationBuilder::new(&geometry, &file)
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_progress(false)
+                .with_event(|event| match event {
+                    CalculationEvent::EriProgress(_) => panic!("unexpected detailed progress"),
+                    CalculationEvent::ScfSetup(_) => setup_seen = true,
+                    CalculationEvent::ScfIteration(_) => iteration_seen = true,
+                    CalculationEvent::HfCompleted(_) => completion_seen = true,
+                    _ => {}
+                })
+                .build(),
+        )
+        .unwrap();
+    assert!(setup_seen && iteration_seen && completion_seen);
 }
 
 #[test]

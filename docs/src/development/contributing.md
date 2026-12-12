@@ -98,9 +98,12 @@ observer receives `CalculationEvent::EriProgress` on the calling thread. The
 first event gives the total number of unique logical ERI entries. Intermediate
 updates count processed entries, including entries resolved to zero by screening,
 independently of their physical storage. The last event is `Finished` on success
-or `Interrupted` on error. Reused ERIs produce no progress events. Call
-`.with_eri_progress(false)` before or after `.with_event(observer)` to disable
-these events while retaining the other notifications.
+or `Interrupted` on error. Reused ERIs produce no progress events.
+Detailed progress reporting is enabled by default when an observer is installed
+and disabled by default otherwise. Call `.with_progress(false)` before or after
+`.with_event(observer)` to disable detailed progress while retaining regular
+calculation notifications. This policy currently controls AO ERI construction
+progress.
 
 Run the complete cancellation examples from the workspace root. They read the
 checked-in H2 geometry and STO-3G basis fixture, so no download is required:
