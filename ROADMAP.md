@@ -14,8 +14,9 @@ The roadmap follows a few boundaries that should remain stable as the project
 grows:
 
 - `rustiq-chem-core` owns scientific domain types, calculation preparation,
-  execution, and scientific invariants. It must not depend on TOML, Nickel,
-  terminal presentation, or application-directory policy.
+  execution, and scientific invariants. Standalone core builds must not require
+  TOML, Nickel, terminal presentation, or application-directory policy. The
+  optional `input` feature enables interoperability with `rustiq-chem-input`.
 - User-facing configuration is normalized before entering the scientific
   pipeline. A frontend may resolve one calculation or several calculations, but
   the core still operates on individual scientific calculations.
@@ -48,6 +49,10 @@ RustiQ currently provides:
   spherical Gaussian basis functions;
 - RHF and UHF with optional DIIS, plus RHF-MP2 and UHF-MP2;
 - blocked AO-to-MO MP2 transformations with explicit workspace planning;
+- shared RHF/UHF SCF iteration driver, cooperative cancellation, and AO ERI
+  progress reporting;
+- fallible, budget-aware dense AO ERI allocation and artifact loading;
+- independently buildable `rustiq-chem-input` library shared with the CLI;
 - reusable scientific input preparation through `CalculationRequest` and
   `PreparedCalculation`;
 - optional directory-backed local AO ERI reuse;
@@ -164,6 +169,51 @@ contracts, persistence, development, and verification (#113, #115, #124).
 Existing validation and packaging checks establish a baseline for further work,
 not research-grade scientific or universal platform guarantees.
 
+## Release priorities before v0.1.0
+
+### Beta 3 — Memory-bounded Hartree–Fock and embedding
+
+The release gate is successful end-to-end execution of both reported Molchanica
+HF cases on a 32 GB host (#302, #303, #312), with the original scientific inputs,
+validated reference energies, bounded peak memory and measured runtime. Fixing
+an allocation error alone is not sufficient. The existing native stored-ERI
+path remains available.
+
+- Delivered on `develop`: shared SCF driver (#251), reusable input library
+  (#259), cancellation (#258), ERI progress (#134), and memory-budget diagnostics
+  (#310). These are not claims of a published beta 3 release.
+- Fix complete BSE basis loading (#315/#316).
+- Decouple Fock construction and HF results from mandatory stored AO ERIs
+  (#317); preserve existing scientific behavior and explicit post-SCF capabilities.
+- Evaluate `integral` for direct, memory-bounded J/K (#318), validate RHF/UHF,
+  cancellation, persistence, platform builds and the native embedding path.
+  Fall back to an evidence-based alternative if the prototype cannot satisfy
+  #312. Enable the validated path in supported standard distribution, not just
+  experimental archives. No silent changes to screening or scientific settings.
+- Keep HF-only results usable without an AO ERI tensor; MP2 or explicit ERI
+  export must have a supported budgeted path or return a typed error.
+
+The preliminary Schwarz feasibility experiment (#311) retained 99.3% and 95.2%
+of quartets at `1e-12`; the latter estimate uses a temporary PySCF-derived basis
+and needs exact-basis confirmation. About 85 GiB of values would remain for
+#303, so sparse storage is no longer a beta 3 deliverable. Retain the estimator.
+
+### Beta 4 — Extend scientific and input capabilities
+
+High-spin ROHF (#277), programmable geometry/metadata (#252), and the broader
+experimental stored-integral backend (#286, #307) remain planned. Reuse the
+adapter from direct HF if validated, and reassess the value of a second stored
+engine rather than committing to permanent dual maintenance.
+
+### Beta 5 — Qualification and stabilization
+
+Broader engine comparisons and adoption decision (#288), backend-independent
+artifact contracts (#287), interoperability and public API qualification remain
+planned. Reconsider sparse AO ERI storage (#311) only where measurements justify
+its complexity; it is not required for the Molchanica gate. Follow the live
+[GitHub milestones](https://github.com/mveril/RustiQ/milestones) for issue-level
+scope. Release dates are provisional and qualification takes precedence.
+
 ## Remaining priorities
 
 ### 1. Persist restartable HF state (#79)
@@ -193,7 +243,7 @@ persistence, resource, and public-API boundaries.
 ### 3. Stabilize embedding APIs and evaluate bindings
 
 The reusable `rustiq-chem-core` Rust API and runnable examples already exist.
-The current workspace contains the CLI and core crates; the Python tooling is
+The current workspace contains the CLI, core and input crates; the Python tooling is
 for reference validation and reporting, not a shipped Python binding package.
 
 Future embedding work should:
