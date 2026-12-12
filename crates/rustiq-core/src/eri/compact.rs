@@ -410,6 +410,35 @@ mod tests {
         });
     }
 
+    #[test]
+    fn cancellation_from_external_progress_discards_partial_storage() {
+        let caller = std::thread::current().id();
+        let source = crate::cancellation::CancellationTokenSource::new();
+        let mut counts = Vec::new();
+        let result = CompactEri::from_cancellable_values(
+            4,
+            &source,
+            Some(&mut |count| {
+                assert_eq!(std::thread::current().id(), caller);
+                counts.push(count);
+                source.cancel();
+            }),
+            |index| {
+                // Leave the first batch free to finish while another batch
+                // waits for the observer. Bound the wait if reporting breaks.
+                if index == FILL_BATCH_SIZE {
+                    let start = Instant::now();
+                    while !source.is_cancelled() && start.elapsed() < Duration::from_secs(3) {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                1.0
+            },
+        );
+        assert!(matches!(result, Err(crate::cancellation::Cancelled)));
+        assert_eq!(counts, [FILL_BATCH_SIZE]);
+    }
+
     use super::*;
     use crate::eri::index::PairIndex;
     use ndarray::Array4;

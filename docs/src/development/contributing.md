@@ -95,12 +95,12 @@ and are scheduled for removal in `0.1.0-beta.4`.
 
 When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
 observer receives `CalculationEvent::EriProgress` on the calling thread. The
-first event gives the total number of unique compact entries. Intermediate
-updates count entries after their storage values are written, including entries
-set to zero by screening. The last event is `Finished` on success or
-`Interrupted` on error. Reused ERIs produce no progress events. Call
-`.with_eri_progress(false)` after `.with_event(observer)` to disable these events
-while retaining the other notifications.
+first event gives the total number of unique logical ERI entries. Intermediate
+updates count processed entries, including entries resolved to zero by screening,
+independently of their physical storage. The last event is `Finished` on success
+or `Interrupted` on error. Reused ERIs produce no progress events. Call
+`.with_eri_progress(false)` before or after `.with_event(observer)` to disable
+these events while retaining the other notifications.
 
 Run the complete cancellation examples from the workspace root. They read the
 checked-in H2 geometry and STO-3G basis fixture, so no download is required:
