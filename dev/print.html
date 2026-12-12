@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6807a91c.js";
+            window.path_to_searchindex_js = "searchindex-c1ba418a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -4005,7 +4005,7 @@ and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">Artifact verification JSON schema</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/tree/main/src/runfile/nickel">Embedded Nickel schema</a>:
+<p><a href="https://github.com/mveril/RustiQ/tree/main/crates/rustiq-input/src/nickel">Embedded Nickel schema</a>:
 input defaults and validation.</p>
 </li>
 <li>
@@ -4027,6 +4027,61 @@ and <a href="https://github.com/mveril/RustiQ/issues">issues</a>: future work.</
 <p>The directory-backed local AO ERI cache is disposable, machine-local storage.
 A portable <code>.rustiq</code> bundle is a deliberate scientific snapshot accessed by
 the CLI and Rust APIs. A cache directory is not a portable bundle.</p>
+<p>The <code>rustiq-chem-input</code> crate resolves TOML and Nickel using the same contracts
+as the CLI. Its named-source and file APIs return one or more resolved records
+without loading geometry or basis data. Relative Nickel imports use the
+source path and then each importing file as their origin. Resolve relative
+geometry paths against the top-level input file’s directory, or the working
+directory for an input with no file path.</p>
+<p>Enable the core crate’s <code>input</code> feature to convert these records into
+scientific options. The application supplies resources and decides which
+calculations to prepare or run. From the repository root, run the builder
+example with <code>cargo run -p rustiq-chem-core --features input --example parse_input</code>.</p>
+<p>For parsing and serialization without the core, run
+<code>cargo run -p rustiq-chem-input --example round_trip</code> from the repository root.
+Run <code>cargo run -p rustiq-chem-input --example nickel_batch</code> to resolve and
+inspect a Nickel study.</p>
+<p>The frontend returns a <code>Input</code> containing resolved calculations.
+Use <code>str::parse::&lt;Input&gt;()</code> for trusted in-memory TOML or Nickel.
+It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
+configuration produces TOML diagnostics. Use the named parsers to select
+a format, provide an import origin, or obtain TOML source locations. If
+both syntaxes accept the text, TOML takes precedence.
+<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes and <code>auto</code> setting as runfiles. <code>MemoryLimit</code> implements <code>Display</code>
+with an exact byte size and can be constructed from a checked <code>ByteSize</code>.</p>
+<p>A <code>Input&lt;Validated&gt;</code> supports iteration by value and shared reference.
+Call <code>into_editable()</code> to obtain a <code>Input&lt;Editable&gt;</code> supporting mutable
+iteration, editing and reordering while keeping the batch length fixed. Use
+<code>TryFrom&lt;Vec&lt;_&gt;&gt;</code> to construct a nonempty batch or
+<code>TryFrom&lt;Input&gt;</code> to take ownership of its only calculation. A single
+resolved calculation converts into a one-item batch with <code>From</code>. Use
+<code>str::parse::&lt;CalculationConfig&gt;()</code> to parse a single TOML or
+Nickel calculation directly.</p>
+<p>Applications using the core’s optional <code>input</code> feature can access the
+complete frontend as <code>rustiq_core::input</code>. This is the same API
+available directly from <code>rustiq_input</code>.</p>
+<p>The named TOML parser can also return source locations for fields that were
+explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
+structured labels and related diagnostics through <code>miette::Diagnostic</code>.
+RustiQ retains the existing span type while issue <a href="https://github.com/mveril/RustiQ/issues/295">#295</a> reviews that boundary.</p>
+<p>Both record and batch types default to the <code>Validated</code> typestate. Only the
+<code>Editable</code> state permits mutation or Serde deserialization. Call
+<code>validate()</code> on an editable value to obtain a validated snapshot without
+consuming the draft. Only validated inputs support checked runfile exports
+and the scientific builder’s <code>with_input</code> method. Exports also detect
+changes caused by format limits. Core
+conversions independently check scientific values such as convergence
+thresholds and distribution parameters. Nickel exports write editable
+records and arrays and are checked by reading the generated input back.
+<code>Defaults::Omit</code> keeps an explicitly requested MP2 section even if it has
+no nondefault settings. The low-level <code>output::render_unvalidated_toml_fragment</code>
+formats a generic Serde value without applying the runfile contracts.</p>
+<p>The Nickel API is for trusted inputs. The embedded evaluation path uses
+Nickel 0.19’s filesystem resolver throughout the import graph; the source
+name does not restrict filesystem access. A reliable no-import or restricted
+directory mode needs a separately reviewed resolver integration
+(<a href="https://github.com/mveril/RustiQ/issues/300">#300</a>). Such a
+mode would only govern imports and would not be an execution sandbox.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="molecular-and-basis-set-data-sources"><a class="header" href="#molecular-and-basis-set-data-sources">Molecular and basis-set data sources</a></h1>
 <p>The repository-root <code>DATA_SOURCES.md</code> is the authoritative record. Its contents
@@ -4948,11 +5003,11 @@ requirement against the tag using Cargo metadata. After committing the version
 change, build the workspace:</p>
 <pre><code class="language-sh">cargo check --workspace --locked
 </code></pre>
-<p>Promotion requires registry availability and a successful workspace publication dry run.
+<p>Promotion requires registry availability and a successful workspace build and package rehearsal.
 There is currently no local Nickel patch or corresponding crates.io
 publication block. Before publishing crates, review the acknowledged
 upstream advisories described in <a href="#cratesio-publication">crates.io publication</a>
-and run <code>cargo publish --dry-run --workspace --locked</code>.</p>
+and run <code>python3 tools/check-release.py --dry-run</code>.</p>
 <p>Regenerate and commit notices after changing dependencies, license
 configuration, the notice template or generator. Review supplemental upstream
 notices when updating crates whose published packages omit their licenses.
@@ -4983,7 +5038,7 @@ if the Nixpkgs package differs:</p>
 <pre><code class="language-sh">cargo install cargo-dist --version 0.34.0 --locked
 </code></pre>
 <p>Development takes place on the <code>develop</code> branch. Use a version ending
-in <code>.dev</code>, keeping both crate versions and the internal dependency synchronized.
+in <code>.dev</code>, keeping all crate versions and internal dependencies synchronized.
 Prepare a release on a <code>chore/*</code> task branch from <code>develop</code>: remove the development
 identifier, finalize the dated changelog, and update <code>Cargo.lock</code>.</p>
 <p>Push the task branch and open a pull request targeting <code>main</code>:</p>
@@ -4994,14 +5049,14 @@ gh pr create --base main --head chore/prepare-version
 rejects development versions, mismatched package versions, and versions already
 present as a tag, GitHub Release, crates.io package, or published manual. Lookup
 failures block release eligibility. The check also runs:</p>
-<pre><code class="language-sh">cargo publish --workspace --locked --dry-run
+<pre><code class="language-sh">python3 tools/check-release.py --dry-run
 </code></pre>
-<p>Cargo packages and compiles both crates, including the unpublished core dependency.
+<p>Cargo packages and compiles all three crates, including the unpublished core dependency.
 Keep package verification enabled. A failure blocks the merge. Update the branch
 with <code>main</code> before merging so checks apply to the prospective merged result.
 Every merge into <code>main</code>, including documentation changes, requires a fresh version.
 Alpha and beta versions are allowed; a complete <code>dev</code> prerelease identifier is not.</p>
-<p>After merging, Promote release repeats validation and the publication dry run,
+<p>After merging, Promote release repeats validation and the package rehearsal,
 creates <code>vVERSION</code> at the merged commit, and explicitly dispatches the binary,
 crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
@@ -5022,13 +5077,13 @@ it does <strong>not</strong> fork Nickel or backport its transitive dependencies
 Review these exceptions and upstream fixes before each release; see
 <a href="#dependency-review">dependency review</a>.</p>
 <p>The crates.io workflow is <strong>not blocked</strong> by these exceptions. A merge into <code>main</code>
-can trigger publication of both crates while the upstream vulnerability remains
+can trigger publication of all three crates while the upstream vulnerability remains
 present. Decide whether to publish that version with the documented risk or
 hold the release pull request until Nickel publishes a compatible fix.</p>
-<p><code>.github/workflows/publish-crates.yml</code> publishes both workspace crates when a
+<p><code>.github/workflows/publish-crates.yml</code> publishes all three workspace crates when a
 release is promoted from <code>main</code>. Cargo publishes workspace members in dependency
 order, so
-<code>rustiq-chem-core</code> is available before <code>rustiq-chem</code>. Before publishing, the
+<code>rustiq-chem-input</code> is published first, followed by <code>rustiq-chem-core</code> and <code>rustiq-chem</code>. Before publishing, the
 workflow uses the crates.io API to exclude package versions that already
 exist. If a run publishes the core crate and then fails while publishing the
 CLI, rerunning the same tag skips the existing core version and retries the
@@ -5053,6 +5108,24 @@ publisher with these values.</p>
 </tbody>
 </table>
 </div>
+<p>The release rehearsal builds the actual extracted crate archives with
+<code>tools/verify-package-archives.py</code>. Cargo 1.99.1 can fail workspace package
+verification with a missing checksum for the locally staged core package
+when it verifies the CLI. The rehearsal builds the normalized manifests
+from the archives and resolves their RustiQ dependencies against the other
+extracted archives. The rehearsal also runs three independent Cargo
+consumers against those archives: the frontend alone, core alone, and core
+with its frontend re-export enabled. This checks packaged sources and assets without using
+Cargo’s temporary staging registry for the builds. Individual packages
+are verified again by Cargo during ordered publication.</p>
+<p>For the first release of <code>rustiq-chem-input</code>, configure the GitHub Actions
+repository secret <code>CRATES_IO_INPUT_BOOTSTRAP_TOKEN</code> before merging the release
+into <code>main</code>. Use a crates.io API token with <code>publish-new</code> permission. Promotion
+checks for this secret before creating the tag when the crate name is absent
+from the registry index. The publication job uses it for the first input
+version and uses Trusted Publishing for the core and CLI packages. After the
+first release, configure Trusted Publishing for the input crate and remove the
+bootstrap secret.</p>
 <p>Cargo may time out while waiting for a published version to appear in the
 registry index even when the upload succeeded. Check the version on crates.io
 before retrying; the workflow’s existence check will skip a version already
@@ -5066,8 +5139,8 @@ Rerun failed publication jobs for the same tag; never move the tag. Cargo skips
 already published crates, and the documentation publisher checks immutable content.
 For binaries, inspect an existing GitHub Release and its assets before retrying.</p>
 <p>Resume development through a task pull request to <code>develop</code>. Port any release-only
-fixes or changelog changes, then synchronize both crate versions, the internal
-dependency, and <code>Cargo.lock</code> with the next version ending in <code>.dev</code>. Do not merge
+fixes or changelog changes, then synchronize all crate versions, the internal
+dependencies, and <code>Cargo.lock</code> with the next version ending in <code>.dev</code>. Do not merge
 release versions back without restoring the development suffix.</p>
 <p>For an existing release tag, explicitly select that tag when retrying:</p>
 <pre><code class="language-sh">gh workflow run release.yml --ref vVERSION
@@ -5220,7 +5293,9 @@ MathJax support:</p>
 <p>On Windows:</p>
 <pre><code class="language-powershell">.\tools\generate-rustdoc.ps1 -Open
 </code></pre>
-<p>The generated entry point is <code>target/doc/rustiq_core/index.html</code>.
+<p>Both scripts enable the core runtime features <code>online</code> and <code>input</code>, as does
+the docs.rs build.
+The generated entry point is <code>target/doc/rustiq_core/index.html</code>.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.</p>
 <p>For book equations, use MathJax delimiters <code>\\( ... \\)</code> inline and
@@ -5349,10 +5424,23 @@ persistence imports, and the
 shows how to combine them with the calculation prelude.</p>
 <h2 id="architecture-and-calculation-lifecycle"><a class="header" href="#architecture-and-calculation-lifecycle">Architecture and calculation lifecycle</a></h2>
 <p>The root CLI package owns terminal reports, application directories, and
-<code>src/runfile/</code>, which resolves TOML/Nickel through the embedded Nickel schema.
-The library owns scientific configuration and calculations without a Nickel
-dependency. This boundary lets a different frontend supply scientific options
-without embedding its input syntax or terminal behavior into numerical code.</p>
+resource loading. It uses <code>rustiq-chem-input</code> to resolve TOML and Nickel
+through the embedded Nickel contracts. The <code>rustiq-chem-core</code> library owns
+scientific options and calculations. Its optional <code>input</code> feature adds
+conversions from resolved records. Builds of the core without <code>input</code> have
+no Nickel dependency.</p>
+<p>The arrows point from a crate to its dependencies. The dashed arrow is
+enabled only by the core’s <code>input</code> feature, which the CLI enables.</p>
+<pre class="mermaid">flowchart TD
+    CLI["rustiq-chem (CLI)&lt;br/&gt;Commands, resource loading, execution orchestration, reports"]
+    CORE["rustiq-chem-core&lt;br/&gt;Scientific options, calculation preparation and execution, results"]
+    INPUT["rustiq-chem-input&lt;br/&gt;TOML and Nickel parsing, defaults, validation, serialization"]
+
+    CLI --&gt; CORE
+    CLI --&gt; INPUT
+    CORE -. optional input feature .-&gt; INPUT
+</pre>
+
 <p>Within the core, <code>molecules</code> owns geometry, units, charge and electron counts;
 <code>basis</code> constructs Gaussian functions; <code>eri</code> computes and stores electron
 repulsion integrals; <code>hf</code> solves RHF/UHF; and <code>mp2</code> consumes HF orbitals.

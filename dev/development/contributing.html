@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-6807a91c.js";
+            window.path_to_searchindex_js = "../searchindex-c1ba418a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -207,7 +207,9 @@ MathJax support:</p>
 <p>On Windows:</p>
 <pre><code class="language-powershell">.\tools\generate-rustdoc.ps1 -Open
 </code></pre>
-<p>The generated entry point is <code>target/doc/rustiq_core/index.html</code>.
+<p>Both scripts enable the core runtime features <code>online</code> and <code>input</code>, as does
+the docs.rs build.
+The generated entry point is <code>target/doc/rustiq_core/index.html</code>.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.</p>
 <p>For book equations, use MathJax delimiters <code>\\( ... \\)</code> inline and
@@ -336,10 +338,23 @@ persistence imports, and the
 shows how to combine them with the calculation prelude.</p>
 <h2 id="architecture-and-calculation-lifecycle"><a class="header" href="#architecture-and-calculation-lifecycle">Architecture and calculation lifecycle</a></h2>
 <p>The root CLI package owns terminal reports, application directories, and
-<code>src/runfile/</code>, which resolves TOML/Nickel through the embedded Nickel schema.
-The library owns scientific configuration and calculations without a Nickel
-dependency. This boundary lets a different frontend supply scientific options
-without embedding its input syntax or terminal behavior into numerical code.</p>
+resource loading. It uses <code>rustiq-chem-input</code> to resolve TOML and Nickel
+through the embedded Nickel contracts. The <code>rustiq-chem-core</code> library owns
+scientific options and calculations. Its optional <code>input</code> feature adds
+conversions from resolved records. Builds of the core without <code>input</code> have
+no Nickel dependency.</p>
+<p>The arrows point from a crate to its dependencies. The dashed arrow is
+enabled only by the core’s <code>input</code> feature, which the CLI enables.</p>
+<pre class="mermaid">flowchart TD
+    CLI["rustiq-chem (CLI)&lt;br/&gt;Commands, resource loading, execution orchestration, reports"]
+    CORE["rustiq-chem-core&lt;br/&gt;Scientific options, calculation preparation and execution, results"]
+    INPUT["rustiq-chem-input&lt;br/&gt;TOML and Nickel parsing, defaults, validation, serialization"]
+
+    CLI --&gt; CORE
+    CLI --&gt; INPUT
+    CORE -. optional input feature .-&gt; INPUT
+</pre>
+
 <p>Within the core, <code>molecules</code> owns geometry, units, charge and electron counts;
 <code>basis</code> constructs Gaussian functions; <code>eri</code> computes and stores electron
 repulsion integrals; <code>hf</code> solves RHF/UHF; and <code>mp2</code> consumes HF orbitals.

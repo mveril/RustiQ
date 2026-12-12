@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-6807a91c.js";
+            window.path_to_searchindex_js = "../searchindex-c1ba418a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -216,7 +216,7 @@ and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">Artifact verification JSON schema</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/tree/main/src/runfile/nickel">Embedded Nickel schema</a>:
+<p><a href="https://github.com/mveril/RustiQ/tree/main/crates/rustiq-input/src/nickel">Embedded Nickel schema</a>:
 input defaults and validation.</p>
 </li>
 <li>
@@ -238,6 +238,61 @@ and <a href="https://github.com/mveril/RustiQ/issues">issues</a>: future work.</
 <p>The directory-backed local AO ERI cache is disposable, machine-local storage.
 A portable <code>.rustiq</code> bundle is a deliberate scientific snapshot accessed by
 the CLI and Rust APIs. A cache directory is not a portable bundle.</p>
+<p>The <code>rustiq-chem-input</code> crate resolves TOML and Nickel using the same contracts
+as the CLI. Its named-source and file APIs return one or more resolved records
+without loading geometry or basis data. Relative Nickel imports use the
+source path and then each importing file as their origin. Resolve relative
+geometry paths against the top-level input file’s directory, or the working
+directory for an input with no file path.</p>
+<p>Enable the core crate’s <code>input</code> feature to convert these records into
+scientific options. The application supplies resources and decides which
+calculations to prepare or run. From the repository root, run the builder
+example with <code>cargo run -p rustiq-chem-core --features input --example parse_input</code>.</p>
+<p>For parsing and serialization without the core, run
+<code>cargo run -p rustiq-chem-input --example round_trip</code> from the repository root.
+Run <code>cargo run -p rustiq-chem-input --example nickel_batch</code> to resolve and
+inspect a Nickel study.</p>
+<p>The frontend returns a <code>Input</code> containing resolved calculations.
+Use <code>str::parse::&lt;Input&gt;()</code> for trusted in-memory TOML or Nickel.
+It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
+configuration produces TOML diagnostics. Use the named parsers to select
+a format, provide an import origin, or obtain TOML source locations. If
+both syntaxes accept the text, TOML takes precedence.
+<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes and <code>auto</code> setting as runfiles. <code>MemoryLimit</code> implements <code>Display</code>
+with an exact byte size and can be constructed from a checked <code>ByteSize</code>.</p>
+<p>A <code>Input&lt;Validated&gt;</code> supports iteration by value and shared reference.
+Call <code>into_editable()</code> to obtain a <code>Input&lt;Editable&gt;</code> supporting mutable
+iteration, editing and reordering while keeping the batch length fixed. Use
+<code>TryFrom&lt;Vec&lt;_&gt;&gt;</code> to construct a nonempty batch or
+<code>TryFrom&lt;Input&gt;</code> to take ownership of its only calculation. A single
+resolved calculation converts into a one-item batch with <code>From</code>. Use
+<code>str::parse::&lt;CalculationConfig&gt;()</code> to parse a single TOML or
+Nickel calculation directly.</p>
+<p>Applications using the core’s optional <code>input</code> feature can access the
+complete frontend as <code>rustiq_core::input</code>. This is the same API
+available directly from <code>rustiq_input</code>.</p>
+<p>The named TOML parser can also return source locations for fields that were
+explicitly supplied. Offsets and lengths are in bytes. Parse errors expose
+structured labels and related diagnostics through <code>miette::Diagnostic</code>.
+RustiQ retains the existing span type while issue <a href="https://github.com/mveril/RustiQ/issues/295">#295</a> reviews that boundary.</p>
+<p>Both record and batch types default to the <code>Validated</code> typestate. Only the
+<code>Editable</code> state permits mutation or Serde deserialization. Call
+<code>validate()</code> on an editable value to obtain a validated snapshot without
+consuming the draft. Only validated inputs support checked runfile exports
+and the scientific builder’s <code>with_input</code> method. Exports also detect
+changes caused by format limits. Core
+conversions independently check scientific values such as convergence
+thresholds and distribution parameters. Nickel exports write editable
+records and arrays and are checked by reading the generated input back.
+<code>Defaults::Omit</code> keeps an explicitly requested MP2 section even if it has
+no nondefault settings. The low-level <code>output::render_unvalidated_toml_fragment</code>
+formats a generic Serde value without applying the runfile contracts.</p>
+<p>The Nickel API is for trusted inputs. The embedded evaluation path uses
+Nickel 0.19’s filesystem resolver throughout the import graph; the source
+name does not restrict filesystem access. A reliable no-import or restricted
+directory mode needs a separately reviewed resolver integration
+(<a href="https://github.com/mveril/RustiQ/issues/300">#300</a>). Such a
+mode would only govern imports and would not be an execution sandbox.</p>
 
                     </main>
 
