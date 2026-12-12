@@ -530,6 +530,36 @@ fn build_pair_schwarz_bounds<T: crate::cancellation::CancellationCheck>(
     pair_expansions.par_iter().enumerate().map(bound).collect()
 }
 
+/// Counts the retained lower-triangular entries after ordering the bounds.
+/// Multiplication is deliberately identical to the screening predicate.
+#[cfg(any(test, feature = "bench"))]
+fn screened_value_count(bounds: &mut [f64], threshold: f64) -> Option<usize> {
+    bounds.sort_unstable_by(|a, b| b.total_cmp(a));
+    bounds
+        .iter()
+        .enumerate()
+        .try_fold(0usize, |total, (row, &bound)| {
+            let count = bounds[..=row].partition_point(|&other| bound * other >= threshold);
+            total.checked_add(count)
+        })
+}
+
+#[cfg(feature = "bench")]
+pub(crate) fn estimate_screened_eri(
+    basis: &Basis,
+    threshold: f64,
+) -> Result<(usize, usize, usize), EriError> {
+    let token = crate::cancellation::NeverCancellationToken;
+    let n = basis.nbasis();
+    let total = checked_eri_storage_len(n)?;
+    let pairs = build_pair_expansions(basis, &token)?;
+    let mut bounds = build_pair_schwarz_bounds(&pairs, &token)?;
+    let pair_count = bounds.len();
+    let retained = screened_value_count(&mut bounds, threshold)
+        .ok_or(EriError::StorageSizeOverflow { basis_functions: n })?;
+    Ok((pair_count, total, retained))
+}
+
 fn schwarz_bound_from_self_integral(pair_index: usize, raw: f64) -> Result<f64, EriError> {
     if !raw.is_finite() {
         return Err(EriError::NonFiniteSelfIntegral {
@@ -809,6 +839,23 @@ impl CoulombAuxiliaryCache {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn screened_count_matches_quadratic_predicate() {
+        for threshold in [0.0, 0.25, 0.5, 1.0, 2.0] {
+            for input in [vec![], vec![0.0], vec![1.0, 0.5, 0.0, 1.0, 0.25]] {
+                let expected = input
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| input[..=i].iter().filter(|b| *a * **b >= threshold).count())
+                    .sum::<usize>();
+                let mut bounds = input;
+                assert_eq!(
+                    super::screened_value_count(&mut bounds, threshold),
+                    Some(expected)
+                );
+            }
+        }
+    }
     #[test]
     fn checked_storage_length_rejects_overflow() {
         assert_eq!(super::checked_eri_storage_len(4).unwrap(), 55);
