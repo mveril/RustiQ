@@ -16,6 +16,7 @@ pub use compact::CompactEri;
 pub(crate) use compact::CompactEriBuildError;
 pub(crate) mod index;
 use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
+use crate::calculation::EriProgress;
 use crate::cancellation::{CancellationKind, CancellationToken};
 use crate::config::{validated::PositiveFiniteF64, DEFAULT_ERI_SCHWARZ_THRESHOLD};
 use crate::math_utils::boys::CachedBoysFunction;
@@ -212,36 +213,61 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
 ) -> Result<CompactEri, EriError> {
-    electron_repulsion_ints_cancellable(basis, schwarz_threshold, CancellationToken::default())
+    electron_repulsion_ints_cancellable(
+        basis,
+        schwarz_threshold,
+        CancellationToken::default(),
+        None,
+    )
 }
 
 pub(crate) fn electron_repulsion_ints_cancellable(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
     token: CancellationToken<'_>,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
 ) -> Result<CompactEri, EriError> {
-    match token.kind() {
+    let build = |advance: Option<&mut dyn FnMut(usize)>| match token.kind() {
         CancellationKind::Never(token) => {
-            electron_repulsion_ints_checked(basis, schwarz_threshold, &token)
+            electron_repulsion_ints_checked(basis, schwarz_threshold, &token, advance)
         }
         CancellationKind::Cancellable(token) => {
-            electron_repulsion_ints_checked(basis, schwarz_threshold, token)
+            electron_repulsion_ints_checked(basis, schwarz_threshold, token, advance)
         }
-    }
+    };
+    let Some(report) = progress else {
+        return build(None);
+    };
+
+    token.check()?;
+    let total = CompactEri::storage_len(basis.nbasis());
+    report(EriProgress::Started { total });
+    let result = build(Some(&mut |completed| {
+        report(EriProgress::Advanced { completed, total });
+    }));
+    report(if result.is_ok() {
+        EriProgress::Finished { total }
+    } else {
+        EriProgress::Interrupted
+    });
+    result
 }
 
 fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
     token: &T,
+    progress: Option<&mut dyn FnMut(usize)>,
 ) -> Result<CompactEri, EriError> {
     token.check_cancelled()?;
     let n = basis.nbasis();
     let pairs = build_pair_expansions(basis, token)?;
     let bounds = build_pair_schwarz_bounds(&pairs, token)?;
     let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
-    Ok(build_compact_eri(n, &pairs, &bounds, threshold, token)
-        .map_err(Into::<crate::cancellation::Cancelled>::into)?)
+    Ok(
+        build_compact_eri(n, &pairs, &bounds, threshold, token, progress)
+            .map_err(Into::<crate::cancellation::Cancelled>::into)?,
+    )
 }
 
 #[cfg(feature = "bench")]
@@ -345,6 +371,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
             .expect("default ERI Schwarz threshold is valid")
             .into_inner(),
         &token,
+        None,
     ) {
         Ok(value) => value,
         Err(never) => match never {},
@@ -373,8 +400,9 @@ fn build_compact_eri<T: crate::cancellation::CancellationCheck>(
     pair_bounds: &[f64],
     schwarz_threshold: f64,
     token: &T,
+    progress: Option<&mut dyn FnMut(usize)>,
 ) -> Result<CompactEri, T::Error> {
-    CompactEri::from_cancellable_values(basis_function_count, token, |index| {
+    CompactEri::from_cancellable_values(basis_function_count, token, progress, |index| {
         let (pq, rs) = PairIndex(index).indices();
         let bound = pair_bounds[pq] * pair_bounds[rs];
         if bound < schwarz_threshold {
@@ -965,11 +993,24 @@ mod tests {
         let basis = Basis::try_load(&basis_file, &geom).unwrap();
 
         let default_eri = electron_repulsion_ints(&basis).unwrap();
-        let screened_eri = electron_repulsion_ints_with_threshold(
+        let mut progress = Vec::new();
+        let threshold = Some(PositiveFiniteF64::try_new(1.0).unwrap());
+        let screened_eri = electron_repulsion_ints_cancellable(
             &basis,
-            Some(PositiveFiniteF64::try_new(1.0).unwrap()),
+            threshold,
+            CancellationToken::never(),
+            Some(&mut |event| progress.push(event)),
         )
         .unwrap();
+        let unobserved = electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
+        assert_eq!(screened_eri.ordered_values(), unobserved.ordered_values());
+        assert_eq!(
+            progress,
+            [
+                EriProgress::Started { total: 6 },
+                EriProgress::Finished { total: 6 }
+            ]
+        );
 
         assert!(default_eri[(0, 0, 0, 0)] > 0.0);
         assert_eq!(screened_eri[(0, 0, 0, 0)], 0.0);

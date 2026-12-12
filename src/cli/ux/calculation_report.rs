@@ -1,4 +1,5 @@
 use bytesize::ByteSize;
+use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use std::{
     io::{self, Write},
     time::Duration,
@@ -8,8 +9,8 @@ use super::{mp2_report::Mp2Reporter, scf_report::ScfReporter};
 use rustiq_core::{
     basis::Basis,
     calculation::{
-        CalculationEvent, EriCacheAction, EriCacheEvent, HfCalculationResult, HfOutcome, Mp2Result,
-        ScfSetupStep,
+        CalculationEvent, EriCacheAction, EriCacheEvent, EriProgress, HfCalculationResult,
+        HfOutcome, Mp2Result, ScfSetupStep,
     },
     config::{HfConfig, ResolvedHfMethod},
 };
@@ -20,6 +21,7 @@ pub(crate) struct CalculationReporter<W> {
     enabled: bool,
     show_scf: bool,
     error: Option<io::Error>,
+    eri_progress: Option<ProgressBar>,
 }
 
 impl<W: Write> CalculationReporter<W> {
@@ -29,6 +31,7 @@ impl<W: Write> CalculationReporter<W> {
             enabled,
             show_scf,
             error: None,
+            eri_progress: None,
         }
     }
 
@@ -57,6 +60,7 @@ impl<W: Write> CalculationReporter<W> {
             }
             CalculationEvent::HfCompleted(result) => self.on_hf_complete(result),
             CalculationEvent::EriCache(event) => self.on_eri_cache(event),
+            CalculationEvent::EriProgress(progress) => self.on_eri_progress(progress),
             CalculationEvent::Mp2Planned(plan) => self.report(|scf| {
                 let size = |bytes| ByteSize::b(bytes).display().iec().to_string();
                 writeln!(scf.writer_mut(),
@@ -136,7 +140,7 @@ impl<W: Write> CalculationReporter<W> {
                     info.relative_threshold,
                 ),
                 ScfSetupStep::ElectronRepulsionIntegrals => {
-                    writeln!(writer, "  Building electron repulsion integrals...")
+                    writeln!(writer, "  Preparing electron repulsion integrals...")
                 }
                 ScfSetupStep::InitialDensityGuess => {
                     writeln!(writer, "  Building initial density guess...")
@@ -154,6 +158,39 @@ impl<W: Write> CalculationReporter<W> {
                     matches!(result, HfOutcome::Converged(_)),
                 )
             });
+        }
+    }
+
+    fn on_eri_progress(&mut self, progress: EriProgress) {
+        match progress {
+            EriProgress::Started { total } if self.enabled && self.error.is_none() => {
+                let bar = ProgressBar::with_draw_target(
+                    Some(u64::try_from(total).unwrap_or(u64::MAX)),
+                    ProgressDrawTarget::stderr_with_hz(8),
+                );
+                let style =
+                    ProgressStyle::with_template("  AO ERIs [{bar:30}] {percent}% ({pos}/{len})")
+                        .expect("static ERI progress template is valid");
+                bar.set_style(style);
+                bar.tick();
+                self.eri_progress = Some(bar);
+            }
+            EriProgress::Advanced { completed, .. } => {
+                if let Some(bar) = &self.eri_progress {
+                    bar.set_position(u64::try_from(completed).unwrap_or(u64::MAX));
+                }
+            }
+            EriProgress::Finished { .. } => {
+                if let Some(bar) = self.eri_progress.take() {
+                    bar.finish();
+                }
+            }
+            EriProgress::Interrupted => {
+                if let Some(bar) = self.eri_progress.take() {
+                    bar.finish_and_clear();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -268,6 +305,28 @@ mod tests {
     }
 
     #[test]
+    fn eri_progress_finishes_or_clears() {
+        for finish in [
+            EriProgress::Finished { total: 40 },
+            EriProgress::Interrupted,
+        ] {
+            let mut reporter = CalculationReporter::new(Vec::new(), true, true);
+            reporter.on_event(CalculationEvent::EriProgress(EriProgress::Started {
+                total: 40,
+            }));
+            let bar = reporter.eri_progress.as_ref().unwrap().clone();
+            reporter.on_event(CalculationEvent::EriProgress(EriProgress::Advanced {
+                completed: 20,
+                total: 40,
+            }));
+            assert_eq!(bar.position(), 20);
+            reporter.on_event(CalculationEvent::EriProgress(finish));
+            assert!(bar.is_finished());
+            assert!(reporter.eri_progress.is_none());
+        }
+    }
+
+    #[test]
     fn json_mode_disables_all_progress_writes() {
         let mut reporter = CalculationReporter::new(FailingWriter, false, true);
         reporter.on_event(CalculationEvent::BasisStarted);
@@ -276,6 +335,12 @@ mod tests {
             config: &HfConfig::default(),
         });
         reporter.on_event(CalculationEvent::ScfSetup(ScfSetupStep::OverlapMatrix));
+        reporter.on_event(CalculationEvent::EriProgress(EriProgress::Started {
+            total: 6,
+        }));
+        reporter.on_event(CalculationEvent::EriProgress(EriProgress::Finished {
+            total: 6,
+        }));
         assert!(reporter.take_error().is_none());
     }
 }

@@ -115,8 +115,8 @@ pub use crate::{
 pub use builder::CalculationBuilder;
 pub use execution::{
     ArtifactReuseDecision, ArtifactReuseEvent, CalculationEvent, CalculationExecution,
-    CalculationResult, EriCacheAction, EriCacheEvent, ExecutionContext, ExecutionContextBuilder,
-    HfCalculationResult, Mp2MemoryPlan,
+    CalculationResult, EriCacheAction, EriCacheEvent, EriProgress, ExecutionContext,
+    ExecutionContextBuilder, HfCalculationResult, Mp2MemoryPlan,
 };
 pub use prepared_calculation::PreparedCalculation;
 pub use request::CalculationRequest;
@@ -263,6 +263,7 @@ impl<'a> HfCalculation<'a> {
             None,
             progress,
             |_| {},
+            None,
             CancellationToken::default(),
         )
     }
@@ -280,6 +281,7 @@ impl<'a> HfCalculation<'a> {
         supplied_eri: Option<crate::eri::CompactEri>,
         mut progress: impl FnMut(ScfSetupStep),
         mut cache_event: impl FnMut(EriCacheEvent),
+        eri_progress: Option<&mut dyn FnMut(EriProgress)>,
         token: CancellationToken<'_>,
     ) -> Result<Self, CalculationError> {
         let method = config.resolve_method(molecule)?;
@@ -300,6 +302,7 @@ impl<'a> HfCalculation<'a> {
             supplied_eri,
             &mut progress,
             &mut cache_event,
+            eri_progress,
             token,
         )
         .map_err(|error| {

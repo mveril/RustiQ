@@ -37,7 +37,7 @@ pub use crate::{
     basis::BasisFile,
     calculation::{
         AnyHfSolution, CalculationBuilder, CalculationError, CalculationEvent,
-        CalculationExecution, CalculationExecutionError, CalculationResult, Converged,
+        CalculationExecution, CalculationExecutionError, CalculationResult, Converged, EriProgress,
         ExecutionContext, HfMethodDescriptor, HfOutcome, HfReference, HfReferenceKind,
         HfReferenceMismatch, HfSolution, MoCoefficients, Mp2Calculation, Occupations,
         OrbitalEnergies, PreparedCalculation, Restricted, RestrictedMethod, RhfSolution, ScfMethod,

@@ -3,7 +3,7 @@ use std::time::Instant;
 use nalgebra::DMatrix;
 use thiserror::Error;
 
-use crate::calculation::EriCacheEvent;
+use crate::calculation::{EriCacheEvent, EriProgress};
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::CancellationToken,
@@ -74,6 +74,7 @@ pub(crate) fn prepare_scf_setup(
         None,
         progress,
         |_| {},
+        None,
         CancellationToken::default(),
     )
 }
@@ -92,6 +93,7 @@ pub(crate) fn prepare_configured_scf_setup(
     supplied_eri: Option<CompactEri>,
     progress: impl FnMut(ScfSetupStep),
     cache_event: impl FnMut(EriCacheEvent),
+    eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
@@ -107,6 +109,7 @@ pub(crate) fn prepare_configured_scf_setup(
         supplied_eri,
         progress,
         cache_event,
+        eri_progress,
         token,
     )
 }
@@ -125,6 +128,7 @@ fn prepare_scf_setup_with_thresholds(
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
     mut cache_event: impl FnMut(EriCacheEvent),
+    eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
 ) -> Result<PreparedScfSetup, ScfPreparationError> {
     let setup_start = Instant::now();
@@ -174,7 +178,7 @@ fn prepare_scf_setup_with_thresholds(
             }
             (eri, None)
         }
-        None => builder.electron_repulsion_cancellable(token)?,
+        None => builder.electron_repulsion_cancellable(token, eri_progress)?,
     };
     if let Some(event) = eri_cache_event {
         cache_event(event);

@@ -55,6 +55,10 @@ const CASES: &[BenchCase] = &[
     },
 ];
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep related ERI benchmark cases together"
+)]
 fn eri_benchmarks(criterion: &mut Criterion) {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let basis_store = basis_store();
@@ -119,6 +123,53 @@ fn eri_benchmarks(criterion: &mut Criterion) {
                 .try_into()
                 .expect("compact integral count should fit in u64"),
         ));
+        if env_flag("RUSTIQ_BENCH_PROGRESS") {
+            group.bench_function(
+                BenchmarkId::new("progress-indicatif", case.name),
+                |bencher| {
+                    bencher.iter(|| {
+                        let bar = indicatif::ProgressBar::hidden();
+                        let mut observer = |event| match event {
+                            rustiq_core::calculation::EriProgress::Started { total } => {
+                                bar.set_length(u64::try_from(total).unwrap_or(u64::MAX));
+                            }
+                            rustiq_core::calculation::EriProgress::Advanced {
+                                completed, ..
+                            } => {
+                                bar.set_position(u64::try_from(completed).unwrap_or(u64::MAX));
+                            }
+                            rustiq_core::calculation::EriProgress::Finished { .. } => bar.finish(),
+                            rustiq_core::calculation::EriProgress::Interrupted => {
+                                bar.finish_and_clear();
+                            }
+                            _ => {}
+                        };
+                        black_box(
+                            input
+                                .run_for_progress_benchmark(Some(&mut observer))
+                                .expect("ERI construction should succeed"),
+                        );
+                    });
+                },
+            );
+        }
+        if env_flag("RUSTIQ_BENCH_PROGRESS") {
+            for (mode, report) in [("progress-disabled", false), ("progress-enabled", true)] {
+                group.bench_function(BenchmarkId::new(mode, case.name), |bencher| {
+                    let mut observer = |event| {
+                        black_box(event);
+                    };
+                    bencher.iter(|| {
+                        let observer = report.then_some(&mut observer as &mut dyn FnMut(_));
+                        black_box(
+                            input
+                                .run_for_progress_benchmark(observer)
+                                .expect("ERI construction should succeed"),
+                        );
+                    });
+                });
+            }
+        }
         group.bench_function(BenchmarkId::new(case.name, case.basis), |bencher| {
             bencher.iter(|| {
                 black_box(

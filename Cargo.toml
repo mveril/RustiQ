@@ -84,7 +84,7 @@ doc = false
 
 [features]
 default = ["online", "manpages", "completions"]
-online = ["rustiq-core/online", "dep:indicatif", "dep:tokio"]
+online = ["rustiq-core/online", "dep:tokio"]
 bench = ["rustiq-core/bench"]
 manpages = ["dep:clap_mangen"]
 completions = ["dep:clap_complete", "dep:clap_complete_nushell", "dep:sysinfo"]
@@ -98,7 +98,7 @@ miette = { workspace = true, features = ["fancy"] }
 clap = { version = "4.6", features = ["cargo", "derive", "env"] }
 anstream = "1"
 anstyle = "1"
-indicatif = { version = "0.18", optional = true }
+indicatif = "0.18"
 nalgebra.workspace = true
 mendeleev.workspace = true
 rayon.workspace = true

@@ -13,7 +13,7 @@ use nalgebra::Point3;
 use rustiq_core::{
     basis::BasisFile,
     calculation::{
-        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution,
+        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution, EriProgress,
         ExecutionContext, HfSetupError, Mp2Error, NumericalError, ScfSetupStep,
     },
     config::{
@@ -791,5 +791,124 @@ fn configured_eri_threshold_reaches_scf_integrals() {
         default_result.hf.summary().scf.electronic_energy,
         unscreened_result.hf.summary().scf.electronic_energy,
         epsilon = 1e-12
+    );
+}
+
+#[test]
+fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let cache_dir = tempfile::tempdir().unwrap();
+    let uncached = CalculationBuilder::new(&geometry, &file).prepare().unwrap();
+    let cached = CalculationBuilder::new(&geometry, &file)
+        .with_eri_cache(rustiq_core::persistence::EriCache::new(cache_dir.path()))
+        .prepare()
+        .unwrap();
+    let mut progress = Vec::new();
+    let caller = std::thread::current().id();
+    let mut observer = |event: CalculationEvent<'_>| {
+        assert_eq!(std::thread::current().id(), caller);
+        if let CalculationEvent::EriProgress(event) = event {
+            progress.push(event);
+        }
+    };
+    cached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    cached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    uncached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .with_progress(false)
+                .build(),
+        )
+        .unwrap();
+    uncached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_progress(false)
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    let built = uncached.run_hf().unwrap();
+    let supplied = built.ao_eri().clone();
+    uncached
+        .run_hf_with_eri_and_context(
+            supplied,
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    assert_eq!(
+        progress,
+        [
+            EriProgress::Started { total: 6 },
+            EriProgress::Finished { total: 6 }
+        ]
+    );
+}
+
+#[test]
+fn disabling_detailed_progress_preserves_regular_calculation_events() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let mut setup_seen = false;
+    let mut iteration_seen = false;
+    let mut completion_seen = false;
+    CalculationBuilder::new(&geometry, &file)
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_progress(false)
+                .with_event(|event| match event {
+                    CalculationEvent::EriProgress(_) => panic!("unexpected detailed progress"),
+                    CalculationEvent::ScfSetup(_) => setup_seen = true,
+                    CalculationEvent::ScfIteration(_) => iteration_seen = true,
+                    CalculationEvent::HfCompleted(_) => completion_seen = true,
+                    _ => {}
+                })
+                .build(),
+        )
+        .unwrap();
+    assert!(setup_seen && iteration_seen && completion_seen);
+}
+
+#[test]
+fn cancelling_from_eri_progress_ends_the_event_stream() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let source = rustiq_core::cancellation::CancellationTokenSource::new();
+    let mut progress = Vec::new();
+    let error = CalculationBuilder::new(&geometry, &file)
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(source.token())
+                .with_event(|event| {
+                    if let CalculationEvent::EriProgress(event) = event {
+                        progress.push(event);
+                        if matches!(event, EriProgress::Started { .. }) {
+                            source.cancel();
+                        }
+                    }
+                })
+                .build(),
+        )
+        .unwrap_err();
+    assert!(error.is_cancelled());
+    assert_eq!(
+        progress,
+        [EriProgress::Started { total: 6 }, EriProgress::Interrupted]
     );
 }

@@ -1,6 +1,6 @@
 use nalgebra::DMatrix;
 
-use crate::calculation::{EriCacheAction, EriCacheEvent};
+use crate::calculation::{EriCacheAction, EriCacheEvent, EriProgress};
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::CancellationToken,
@@ -60,15 +60,17 @@ impl<'a> IntegralBuilder<'a> {
         self.basis.overlap_ints_cancellable(token)
     }
 
+    #[cfg(test)]
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        self.electron_repulsion_cancellable(CancellationToken::default())
+        self.electron_repulsion_cancellable(CancellationToken::default(), None)
     }
 
     pub(crate) fn electron_repulsion_cancellable(
         &self,
         token: CancellationToken<'_>,
+        progress: Option<&mut dyn FnMut(EriProgress)>,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
         token.check()?;
         if let Some((eri, reference)) = self.eri_cache.and_then(|cache| {
@@ -83,8 +85,12 @@ impl<'a> IntegralBuilder<'a> {
                 }),
             ));
         }
-        let eri =
-            electron_repulsion_ints_cancellable(self.basis, self.eri_schwarz_threshold, token)?;
+        let eri = electron_repulsion_ints_cancellable(
+            self.basis,
+            self.eri_schwarz_threshold,
+            token,
+            progress,
+        )?;
         if let Some(cache) = self.eri_cache {
             // Caching is an optimization: cache I/O never invalidates a calculation.
             let event = cache

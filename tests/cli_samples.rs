@@ -355,6 +355,8 @@ fn test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile() {
     assert_success(&output);
 
     let first_stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!first_stdout.contains("AO ERIs "));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("AO ERIs "));
     let stored_line = first_stdout
         .lines()
         .find(|line| line.starts_with("AO ERI cache: stored as "))
@@ -373,6 +375,7 @@ fn test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile() {
     assert!(String::from_utf8_lossy(&output.stdout)
         .lines()
         .any(|line| line == format!("AO ERI cache: hit {target}")));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("AO ERIs "));
 
     let entries = EriCache::new(cache_root).entries().unwrap();
     assert_eq!(entries.len(), 1);

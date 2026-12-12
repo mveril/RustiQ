@@ -272,6 +272,25 @@ pub mod bench_support {
             })
         }
 
+        /// Runs the production ERI path with an optional progress observer.
+        ///
+        /// # Errors
+        /// Returns an error if ERI construction fails.
+        pub fn run_for_progress_benchmark(
+            &self,
+            observer: Option<&mut dyn FnMut(crate::calculation::EriProgress)>,
+        ) -> Result<usize, EriError> {
+            let eri = crate::eri::electron_repulsion_ints_cancellable(
+                &self.basis,
+                crate::config::IntegralConfig::default()
+                    .schwarz_threshold
+                    .value,
+                crate::cancellation::CancellationToken::never(),
+                observer,
+            )?;
+            Ok(std::hint::black_box(eri).len())
+        }
+
         /// Computes ERIs once and returns the timing breakdown.
         ///
         /// # Errors

@@ -41,6 +41,26 @@ pub struct EriCacheEvent {
     pub fingerprint: String,
 }
 
+/// Progress of newly constructed AO ERIs.
+///
+/// Counts describe unique logical ERI entries processed, including entries
+/// resolved to zero by screening, independently of their physical storage.
+/// A build emits `Started`, optionally one or more strictly increasing
+/// `Advanced` counts, then `Finished` or `Interrupted`. Reused tensors produce
+/// no progress events.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EriProgress {
+    /// Construction started, before the pair expansions and Schwarz bounds.
+    Started { total: usize },
+    /// A throttled update after processing unique logical entries.
+    Advanced { completed: usize, total: usize },
+    /// All unique logical entries were processed, including screened entries.
+    Finished { total: usize },
+    /// Construction returned an error, including cooperative cancellation.
+    Interrupted,
+}
+
 /// Per-artifact reuse decision.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +87,7 @@ pub struct CalculationResult {
     pub mp2: Option<Mp2Result>,
 }
 
-/// Synchronous notifications in scientific execution order.
+/// Synchronous notifications in scientific execution order on the calling thread.
 ///
 /// References are valid during the callback; retaining data requires copying it.
 /// Basis preparation precedes HF setup and iterations (including finalization).
@@ -92,6 +112,7 @@ pub enum CalculationEvent<'a> {
         config: &'a HfConfig,
     },
     EriCache(EriCacheEvent),
+    EriProgress(EriProgress),
     ArtifactReuse(ArtifactReuseEvent),
     ScfSetup(ScfSetupStep),
     ScfIteration(&'a ScfIteration),
@@ -115,6 +136,7 @@ pub enum CalculationEvent<'a> {
 pub struct ExecutionContext<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
+    progress: bool,
 }
 
 impl ExecutionContext<'_> {
@@ -131,6 +153,10 @@ impl Default for ExecutionContext<'_> {
 }
 
 impl<'a, O> ExecutionContext<'a, O> {
+    pub(crate) fn reports_progress(&self) -> bool {
+        self.progress
+    }
+
     /// Returns the cancellation selection and borrows the observer.
     pub fn split(&mut self) -> (CancellationToken<'a>, &mut O) {
         (self.token, &mut self.observer)
@@ -139,9 +165,9 @@ impl<'a, O> ExecutionContext<'a, O> {
 
 /// Configures the runtime controls of an execution.
 ///
-/// Both options are independent and optional. The observer retains its
-/// concrete type, so no heap allocation or dynamic dispatch is required
-/// for a caller-provided observer.
+/// The cancellation token and observer are independently optional. The observer
+/// retains its concrete type. Installing an observer enables detailed progress by
+/// default unless explicitly overridden with [`Self::with_progress`].
 ///
 /// ```
 /// use rustiq_core::prelude::*;
@@ -156,6 +182,7 @@ impl<'a, O> ExecutionContext<'a, O> {
 pub struct ExecutionContextBuilder<'a, O = fn(CalculationEvent<'_>)> {
     token: CancellationToken<'a>,
     observer: O,
+    progress: Option<bool>,
 }
 
 impl ExecutionContextBuilder<'_> {
@@ -164,6 +191,7 @@ impl ExecutionContextBuilder<'_> {
         Self {
             token: CancellationToken::default(),
             observer: |_| {},
+            progress: None,
         }
     }
 }
@@ -180,10 +208,12 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token,
             observer: self.observer,
+            progress: self.progress,
         }
     }
 
-    /// Replaces the synchronous event observer, preserving the token.
+    /// Installs a synchronous observer, preserving the token and any explicit
+    /// progress setting. Detailed progress is enabled by default.
     pub fn with_event<F>(self, observer: F) -> ExecutionContextBuilder<'a, F>
     where
         F: FnMut(CalculationEvent<'_>),
@@ -191,7 +221,18 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContextBuilder {
             token: self.token,
             observer,
+            progress: self.progress.or(Some(true)),
         }
+    }
+
+    /// Enables or disables detailed progress reporting, independently of the order
+    /// of calls to [`Self::with_event`]. Regular calculation events are unaffected.
+    /// Detailed progress is disabled by default without an observer and enabled
+    /// by default when an observer is installed. This setting currently controls
+    /// AO ERI construction progress.
+    pub fn with_progress(mut self, enabled: bool) -> Self {
+        self.progress = Some(enabled);
+        self
     }
 
     /// Builds the context, using a non-cancellable token if none was supplied.
@@ -199,6 +240,7 @@ impl<'a, O> ExecutionContextBuilder<'a, O> {
         ExecutionContext {
             token: self.token,
             observer: self.observer,
+            progress: self.progress.unwrap_or(false),
         }
     }
 }
@@ -262,6 +304,36 @@ mod tests {
         assert!(std::ptr::eq(borrowed, std::ptr::from_ref(&supplied)));
         supplied.cancel();
         assert!(token.check().is_err());
+    }
+
+    #[test]
+    fn detailed_progress_defaults_and_explicit_overrides() {
+        assert!(!ExecutionContext::default().reports_progress());
+        let observer = |_: CalculationEvent<'_>| {};
+        assert!(ExecutionContext::builder()
+            .with_event(observer)
+            .build()
+            .reports_progress());
+
+        for enabled in [false, true] {
+            assert_eq!(
+                ExecutionContext::builder()
+                    .with_progress(enabled)
+                    .with_event(observer)
+                    .build()
+                    .reports_progress(),
+                enabled
+            );
+            assert_eq!(
+                ExecutionContext::builder()
+                    .with_event(observer)
+                    .with_progress(enabled)
+                    .with_token(CancellationToken::never())
+                    .build()
+                    .reports_progress(),
+                enabled
+            );
+        }
     }
 
     #[test]
