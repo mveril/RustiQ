@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 #[cfg(feature = "bench")]
 use std::time::{Duration, Instant};
 mod compact;
-pub use compact::{CompactEri, CompactEriMut};
 pub(crate) use compact::CompactEriBuildError;
+pub use compact::{CompactEri, CompactEriMut};
 pub(crate) mod index;
 use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
 use crate::calculation::EriProgress;

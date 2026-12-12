@@ -465,12 +465,14 @@ mod tests {
         data.set_eri(&crate::eri::CompactEri::Zeroed(2)).unwrap();
         assert!(matches!(
             data.read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1))),
-            Err(ArtifactError::Npy(crate::persistence::NpyError::EriMemoryLimit(
-                crate::eri::EriError::MemoryBudgetExceeded {
-                    required: 48,
-                    limit: 1
-                }
-            )))
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded {
+                        required: 48,
+                        limit: 1
+                    }
+                )
+            ))
         ));
     }
     use std::fs;
@@ -506,9 +508,11 @@ mod tests {
             restored.read_eri_with_memory_limit(crate::config::MemoryLimit::Fixed(
                 bytesize::ByteSize::b(1)
             )),
-            Err(ArtifactError::Npy(crate::persistence::NpyError::EriMemoryLimit(
-                crate::eri::EriError::MemoryBudgetExceeded { .. }
-            )))
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded { .. }
+                )
+            ))
         ));
         assert!(restored.read_eri().is_err());
     }

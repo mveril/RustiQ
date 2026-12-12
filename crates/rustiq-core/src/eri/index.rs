@@ -3,9 +3,7 @@ pub struct PairIndex(pub usize);
 
 impl PairIndex {
     pub fn new(i: usize, j: usize) -> Self {
-        let (a, b) = if i >= j { (i, j) } else { (j, i) };
-
-        Self(a * (a + 1) / 2 + b)
+        Self::checked_new(i, j).expect("AO pair index overflows")
     }
 
     pub fn checked_new(i: usize, j: usize) -> Option<Self> {
@@ -44,11 +42,11 @@ pub(super) fn triangular_number(value: usize) -> Option<usize> {
 pub struct EriIndex(pub usize);
 impl EriIndex {
     pub fn from_pairs(p: PairIndex, q: PairIndex) -> EriIndex {
-        let PairIndex(p) = p;
-        let PairIndex(q) = q;
-        let (a, b) = if p >= q { (p, q) } else { (q, p) };
-
-        EriIndex(a * (a + 1) / 2 + b)
+        EriIndex(
+            PairIndex::checked_new(p.0, q.0)
+                .expect("ERI index overflows")
+                .0,
+        )
     }
 
     pub fn checked_new(mu: usize, nu: usize, lambda: usize, sigma: usize) -> Option<Self> {
@@ -79,6 +77,17 @@ mod tests {
                     Some(EriIndex::new(i, j, j, i))
                 );
             }
+        }
+    }
+
+    #[test]
+    fn pair_index_avoids_intermediate_multiplication_overflow() {
+        if usize::BITS >= 64 {
+            let index = usize::try_from(1_u64 << 32).unwrap();
+            assert_eq!(
+                PairIndex::new(index, 0),
+                PairIndex::checked_new(index, 0).unwrap()
+            );
         }
     }
 

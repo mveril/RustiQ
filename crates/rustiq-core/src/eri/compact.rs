@@ -608,6 +608,11 @@ mod tests {
             ),
             Err(crate::eri::EriError::MemoryBudgetExceeded { .. })
         ));
+        assert_eq!(
+            original.ordered_values().as_ptr(),
+            cloned.ordered_values().as_ptr()
+        );
+        assert_eq!(cloned[(0, 0, 0, 0)], 1.0);
         {
             let mut values = cloned
                 .try_make_mut(crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(48)))
@@ -729,7 +734,11 @@ mod tests {
 
                         let value = unique_value(mu, nu, lambda, sigma);
                         compact
-                            .try_set((mu, nu, lambda, sigma), value, crate::config::MemoryLimit::Auto)
+                            .try_set(
+                                (mu, nu, lambda, sigma),
+                                value,
+                                crate::config::MemoryLimit::Auto,
+                            )
                             .unwrap();
                         for index in eri_permutations(mu, nu, lambda, sigma) {
                             dense[index] = value;

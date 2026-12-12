@@ -127,7 +127,10 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     ));
     let sufficient = MemoryLimit::Fixed(bytesize::ByteSize::b(48));
     let restored = restored.with_eri_memory_limit(sufficient);
-    assert_eq!(restored.request().integrals().memory_limit.value, sufficient);
+    assert_eq!(
+        restored.request().integrals().memory_limit.value,
+        sufficient
+    );
     assert!(restored.run_hf().is_ok());
 }
 

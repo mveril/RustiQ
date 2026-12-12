@@ -240,6 +240,7 @@ impl EriCache {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn load(
         &self,
         molecule: &Molecule,
@@ -247,8 +248,7 @@ impl EriCache {
         threshold: Option<PositiveFiniteF64>,
     ) -> Option<CompactEri> {
         self.load_with_reference(molecule, basis, threshold, crate::config::MemoryLimit::Auto)
-            .ok()
-            .flatten()
+            .expect("cache read resource failure")
             .map(|(eri, _)| eri)
     }
 

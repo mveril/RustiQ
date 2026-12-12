@@ -1440,6 +1440,13 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
         })
         .prepare()
         .unwrap();
+    let unlimited_identity = RustiQData::from_calculation(&prepared).unwrap();
+    let limited_identity = RustiQData::from_calculation(&limited).unwrap();
+    assert_eq!(
+        unlimited_identity.manifest.scientific_identity,
+        limited_identity.manifest.scientific_identity
+    );
+    assert!(bundle.calculations()[1].eri_is_compatible(&limited));
     assert!(matches!(
         bundle.select_ao_eri(&limited, true),
         Err(PortableError::Artifact(ArtifactError::Npy(

@@ -176,7 +176,8 @@ fn prepare_scf_setup_with_thresholds(
     let (electron_repulsion, eri_cache_event) = match supplied_eri {
         Some(eri) => {
             let basis_functions = basis.nbasis();
-            let expected = CompactEri::storage_len(basis_functions);
+            let expected = CompactEri::checked_storage_len(basis_functions)
+                .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
             if eri.len() != expected {
                 return Err(EriError::InvalidValueCount {
                     basis_functions,
