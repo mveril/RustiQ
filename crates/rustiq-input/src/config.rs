@@ -16,18 +16,18 @@ mod molecule;
 mod mp2;
 mod orthogonalization;
 
-pub use basis::ResolvedBasisConfig;
-pub use cache::ResolvedCacheConfig;
-pub use calculation::{CalculationConfigData, CalculationConfig};
-pub use diis::ResolvedDiisConfig;
+pub use basis::BasisConfig;
+pub use cache::CacheConfig;
+pub use calculation::{CalculationConfig, CalculationConfigData};
+pub use diis::DiisConfig;
 pub use error::ConversionError;
 pub use guess::{Distribution, Guess};
-pub use hf::{HfMethod, ResolvedHfConfig};
-pub use integral::ResolvedIntegralConfig;
-pub use method::ResolvedMethodConfig;
-pub use molecule::{validate_geometry_path, ResolvedMoleculeConfig, Units};
-pub use mp2::ResolvedMp2Config;
-pub use orthogonalization::ResolvedOrthogonalizationConfig;
+pub use hf::{HfConfig, HfMethod};
+pub use integral::IntegralConfig;
+pub use method::MethodConfig;
+pub use molecule::{validate_geometry_path, MoleculeConfig, Units};
+pub use mp2::Mp2Config;
+pub use orthogonalization::OrthogonalizationConfig;
 
 #[allow(
     clippy::trivially_copy_pass_by_ref,

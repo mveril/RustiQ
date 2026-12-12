@@ -539,8 +539,8 @@ fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>
 fn single_record_exports_match_batch_exports() -> miette::Result<()> {
     use miette::IntoDiagnostic;
     use rustiq_input::{
-        output::RenderError,
         config::CalculationConfig,
+        output::RenderError,
         BatchError,
     };
 
@@ -583,4 +583,14 @@ fn single_record_exports_match_batch_exports() -> miette::Result<()> {
         }))
     ));
     Ok(())
+}
+
+#[test]
+#[allow(clippy::unwrap_used, reason = "The fixtures are valid post-SCF inputs")]
+fn post_scf_input_keeps_optional_mp2_settings_read_only() {
+    let (empty, _) = rustiq_input::parse_post_scf_toml("empty.toml", "").unwrap();
+    assert!(empty.mp2().is_none());
+    let (input, _) =
+        rustiq_input::parse_post_scf_toml("mp2.toml", "[method.mp2]\nfrozen_orbitals = 2").unwrap();
+    assert_eq!(input.mp2().unwrap().frozen_orbitals, 2);
 }

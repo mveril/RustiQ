@@ -1,10 +1,7 @@
-use super::{
-    ResolvedBasisConfig, ResolvedCacheConfig, ResolvedIntegralConfig, ResolvedMethodConfig,
-    ResolvedMoleculeConfig,
-};
+use super::{BasisConfig, CacheConfig, IntegralConfig, MethodConfig, MoleculeConfig};
 use crate::{
-    output::{export_nickel_batch, export_toml_record, Defaults, RenderError},
     input::{resolve_data, validate_records},
+    output::{export_nickel_batch, export_toml_record, Defaults, RenderError},
     Editable, Input, Validated,
 };
 use miette::{IntoDiagnostic, Report};
@@ -19,11 +16,11 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalculationConfigData {
-    pub molecule: ResolvedMoleculeConfig,
-    pub basis: ResolvedBasisConfig,
-    pub method: ResolvedMethodConfig,
-    pub integrals: ResolvedIntegralConfig,
-    pub cache: ResolvedCacheConfig,
+    pub molecule: MoleculeConfig,
+    pub basis: BasisConfig,
+    pub method: MethodConfig,
+    pub integrals: IntegralConfig,
+    pub cache: CacheConfig,
 }
 
 /// A resolved calculation whose state controls access to editable data.

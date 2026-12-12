@@ -7,7 +7,7 @@ use crate::{
 use std::time::Instant;
 
 #[cfg(feature = "input")]
-use rustiq_input::config::{ConversionError, CalculationConfig};
+use rustiq_input::config::{CalculationConfig, ConversionError};
 
 use super::{
     CalculationError, CalculationEvent, CalculationExecution, CalculationExecutionError,

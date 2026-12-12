@@ -2,8 +2,8 @@ use rustiq_core::{
     basis::BasisFile,
     calculation::CalculationBuilder,
     input::{
+        config::{CalculationConfig, Mp2Config},
         output::Defaults,
-        config::{CalculationConfig, ResolvedMp2Config},
         Input,
     },
     molecules::Geometry,
@@ -11,7 +11,7 @@ use rustiq_core::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut record = CalculationConfig::new("sto-3g")?.into_editable();
-    record.method.mp2 = Some(ResolvedMp2Config::default());
+    record.method.mp2 = Some(Mp2Config::default());
     record.integrals.schwarz_threshold = 0.0;
     let input = Input::from(record).validate()?;
 

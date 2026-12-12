@@ -18,8 +18,10 @@ attempts to remove the last calculation; `pop` returns `None` in a singleton
 batch. `validate()` returns a new validated value while keeping
 the draft available. Only validated inputs support checked runfile exports
 and the core builder. Serde deserializes only the `Editable` state.
-Use `CalculationConfig::<Editable>::with_defaults(basis_name)` to
-start an editable record. Both validated records and batches expose
+Use `CalculationConfig::new(basis_name)?.into_editable()` to
+start an editable record. `BatchError` describes collection operations and
+`config::ConversionError` describes conversions to or from scientific options.
+`parse_post_scf_toml` returns a read-only `PostScfInput` and source locations. Both validated records and batches expose
 `to_toml()` and `to_nickel()` (including defaults) as well as their
 `_with_defaults` variants. TOML supports a single calculation, and Nickel
 exports an ordered array (including for a single record). Exported paths

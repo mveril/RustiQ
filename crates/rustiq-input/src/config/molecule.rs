@@ -3,7 +3,7 @@ use std::{num::NonZeroU8, path::PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct ResolvedMoleculeConfig {
+pub struct MoleculeConfig {
     #[serde(deserialize_with = "deserialize_geometry_path")]
     pub geometry: PathBuf,
     pub charge: i32,

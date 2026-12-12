@@ -12,9 +12,9 @@ use super::{CommandResult, Runnable};
 use crate::runfile::hf::HfMethod;
 use rustiq_core::molecules::{Geometry, Molecule, Units};
 use rustiq_input::{
+    config::Units as InputUnits,
     output::{render_unvalidated_toml_fragment, Defaults},
     parse_toml,
-    config::Units as InputUnits,
 };
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]

@@ -1,1 +1,1 @@
-pub use rustiq_input::config::ResolvedIntegralConfig as IntegralConfig;
+pub use rustiq_input::config::IntegralConfig;

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct ResolvedIntegralConfig {
+pub struct IntegralConfig {
     #[serde(serialize_with = "serialize_finite")]
     pub schwarz_threshold: f64,
 }

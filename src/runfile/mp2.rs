@@ -1,4 +1,4 @@
-pub use rustiq_input::config::ResolvedMp2Config as Mp2Config;
+pub use rustiq_input::config::Mp2Config;
 
 #[cfg(test)]
 mod tests {

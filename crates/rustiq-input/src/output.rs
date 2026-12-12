@@ -4,9 +4,9 @@
 //! runfile serialization. The generic renderer does not validate its schema.
 
 use crate::{
+    config::CalculationConfig,
     nickel::{export_toml, parse_toml},
     parser::configuration_report,
-    config::CalculationConfig,
     BatchError,
 };
 use serde::Serialize;

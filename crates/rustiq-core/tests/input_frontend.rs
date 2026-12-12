@@ -38,13 +38,13 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
     reason = "Assertions verify scientific round-trip semantics"
 )]
 fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::error::Error>> {
-    use rustiq_core::input::{output::Defaults, config::ResolvedHfConfig};
+    use rustiq_core::input::{config::HfConfig as InputHfConfig, output::Defaults};
     let mut input =
         parse_toml("input.toml", "[basis]\nname = 'sto-3g'\n[method.mp2]\n")?.into_editable();
     let record = &mut input[0];
     let mut hf = HfConfig::try_from(&record.method.hf)?;
     hf.method.value = rustiq_core::config::HfMethod::Uhf;
-    record.method.hf = ResolvedHfConfig::try_from(&hf)?;
+    record.method.hf = InputHfConfig::try_from(&hf)?;
     let mp2 = record.method.mp2.as_mut().ok_or("missing MP2")?;
     mp2.memory_limit = rustiq_core::input::MemoryLimit::Fixed(bytesize::ByteSize::b(0));
     assert!(Mp2Config::try_from(&*mp2).is_err());

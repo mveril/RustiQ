@@ -4,7 +4,7 @@ use miette::{Diagnostic, SourceSpan};
 use thiserror::Error;
 
 #[cfg(feature = "input")]
-use rustiq_input::config::{ConversionError, ResolvedMoleculeConfig};
+use rustiq_input::config::{ConversionError, MoleculeConfig as InputMoleculeConfig};
 
 use super::Located;
 use crate::molecules::{Geometry, Molecule, MoleculeError, Units};
@@ -82,7 +82,7 @@ impl MoleculeConfig {
     pub fn to_input(
         &self,
         geometry: std::path::PathBuf,
-    ) -> Result<ResolvedMoleculeConfig, ConversionError> {
+    ) -> Result<InputMoleculeConfig, ConversionError> {
         use rustiq_input::config::validate_geometry_path;
 
         let invalid = |message: String| ConversionError::InvalidValue {
@@ -93,7 +93,7 @@ impl MoleculeConfig {
             .to_str()
             .ok_or_else(|| invalid("expected a UTF-8 path".into()))?;
         validate_geometry_path(path).map_err(|error| invalid(error.to_string()))?;
-        Ok(ResolvedMoleculeConfig {
+        Ok(InputMoleculeConfig {
             geometry,
             units: self.units.into(),
             charge: self.charge.value,

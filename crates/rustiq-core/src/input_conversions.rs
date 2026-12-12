@@ -1,9 +1,9 @@
 //! Convert resolved input records into scientific configuration.
 use crate as rustiq_core;
 use rustiq_input::config::{
-    Distribution, Guess, HfMethod, ConversionError, ResolvedDiisConfig, ResolvedHfConfig,
-    ResolvedIntegralConfig, ResolvedMoleculeConfig, ResolvedMp2Config,
-    ResolvedOrthogonalizationConfig, Units,
+    ConversionError, DiisConfig as InputDiisConfig, Distribution, Guess, HfConfig as InputHfConfig,
+    HfMethod, IntegralConfig as InputIntegralConfig, MoleculeConfig as InputMoleculeConfig,
+    Mp2Config as InputMp2Config, OrthogonalizationConfig as InputOrthogonalizationConfig, Units,
 };
 
 fn invalid(field: &'static str, error: impl std::fmt::Display) -> ConversionError {
@@ -31,8 +31,8 @@ impl From<crate::molecules::Units> for Units {
     }
 }
 
-impl From<&ResolvedMoleculeConfig> for crate::config::MoleculeConfig {
-    fn from(value: &ResolvedMoleculeConfig) -> Self {
+impl From<&InputMoleculeConfig> for crate::config::MoleculeConfig {
+    fn from(value: &InputMoleculeConfig) -> Self {
         Self {
             units: value.units.into(),
             charge: value.charge.into(),
@@ -41,10 +41,10 @@ impl From<&ResolvedMoleculeConfig> for crate::config::MoleculeConfig {
     }
 }
 
-impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {
+impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
     type Error = ConversionError;
 
-    fn try_from(value: &ResolvedIntegralConfig) -> Result<Self, Self::Error> {
+    fn try_from(value: &InputIntegralConfig) -> Result<Self, Self::Error> {
         let mut config = rustiq_core::config::IntegralConfig::default();
         config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
             None
@@ -59,10 +59,10 @@ impl TryFrom<&ResolvedIntegralConfig> for crate::config::IntegralConfig {
     }
 }
 
-impl TryFrom<&ResolvedHfConfig> for crate::config::HfConfig {
+impl TryFrom<&InputHfConfig> for crate::config::HfConfig {
     type Error = ConversionError;
 
-    fn try_from(hf: &ResolvedHfConfig) -> Result<Self, Self::Error> {
+    fn try_from(hf: &InputHfConfig) -> Result<Self, Self::Error> {
         use crate::config::{self as core, PositiveFiniteF64};
         Ok(core::HfConfig {
             method: core::HfMethod::from(hf.method).into(),
@@ -97,10 +97,10 @@ impl From<crate::config::HfMethod> for HfMethod {
     }
 }
 
-impl TryFrom<&ResolvedDiisConfig> for crate::config::DiisConfig {
+impl TryFrom<&InputDiisConfig> for crate::config::DiisConfig {
     type Error = ConversionError;
 
-    fn try_from(value: &ResolvedDiisConfig) -> Result<Self, Self::Error> {
+    fn try_from(value: &InputDiisConfig) -> Result<Self, Self::Error> {
         Ok(Self {
             enabled: value.enabled,
             max_history: crate::config::DiisSize::try_new(value.max_history)
@@ -110,7 +110,7 @@ impl TryFrom<&ResolvedDiisConfig> for crate::config::DiisConfig {
     }
 }
 
-impl From<&crate::config::DiisConfig> for ResolvedDiisConfig {
+impl From<&crate::config::DiisConfig> for InputDiisConfig {
     fn from(value: &crate::config::DiisConfig) -> Self {
         Self {
             enabled: value.enabled,
@@ -119,10 +119,10 @@ impl From<&crate::config::DiisConfig> for ResolvedDiisConfig {
     }
 }
 
-impl TryFrom<&ResolvedOrthogonalizationConfig> for crate::config::OrthogonalizationConfig {
+impl TryFrom<&InputOrthogonalizationConfig> for crate::config::OrthogonalizationConfig {
     type Error = ConversionError;
 
-    fn try_from(value: &ResolvedOrthogonalizationConfig) -> Result<Self, Self::Error> {
+    fn try_from(value: &InputOrthogonalizationConfig) -> Result<Self, Self::Error> {
         Ok(Self {
             linear_dependency_threshold: crate::config::NonNegativeFiniteF64::try_new(
                 value.linear_dependency_threshold,
@@ -133,7 +133,7 @@ impl TryFrom<&ResolvedOrthogonalizationConfig> for crate::config::Orthogonalizat
     }
 }
 
-impl From<&crate::config::OrthogonalizationConfig> for ResolvedOrthogonalizationConfig {
+impl From<&crate::config::OrthogonalizationConfig> for InputOrthogonalizationConfig {
     fn from(value: &crate::config::OrthogonalizationConfig) -> Self {
         Self {
             linear_dependency_threshold: value.linear_dependency_threshold.value.into_inner(),
@@ -235,7 +235,7 @@ impl TryFrom<&crate::config::RandomConfig> for Distribution {
     }
 }
 
-impl TryFrom<&crate::config::HfConfig> for ResolvedHfConfig {
+impl TryFrom<&crate::config::HfConfig> for InputHfConfig {
     type Error = ConversionError;
 
     fn try_from(value: &crate::config::HfConfig) -> Result<Self, Self::Error> {
@@ -279,10 +279,10 @@ impl TryFrom<crate::config::MemoryLimit> for rustiq_input::MemoryLimit {
     }
 }
 
-impl TryFrom<&ResolvedMp2Config> for crate::config::Mp2Config {
+impl TryFrom<&InputMp2Config> for crate::config::Mp2Config {
     type Error = ConversionError;
 
-    fn try_from(value: &ResolvedMp2Config) -> Result<Self, Self::Error> {
+    fn try_from(value: &InputMp2Config) -> Result<Self, Self::Error> {
         Ok(Self {
             frozen_orbitals: value.frozen_orbitals.into(),
             memory_limit: crate::config::MemoryLimit::try_from(value.memory_limit)?.into(),
@@ -336,7 +336,7 @@ impl TryFrom<&Distribution> for crate::config::RandomConfig {
         Ok(config)
     }
 }
-impl TryFrom<&crate::config::Mp2Config> for ResolvedMp2Config {
+impl TryFrom<&crate::config::Mp2Config> for InputMp2Config {
     type Error = ConversionError;
 
     fn try_from(value: &crate::config::Mp2Config) -> Result<Self, Self::Error> {
@@ -347,7 +347,7 @@ impl TryFrom<&crate::config::Mp2Config> for ResolvedMp2Config {
     }
 }
 
-impl From<&crate::config::IntegralConfig> for ResolvedIntegralConfig {
+impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
     fn from(value: &crate::config::IntegralConfig) -> Self {
         Self {
             schwarz_threshold: value

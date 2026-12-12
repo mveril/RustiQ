@@ -1,9 +1,9 @@
 use crate::{
+    config::CalculationConfig,
     nickel::{self, ConfigurationErrorKind},
     output::{export_nickel_batch, render_nickel, Defaults, RenderError},
     parse_nickel,
     parser::configuration_report,
-    config::CalculationConfig,
     BatchError, Editable, Validated,
 };
 use miette::{miette, Diagnostic, IntoDiagnostic, Report};
@@ -39,7 +39,7 @@ use std::{
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_input::{Input, config::CalculationConfig};
+/// use rustiq_input::{config::CalculationConfig, Input};
 /// fn append(input: &mut Input, record: CalculationConfig) {
 ///     input.push(record);
 /// }

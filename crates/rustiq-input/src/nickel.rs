@@ -1,9 +1,9 @@
 //! Embedded Nickel configuration frontend.
 use crate::{
+    config::Mp2Config,
     diagnostics::{group_nickel_errors, nickel_error, NickelDiagnosticDetail},
     output::RenderError,
     parser::configuration_report,
-    config::ResolvedMp2Config,
     Editable, Input, MemoryLimit, PostScfInput, TomlSourceMap,
 };
 use serde::Deserialize;
@@ -16,7 +16,7 @@ struct PostScfConfig {
 
 #[derive(Deserialize)]
 struct PostScfMethods {
-    mp2: Option<ResolvedMp2Config>,
+    mp2: Option<Mp2Config>,
 }
 
 use nickel_lang_core::{

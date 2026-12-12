@@ -2,22 +2,22 @@
 //!
 //! String parsing via [`Input`] accepts trusted TOML or Nickel. Use the
 //! named functions when the format or source origin is known.
+pub mod config;
 mod diagnostics;
+mod input;
 mod memory_limit;
 mod nickel;
 pub mod output;
-mod input;
 mod parser;
 mod post_scf;
-pub mod config;
 mod source_map;
 use miette::{miette, IntoDiagnostic, Result};
 use std::{fs::read_to_string, path::Path};
 
 use parser::configuration_report;
 
-pub use memory_limit::MemoryLimit;
 pub use input::Input;
+pub use memory_limit::MemoryLimit;
 pub use post_scf::PostScfInput;
 
 /// Errors from operations on a nonempty calculation batch.
