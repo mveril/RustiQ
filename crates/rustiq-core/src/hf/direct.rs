@@ -1,0 +1,705 @@
+//! Experimental shell-direct J/K adapter for integral 0.4.3.
+//!
+//! The optional direct cutoff screens whole shell quartets using a
+//! density-independent Schwarz bound. It can retain AO integrals that the
+//! stored backend would discard with its individual AO-pair bounds.
+
+use integral::{
+    engine::os_eri::{surviving_pair_count, ShellRef},
+    math::{am::cart_index, norm::cart_unit_factor},
+    DirectBuffers, DirectContractor, DirectWorkspace, ShellKind,
+};
+use nalgebra::DMatrix;
+use thiserror::Error;
+
+use super::{numerical_error::NumericalError, spin::SpinMatrices};
+use crate::{
+    basis::gaussian::basis::Basis,
+    cancellation::{CancellationToken, Cancelled},
+    config::validated::PositiveFiniteF64,
+};
+
+/// Maximum angular momentum supported by the pinned integral release.
+const MAX_L: u8 = 6;
+
+#[derive(Debug, Error)]
+pub(crate) enum DirectSetupError {
+    #[error(transparent)]
+    Cancelled(#[from] Cancelled),
+    #[error("experimental direct HF requires one Gaussian contraction per resolved shell (shell {shell})")]
+    UnsupportedShell { shell: usize },
+    #[error(
+        "experimental direct HF supports angular momenta up to {MAX_L} (shell {shell} has l={l})"
+    )]
+    UnsupportedAngularMomentum { shell: usize, l: u8 },
+    #[error("experimental direct HF cannot represent the primitive data in shell {shell}")]
+    InvalidPrimitives { shell: usize },
+    #[error(
+        "experimental direct HF cannot evaluate shell pair ({first}, {second}) because integral's fixed primitive-pair cutoff would discard nonzero primitive pairs"
+    )]
+    UnsupportedPrimitiveScreening { first: usize, second: usize },
+}
+
+/// The upstream AO corresponding to a RustiQ AO and its multiplicative scale.
+#[derive(Clone, Copy)]
+struct Ao {
+    index: usize,
+    scale: f64,
+}
+
+struct ShellScreening {
+    unit_weights: Vec<f64>,
+    engine_cutoff: f64,
+}
+
+impl ShellScreening {
+    fn new(shell_count: usize, aos: &[Ao], cutoff: Option<PositiveFiniteF64>) -> Self {
+        let engine_cutoff = cutoff.map_or(0.0, |cutoff| {
+            let max_scale = aos.iter().fold(1.0_f64, |max, ao| max.max(ao.scale.abs()));
+            let cutoff = cutoff.into_inner();
+            if max_scale <= 1.0 {
+                return cutoff;
+            }
+            // An AO ERI gains one scale per index. Convert the requested
+            // cutoff with the largest possible quartet scale, rounding the
+            // scale up and the engine cutoff down to favor retention.
+            let pair_scale = (max_scale * max_scale).next_up();
+            let quartet_scale = (pair_scale * pair_scale).next_up();
+            (cutoff / quartet_scale).next_down().max(0.0)
+        });
+        Self {
+            unit_weights: vec![1.0; shell_count * shell_count],
+            engine_cutoff,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Channel {
+    density: Vec<f64>,
+    coulomb: Vec<f64>,
+    exchange: Vec<f64>,
+}
+
+impl Channel {
+    fn prepare(&mut self, density: &DMatrix<f64>, aos: &[Ao]) -> Result<(), NumericalError> {
+        let n = aos.len();
+        self.density.resize(n * n, 0.0);
+        self.coulomb.resize(n * n, 0.0);
+        self.exchange.resize(n * n, 0.0);
+        self.coulomb.fill(0.0);
+        self.exchange.fill(0.0);
+
+        // If a RustiQ AO is s times an engine AO, the density sent to the
+        // engine has a factor s on each index. The same factors transform J/K back.
+        for (i, row) in aos.iter().enumerate() {
+            for (j, col) in aos.iter().enumerate() {
+                let value = density[(i, j)] * row.scale * col.scale;
+                if !value.is_finite() {
+                    return Err(NumericalError::NonFiniteValues {
+                        values: "direct HF density",
+                    });
+                }
+                self.density[row.index * n + col.index] = value;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Owns the prepared shell pairs and one reusable worker workspace. The
+/// prototype uses one worker and retains no AO ERI tensor.
+pub(crate) struct DirectFockBuilder {
+    plan: DirectContractor,
+    workspace: DirectWorkspace,
+    aos: Vec<Ao>,
+    screening: ShellScreening,
+    channels: [Channel; 2],
+}
+
+impl DirectFockBuilder {
+    /// `shell_cutoff` bounds individual AO ERIs omitted by the shell screen
+    /// up to numerical precision. Fock and energy errors also depend on
+    /// the density and the accumulation of omitted terms.
+    pub(crate) fn new(
+        basis: &Basis,
+        shell_cutoff: Option<PositiveFiniteF64>,
+        token: CancellationToken<'_>,
+    ) -> Result<Self, DirectSetupError> {
+        token.check()?;
+        let mut shells = Vec::with_capacity(basis.shells.len());
+        let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
+        let mut aos = Vec::with_capacity(basis.nbasis());
+        for (shell, source) in basis.shells.iter().enumerate() {
+            token.check()?;
+            // Basis::try_load splits general and combined sp shells into
+            // separate contractions. A portable AO snapshot has no such shells.
+            let [contraction] = source.contr.as_slice() else {
+                return Err(DirectSetupError::UnsupportedShell { shell });
+            };
+            if contraction.l > MAX_L {
+                return Err(DirectSetupError::UnsupportedAngularMomentum {
+                    shell,
+                    l: contraction.l,
+                });
+            }
+
+            // RustiQ stores coefficients of normalized primitives, including
+            // the overall contraction normalization. integral applies its own
+            // primitive norms and uses the supplied contraction coefficients as-is.
+            // RustiQ treats pure s/p as Cartesian and enumerates its p AOs z,y,x.
+            let spherical = contraction.pure && contraction.l >= 2;
+            let l = usize::from(contraction.l);
+            let kind = if spherical {
+                ShellKind::Spherical
+            } else {
+                ShellKind::Cartesian
+            };
+            let converted = integral::Shell::with_kind(
+                l,
+                source.origin.into(),
+                source.alpha.as_slice().to_vec(),
+                contraction.coeff.as_slice().to_vec(),
+                kind,
+            )
+            .map_err(|_| DirectSetupError::InvalidPrimitives { shell })?;
+
+            let mut effective_coeffs = Vec::with_capacity(converted.n_prim());
+            for p in 0..converted.n_prim() {
+                let effective = converted.primitive_coeff(p);
+                if !effective.is_finite()
+                    || (effective == 0.0 && converted.coefficients()[p] != 0.0)
+                {
+                    return Err(DirectSetupError::InvalidPrimitives { shell });
+                }
+                effective_coeffs.push(effective);
+            }
+            let start = aos.len();
+            for local in 0..converted.n_func() {
+                let (index, scale) = if spherical {
+                    // Both use m=-l,...,+l, with sine for negative m, cosine
+                    // for positive m, no Condon–Shortley phase and unit norms.
+                    (local, 1.0)
+                } else {
+                    let powers = basis.angular_momenta[start + local].map(usize::from);
+                    let [x, y, z] = powers.into();
+                    // integral uses the x^l primitive norm for all Cartesian
+                    // components, while RustiQ normalizes each component.
+                    (cart_index([x, y, z]), cart_unit_factor(x, y, z))
+                };
+                aos.push(Ao {
+                    index: start + index,
+                    scale,
+                });
+            }
+            shells.push(converted);
+            effective_coefficients.push(effective_coeffs);
+        }
+
+        Self::check_primitive_screening(&shells, &effective_coefficients, token)?;
+        let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff);
+        let plan = DirectContractor::new(&integral::Basis::new(shells));
+        token.check()?;
+        Ok(Self {
+            plan,
+            workspace: DirectWorkspace::new(),
+            aos,
+            screening,
+            channels: std::array::from_fn(|_| Channel::default()),
+        })
+    }
+
+    fn check_primitive_screening(
+        shells: &[integral::Shell],
+        effective_coefficients: &[Vec<f64>],
+        token: CancellationToken<'_>,
+    ) -> Result<(), DirectSetupError> {
+        let primitives = shells
+            .iter()
+            .zip(effective_coefficients)
+            .map(|(shell, coeffs)| {
+                let shell_ref = ShellRef {
+                    center: shell.center(),
+                    l: shell.l(),
+                    exps: shell.exponents(),
+                    coeffs,
+                };
+                let active = coeffs.iter().filter(|&&c| c != 0.0).count();
+                (shell_ref, active)
+            })
+            .collect::<Vec<_>>();
+
+        // integral 0.4.3 always applies its 1e-32 OS/HGP prefactor cutoff,
+        // even at zero shell threshold. Diffuse primitives can have tiny
+        // prefactors and substantial ERIs after the angular recurrences.
+        // Rys quartets can still retain those primitives while OS/HGP drops
+        // them, and a zero Schwarz bound can suppress later quartets.
+        for (first, &(shell, active)) in primitives.iter().enumerate() {
+            for (second, &(partner, partner_active)) in primitives[..=first].iter().enumerate() {
+                token.check()?;
+                if surviving_pair_count(shell, partner) != active * partner_active {
+                    return Err(DirectSetupError::UnsupportedPrimitiveScreening { first, second });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn restricted(
+        &mut self,
+        core: &DMatrix<f64>,
+        density: &DMatrix<f64>,
+        token: CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        Self::contract(
+            &self.plan,
+            &mut self.workspace,
+            &self.aos,
+            &self.screening,
+            std::array::from_mut(&mut self.channels[0]),
+            [density],
+            token,
+        )?;
+        let [channel, _] = &self.channels;
+        self.fock(core, |i| channel.coulomb[i] - 0.5 * channel.exchange[i])
+    }
+
+    pub(crate) fn spin_resolved(
+        &mut self,
+        core: &DMatrix<f64>,
+        density: &SpinMatrices,
+        token: CancellationToken<'_>,
+    ) -> Result<SpinMatrices, NumericalError> {
+        Self::contract(
+            &self.plan,
+            &mut self.workspace,
+            &self.aos,
+            &self.screening,
+            &mut self.channels,
+            [&density.alpha, &density.beta],
+            token,
+        )?;
+        let [alpha, beta] = &self.channels;
+        // J(Pα + Pβ) = J(Pα) + J(Pβ). Both channels contract the
+        // same quartets because density-dependent screening is disabled.
+        let coulomb = |i: usize| alpha.coulomb[i] + beta.coulomb[i];
+        Ok(SpinMatrices::new(
+            self.fock(core, |i| coulomb(i) - alpha.exchange[i])?,
+            self.fock(core, |i| coulomb(i) - beta.exchange[i])?,
+        ))
+    }
+
+    fn contract<const N: usize>(
+        plan: &DirectContractor,
+        workspace: &mut DirectWorkspace,
+        aos: &[Ao],
+        screening: &ShellScreening,
+        channels: &mut [Channel; N],
+        densities: [&DMatrix<f64>; N],
+        token: CancellationToken<'_>,
+    ) -> Result<(), NumericalError> {
+        token.check()?;
+        for (channel, density) in channels.iter_mut().zip(densities) {
+            channel.prepare(density, aos)?;
+        }
+        let mut densities = [&[][..]; N];
+        let mut index = 0;
+        let mut outputs = channels.each_mut().map(|channel| {
+            densities[index] = channel.density.as_slice();
+            index += 1;
+            DirectBuffers {
+                coulomb: &mut channel.coulomb,
+                exchange: Some(&mut channel.exchange),
+            }
+        });
+        // Unit weights disable density-dependent screening. integral still
+        // skips bra shell pairs with zero Schwarz bounds at zero threshold.
+        for &bra in plan.bra_pairs() {
+            token.check()?;
+            plan.accumulate_bra_pair(
+                workspace,
+                bra,
+                &densities,
+                &[screening.unit_weights.as_slice(); N],
+                screening.engine_cutoff,
+                true,
+                &mut outputs,
+            );
+        }
+        token.check()?;
+        if channels
+            .iter()
+            .flat_map(|channel| channel.coulomb.iter().chain(&channel.exchange))
+            .any(|value| !value.is_finite())
+        {
+            return Err(NumericalError::NonFiniteValues {
+                values: "direct HF J/K matrices",
+            });
+        }
+        Ok(())
+    }
+
+    fn fock(
+        &self,
+        core: &DMatrix<f64>,
+        correction: impl Fn(usize) -> f64,
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        let n = self.aos.len();
+        let fock = DMatrix::from_fn(n, n, |i, j| {
+            let (i, j) = (i.max(j), i.min(j));
+            let (row, col) = (self.aos[i], self.aos[j]);
+            core[(i, j)] + row.scale * col.scale * correction(row.index * n + col.index)
+        });
+        if fock.iter().any(|value| !value.is_finite()) {
+            return Err(NumericalError::NonFiniteValues {
+                values: "direct HF Fock matrix",
+            });
+        }
+        Ok(fock)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use approx::assert_abs_diff_eq;
+    use nalgebra::{Point3, Rotation3};
+
+    use super::*;
+    use crate::{
+        basis::gaussian::{contraction::Contraction, shell::Shell},
+        cancellation::CancellationTokenSource,
+        eri::{electron_repulsion_ints_with_threshold, CompactEri},
+    };
+
+    const TOLERANCE: f64 = 2.0e-10;
+
+    fn shell(
+        l: u8,
+        pure: bool,
+        center: Point3<f64>,
+        exponents: Vec<f64>,
+        coeff: Vec<f64>,
+    ) -> Shell {
+        Shell::new(exponents, vec![Contraction::new(l, pure, coeff)], center)
+    }
+
+    fn density(n: usize, phase: f64) -> DMatrix<f64> {
+        DMatrix::from_fn(n, n, |i, j| {
+            let triangular = i.max(j) * (i.max(j) + 1) / 2 + i.min(j);
+            (phase + f64::from(u32::try_from(triangular).expect("small test matrix"))).sin() * 0.3
+        })
+    }
+
+    // Use all ordered AO indices from the native ERI engine. This reference
+    // shares neither quartet scatter nor density/Fock construction with direct HF.
+    fn reference_jk(eri: &CompactEri, p: &DMatrix<f64>) -> (DMatrix<f64>, DMatrix<f64>) {
+        let n = p.nrows();
+        let mut j = DMatrix::zeros(n, n);
+        let mut k = DMatrix::zeros(n, n);
+        for a in 0..n {
+            for b in 0..n {
+                for c in 0..n {
+                    for d in 0..n {
+                        j[(a, b)] += eri[(a, b, c, d)] * p[(c, d)];
+                        k[(a, b)] += eri[(a, c, b, d)] * p[(c, d)];
+                    }
+                }
+            }
+        }
+        (j, k)
+    }
+
+    fn assert_channel(
+        builder: &DirectFockBuilder,
+        channel: &Channel,
+        j: &DMatrix<f64>,
+        k: &DMatrix<f64>,
+    ) {
+        let n = builder.aos.len();
+        for (i, row) in builder.aos.iter().enumerate() {
+            for (p, col) in builder.aos.iter().enumerate() {
+                let index = row.index * n + col.index;
+                let scale = row.scale * col.scale;
+                assert_abs_diff_eq!(
+                    channel.coulomb[index] * scale,
+                    j[(i, p)],
+                    epsilon = TOLERANCE
+                );
+                assert_abs_diff_eq!(
+                    channel.exchange[index] * scale,
+                    k[(i, p)],
+                    epsilon = TOLERANCE
+                );
+            }
+        }
+    }
+
+    fn assert_jk_and_fock_against(
+        basis: &Basis,
+        shell_cutoff: Option<PositiveFiniteF64>,
+        eri: &CompactEri,
+    ) {
+        let token = CancellationToken::never();
+        let mut builder = DirectFockBuilder::new(basis, shell_cutoff, token).unwrap();
+        let n = basis.nbasis();
+        let core = density(n, 2.5);
+        let spin = SpinMatrices::new(density(n, 0.7), density(n, 1.8));
+
+        let (j_alpha, k_alpha) = reference_jk(eri, &spin.alpha);
+        let (j_beta, k_beta) = reference_jk(eri, &spin.beta);
+        let (j_total, _) = reference_jk(eri, &(&spin.alpha + &spin.beta));
+        let fock = builder.spin_resolved(&core, &spin, token).unwrap();
+        assert_channel(&builder, &builder.channels[0], &j_alpha, &k_alpha);
+        assert_channel(&builder, &builder.channels[1], &j_beta, &k_beta);
+        assert_abs_diff_eq!(fock.alpha, &core + &j_total - k_alpha, epsilon = TOLERANCE);
+        assert_abs_diff_eq!(fock.beta, &core + j_total - k_beta, epsilon = TOLERANCE);
+
+        // A new density exercises buffer reuse after spin-resolved construction.
+        let restricted = density(n, -0.5);
+        let (j, k) = reference_jk(eri, &restricted);
+        let fock = builder.restricted(&core, &restricted, token).unwrap();
+        assert_channel(&builder, &builder.channels[0], &j, &k);
+        assert_abs_diff_eq!(fock, core + j - 0.5 * k, epsilon = TOLERANCE);
+    }
+
+    fn assert_jk_and_fock(basis: &Basis) {
+        let eri = electron_repulsion_ints_with_threshold(basis, None).unwrap();
+        assert_jk_and_fock_against(basis, None, &eri);
+    }
+
+    #[test]
+    fn shell_screening_matches_native_shell_block_reference() {
+        let basis = Basis::new(vec![
+            shell(2, false, Point3::origin(), vec![0.75], vec![1.0]),
+            shell(0, false, Point3::new(4.0, 0.5, 0.5), vec![0.6], vec![1.0]),
+        ]);
+        let cutoff = PositiveFiniteF64::try_new(0.9).unwrap();
+        let n = basis.nbasis();
+        let mut eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        // Only xy, xz, and yz in this fixture acquire a factor of sqrt(3).
+        let scale = |i: usize| {
+            if basis.angular_momenta[i].iter().filter(|&&l| l == 1).count() == 2 {
+                3.0_f64.sqrt()
+            } else {
+                1.0
+            }
+        };
+        let mut shell_bounds = [[0.0_f64; 2]; 2];
+        for i in 0..n {
+            for j in 0..n {
+                let [si, sj] = [basis.shell_ids[i], basis.shell_ids[j]];
+                let bound = eri[(i, j, i, j)].sqrt() / (scale(i) * scale(j));
+                shell_bounds[si][sj] = shell_bounds[si][sj].max(bound);
+            }
+        }
+        let bound = |i: usize, j: usize| shell_bounds[basis.shell_ids[i]][basis.shell_ids[j]];
+        let engine_cutoff = cutoff.into_inner() / 9.0;
+        // The d self block survives the converted cutoff and would be
+        // discarded if the cutoff were passed to integral without conversion.
+        assert!((engine_cutoff..cutoff.into_inner()).contains(&shell_bounds[0][0].powi(2)));
+        let mut screened_nonzero = false;
+        {
+            let mut reference = eri.try_make_mut(crate::config::MemoryLimit::Auto).unwrap();
+            for i in 0..n {
+                for j in 0..n {
+                    for k in 0..n {
+                        for l in 0..n {
+                            if bound(i, j) * bound(k, l) < engine_cutoff {
+                                let value = &mut reference[(i, j, k, l)];
+                                assert!(value.abs() < cutoff.into_inner());
+                                screened_nonzero |= value.abs() > TOLERANCE;
+                                *value = 0.0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(screened_nonzero);
+        assert_jk_and_fock_against(&basis, Some(cutoff), &eri);
+    }
+
+    #[test]
+    fn cartesian_polarized_jk_matches_native() {
+        let basis = Basis::new(vec![
+            shell(0, false, Point3::origin(), vec![0.4, 1.7], vec![0.9, -0.2]),
+            shell(1, false, Point3::new(0.7, -0.2, 0.4), vec![0.6], vec![1.0]),
+            shell(2, false, Point3::new(0.1, 0.5, 0.8), vec![0.75], vec![1.0]),
+        ]);
+        assert_jk_and_fock(&basis);
+    }
+
+    #[test]
+    fn rotated_spherical_df_jk_matches_native() {
+        let rotation = Rotation3::from_euler_angles(0.37, -0.59, 0.81);
+        let basis = Basis::new(vec![
+            shell(1, true, Point3::origin(), vec![0.91], vec![1.0]),
+            shell(
+                2,
+                true,
+                rotation * Point3::new(0.0, 0.0, 0.9),
+                vec![0.3, 0.8],
+                vec![0.7, 0.4],
+            ),
+            shell(
+                3,
+                true,
+                rotation * Point3::new(0.4, 0.0, 0.2),
+                vec![0.53],
+                vec![1.0],
+            ),
+        ]);
+        assert_jk_and_fock(&basis);
+    }
+
+    #[test]
+    fn rejects_unsupported_angular_momentum_before_plan_construction() {
+        let basis = Basis::new(vec![shell(7, true, Point3::origin(), vec![0.8], vec![1.0])]);
+        assert!(matches!(
+            DirectFockBuilder::new(&basis, None, CancellationToken::never()),
+            Err(DirectSetupError::UnsupportedAngularMomentum { shell: 0, l: 7 })
+        ));
+    }
+
+    #[test]
+    fn rejects_diffuse_p_and_d_shells_in_either_order() {
+        let p = shell(1, false, Point3::origin(), vec![1e-13], vec![1.0]);
+        let d = shell(
+            2,
+            false,
+            Point3::new(0.7, -0.2, 0.4),
+            vec![1e-13],
+            vec![1.0],
+        );
+        for shells in [vec![p.clone(), d.clone()], vec![d, p]] {
+            let basis = Basis::new(shells);
+            let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+            assert!(eri[(0, 0, 0, 0)] > 1e-8);
+            assert!(matches!(
+                DirectFockBuilder::new(&basis, None, CancellationToken::never()),
+                Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn rejects_a_partially_screened_shell_pair() {
+        let basis = Basis::new(vec![
+            shell(0, false, Point3::origin(), vec![1.0, 0.1], vec![1.0, 1.0]),
+            shell(0, false, Point3::new(15.0, 0.0, 0.0), vec![1.0], vec![1.0]),
+        ]);
+        // The tight pair is cut at this separation while the diffuse pair survives.
+        assert!(matches!(
+            DirectFockBuilder::new(&basis, None, CancellationToken::never()),
+            Err(DirectSetupError::UnsupportedPrimitiveScreening {
+                first: 1,
+                second: 0
+            })
+        ));
+    }
+
+    #[test]
+    fn accepts_primitives_with_exactly_zero_coefficients() {
+        let basis = Basis::new(vec![shell(
+            2,
+            false,
+            Point3::origin(),
+            vec![0.8, 1e-13],
+            vec![1.0, 0.0],
+        )]);
+        assert_jk_and_fock(&basis);
+    }
+
+    #[test]
+    fn rejects_restricted_fock_overflow_after_adding_core() {
+        let token = CancellationToken::never();
+        let basis = Basis::new(vec![shell(
+            0,
+            false,
+            Point3::origin(),
+            vec![0.5],
+            vec![1.0],
+        )]);
+        let mut builder = DirectFockBuilder::new(&basis, None, token).unwrap();
+        let core = DMatrix::from_element(1, 1, f64::MAX);
+        let density = DMatrix::from_element(1, 1, f64::MAX / 2.0);
+        assert!(matches!(
+            builder.restricted(&core, &density, token),
+            Err(NumericalError::NonFiniteValues {
+                values: "direct HF Fock matrix"
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_spin_fock_overflow_when_combining_channels() {
+        let token = CancellationToken::never();
+        let basis = Basis::new(vec![shell(
+            0,
+            false,
+            Point3::origin(),
+            vec![0.5],
+            vec![1.0],
+        )]);
+        let mut builder = DirectFockBuilder::new(&basis, None, token).unwrap();
+        let core = DMatrix::zeros(1, 1);
+        let density = SpinMatrices::new(
+            DMatrix::from_element(1, 1, 0.75 * f64::MAX),
+            DMatrix::from_element(1, 1, 0.75 * f64::MAX),
+        );
+        assert!(matches!(
+            builder.spin_resolved(&core, &density, token),
+            Err(NumericalError::NonFiniteValues {
+                values: "direct HF Fock matrix"
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_overflow_in_beta_fock_when_alpha_is_finite() {
+        let token = CancellationToken::never();
+        let basis = Basis::new(vec![shell(
+            0,
+            false,
+            Point3::origin(),
+            vec![0.5],
+            vec![1.0],
+        )]);
+        let mut builder = DirectFockBuilder::new(&basis, None, token).unwrap();
+        let core = DMatrix::from_element(1, 1, f64::MAX);
+        let density = SpinMatrices::new(
+            DMatrix::from_element(1, 1, f64::MAX / 2.0),
+            DMatrix::zeros(1, 1),
+        );
+        // For one AO, alpha exchange cancels the entire Coulomb correction.
+        assert!(matches!(
+            builder.spin_resolved(&core, &density, token),
+            Err(NumericalError::NonFiniteValues {
+                values: "direct HF Fock matrix"
+            })
+        ));
+    }
+
+    #[test]
+    fn observes_cancellation_during_setup_and_contraction() {
+        let basis = Basis::new(vec![shell(
+            0,
+            false,
+            Point3::origin(),
+            vec![0.8],
+            vec![1.0],
+        )]);
+        let mut builder = DirectFockBuilder::new(&basis, None, CancellationToken::never()).unwrap();
+        let source = CancellationTokenSource::new();
+        source.cancel();
+        assert!(matches!(
+            DirectFockBuilder::new(&basis, None, source.token()),
+            Err(DirectSetupError::Cancelled(_))
+        ));
+        let p = DMatrix::identity(1, 1);
+        assert!(matches!(
+            builder.restricted(&p, &p, source.token()),
+            Err(NumericalError::Cancelled(_))
+        ));
+    }
+}

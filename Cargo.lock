@@ -2815,6 +2815,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "integral"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "976725752d9605794477a4c3680a0ee15708e3fd4f86a1cb2c1776434905745e"
+
+[[package]]
 name = "io-close"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4747,6 +4753,7 @@ dependencies = [
  "const_format",
  "delegate",
  "factorial",
+ "integral",
  "itertools 0.14.0",
  "mendeleev",
  "miette",

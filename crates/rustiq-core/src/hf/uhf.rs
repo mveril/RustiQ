@@ -54,7 +54,7 @@ pub struct UhfCalculation<'a> {
     pub fock: SpinMatrices,
     pub residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    fock_backend: super::fock::FockBackend<'a>,
+    fock_backend: super::fock::FockBackend,
     pub h_core: DMatrix<f64>,
     pub t_matrix: DMatrix<f64>,
     pub v_matrix: DMatrix<f64>,
@@ -351,7 +351,10 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn update_fock_matrices(&mut self) {
-        self.fock = self.build_fock_matrices(&self.density);
+        self.fock = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
     fn apply_optimal_damping(
@@ -474,7 +477,9 @@ impl<'a> UhfCalculation<'a> {
         &mut self,
         token: CancellationToken<'_>,
     ) -> Result<(), NumericalError> {
-        let next = self.build_fock_matrices_cancellable(&self.density, token)?;
+        let next = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, token)?;
         self.residual_norm =
             scf_residual_norm(&next.alpha, &self.density.alpha, &self.overlap_matrix).hypot(
                 scf_residual_norm(&next.beta, &self.density.beta, &self.overlap_matrix),
@@ -483,8 +488,14 @@ impl<'a> UhfCalculation<'a> {
         Ok(())
     }
 
-    fn build_fock_matrices(&self, density: &SpinMatrices) -> SpinMatrices {
-        self.build_fock_matrices_cancellable(density, CancellationToken::default())
+    #[cfg(test)]
+    fn build_fock_matrices(
+        backend: &mut super::fock::FockBackend,
+        core: &DMatrix<f64>,
+        density: &SpinMatrices,
+    ) -> SpinMatrices {
+        backend
+            .spin_resolved(core, density, CancellationToken::default())
             .expect("test Fock construction succeeds")
     }
 
@@ -509,14 +520,6 @@ impl<'a> UhfCalculation<'a> {
     #[must_use]
     pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
         self.fock_backend.stored_eri()
-    }
-
-    fn build_fock_matrices_cancellable(
-        &self,
-        density: &SpinMatrices,
-        token: CancellationToken<'_>,
-    ) -> Result<SpinMatrices, NumericalError> {
-        self.fock_backend.unrestricted(&self.h_core, density, token)
     }
 
     fn update_total_energy_from_current_fock(&mut self) {
@@ -587,7 +590,9 @@ impl MeanFieldModel for UhfCalculation<'_> {
     type Error = NumericalError;
 
     fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
-        self.fock = self.build_fock_matrices_cancellable(&self.density, token)?;
+        self.fock = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, token)?;
         Ok(())
     }
 
@@ -819,7 +824,8 @@ mod tests {
         assert!(matches!(first, ScfOutcome::Unconverged(_)));
         assert!(first.summary().electronic_energy <= previous_energy + 1e-12);
         assert!(!uhf.apply_diis_if_enabled());
-        let rebuilt = uhf.build_fock_matrices(&uhf.density);
+        let rebuilt =
+            UhfCalculation::build_fock_matrices(&mut uhf.fock_backend, &uhf.h_core, &uhf.density);
         assert_abs_diff_eq!(uhf.fock.alpha, rebuilt.alpha, epsilon = 1e-12);
         assert_abs_diff_eq!(uhf.fock.beta, rebuilt.beta, epsilon = 1e-12);
         assert_abs_diff_eq!(
@@ -908,7 +914,8 @@ mod tests {
             );
             assert!((density * &uhf.overlap_matrix * density - density).norm() > 0.1);
         }
-        let physical = uhf.build_fock_matrices(&uhf.density);
+        let physical =
+            UhfCalculation::build_fock_matrices(&mut uhf.fock_backend, &uhf.h_core, &uhf.density);
         assert_abs_diff_eq!(uhf.fock.alpha, physical.alpha, epsilon = 1e-12);
         assert_abs_diff_eq!(uhf.fock.beta, physical.beta, epsilon = 1e-12);
         assert_abs_diff_eq!(
@@ -1078,8 +1085,9 @@ mod tests {
             std::num::NonZeroU8::new(2).unwrap(),
         )
         .unwrap();
-        let uhf = UhfCalculation::new(&molecule, &basis, 100, 1e-8, 1e-8, OneElectron::default())
-            .unwrap();
+        let mut uhf =
+            UhfCalculation::new(&molecule, &basis, 100, 1e-8, 1e-8, OneElectron::default())
+                .unwrap();
         let n = basis.nbasis();
         // Unequal off-diagonal spin densities detect accidentally shared exchange terms.
         let alpha = DMatrix::from_fn(n, n, |i, j| if i == j { 0.4 } else { -0.03 });
@@ -1120,7 +1128,13 @@ mod tests {
                     .num_threads(threads)
                     .build()
                     .unwrap();
-                let actual = pool.install(|| uhf.build_fock_matrices(&density));
+                let actual = pool.install(|| {
+                    UhfCalculation::build_fock_matrices(
+                        &mut uhf.fock_backend,
+                        &uhf.h_core,
+                        &density,
+                    )
+                });
                 assert_abs_diff_eq!(actual.alpha, expected_alpha, epsilon = 1e-12);
                 assert_abs_diff_eq!(actual.beta, expected_beta, epsilon = 1e-12);
                 assert_symmetric(&actual.alpha);

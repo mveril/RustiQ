@@ -11,28 +11,45 @@ use crate::{
 };
 
 /// Owns the sole operator used by an SCF calculation.
-pub(crate) enum FockBackend<'a> {
+pub(crate) enum FockBackend {
     Stored(CompactEri),
-    Direct(Box<dyn DirectFock + 'a>),
+    #[cfg(feature = "experimental-integral")]
+    Direct(Box<super::direct::DirectFockBuilder>),
+    #[cfg(test)]
+    Test(TestFock),
 }
 
-impl FockBackend<'_> {
+impl FockBackend {
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "Test and future backends may not retain AO integrals"
+    )]
     pub(crate) fn stored_eri(&self) -> Option<&CompactEri> {
         match self {
             Self::Stored(eri) => Some(eri),
+            #[cfg(feature = "experimental-integral")]
             Self::Direct(_) => None,
+            #[cfg(test)]
+            Self::Test(_) => None,
         }
     }
 
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "Test and future backends may not retain AO integrals"
+    )]
     pub(crate) fn into_stored_eri(self) -> Option<CompactEri> {
         match self {
             Self::Stored(eri) => Some(eri),
+            #[cfg(feature = "experimental-integral")]
             Self::Direct(_) => None,
+            #[cfg(test)]
+            Self::Test(_) => None,
         }
     }
 
     pub(crate) fn restricted(
-        &self,
+        &mut self,
         core: &DMatrix<f64>,
         density: &DMatrix<f64>,
         token: CancellationToken<'_>,
@@ -46,15 +63,18 @@ impl FockBackend<'_> {
                     restricted(core, eri, density, token).map_err(Into::into)
                 }
             },
-            Self::Direct(builder) => {
+            #[cfg(feature = "experimental-integral")]
+            Self::Direct(builder) => builder.restricted(core, density, token),
+            #[cfg(test)]
+            Self::Test(builder) => {
                 token.check()?;
                 builder.restricted(core, density, token)
             }
         }
     }
 
-    pub(crate) fn unrestricted(
-        &self,
+    pub(crate) fn spin_resolved(
+        &mut self,
         core: &DMatrix<f64>,
         density: &SpinMatrices,
         token: CancellationToken<'_>,
@@ -62,15 +82,18 @@ impl FockBackend<'_> {
         match self {
             Self::Stored(eri) => match token.kind() {
                 CancellationKind::Never(never) => {
-                    unrestricted(core, eri, density, &never).map_err(|never| match never {})
+                    spin_resolved(core, eri, density, &never).map_err(|never| match never {})
                 }
                 CancellationKind::Cancellable(token) => {
-                    unrestricted(core, eri, density, token).map_err(Into::into)
+                    spin_resolved(core, eri, density, token).map_err(Into::into)
                 }
             },
-            Self::Direct(builder) => {
+            #[cfg(feature = "experimental-integral")]
+            Self::Direct(builder) => builder.spin_resolved(core, density, token),
+            #[cfg(test)]
+            Self::Test(builder) => {
                 token.check()?;
-                builder.unrestricted(core, density, token)
+                builder.spin_resolved(core, density, token)
             }
         }
     }
@@ -126,7 +149,7 @@ pub(crate) fn restricted<T: crate::cancellation::CancellationCheck>(
     Ok(fock_matrix)
 }
 
-pub(crate) fn unrestricted<T: crate::cancellation::CancellationCheck>(
+pub(crate) fn spin_resolved<T: crate::cancellation::CancellationCheck>(
     h_core: &DMatrix<f64>,
     eri: &CompactEri,
     density: &SpinMatrices,
@@ -174,20 +197,58 @@ pub(crate) fn unrestricted<T: crate::cancellation::CancellationCheck>(
     Ok(fock)
 }
 
-/// Iteration workspace for a Fock builder that does not retain AO integrals.
-pub(crate) trait DirectFock: Send + Sync {
+/// Concrete substitutes for exercising the SCF lifecycle without stored integrals.
+#[cfg(test)]
+pub(crate) enum TestFock {
+    CoreOnly,
+    FailOnSecond {
+        calls: usize,
+        cancellation: Option<std::sync::Arc<crate::cancellation::CancellationTokenSource>>,
+    },
+}
+
+#[cfg(test)]
+impl TestFock {
+    fn check(&mut self, token: CancellationToken<'_>) -> Result<(), NumericalError> {
+        token.check()?;
+        if let Self::FailOnSecond {
+            calls,
+            cancellation,
+        } = self
+        {
+            *calls += 1;
+            if *calls == 2 {
+                if let Some(source) = cancellation {
+                    source.cancel();
+                    token.check()?;
+                }
+                return Err(NumericalError::NonFiniteScalar {
+                    value: "test Fock failure",
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn restricted(
-        &self,
+        &mut self,
         core: &DMatrix<f64>,
-        density: &DMatrix<f64>,
-        token: crate::cancellation::CancellationToken<'_>,
-    ) -> Result<DMatrix<f64>, super::numerical_error::NumericalError>;
-    fn unrestricted(
-        &self,
+        _: &DMatrix<f64>,
+        token: CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        self.check(token)?;
+        Ok(core.clone())
+    }
+
+    fn spin_resolved(
+        &mut self,
         core: &DMatrix<f64>,
-        density: &SpinMatrices,
-        token: crate::cancellation::CancellationToken<'_>,
-    ) -> Result<SpinMatrices, super::numerical_error::NumericalError>;
+        _: &SpinMatrices,
+        token: CancellationToken<'_>,
+    ) -> Result<SpinMatrices, NumericalError> {
+        self.check(token)?;
+        Ok(SpinMatrices::duplicate(core.clone()))
+    }
 }
 
 #[cfg(test)]
@@ -204,32 +265,6 @@ mod tests {
         test_utils,
     };
 
-    // A one-electron Hamiltonian exercises the full iteration lifecycle
-    // without allocating any two-electron integral storage.
-    struct CoreOnly;
-
-    impl DirectFock for CoreOnly {
-        fn restricted(
-            &self,
-            core: &DMatrix<f64>,
-            _: &DMatrix<f64>,
-            token: CancellationToken<'_>,
-        ) -> Result<DMatrix<f64>, NumericalError> {
-            token.check()?;
-            Ok(core.clone())
-        }
-
-        fn unrestricted(
-            &self,
-            core: &DMatrix<f64>,
-            _: &SpinMatrices,
-            token: CancellationToken<'_>,
-        ) -> Result<SpinMatrices, NumericalError> {
-            token.check()?;
-            Ok(SpinMatrices::duplicate(core.clone()))
-        }
-    }
-
     #[test]
     fn both_references_converge_without_stored_integrals() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -237,7 +272,7 @@ mod tests {
         let molecule =
             Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
         let prepare =
-            || prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(CoreOnly)).unwrap();
+            || prepare_direct_scf_setup(&molecule, &basis, 1, TestFock::CoreOnly).unwrap();
         let controls = ScfControls {
             max_iterations: 30,
             convergence_threshold: 1e-8,
@@ -310,50 +345,6 @@ mod tests {
         ));
     }
 
-    struct FailOnSecond<'a> {
-        calls: std::sync::atomic::AtomicUsize,
-        cancellation: Option<&'a CancellationTokenSource>,
-    }
-
-    impl FailOnSecond<'_> {
-        fn check(&self, token: CancellationToken<'_>) -> Result<(), NumericalError> {
-            use std::sync::atomic::Ordering;
-            token.check()?;
-            if self.calls.fetch_add(1, Ordering::Relaxed) == 1 {
-                if let Some(source) = self.cancellation {
-                    source.cancel();
-                    token.check()?;
-                }
-                return Err(NumericalError::NonFiniteScalar {
-                    value: "test Fock failure",
-                });
-            }
-            Ok(())
-        }
-    }
-
-    impl DirectFock for FailOnSecond<'_> {
-        fn restricted(
-            &self,
-            core: &DMatrix<f64>,
-            _: &DMatrix<f64>,
-            token: CancellationToken<'_>,
-        ) -> Result<DMatrix<f64>, NumericalError> {
-            self.check(token)?;
-            Ok(core.clone())
-        }
-
-        fn unrestricted(
-            &self,
-            core: &DMatrix<f64>,
-            _: &SpinMatrices,
-            token: CancellationToken<'_>,
-        ) -> Result<SpinMatrices, NumericalError> {
-            self.check(token)?;
-            Ok(SpinMatrices::duplicate(core.clone()))
-        }
-    }
-
     #[test]
     fn both_references_propagate_direct_fock_failures_during_iteration() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -366,13 +357,12 @@ mod tests {
         };
         for cancel in [false, true] {
             for unrestricted in [false, true] {
-                let source = CancellationTokenSource::new();
-                let backend = FailOnSecond {
-                    calls: std::sync::atomic::AtomicUsize::new(0),
-                    cancellation: cancel.then_some(&source),
+                let source = std::sync::Arc::new(CancellationTokenSource::new());
+                let backend = TestFock::FailOnSecond {
+                    calls: 0,
+                    cancellation: cancel.then(|| source.clone()),
                 };
-                let prepared =
-                    prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(backend)).unwrap();
+                let prepared = prepare_direct_scf_setup(&molecule, &basis, 1, backend).unwrap();
                 let error = if unrestricted {
                     let mut scf = UhfCalculation::new_with_prepared(
                         controls,

@@ -1,0 +1,53 @@
+# Direct HF #318: investigation checkpoint
+
+## Resume
+
+Status: investigation only; no production implementation or tests. Next: obtain and inspect the upstream integral source and complete the scientific investigation before finalizing the adapter contract. Then implement the mutable concrete backend and validate independent J/K before integration. The working tree contained an existing untracked `samples/chorismic_acid/`; preserve it. HEAD is fdc75bf (PR #321). Remote freshness could not be verified: DNS resolution failed for git ls-remote.
+
+## Verified repository facts
+
+- `hf/fock.rs` uses `Direct(Box<dyn DirectFock>)`; production setup currently constructs only stored ERIs. The stored restricted density uses half exchange and the spin-resolved path shares Coulomb work.
+- The SCF driver already invokes models mutably; RHF/UHF helpers need mutable backend access with disjoint field borrows. Preserve stored contraction order and its non-cancellable fast path.
+- Supplied ERIs are validated and retained; the computed stored path checks its allocation budget before cache lookup. HF solutions already allow absent AO ERIs; MP2 reports `MissingAoEri`. Persistence needs explicit engine/strategy provenance and conservative reuse isolation.
+- #312 requires both distinct original #302 and #303 geometries to converge within 32 GB, with independently reproduced references and cold release timing, preferably 14 threads and at most 30 minutes per case on comparable hardware.
+
+## Proposed design (not yet verified)
+
+Use a private `FockBackend` enum with `Stored(CompactEri)`, a feature-gated concrete `Direct(DirectFockBuilder)` and concrete test-only substitutes. Expose mutable restricted and spin-resolved operations internally; retain native one-electron integrals. Avoid public backend generics and upstream types. Prioritize supplied ERIs, then compatible stored ERIs when viable, then direct only on a budget failure and when supported. Explicit requests must never silently change backend. Preserve cancellation and event semantics.
+
+Scientific invariants: restricted F = H + J(P) - K(P)/2; spin-resolved F_sigma = H + J(P_alpha + P_beta) - K(P_sigma). Check AO order, normalization, phases, screening and symmetry independently. Do not retain a full ERI tensor.
+
+Memory plan: checked sum of common SCF allocations, upstream basis and shell-pair preparation, reusable layout conversion buffers, worker count times per-worker scratch and accumulators, and output matrices. Exact formulas depend on verified upstream allocation behavior; bound workers and reject unsupported budgets rather than assuming estimates are sufficient.
+
+## Pending work and checkpoints
+
+1. Inspect upstream actual source, versions, licensing, MSRV, platform and direct J/K, density layout, spherical conventions, preparation, screening, cancellation and threading. Determine feasible memory formulas and adapter signatures. Upstream capabilities remain unverified.
+2. Implement private static dispatch and mutable workspaces; run targeted SCF tests.
+3. Implement numerical adapter; validate independent J/K on Cartesian, spherical, higher-angular-momentum and rotated cases before SCF tests.
+4. Integrate budget, selection, cancellation, events, typed errors, persistence, provenance, CLI and embedding. Assign disjoint files to workers only after adapter contract stabilizes.
+5. Independently review science and regression coverage. Run formatting, clippy, workspace tests, feature/native builds and documentation checks; update manual and rustdoc.
+6. Reproduce both exact release-gate cases sequentially, recording inputs, references, hardware, commit, version, threads, RSS, iterations and cold timings. No measurements have been made.
+
+No book edit is needed for this investigation checkpoint; implementation must update relevant manual chapters and follow docs/AGENTS.md. No tests have been run. No commits have been made.
+
+## Follow-up checkpoint
+
+The published `integral` 0.4.3 documentation identifies `DirectContractor::new(&Basis)`, `bra_pairs()`, `density_shell_bounds(&[&[f64]])`, and `accumulate_bra_pair(&self, &mut DirectWorkspace, bra, densities, density_bounds, threshold, want_exchange, outputs)`. Its plan owns shell metadata, effective coefficients, transforms, primitive pairs and Schwarz bounds. The contraction uses density-weighted screening; this must not silently replace the existing Schwarz semantics. Source: https://docs.rs/integral/0.4.3/integral/struct.DirectContractor.html . The published README describes caller-owned per-worker workspaces and row-major densities: https://github.com/nmrtist/integral . These API facts are documented upstream, not yet validated against executable source or RustiQ conventions.
+
+The checkout has no `integral` dependency or experimental-integral feature, and no upstream crate was found in the local Cargo cache. `cargo search integral --limit 1` failed because crates.io DNS resolution is unavailable. Thus adding and compiling the dependency and validating the numerical contract remains blocked in this environment. No code or tests were changed in this follow-up. Next: restore Cargo registry access or provide the exact crate and its dependencies locally; inspect its source, then execute the checkpoints above. Do not equate this networking obstacle with evidence that the upstream engine is unsuitable.
+
+Correction: the scientific investigator located cached `integral-0.4.3` source at `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/integral-0.4.3`; the earlier cache search was incorrect. Registry access still failed, and dependency resolution has not been tested offline. The source declares Rust 1.82 and MIT OR Apache-2.0. It supports angular momentum through l=6, Cartesian and real spherical shells, row-major matrices, and unscaled J/K. Caller controls scheduling and can check cancellation between bra pairs, but plan construction is synchronous. Plan and worker scratch have no public byte cap. It applies both Schwarz and density-weighted screening; at threshold zero the fixed 1e-32 primitive-pair cutoff remains. Compare shell normalization, AO order and spherical phases with RustiQ before use. UHF two-density contraction calculates separate J matrices; screening those separately differs from screening total density. Independent test execution and bounded workspace estimates are outstanding. Scientific source locations: `integral-0.4.3/src/direct.rs`, `src/shell.rs`, `src/math/solid_harmonics.rs`, `src/engine/os_eri.rs`, `tests/direct_contractor.rs`.
+
+## Architecture checkpoint
+
+Offline dependency resolution is available: a clean temporary Cargo project using `integral = "=0.4.3"` passed `cargo check --offline`. The earlier network concern does not block cached development.
+
+Phase B partial implementation: `hf/fock.rs`, `hf/scf.rs`, `hf/uhf.rs`, `hf/scf_setup.rs` now use mutable Fock calls and a concrete test enum, with spin-resolved naming and stored contraction retained. No production direct variant exists yet. Worker reports 84 HF tests, core library/test clippy, formatting and diff checks passed; coordinator independently ran the three pre-change Fock tests. Changes are uncommitted. No manual edit is needed for this internal-only checkpoint. Next: review the patch, complete the source convention investigation, implement and validate the actual direct adapter.
+
+## Experimental adapter checkpoint
+
+An internal feature-gated `integral` 0.4.3 adapter and concrete mutable backend are implemented. Independent J/K comparisons pass for polarized Cartesian and rotated spherical d/f fixtures. Automatic selection is deliberately disabled: it changed AO-pair Schwarz semantics, has no validated memory bound, and lacks provenance isolation. Stored calculations remain the only normal production path. No PR exists yet.
+
+Independent review found upstream's primitive cutoff can produce shell-order-dependent errors for diffuse p/d shells with exponent 1e-13. The adapter now rejects primitive pairs that upstream would discard and checks final Fock matrices for nonfinite values. This is a conservative limitation, not full support. Other unresolved work: reproduce exact AO-pair screening or explicitly define validated direct screening policy, bound and measure plan/workspace memory, implement strategy selection and provenance/persistence, benchmark parallel performance and both release cases, document and test all supported features. The adapter uses serial work and zero upstream screening, so gate performance is not demonstrated and likely needs profiling.
+
+Verification: worker reported 428 core tests passed, 3 ignored with feature enabled; independent reviewer reproduced defects and verified J/K factors and AO mapping on tested cases. Coordinator ran 4 adapter tests successfully and formatted workspace. A boxed concrete builder addresses Clippy's large enum warning without dynamic dispatch. Full workspace CI and release benchmarks remain unrun. Book unchanged because direct selection is disabled.

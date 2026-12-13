@@ -8,6 +8,9 @@ use thiserror::Error;
 pub enum NumericalError {
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
+    #[cfg(feature = "experimental-integral")]
+    #[error("experimental direct HF setup failed: {reason}")]
+    DirectSetup { reason: String },
     #[error(transparent)]
     NuclearRepulsion(#[from] crate::molecules::NuclearRepulsionError),
     #[error("{matrix} matrix is not positive definite")]
