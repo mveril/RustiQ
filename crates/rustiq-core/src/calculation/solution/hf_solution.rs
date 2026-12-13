@@ -80,9 +80,9 @@ impl<R: HfReference, State> HfSolution<R, State> {
         self.0.method_descriptor().method()
     }
 
-    /// Actual backend used for HF, if recorded. This is independent of retained AO ERIs.
+    /// Actual backend used for HF, independent of retained AO ERIs.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
         self.0.method_descriptor().integral_backend()
     }
 
@@ -114,7 +114,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
     }
 
     pub(crate) fn new(
-        (method, backend): (R::Method, Option<crate::config::IntegralBackend>),
+        (method, backend): (R::Method, crate::config::ResolvedIntegralStrategy),
         persistence_identity: Option<crate::persistence::Sha256Digest>,
         scf: ScfResult,
         coefficients: MoCoefficients<R>,

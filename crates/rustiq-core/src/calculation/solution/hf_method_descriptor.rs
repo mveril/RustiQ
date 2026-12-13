@@ -10,7 +10,7 @@ use crate::{
 #[derive(Debug)]
 pub struct HfMethodDescriptor<R: HfReference>(
     pub(super) R::Method,
-    pub(super) Option<crate::config::IntegralBackend>,
+    pub(super) crate::config::ResolvedIntegralStrategy,
 );
 
 impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {
@@ -28,9 +28,9 @@ impl<R: HfReference> HfMethodDescriptor<R> {
         self.0
     }
 
-    /// Actual integral backend, or `None` for a legacy artifact without provenance.
+    /// Actual integral backend used for HF.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
         self.1
     }
 }

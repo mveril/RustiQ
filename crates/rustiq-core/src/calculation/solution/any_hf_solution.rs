@@ -69,9 +69,9 @@ impl<State> AnyHfSolution<State> {
         }
     }
 
-    /// Actual integral backend, or `None` when legacy provenance is unavailable.
+    /// Actual integral backend used for HF.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
         match self {
             Self::Restricted(hf) => hf.integral_backend(),
             Self::Unrestricted(hf) => hf.integral_backend(),

@@ -429,8 +429,8 @@ without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
 Missing integrals produce `Mp2Error::MissingAoEri` without rebuilding the tensor.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
-artifacts report unknown backend provenance. Backend provenance is independent
-of whether the bundle contains AO ERIs.
+artifacts report the stored backend because V1 predates direct HF. Backend
+provenance is independent of whether the bundle contains AO ERIs.
 
 In Rust, `HfSolution::ao_eri()`, `AnyHfSolution::ao_eri()`, and
 `HfOutcome::ao_eri()` return `Option<&CompactEri>`. Before passing the tensor

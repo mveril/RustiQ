@@ -913,8 +913,10 @@ The representation `rustiq-converged-hf-orbitals-v2` uses the same path,
 orbital payloads, identity, and validation rules as V1. Its JSON `version` is
 `2` and it adds the required `integral_backend` field, either `stored` or
 `direct`, recording the backend actually used during HF. The representation
-and JSON version must agree. V1 records have no backend field and restore with
-unknown backend provenance. Re-saving such a solution preserves V1; the
-presence or absence of a separately saved AO ERI does not infer its backend.
+and JSON version must agree. V1 records have no backend field because they
+predate direct HF; they restore with the stored backend regardless of whether a
+separate AO ERI artifact is present. Creating an artifact from a restored
+solution writes V2 with explicit stored provenance. Forwarding an existing V1
+artifact without recreating it preserves its representation.
 New solutions record the actual backend even when automatic selection chose it.
 Older readers that only understand V1 cannot use the V2 representation.

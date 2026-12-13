@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::{artifact::private, Artifact, RustiQData, HF_ARTIFACT};
 use crate::{
     calculation::{AnyHfSolution, PreparedCalculation},
-    config::{IntegralBackend, ResolvedHfMethod},
+    config::{ResolvedHfMethod, ResolvedIntegralStrategy},
     persistence::{ArtifactError, Sha256Digest},
 };
 
@@ -105,16 +105,16 @@ enum PersistedIntegralBackend {
     Direct,
 }
 
-impl From<IntegralBackend> for PersistedIntegralBackend {
-    fn from(backend: IntegralBackend) -> Self {
+impl From<ResolvedIntegralStrategy> for PersistedIntegralBackend {
+    fn from(backend: ResolvedIntegralStrategy) -> Self {
         match backend {
-            IntegralBackend::Stored => Self::Stored,
-            IntegralBackend::Direct => Self::Direct,
+            ResolvedIntegralStrategy::Stored => Self::Stored,
+            ResolvedIntegralStrategy::Direct => Self::Direct,
         }
     }
 }
 
-impl From<PersistedIntegralBackend> for IntegralBackend {
+impl From<PersistedIntegralBackend> for ResolvedIntegralStrategy {
     fn from(backend: PersistedIntegralBackend) -> Self {
         match backend {
             PersistedIntegralBackend::Stored => Self::Stored,
@@ -162,12 +162,8 @@ impl ConvergedHf {
             }),
         };
         Ok(Self(Arc::new(HfRecord {
-            version: if solution.integral_backend().is_some() {
-                2
-            } else {
-                1
-            },
-            integral_backend: solution.integral_backend().map(Into::into),
+            version: 2,
+            integral_backend: Some(solution.integral_backend().into()),
             identity: solution
                 .summary()
                 .persistence_identity
@@ -196,10 +192,10 @@ impl ConvergedHf {
     pub fn version(&self) -> u32 {
         self.0.version
     }
-    /// Actual HF backend, absent for V1 artifacts which did not record it.
+    /// Actual HF backend. V1 artifacts predate direct HF and used stored integrals.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<IntegralBackend> {
-        self.0.integral_backend.map(Into::into)
+    pub fn integral_backend(&self) -> ResolvedIntegralStrategy {
+        self.0.integral_backend()
     }
     #[must_use]
     pub fn linear_dependency_threshold(&self) -> f64 {
@@ -586,6 +582,12 @@ struct StoredChannel {
 type StoredHfRecord = HfRecord<HfOrbitals<StoredChannel>>;
 
 impl<O> HfRecord<O> {
+    // Validated V1 records omit the field; V2 records must provide it.
+    fn integral_backend(&self) -> ResolvedIntegralStrategy {
+        self.integral_backend
+            .map_or(ResolvedIntegralStrategy::Stored, Into::into)
+    }
+
     fn with_orbitals<P>(&self, orbitals: P) -> HfRecord<P> {
         HfRecord {
             version: self.version,

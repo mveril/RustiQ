@@ -500,7 +500,7 @@ impl<'a> UhfCalculation<'a> {
     }
 
     /// Reports the actual integral backend independently of retained data.
-    pub(crate) fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
+    pub(crate) fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
         self.fock_backend.integral_backend()
     }
 

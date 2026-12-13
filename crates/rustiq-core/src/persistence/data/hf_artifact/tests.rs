@@ -57,31 +57,52 @@ fn from_json(json: serde_json::Value) -> ConvergedHf {
 }
 
 #[test]
-fn legacy_v1_retains_unknown_backend_even_with_integrals() {
-    use crate::config::IntegralBackend;
-    let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
-    assert_eq!(solution.integral_backend(), Some(IntegralBackend::Stored));
-    let mut legacy = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
-    legacy["version"] = serde_json::json!(1);
-    legacy.as_object_mut().unwrap().remove("integral_backend");
-    data.set::<ConvergedHfArtifact>(&from_json(legacy)).unwrap();
-    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
-        .unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("v1.rustiq");
-    data.write(&path).unwrap();
-    let data = RustiQData::open(path).unwrap();
-    assert_eq!(
-        data.get::<ConvergedHfArtifact>()
-            .unwrap()
-            .unwrap()
-            .integral_backend(),
-        None
-    );
-    let restored = data.restore::<AnyHfSolution>().unwrap();
-    assert_eq!(restored.integral_backend(), None);
-    assert!(restored.ao_eri().is_some());
-    assert_eq!(ConvergedHf::from_solution(&restored).unwrap().version(), 1);
+fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
+    use crate::config::ResolvedIntegralStrategy;
+
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        for retain_eri in [false, true] {
+            let (_, solution, mut data) = fixture(method, false);
+            assert_eq!(solution.integral_backend(), ResolvedIntegralStrategy::Stored);
+            let mut legacy = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
+            legacy["version"] = serde_json::json!(1);
+            legacy.as_object_mut().unwrap().remove("integral_backend");
+            data.set::<ConvergedHfArtifact>(&from_json(legacy)).unwrap();
+            if retain_eri {
+                data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+                    .unwrap();
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("v1.rustiq");
+            data.write(&path).unwrap();
+            let data = RustiQData::open(path).unwrap();
+            let artifact = data.get::<ConvergedHfArtifact>().unwrap().unwrap();
+            assert_eq!(artifact.version(), 1);
+            assert_eq!(artifact.integral_backend(), ResolvedIntegralStrategy::Stored);
+            let restored = data.restore::<AnyHfSolution>().unwrap();
+            assert_eq!(restored.integral_backend(), ResolvedIntegralStrategy::Stored);
+            assert_eq!(restored.ao_eri().is_some(), retain_eri);
+            let upgraded = ConvergedHf::from_solution(&restored).unwrap();
+            assert_eq!(upgraded.version(), 2);
+            assert_eq!(upgraded.integral_backend(), ResolvedIntegralStrategy::Stored);
+        }
+    }
+}
+
+#[test]
+fn rejects_backend_fields_inconsistent_with_artifact_version() {
+    let (_, _, mut data) = fixture(HfMethod::Rhf, false);
+    let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
+    let mut missing = valid.clone();
+    missing.as_object_mut().unwrap().remove("integral_backend");
+    assert!(data
+        .set::<ConvergedHfArtifact>(&from_json(missing))
+        .is_err());
+    let mut unexpected = valid;
+    unexpected["version"] = serde_json::json!(1);
+    assert!(data
+        .set::<ConvergedHfArtifact>(&from_json(unexpected))
+        .is_err());
 }
 
 #[cfg(feature = "experimental-integral")]
@@ -89,7 +110,7 @@ fn legacy_v1_retains_unknown_backend_even_with_integrals() {
 fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
     use crate::{
         calculation::CalculationError,
-        config::{IntegralBackend, IntegralConfig, IntegralStrategy, Mp2Config},
+        config::{IntegralConfig, IntegralStrategy, Mp2Config, ResolvedIntegralStrategy},
         mp2::Mp2Error,
     };
     let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
@@ -113,7 +134,7 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
             .prepare()
             .unwrap();
         let hf = prepared.run_hf().unwrap().into_converged().unwrap();
-        assert_eq!(hf.integral_backend(), Some(IntegralBackend::Direct));
+        assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Direct);
         assert!(hf.ao_eri().is_none());
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&hf).unwrap())
@@ -128,10 +149,10 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
                 .unwrap()
                 .unwrap()
                 .integral_backend(),
-            Some(IntegralBackend::Direct)
+            ResolvedIntegralStrategy::Direct
         );
         let restored = data.restore::<AnyHfSolution>().unwrap();
-        assert_eq!(restored.integral_backend(), Some(IntegralBackend::Direct));
+        assert_eq!(restored.integral_backend(), ResolvedIntegralStrategy::Direct);
         assert!(restored.ao_eri().is_none());
         let error = match &restored {
             AnyHfSolution::Restricted(hf) => hf.mp2(Mp2Config::default()),
@@ -152,7 +173,7 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
                 .as_converged()
                 .unwrap()
                 .integral_backend(),
-            Some(IntegralBackend::Direct)
+            ResolvedIntegralStrategy::Direct
         );
         let forwarded = dir.path().join("forwarded.rustiq");
         data.write(&forwarded).unwrap();
@@ -162,7 +183,7 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
                 .restore::<AnyHfSolution>()
                 .unwrap()
                 .integral_backend(),
-            Some(IntegralBackend::Direct)
+            ResolvedIntegralStrategy::Direct
         );
     }
 }
@@ -762,7 +783,7 @@ fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     assert!(restored.ao_eri().is_none());
     assert_eq!(
         restored.integral_backend(),
-        Some(crate::config::IntegralBackend::Stored)
+        crate::config::ResolvedIntegralStrategy::Stored
     );
     let rhf = restored.as_restricted().unwrap();
     assert_eq!(rhf.mo_coefficients().nrows(), 2);

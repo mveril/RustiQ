@@ -21,18 +21,18 @@ pub enum IntegralStrategy {
 /// Unlike [`IntegralStrategy`], this type cannot represent automatic selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum IntegralBackend {
+pub enum ResolvedIntegralStrategy {
     /// Materialized AO electron-repulsion integrals.
     Stored,
     /// Direct contraction without materializing the AO ERI tensor.
     Direct,
 }
 
-impl From<IntegralBackend> for IntegralStrategy {
-    fn from(backend: IntegralBackend) -> Self {
+impl From<ResolvedIntegralStrategy> for IntegralStrategy {
+    fn from(backend: ResolvedIntegralStrategy) -> Self {
         match backend {
-            IntegralBackend::Stored => Self::Stored,
-            IntegralBackend::Direct => Self::Direct,
+            ResolvedIntegralStrategy::Stored => Self::Stored,
+            ResolvedIntegralStrategy::Direct => Self::Direct,
         }
     }
 }
@@ -71,11 +71,11 @@ mod tests {
     #[test]
     fn concrete_backends_convert_to_explicit_strategies() {
         assert_eq!(
-            IntegralStrategy::from(IntegralBackend::Stored),
+            IntegralStrategy::from(ResolvedIntegralStrategy::Stored),
             IntegralStrategy::Stored
         );
         assert_eq!(
-            IntegralStrategy::from(IntegralBackend::Direct),
+            IntegralStrategy::from(ResolvedIntegralStrategy::Direct),
             IntegralStrategy::Direct
         );
     }

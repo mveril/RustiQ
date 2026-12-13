@@ -81,7 +81,7 @@ fn restore_hf(
         // Execution timings are not persisted. Restoration does not represent a new SCF run.
         timings: ScfTimings::default(),
     };
-    let backend = record.integral_backend.map(Into::into);
+    let backend = record.integral_backend();
     Ok(match record.orbitals {
         HfOrbitals::Rhf(RhfOrbitals { shared }) => {
             let (coefficients, energies, occupied) = channel(shared);
