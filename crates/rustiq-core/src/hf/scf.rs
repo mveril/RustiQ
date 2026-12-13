@@ -431,7 +431,8 @@ impl<'a> ScfCalculation<'a> {
         density_matrix: &DMatrix<f64>,
         token: CancellationToken<'_>,
     ) -> Result<DMatrix<f64>, NumericalError> {
-        self.fock_backend.restricted(&self.h_core, density_matrix, token)
+        self.fock_backend
+            .restricted(&self.h_core, density_matrix, token)
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {

@@ -3,8 +3,8 @@
 use nalgebra::DMatrix;
 use rayon::prelude::*;
 
-use super::spin::SpinMatrices;
 use super::numerical_error::NumericalError;
+use super::spin::SpinMatrices;
 use crate::{
     cancellation::{CancellationKind, CancellationToken},
     eri::{index::PairIndex, CompactEri},
@@ -196,9 +196,9 @@ mod tests {
     use crate::{
         cancellation::CancellationTokenSource,
         hf::{
-            density_guess::core_hamiltonian::CoreHamiltonian,
-            scf::ScfCalculation, scf_driver::ScfControls, scf_result::ScfOutcome,
-            scf_setup::prepare_direct_scf_setup, uhf::UhfCalculation,
+            density_guess::core_hamiltonian::CoreHamiltonian, scf::ScfCalculation,
+            scf_driver::ScfControls, scf_result::ScfOutcome, scf_setup::prepare_direct_scf_setup,
+            uhf::UhfCalculation,
         },
         molecules::{Molecule, Units},
         test_utils,
@@ -339,8 +339,7 @@ mod tests {
                     cancellation: cancel.then_some(&source),
                 };
                 let prepared =
-                    prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(backend))
-                        .unwrap();
+                    prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(backend)).unwrap();
                 let error = if unrestricted {
                     let mut scf = UhfCalculation::new_with_prepared(
                         &molecule,

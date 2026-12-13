@@ -709,9 +709,7 @@ fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
                 .with_event(|_| panic!("missing ERIs must not emit MP2 progress"))
                 .build();
             let error = match &restored {
-                AnyHfSolution::Restricted(hf) => {
-                    hf.mp2_with_context(Mp2Config::default(), context)
-                }
+                AnyHfSolution::Restricted(hf) => hf.mp2_with_context(Mp2Config::default(), context),
                 AnyHfSolution::Unrestricted(hf) => {
                     hf.mp2_with_context(Mp2Config::default(), context)
                 }
