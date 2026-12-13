@@ -13,7 +13,7 @@ use crate::{
     molecules::Molecule,
 };
 
-use super::orthogonalization::OrthogonalizationInfo;
+use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::{DiisAccelerator, DiisError},
@@ -22,7 +22,9 @@ use super::{
     scf_energy_details::ScfEnergyDetails,
     scf_iteration::ScfIteration,
     scf_result::{ScfOutcome, ScfResult, ScfTimings, SpinDiagnostics},
-    scf_setup::{prepare_scf_setup, PreparedScfSetup, ScfPreparationError, ScfSetupStep},
+    scf_setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    },
 };
 
 #[derive(Debug, Error)]
@@ -40,8 +42,8 @@ pub(crate) use super::spin::Spin;
 
 use super::spin::SpinMatrices;
 pub struct UhfCalculation<'a> {
-    pub molecule: &'a Molecule,
-    pub basis: &'a Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     controls: ScfControls,
     pub energy: f64,
     pub mo_coefficients: SpinMatrices,
@@ -52,7 +54,7 @@ pub struct UhfCalculation<'a> {
     pub fock: SpinMatrices,
     pub residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    pub(crate) fock_backend: super::fock::FockBackend<'a>,
+    fock_backend: super::fock::FockBackend<'a>,
     pub h_core: DMatrix<f64>,
     pub t_matrix: DMatrix<f64>,
     pub v_matrix: DMatrix<f64>,
@@ -123,8 +125,6 @@ impl<'a> UhfCalculation<'a> {
             }
         })?;
         Self::new_with_prepared(
-            molecule,
-            basis,
             ScfControls {
                 max_iterations,
                 convergence_threshold,
@@ -144,8 +144,6 @@ impl<'a> UhfCalculation<'a> {
         reason = "All density-guess strategies share an owned setup interface"
     )]
     pub(crate) fn new_with_prepared<G, F>(
-        molecule: &'a Molecule,
-        basis: &'a Basis,
         controls: ScfControls,
         density_guess_builder: G,
         prepared: PreparedScfSetup<'a>,
@@ -156,21 +154,28 @@ impl<'a> UhfCalculation<'a> {
         G::Error: 'static,
         F: FnMut(ScfSetupStep),
     {
-        let occupied_orbitals = alpha_beta_occupied_orbitals(molecule);
         let setup_start = Instant::now();
-        let PreparedScfSetup {
+        let PreparedScfParts {
+            molecule,
+            basis,
             integrals,
             fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
-        } = prepared;
+        } = prepared.into_parts();
         let super::integrals::ScfIntegrals {
             overlap: overlap_matrix,
             kinetic: t_matrix,
             nuclear_attraction: v_matrix,
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
+        let occupied_orbitals = alpha_beta_occupied_orbitals(molecule);
+        ensure_sufficient_rank(
+            orthogonalization,
+            occupied_orbitals.alpha.max(occupied_orbitals.beta),
+        )
+        .map_err(ScfSetupError::Numerical)?;
 
         progress(ScfSetupStep::InitialDensityGuess);
         let step_start = Instant::now();
@@ -481,6 +486,18 @@ impl<'a> UhfCalculation<'a> {
     fn build_fock_matrices(&self, density: &SpinMatrices) -> SpinMatrices {
         self.build_fock_matrices_cancellable(density, CancellationToken::default())
             .expect("test Fock construction succeeds")
+    }
+
+    /// Transfers the orbital data and any retained integrals without cloning.
+    pub(crate) fn into_solution_parts(
+        self,
+    ) -> (SpinMatrices, Spin<DVector<f64>>, Spin<usize>, Option<CompactEri>) {
+        (
+            self.mo_coefficients,
+            self.orbital_energies,
+            self.occupied_orbitals,
+            self.fock_backend.into_stored_eri(),
+        )
     }
 
     /// Borrows the stored AO integrals without generating a tensor.

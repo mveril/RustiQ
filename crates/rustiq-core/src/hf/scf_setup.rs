@@ -38,13 +38,28 @@ pub enum ScfSetupStep {
     InitialDensityGuess,
 }
 
-/// Shared SCF setup state, prepared before constructing either SCF engine.
+/// Validated setup bound to the molecule and basis used to build its operators.
+/// Only the preparation functions in this module can construct it.
 pub(crate) struct PreparedScfSetup<'a> {
-    pub(crate) integrals: ScfIntegrals,
-    pub(crate) fock_backend: super::fock::FockBackend<'a>,
-    pub(crate) orthogonalizer: DMatrix<f64>,
-    pub(crate) orthogonalization: OrthogonalizationInfo,
-    pub(crate) timings: ScfSetupTimings,
+    parts: PreparedScfParts<'a>,
+}
+
+/// Owned components transferred once from a validated setup into an SCF engine.
+/// This type cannot be converted back into a prepared setup.
+pub(super) struct PreparedScfParts<'a> {
+    pub(super) molecule: &'a Molecule,
+    pub(super) basis: &'a Basis,
+    pub(super) integrals: ScfIntegrals,
+    pub(super) fock_backend: super::fock::FockBackend<'a>,
+    pub(super) orthogonalizer: DMatrix<f64>,
+    pub(super) orthogonalization: OrthogonalizationInfo,
+    pub(super) timings: ScfSetupTimings,
+}
+
+impl<'a> PreparedScfSetup<'a> {
+    pub(super) fn into_parts(self) -> PreparedScfParts<'a> {
+        self.parts
+    }
 }
 
 #[derive(Debug, Error)]
@@ -56,8 +71,8 @@ pub(crate) enum ScfPreparationError {
 }
 
 pub(crate) fn prepare_scf_setup<'a>(
-    molecule: &Molecule,
-    basis: &Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     progress: impl FnMut(ScfSetupStep),
@@ -86,8 +101,8 @@ pub(crate) fn prepare_scf_setup<'a>(
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
 pub(crate) fn prepare_configured_scf_setup<'a>(
-    molecule: &Molecule,
-    basis: &Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     orthogonalization: &OrthogonalizationConfig,
     integrals: &IntegralConfig,
@@ -122,8 +137,8 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
 fn prepare_scf_setup_with_thresholds<'a>(
-    molecule: &Molecule,
-    basis: &Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
@@ -187,15 +202,19 @@ fn prepare_scf_setup_with_thresholds<'a>(
     timings.total = setup_start.elapsed();
 
     Ok(PreparedScfSetup {
-        integrals: ScfIntegrals {
-            overlap,
-            kinetic,
-            nuclear_attraction,
+        parts: PreparedScfParts {
+            molecule,
+            basis,
+            integrals: ScfIntegrals {
+                overlap,
+                kinetic,
+                nuclear_attraction,
+            },
+            fock_backend: super::fock::FockBackend::Stored(electron_repulsion),
+            orthogonalizer,
+            orthogonalization,
+            timings,
         },
-        fock_backend: super::fock::FockBackend::Stored(electron_repulsion),
-        orthogonalizer,
-        orthogonalization,
-        timings,
     })
 }
 
@@ -253,8 +272,8 @@ fn prepare_one_electron_setup(
 
 #[cfg(test)]
 pub(super) fn prepare_direct_scf_setup<'a>(
-    molecule: &Molecule,
-    basis: &Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     occupied: usize,
     direct_fock: Box<dyn super::fock::DirectFock + 'a>,
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
@@ -277,14 +296,18 @@ pub(super) fn prepare_direct_scf_setup<'a>(
     )?;
     timings.total = start.elapsed();
     Ok(PreparedScfSetup {
-        integrals: ScfIntegrals {
-            overlap: one.overlap,
-            kinetic: one.kinetic,
-            nuclear_attraction: one.nuclear_attraction,
+        parts: PreparedScfParts {
+            molecule,
+            basis,
+            integrals: ScfIntegrals {
+                overlap: one.overlap,
+                kinetic: one.kinetic,
+                nuclear_attraction: one.nuclear_attraction,
+            },
+            orthogonalizer: one.orthogonalizer,
+            orthogonalization: one.orthogonalization,
+            fock_backend: super::fock::FockBackend::Direct(direct_fock),
+            timings,
         },
-        orthogonalizer: one.orthogonalizer,
-        orthogonalization: one.orthogonalization,
-        fock_backend: super::fock::FockBackend::Direct(direct_fock),
-        timings,
     })
 }

@@ -16,7 +16,7 @@ use nalgebra::{DMatrix, DVector};
 use crate::basis::gaussian::basis::Basis;
 use crate::molecules::Molecule;
 
-use super::orthogonalization::OrthogonalizationInfo;
+use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::DiisAccelerator,
@@ -24,7 +24,9 @@ use super::{
     scf_energy_details::ScfEnergyDetails,
     scf_iteration::ScfIteration,
     scf_result::{ScfOutcome, ScfResult, ScfTimings},
-    scf_setup::{prepare_scf_setup, PreparedScfSetup, ScfPreparationError, ScfSetupStep},
+    scf_setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    },
 };
 use thiserror::Error;
 
@@ -43,8 +45,8 @@ where
 
 /// Structure for an SCF calculation.
 pub struct ScfCalculation<'a> {
-    pub(crate) molecule: &'a Molecule,
-    pub(crate) basis: &'a Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     controls: ScfControls,
     /// Current SCF energy.
     pub(crate) energy: f64,
@@ -61,7 +63,7 @@ pub struct ScfCalculation<'a> {
     /// Current SCF residual norm from F(P) P S - S P F(P).
     pub(crate) residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    pub(crate) fock_backend: super::fock::FockBackend<'a>,
+    fock_backend: super::fock::FockBackend<'a>,
     /// One-electron integrals - Hcore (kinetic + nuclear potential integrals combined).
     pub(crate) h_core: DMatrix<f64>,
     /// Kinetic energy matrix (T).
@@ -135,8 +137,6 @@ impl<'a> ScfCalculation<'a> {
             ScfPreparationError::Numerical(error) => ScfSetupError::Numerical(error),
         })?;
         Self::new_with_prepared(
-            molecule,
-            basis,
             ScfControls {
                 max_iterations,
                 convergence_threshold,
@@ -156,8 +156,6 @@ impl<'a> ScfCalculation<'a> {
         reason = "All density-guess strategies share an owned setup interface"
     )]
     pub(crate) fn new_with_prepared<G, F>(
-        molecule: &'a Molecule,
-        basis: &'a Basis,
         controls: ScfControls,
         density_guess_builder: G,
         prepared: PreparedScfSetup<'a>,
@@ -169,13 +167,15 @@ impl<'a> ScfCalculation<'a> {
         F: FnMut(ScfSetupStep),
     {
         let setup_start = Instant::now();
-        let PreparedScfSetup {
+        let PreparedScfParts {
+            molecule,
+            basis,
             integrals,
             fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
-        } = prepared;
+        } = prepared.into_parts();
         let super::integrals::ScfIntegrals {
             overlap: overlap_matrix,
             kinetic: t_matrix,
@@ -183,6 +183,7 @@ impl<'a> ScfCalculation<'a> {
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
         let occupied_orbitals = molecule.occupied_orbitals();
+        ensure_sufficient_rank(orthogonalization, occupied_orbitals)?;
 
         // Initialize density matrix using a density guess builder
         progress(ScfSetupStep::InitialDensityGuess);
@@ -418,6 +419,18 @@ impl<'a> ScfCalculation<'a> {
     fn build_fock_matrix(&self, density_matrix: &DMatrix<f64>) -> DMatrix<f64> {
         self.build_fock_matrix_cancellable(density_matrix, CancellationToken::default())
             .expect("test Fock construction succeeds")
+    }
+
+    /// Transfers the orbital data and any retained integrals without cloning.
+    pub(crate) fn into_solution_parts(
+        self,
+    ) -> (DMatrix<f64>, DVector<f64>, usize, Option<CompactEri>) {
+        (
+            self.mo_coefficients,
+            self.orbital_energies,
+            self.occupied_orbitals,
+            self.fock_backend.into_stored_eri(),
+        )
     }
 
     /// Borrows the stored AO integrals without generating a tensor.

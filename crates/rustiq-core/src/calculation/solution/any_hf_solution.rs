@@ -111,24 +111,30 @@ impl<State> AnyHfSolution<State> {
         identity: Option<crate::persistence::Sha256Digest>,
     ) -> Self {
         match state {
-            HfState::Rhf(s) => Self::Restricted(HfSolution::new(
-                RestrictedMethod::Rhf,
-                identity,
-                scf,
-                s.mo_coefficients,
-                s.orbital_energies,
-                s.occupied_orbitals,
-                s.fock_backend.into_stored_eri(),
-            )),
-            HfState::Uhf(s) => Self::Unrestricted(HfSolution::new(
-                UnrestrictedMethod::Uhf,
-                identity,
-                scf,
-                s.mo_coefficients,
-                s.orbital_energies,
-                s.occupied_orbitals,
-                s.fock_backend.into_stored_eri(),
-            )),
+            HfState::Rhf(s) => {
+                let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                Self::Restricted(HfSolution::new(
+                    RestrictedMethod::Rhf,
+                    identity,
+                    scf,
+                    coefficients,
+                    energies,
+                    occupations,
+                    integrals,
+                ))
+            }
+            HfState::Uhf(s) => {
+                let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                Self::Unrestricted(HfSolution::new(
+                    UnrestrictedMethod::Uhf,
+                    identity,
+                    scf,
+                    coefficients,
+                    energies,
+                    occupations,
+                    integrals,
+                ))
+            }
         }
     }
 }

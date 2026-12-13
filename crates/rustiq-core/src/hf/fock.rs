@@ -243,8 +243,6 @@ mod tests {
             convergence_threshold: 1e-8,
         };
         let mut rhf = ScfCalculation::new_with_prepared(
-            &molecule,
-            &basis,
             controls,
             CoreHamiltonian::default(),
             prepare(),
@@ -252,8 +250,6 @@ mod tests {
         )
         .unwrap();
         let mut uhf = UhfCalculation::new_with_prepared(
-            &molecule,
-            &basis,
             controls,
             CoreHamiltonian::default(),
             prepare(),
@@ -275,6 +271,39 @@ mod tests {
         assert!(rhf.ao_eri().is_none());
         assert!(uhf.ao_eri().is_none());
         assert!((rhf.energy - uhf.energy).abs() < 1e-12);
+    }
+
+    #[test]
+    fn prepared_rank_is_checked_against_the_consuming_reference() {
+        use crate::hf::{scf::ScfSetupError, scf_setup::prepare_scf_setup, uhf::UhfSetupError};
+
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::new(3).unwrap())
+                .unwrap();
+        // Keep only the largest overlap eigenvalue. The caller deliberately
+        // requests too few occupied orbitals for the triplet reference.
+        let prepared = prepare_scf_setup(&molecule, &basis, 1, 0.9, |_| {}).unwrap();
+        let controls = ScfControls {
+            max_iterations: 30,
+            convergence_threshold: 1e-8,
+        };
+        let result = UhfCalculation::new_with_prepared(
+            controls,
+            CoreHamiltonian::default(),
+            prepared,
+            |_| {},
+        );
+        assert!(matches!(
+            result,
+            Err(UhfSetupError::Scf(ScfSetupError::Numerical(
+                NumericalError::InsufficientOverlapRank {
+                    effective_rank: 1,
+                    occupied_orbitals: 2,
+                }
+            )))
+        ));
     }
 
     struct FailOnSecond<'a> {
@@ -342,8 +371,6 @@ mod tests {
                     prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(backend)).unwrap();
                 let error = if unrestricted {
                     let mut scf = UhfCalculation::new_with_prepared(
-                        &molecule,
-                        &basis,
                         controls,
                         CoreHamiltonian::default(),
                         prepared,
@@ -354,8 +381,6 @@ mod tests {
                         .unwrap_err()
                 } else {
                     let mut scf = ScfCalculation::new_with_prepared(
-                        &molecule,
-                        &basis,
                         controls,
                         CoreHamiltonian::default(),
                         prepared,
