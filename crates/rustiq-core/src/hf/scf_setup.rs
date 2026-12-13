@@ -38,12 +38,28 @@ pub enum ScfSetupStep {
     InitialDensityGuess,
 }
 
-/// Shared SCF setup state, prepared before constructing either SCF engine.
-pub(crate) struct PreparedScfSetup {
-    pub(crate) integrals: ScfIntegrals,
-    pub(crate) orthogonalizer: DMatrix<f64>,
-    pub(crate) orthogonalization: OrthogonalizationInfo,
-    pub(crate) timings: ScfSetupTimings,
+/// Validated setup bound to the molecule and basis used to build its operators.
+/// Only the preparation functions in this module can construct it.
+pub(crate) struct PreparedScfSetup<'a> {
+    parts: PreparedScfParts<'a>,
+}
+
+/// Owned components transferred once from a validated setup into an SCF engine.
+/// This type cannot be converted back into a prepared setup.
+pub(super) struct PreparedScfParts<'a> {
+    pub(super) molecule: &'a Molecule,
+    pub(super) basis: &'a Basis,
+    pub(super) integrals: ScfIntegrals,
+    pub(super) fock_backend: super::fock::FockBackend<'a>,
+    pub(super) orthogonalizer: DMatrix<f64>,
+    pub(super) orthogonalization: OrthogonalizationInfo,
+    pub(super) timings: ScfSetupTimings,
+}
+
+impl<'a> PreparedScfSetup<'a> {
+    pub(super) fn into_parts(self) -> PreparedScfParts<'a> {
+        self.parts
+    }
 }
 
 #[derive(Debug, Error)]
@@ -54,13 +70,13 @@ pub(crate) enum ScfPreparationError {
     Numerical(#[from] NumericalError),
 }
 
-pub(crate) fn prepare_scf_setup(
-    molecule: &Molecule,
-    basis: &Basis,
+pub(crate) fn prepare_scf_setup<'a>(
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     progress: impl FnMut(ScfSetupStep),
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
         basis,
@@ -84,9 +100,9 @@ pub(crate) fn prepare_scf_setup(
     clippy::too_many_arguments,
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
-pub(crate) fn prepare_configured_scf_setup(
-    molecule: &Molecule,
-    basis: &Basis,
+pub(crate) fn prepare_configured_scf_setup<'a>(
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     orthogonalization: &OrthogonalizationConfig,
     integrals: &IntegralConfig,
@@ -96,7 +112,7 @@ pub(crate) fn prepare_configured_scf_setup(
     cache_event: impl FnMut(EriCacheEvent),
     eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     prepare_scf_setup_with_thresholds(
         molecule,
         basis,
@@ -120,9 +136,9 @@ pub(crate) fn prepare_configured_scf_setup(
     clippy::too_many_arguments,
     reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
 )]
-fn prepare_scf_setup_with_thresholds(
-    molecule: &Molecule,
-    basis: &Basis,
+fn prepare_scf_setup_with_thresholds<'a>(
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     required_occupied_orbitals: usize,
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
@@ -133,7 +149,7 @@ fn prepare_scf_setup_with_thresholds(
     mut cache_event: impl FnMut(EriCacheEvent),
     eri_progress: Option<&mut dyn FnMut(EriProgress)>,
     token: CancellationToken<'_>,
-) -> Result<PreparedScfSetup, ScfPreparationError> {
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
     let builder = IntegralBuilder::new(
@@ -144,31 +160,20 @@ fn prepare_scf_setup_with_thresholds(
         eri_memory_limit,
     );
 
-    progress(ScfSetupStep::CoreHamiltonian);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let (kinetic, nuclear_attraction) = builder
-        .core_hamiltonian(token)
-        .map_err(NumericalError::from)?;
-    timings.core_hamiltonian = step_start.elapsed();
-
-    progress(ScfSetupStep::OverlapMatrix);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let overlap = builder.overlap(token).map_err(NumericalError::from)?;
-    timings.overlap = step_start.elapsed();
-    crate::math_utils::debug_assert_is_symmetric!(&overlap, 1e-8);
-
-    progress(ScfSetupStep::OverlapOrthogonalizer);
-    token.check().map_err(NumericalError::from)?;
-    let step_start = Instant::now();
-    let orthogonalization_result =
-        orthogonalizer(&overlap, "overlap", linear_dependency_threshold)?;
-    let orthogonalization = orthogonalization_result.info;
-    ensure_sufficient_rank(orthogonalization, required_occupied_orbitals)?;
-    let orthogonalizer = orthogonalization_result.matrix;
-    timings.orthogonalizer = step_start.elapsed();
-    progress(ScfSetupStep::OverlapOrthogonalized(orthogonalization));
+    let OneElectronSetup {
+        overlap,
+        kinetic,
+        nuclear_attraction,
+        orthogonalizer,
+        orthogonalization,
+    } = prepare_one_electron_setup(
+        &builder,
+        required_occupied_orbitals,
+        linear_dependency_threshold,
+        &mut progress,
+        &mut timings,
+        token,
+    )?;
 
     progress(ScfSetupStep::ElectronRepulsionIntegrals);
     token.check().map_err(NumericalError::from)?;
@@ -197,14 +202,112 @@ fn prepare_scf_setup_with_thresholds(
     timings.total = setup_start.elapsed();
 
     Ok(PreparedScfSetup {
-        integrals: ScfIntegrals {
-            overlap,
-            kinetic,
-            nuclear_attraction,
-            electron_repulsion,
+        parts: PreparedScfParts {
+            molecule,
+            basis,
+            integrals: ScfIntegrals {
+                overlap,
+                kinetic,
+                nuclear_attraction,
+            },
+            fock_backend: super::fock::FockBackend::Stored(electron_repulsion),
+            orthogonalizer,
+            orthogonalization,
+            timings,
         },
+    })
+}
+
+struct OneElectronSetup {
+    overlap: DMatrix<f64>,
+    kinetic: DMatrix<f64>,
+    nuclear_attraction: DMatrix<f64>,
+    orthogonalizer: DMatrix<f64>,
+    orthogonalization: OrthogonalizationInfo,
+}
+
+/// Prepare the one-electron matrices independently of the two-electron operator.
+fn prepare_one_electron_setup(
+    builder: &IntegralBuilder<'_>,
+    required_occupied_orbitals: usize,
+    linear_dependency_threshold: f64,
+    progress: &mut impl FnMut(ScfSetupStep),
+    timings: &mut ScfSetupTimings,
+    token: CancellationToken<'_>,
+) -> Result<OneElectronSetup, ScfPreparationError> {
+    progress(ScfSetupStep::CoreHamiltonian);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let (kinetic, nuclear_attraction) = builder
+        .core_hamiltonian(token)
+        .map_err(NumericalError::from)?;
+    timings.core_hamiltonian = step_start.elapsed();
+
+    progress(ScfSetupStep::OverlapMatrix);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let overlap = builder.overlap(token).map_err(NumericalError::from)?;
+    timings.overlap = step_start.elapsed();
+    crate::math_utils::debug_assert_is_symmetric!(&overlap, 1e-8);
+
+    progress(ScfSetupStep::OverlapOrthogonalizer);
+    token.check().map_err(NumericalError::from)?;
+    let step_start = Instant::now();
+    let orthogonalization_result =
+        orthogonalizer(&overlap, "overlap", linear_dependency_threshold)?;
+    let orthogonalization = orthogonalization_result.info;
+    ensure_sufficient_rank(orthogonalization, required_occupied_orbitals)?;
+    let orthogonalizer = orthogonalization_result.matrix;
+    timings.orthogonalizer = step_start.elapsed();
+    progress(ScfSetupStep::OverlapOrthogonalized(orthogonalization));
+
+    Ok(OneElectronSetup {
+        overlap,
+        kinetic,
+        nuclear_attraction,
         orthogonalizer,
         orthogonalization,
-        timings,
+    })
+}
+
+#[cfg(test)]
+pub(super) fn prepare_direct_scf_setup<'a>(
+    molecule: &'a Molecule,
+    basis: &'a Basis,
+    occupied: usize,
+    direct_fock: Box<dyn super::fock::DirectFock + 'a>,
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
+    let start = Instant::now();
+    let mut timings = ScfSetupTimings::default();
+    let builder = IntegralBuilder::new(
+        molecule,
+        basis,
+        None,
+        None,
+        crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+    );
+    let one = prepare_one_electron_setup(
+        &builder,
+        occupied,
+        1e-8,
+        &mut |_| {},
+        &mut timings,
+        CancellationToken::default(),
+    )?;
+    timings.total = start.elapsed();
+    Ok(PreparedScfSetup {
+        parts: PreparedScfParts {
+            molecule,
+            basis,
+            integrals: ScfIntegrals {
+                overlap: one.overlap,
+                kinetic: one.kinetic,
+                nuclear_attraction: one.nuclear_attraction,
+            },
+            orthogonalizer: one.orthogonalizer,
+            orthogonalization: one.orthogonalization,
+            fock_backend: super::fock::FockBackend::Direct(direct_fock),
+            timings,
+        },
     })
 }

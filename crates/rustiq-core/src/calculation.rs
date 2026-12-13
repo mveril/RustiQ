@@ -336,8 +336,6 @@ impl<'a> HfCalculation<'a> {
         let state = match method {
             ResolvedHfMethod::Rhf => {
                 let mut scf = ScfCalculation::new_with_prepared(
-                    molecule,
-                    basis,
                     controls,
                     config.guess.into_inner(),
                     prepared,
@@ -353,8 +351,6 @@ impl<'a> HfCalculation<'a> {
             }
             ResolvedHfMethod::Uhf => {
                 let mut scf = UhfCalculation::new_with_prepared(
-                    molecule,
-                    basis,
                     controls,
                     config.guess.into_inner(),
                     prepared,

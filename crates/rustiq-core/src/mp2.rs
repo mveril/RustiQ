@@ -88,6 +88,8 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
+    #[error("MP2 requires stored AO electron repulsion integrals")]
+    MissingAoEri,
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("MP2 energy denominator {denominator} Hartree is too close to zero (minimum magnitude: {threshold} Hartree)")]
@@ -163,7 +165,7 @@ pub(crate) fn rhf_closed_shell_with_memory(
         orbital_energies: &scf.orbital_energies,
         occupied_orbitals: scf.occupied_orbitals,
         frozen_orbitals,
-        two_electron_integrals: &scf.two_electron_integrals,
+        two_electron_integrals: scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
     };
     let correlation_energy = correlation_energy_with_memory(&input, budget, &mut |_| {})?;
     Ok(Mp2Result {
@@ -204,7 +206,7 @@ pub(crate) fn uhf_unrestricted_with_memory(
     let correlation_energy = uhf_correlation_energy_with_memory(
         alpha,
         beta,
-        &scf.two_electron_integrals,
+        scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
         budget,
         &mut |_| {},
     )?;

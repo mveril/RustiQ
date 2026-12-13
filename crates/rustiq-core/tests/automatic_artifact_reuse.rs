@@ -39,7 +39,7 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
     let path = directory.path().join("h2.rustiq");
     RustiQData::from_calculation(&original)
         .unwrap()
-        .write_with_eri(&path, expected.hf.ao_eri())
+        .write_with_eri(&path, expected.hf.ao_eri().unwrap())
         .unwrap();
     let archive_bytes = std::fs::read(&path).unwrap();
     let restored = RustiQData::open(&path)
@@ -76,7 +76,7 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
     let overridden = restored
         .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
         .unwrap();
-    assert_eq!(overridden.ao_eri()[(0, 0, 0, 0)], 0.0);
+    assert_eq!(overridden.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     let repeated = restored.execute().unwrap();
     let hf_only = restored.run_hf().unwrap();
     for indices in 0..16 {
@@ -86,8 +86,14 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
             (indices >> 2) & 1,
             (indices >> 3) & 1,
         );
-        assert_eq!(result.hf.ao_eri()[index], repeated.hf.ao_eri()[index]);
-        assert_eq!(result.hf.ao_eri()[index], hf_only.ao_eri()[index]);
+        assert_eq!(
+            result.hf.ao_eri().unwrap()[index],
+            repeated.hf.ao_eri().unwrap()[index]
+        );
+        assert_eq!(
+            result.hf.ao_eri().unwrap()[index],
+            hf_only.ao_eri().unwrap()[index]
+        );
     }
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
@@ -199,7 +205,10 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
             (indices >> 2) & 1,
             (indices >> 3) & 1,
         );
-        assert_eq!(first.hf.ao_eri()[index], second.hf.ao_eri()[index]);
+        assert_eq!(
+            first.hf.ao_eri().unwrap()[index],
+            second.hf.ao_eri().unwrap()[index]
+        );
     }
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
@@ -252,7 +261,7 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
         result.hf.summary().scf.total_energy,
         expected.hf.summary().scf.total_energy
     );
-    assert!(result.hf.ao_eri()[(0, 0, 0, 0)] > 0.0);
+    assert!(result.hf.ao_eri().unwrap()[(0, 0, 0, 0)] > 0.0);
 }
 
 #[test]
@@ -278,7 +287,7 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
         .with_reuse_data(source)
         .unwrap();
     let result = calculation.execute().unwrap();
-    assert_eq!(result.hf.ao_eri()[(0, 0, 0, 0)], 0.0);
+    assert_eq!(result.hf.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     assert!(!cache_root.exists());
 }
 
@@ -318,7 +327,7 @@ fn restored_open_shell_calculation_preserves_requested_units_and_resolved_method
     let path = directory.path().join("oh.rustiq");
     RustiQData::from_calculation(&original)
         .unwrap()
-        .write_with_eri(&path, expected.hf.ao_eri())
+        .write_with_eri(&path, expected.hf.ao_eri().unwrap())
         .unwrap();
     let restored = RustiQData::open(path)
         .unwrap()
@@ -416,7 +425,9 @@ fn execution_does_not_need_temporary_artifact_storage() {
                 publication
                     .write_with_artifacts(
                         path.with_extension("direct.rustiq"),
-                        &[ArtifactRef::new::<AoEriArtifact>(result.hf.ao_eri())],
+                        &[ArtifactRef::new::<AoEriArtifact>(
+                            result.hf.ao_eri().unwrap(),
+                        )],
                     )
                     .unwrap();
             }
@@ -438,7 +449,7 @@ fn execution_does_not_need_temporary_artifact_storage() {
             .join(format!("source-{include_eri}.rustiq"));
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         if include_eri {
-            data.write_with_eri(&path, hf.ao_eri()).unwrap();
+            data.write_with_eri(&path, hf.ao_eri().unwrap()).unwrap();
         } else {
             data.write(&path).unwrap();
         }

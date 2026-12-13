@@ -286,7 +286,7 @@ mod tests {
         type Error = std::convert::Infallible;
 
         fn executor(&self, _reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
-            Some(|_, reference, _| Ok(reference.ao_eri().clone()))
+            Some(|_, reference, _| Ok(reference.ao_eri().unwrap().clone()))
         }
     }
 
@@ -322,7 +322,7 @@ mod tests {
         let solution = prepared.run_hf().unwrap().into_converged().unwrap();
         data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
             .unwrap();
-        data.set_eri(solution.ao_eri()).unwrap();
+        data.set_eri(solution.ao_eri().unwrap()).unwrap();
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hf.rustiq");

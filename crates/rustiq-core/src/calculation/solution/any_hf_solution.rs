@@ -44,8 +44,9 @@ impl<State> Clone for AnyHfSolution<State> {
 }
 
 impl<State> AnyHfSolution<State> {
+    /// Borrows the stored AO ERIs if present. This never generates integrals.
     #[must_use]
-    pub fn ao_eri(&self) -> &CompactEri {
+    pub fn ao_eri(&self) -> Option<&CompactEri> {
         match self {
             Self::Restricted(hf) => hf.ao_eri(),
             Self::Unrestricted(hf) => hf.ao_eri(),
@@ -110,24 +111,30 @@ impl<State> AnyHfSolution<State> {
         identity: Option<crate::persistence::Sha256Digest>,
     ) -> Self {
         match state {
-            HfState::Rhf(s) => Self::Restricted(HfSolution::new(
-                RestrictedMethod::Rhf,
-                identity,
-                scf,
-                s.mo_coefficients,
-                s.orbital_energies,
-                s.occupied_orbitals,
-                s.two_electron_integrals,
-            )),
-            HfState::Uhf(s) => Self::Unrestricted(HfSolution::new(
-                UnrestrictedMethod::Uhf,
-                identity,
-                scf,
-                s.mo_coefficients,
-                s.orbital_energies,
-                s.occupied_orbitals,
-                s.two_electron_integrals,
-            )),
+            HfState::Rhf(s) => {
+                let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                Self::Restricted(HfSolution::new(
+                    RestrictedMethod::Rhf,
+                    identity,
+                    scf,
+                    coefficients,
+                    energies,
+                    occupations,
+                    integrals,
+                ))
+            }
+            HfState::Uhf(s) => {
+                let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                Self::Unrestricted(HfSolution::new(
+                    UnrestrictedMethod::Uhf,
+                    identity,
+                    scf,
+                    coefficients,
+                    energies,
+                    occupations,
+                    integrals,
+                ))
+            }
         }
     }
 }

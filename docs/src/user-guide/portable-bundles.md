@@ -424,8 +424,16 @@ coefficients and MP2 correlation energy. The API checks context identity, dimens
 values, convergence metadata, and payload integrity on each typed access. These
 checks do not independently establish physical validity or orbital orthonormality.
 `hf_is_compatible` checks context compatibility without verifying the payload.
-Reading the artifact alone does not construct an executable solution. To restore
-one for MP2, the same calculation entry must also contain compatible AO ERIs.
+A calculation entry with converged HF orbitals can be restored for inspection
+without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
+Missing integrals produce `Mp2Error::MissingAoEri` without rebuilding the tensor.
+
+In Rust, `HfSolution::ao_eri()`, `AnyHfSolution::ao_eri()`, and
+`HfOutcome::ao_eri()` return `Option<&CompactEri>`. Before passing the tensor
+to an explicit export or reuse API, handle `None` in the same way as other
+missing input. Generic HF `ScfSolution::retained_data()` now borrows an
+`Option<CompactEri>`. The CLI includes the AO ERI artifact when the result
+retains a tensor. Historical dense V1 bundles retain the same format.
 In Rust, `RustiQData::check::<A>()` checks one typed artifact and returns
 `Ok(false)` when it is absent. `RustiQBundle::check()` returns an
 `ArtifactCheckSummary` with the outcome of every declared artifact.

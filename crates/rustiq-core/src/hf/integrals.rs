@@ -17,7 +17,6 @@ pub(crate) struct ScfIntegrals {
     pub(crate) overlap: DMatrix<f64>,
     pub(crate) kinetic: DMatrix<f64>,
     pub(crate) nuclear_attraction: DMatrix<f64>,
-    pub(crate) electron_repulsion: CompactEri,
 }
 
 /// Produces the one- and two-electron integrals used by SCF.

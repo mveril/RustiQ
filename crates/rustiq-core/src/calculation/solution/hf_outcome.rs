@@ -21,9 +21,9 @@ pub enum HfOutcome {
 }
 
 impl HfOutcome {
-    /// Borrows the AO ERI tensor, including when HF did not converge.
+    /// Borrows the stored AO ERIs if present. This never generates integrals.
     #[must_use]
-    pub fn ao_eri(&self) -> &CompactEri {
+    pub fn ao_eri(&self) -> Option<&CompactEri> {
         match self {
             Self::Converged(hf) => hf.ao_eri(),
             Self::Unconverged(hf) => hf.ao_eri(),

@@ -265,7 +265,7 @@ fn supplied_eri_respects_context_cancellation() {
         .prepare()
         .unwrap();
     let hf = prepared.run_hf().unwrap();
-    let eri = hf.ao_eri().clone();
+    let eri = hf.ao_eri().unwrap().clone();
     let token = CancellationTokenSource::new();
     token.cancel();
     let error = prepared

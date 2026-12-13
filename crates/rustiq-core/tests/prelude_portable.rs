@@ -14,7 +14,7 @@ fn portable_workflow_combines_prelude_with_explicit_storage_imports() {
         .unwrap();
 
     let hf = prepared.run_hf().unwrap();
-    let eri: &CompactEri = hf.ao_eri();
+    let eri: &CompactEri = hf.ao_eri().unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("h2.rustiq");
     let data = RustiQData::from_calculation(&prepared).unwrap();
@@ -43,7 +43,7 @@ fn portable_workflow_combines_prelude_with_explicit_storage_imports() {
     let strict_data = RustiQData::open(&path).unwrap();
     let transferred: CompactEri = strict_data.take_compatible_eri(&prepared).unwrap();
     let strict_result = prepared.execute_with_eri(transferred).unwrap();
-    assert!(!strict_result.hf.ao_eri().is_empty());
+    assert!(!strict_result.hf.ao_eri().unwrap().is_empty());
 
     let _: Option<RustiQBundle> = None;
     let _: Option<ArtifactReuseEvent> = None;

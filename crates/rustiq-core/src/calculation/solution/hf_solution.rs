@@ -15,7 +15,7 @@ use crate::{
     mp2::{self, Mp2Input, Mp2Result, Mp2SpinInput},
 };
 
-/// Immutable HF output owning the orbitals and integrals needed for subsequent MP2.
+/// Immutable HF output owning the orbitals and any retained AO integrals.
 /// Cloning shares scientific data without copying the integral tensor.
 /// The reference determines both the allowed method and the orbital component shape.
 /// For an unconverged solution, retained orbitals are diagnostic snapshots. They are
@@ -63,10 +63,10 @@ impl<R: HfReference, State> HfSolution<R, State> {
         solution.into()
     }
 
-    /// Borrows the retained AO ERI tensor without copying it.
+    /// Borrows the stored AO ERIs if present. This never generates integrals.
     #[must_use]
-    pub fn ao_eri(&self) -> &CompactEri {
-        self.0.retained_data()
+    pub fn ao_eri(&self) -> Option<&CompactEri> {
+        self.0.retained_data().as_ref()
     }
 
     #[must_use]
@@ -114,7 +114,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
         coefficients: MoCoefficients<R>,
         energies: OrbitalEnergies<R>,
         occupations: Occupations<R>,
-        integrals: CompactEri,
+        integrals: Option<CompactEri>,
     ) -> Self {
         Self(ScfSolution::new(
             HfMethodDescriptor(method),
@@ -213,7 +213,7 @@ impl HfSolution<Restricted, Converged> {
     /// Evaluates MP2 using this converged reference without rerunning HF.
     ///
     /// # Errors
-    /// Returns an error retaining HF if the MP2 inputs or computation are invalid.
+    /// Returns an error retaining HF if AO ERIs are absent or MP2 fails.
     pub fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
         Mp2Calculation::mp2(self, config)
     }
@@ -236,6 +236,17 @@ impl HfSolution<Restricted, Converged> {
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
         token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
+        let eri = self.ao_eri().ok_or_else(|| {
+            let cause = match token.check() {
+                Ok(()) => CalculationError::Mp2 {
+                    error: mp2::Mp2Error::MissingAoEri,
+                    span: None,
+                },
+                Err(error) => error.into(),
+            };
+            let retained: AnyHfSolution = self.clone().into();
+            CalculationExecutionError::with_hf(cause, retained.into())
+        })?;
         let orbitals = self.as_scf();
         let correlation = mp2::correlation_energy_with_memory_cancellable(
             &Mp2Input {
@@ -243,7 +254,7 @@ impl HfSolution<Restricted, Converged> {
                 orbital_energies: orbitals.orbital_energies(),
                 occupied_orbitals: *orbitals.occupations(),
                 frozen_orbitals: config.frozen_orbitals.value,
-                two_electron_integrals: self.ao_eri(),
+                two_electron_integrals: eri,
             },
             config.memory_limit.value.resolve().as_u64(),
             report,
@@ -266,7 +277,7 @@ impl HfSolution<Unrestricted, Converged> {
     /// Evaluates MP2 using this converged reference without rerunning HF.
     ///
     /// # Errors
-    /// Returns an error retaining HF if the MP2 inputs or computation are invalid.
+    /// Returns an error retaining HF if AO ERIs are absent or MP2 fails.
     pub fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
         Mp2Calculation::mp2(self, config)
     }
@@ -289,6 +300,17 @@ impl HfSolution<Unrestricted, Converged> {
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
         token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
+        let eri = self.ao_eri().ok_or_else(|| {
+            let cause = match token.check() {
+                Ok(()) => CalculationError::Mp2 {
+                    error: mp2::Mp2Error::MissingAoEri,
+                    span: None,
+                },
+                Err(error) => error.into(),
+            };
+            let retained: AnyHfSolution = self.clone().into();
+            CalculationExecutionError::with_hf(cause, retained.into())
+        })?;
         let orbitals = self.as_scf();
         let spin = |coefficients, energies, occupied| Mp2SpinInput {
             mo_coefficients: coefficients,
@@ -307,7 +329,7 @@ impl HfSolution<Unrestricted, Converged> {
                 &orbitals.orbital_energies().beta,
                 orbitals.occupations().beta,
             ),
-            self.ao_eri(),
+            eri,
             config.memory_limit.value.resolve().as_u64(),
             report,
             token,

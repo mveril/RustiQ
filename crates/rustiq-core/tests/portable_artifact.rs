@@ -194,7 +194,7 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     let mut data = RustiQData::from_calculation(&prepared).unwrap();
     data.add_source("input.xyz", b"provenance".as_slice())
         .unwrap();
-    let tensor = ordinary.hf.ao_eri();
+    let tensor = ordinary.hf.ao_eri().unwrap();
     let pointer = &raw const tensor[(0, 0, 0, 0)];
     data.write_with_eri(&path, tensor).unwrap();
     let general_path = directory.path().join("borrowed-artifacts.rustiq");
@@ -204,7 +204,10 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
         std::fs::read(&path).unwrap(),
         std::fs::read(general_path).unwrap()
     );
-    assert_eq!(pointer, &raw const ordinary.hf.ao_eri()[(0, 0, 0, 0)]);
+    assert_eq!(
+        pointer,
+        &raw const ordinary.hf.ao_eri().unwrap()[(0, 0, 0, 0)]
+    );
     assert!(data.get::<AoEriArtifact>().unwrap().is_none());
     let restored = RustiQData::open(&path).unwrap();
     assert_eq!(restored.sources().len(), 1);
@@ -218,7 +221,10 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     let eri = restored.take_compatible_eri(&cached).unwrap();
     let pointer = &raw const eri[(0, 0, 0, 0)];
     let supplied = cached.execute_with_eri(eri).unwrap();
-    assert_eq!(pointer, &raw const supplied.hf.ao_eri()[(0, 0, 0, 0)]);
+    assert_eq!(
+        pointer,
+        &raw const supplied.hf.ao_eri().unwrap()[(0, 0, 0, 0)]
+    );
     assert!(!cache_root.exists());
     assert_eq!(
         ordinary.hf.summary().scf.electronic_energy,
@@ -236,7 +242,7 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     let zero = cached
         .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
         .unwrap();
-    assert_eq!(zero.ao_eri()[(0, 0, 0, 0)], 0.0);
+    assert_eq!(zero.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     assert!(!cache_root.exists());
 }
 
@@ -298,7 +304,7 @@ fn explicit_input_reports_corrupt_and_unsupported_eri() {
     let original = directory.path().join("original.rustiq");
     RustiQData::from_calculation(&prepared)
         .unwrap()
-        .write_with_eri(&original, hf.ao_eri())
+        .write_with_eri(&original, hf.ao_eri().unwrap())
         .unwrap();
     for unsupported in [false, true] {
         let path = directory

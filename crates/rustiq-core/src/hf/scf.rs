@@ -1,22 +1,22 @@
 #[cfg(test)]
 use mendeleev::Element;
+use rayon::prelude::*;
 // src/scf_calculation.rs
 
 use std::time::Instant;
 
 use crate::{
-    cancellation::{CancellationKind, CancellationToken},
+    cancellation::CancellationToken,
     config::{validated::DiisSize, DiisConfig},
-    eri::{index::PairIndex, CompactEri, EriError},
+    eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_values, NumericalError},
 };
 use nalgebra::{DMatrix, DVector};
-use rayon::prelude::*;
 
 use crate::basis::gaussian::basis::Basis;
 use crate::molecules::Molecule;
 
-use super::orthogonalization::OrthogonalizationInfo;
+use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::DiisAccelerator,
@@ -24,7 +24,9 @@ use super::{
     scf_energy_details::ScfEnergyDetails,
     scf_iteration::ScfIteration,
     scf_result::{ScfOutcome, ScfResult, ScfTimings},
-    scf_setup::{prepare_scf_setup, PreparedScfSetup, ScfPreparationError, ScfSetupStep},
+    scf_setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    },
 };
 use thiserror::Error;
 
@@ -43,8 +45,8 @@ where
 
 /// Structure for an SCF calculation.
 pub struct ScfCalculation<'a> {
-    pub(crate) molecule: &'a Molecule,
-    pub(crate) basis: &'a Basis,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
     controls: ScfControls,
     /// Current SCF energy.
     pub(crate) energy: f64,
@@ -61,8 +63,7 @@ pub struct ScfCalculation<'a> {
     /// Current SCF residual norm from F(P) P S - S P F(P).
     pub(crate) residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    /// Two-electron integrals.
-    pub(crate) two_electron_integrals: CompactEri,
+    fock_backend: super::fock::FockBackend<'a>,
     /// One-electron integrals - Hcore (kinetic + nuclear potential integrals combined).
     pub(crate) h_core: DMatrix<f64>,
     /// Kinetic energy matrix (T).
@@ -136,8 +137,6 @@ impl<'a> ScfCalculation<'a> {
             ScfPreparationError::Numerical(error) => ScfSetupError::Numerical(error),
         })?;
         Self::new_with_prepared(
-            molecule,
-            basis,
             ScfControls {
                 max_iterations,
                 convergence_threshold,
@@ -157,11 +156,9 @@ impl<'a> ScfCalculation<'a> {
         reason = "All density-guess strategies share an owned setup interface"
     )]
     pub(crate) fn new_with_prepared<G, F>(
-        molecule: &'a Molecule,
-        basis: &'a Basis,
         controls: ScfControls,
         density_guess_builder: G,
-        prepared: PreparedScfSetup,
+        prepared: PreparedScfSetup<'a>,
         mut progress: F,
     ) -> Result<Self, ScfSetupError<G::Error>>
     where
@@ -170,20 +167,23 @@ impl<'a> ScfCalculation<'a> {
         F: FnMut(ScfSetupStep),
     {
         let setup_start = Instant::now();
-        let PreparedScfSetup {
+        let PreparedScfParts {
+            molecule,
+            basis,
             integrals,
+            fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
-        } = prepared;
+        } = prepared.into_parts();
         let super::integrals::ScfIntegrals {
             overlap: overlap_matrix,
             kinetic: t_matrix,
             nuclear_attraction: v_matrix,
-            electron_repulsion: two_electron_integrals,
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
         let occupied_orbitals = molecule.occupied_orbitals();
+        ensure_sufficient_rank(orthogonalization, occupied_orbitals)?;
 
         // Initialize density matrix using a density guess builder
         progress(ScfSetupStep::InitialDensityGuess);
@@ -225,7 +225,7 @@ impl<'a> ScfCalculation<'a> {
             fock_matrix,
             residual_norm: f64::INFINITY,
             diis: None,
-            two_electron_integrals,
+            fock_backend,
             h_core,
             t_matrix,
             v_matrix,
@@ -401,119 +401,51 @@ impl<'a> ScfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        match self.update_residual_norm_and_next_fock_cancellable_checked(
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(()) => {}
-            Err(never) => match never {},
-        }
+        self.update_residual_norm_and_next_fock_cancellable(CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
     fn update_residual_norm_and_next_fock_cancellable(
         &mut self,
         token: CancellationToken<'_>,
-    ) -> Result<(), crate::cancellation::Cancelled> {
-        match token.kind() {
-            CancellationKind::Never(never) => self
-                .update_residual_norm_and_next_fock_cancellable_checked(&never)
-                .map_err(Into::into),
-            CancellationKind::Cancellable(token) => {
-                self.update_residual_norm_and_next_fock_cancellable_checked(token)
-            }
-        }
-    }
-
-    fn update_residual_norm_and_next_fock_cancellable_checked<
-        T: crate::cancellation::CancellationCheck,
-    >(
-        &mut self,
-        token: &T,
-    ) -> Result<(), T::Error> {
-        let next_fock_matrix =
-            self.build_fock_matrix_cancellable_checked(&self.density_matrix, token)?;
-        self.residual_norm = Self::scf_residual_norm(
-            &next_fock_matrix,
-            &self.density_matrix,
-            &self.overlap_matrix,
-        );
-        self.fock_matrix = next_fock_matrix;
+    ) -> Result<(), NumericalError> {
+        let next = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
+        self.residual_norm =
+            Self::scf_residual_norm(&next, &self.density_matrix, &self.overlap_matrix);
+        self.fock_matrix = next;
         Ok(())
     }
 
     fn build_fock_matrix(&self, density_matrix: &DMatrix<f64>) -> DMatrix<f64> {
-        match self.build_fock_matrix_cancellable_checked(
-            density_matrix,
-            &crate::cancellation::NeverCancellationToken,
-        ) {
-            Ok(value) => value,
-            Err(never) => match never {},
-        }
+        self.build_fock_matrix_cancellable(density_matrix, CancellationToken::default())
+            .expect("test Fock construction succeeds")
+    }
+
+    /// Transfers the orbital data and any retained integrals without cloning.
+    pub(crate) fn into_solution_parts(
+        self,
+    ) -> (DMatrix<f64>, DVector<f64>, usize, Option<CompactEri>) {
+        (
+            self.mo_coefficients,
+            self.orbital_energies,
+            self.occupied_orbitals,
+            self.fock_backend.into_stored_eri(),
+        )
+    }
+
+    /// Borrows the stored AO integrals without generating a tensor.
+    #[must_use]
+    pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
+        self.fock_backend.stored_eri()
     }
 
     fn build_fock_matrix_cancellable(
         &self,
         density_matrix: &DMatrix<f64>,
         token: CancellationToken<'_>,
-    ) -> Result<DMatrix<f64>, crate::cancellation::Cancelled> {
-        match token.kind() {
-            CancellationKind::Never(never) => self
-                .build_fock_matrix_cancellable_checked(density_matrix, &never)
-                .map_err(Into::into),
-            CancellationKind::Cancellable(token) => {
-                self.build_fock_matrix_cancellable_checked(density_matrix, token)
-            }
-        }
-    }
-
-    #[allow(
-        clippy::manual_midpoint,
-        reason = "Preserve the established floating-point evaluation order of the exchange contraction"
-    )]
-    fn build_fock_matrix_cancellable_checked<T: crate::cancellation::CancellationCheck>(
-        &self,
-        density_matrix: &DMatrix<f64>,
-        token: &T,
-    ) -> Result<DMatrix<f64>, T::Error> {
-        token.check()?;
-        let nbasis = self.basis.nbasis();
-        let n_pairs = nbasis * (nbasis + 1) / 2;
-        let values = (0..n_pairs)
-            .into_par_iter()
-            .map(|index| {
-                token.check()?;
-                let (mu, nu) = PairIndex(index).indices();
-                let mut g_term = 0.0;
-
-                for lambda in 0..nbasis {
-                    for sigma in 0..=lambda {
-                        let density_element = density_matrix[(lambda, sigma)];
-                        let coulomb_term = self.two_electron_integrals[(mu, nu, lambda, sigma)];
-                        let exchange_term = self.two_electron_integrals[(mu, sigma, lambda, nu)];
-
-                        if lambda == sigma {
-                            g_term += density_element * (coulomb_term - 0.5 * exchange_term);
-                        } else {
-                            let swapped_exchange_term =
-                                self.two_electron_integrals[(mu, lambda, sigma, nu)];
-                            g_term += density_element
-                                * (2.0 * coulomb_term
-                                    - 0.5 * (exchange_term + swapped_exchange_term));
-                        }
-                    }
-                }
-
-                Ok((mu, nu, self.h_core[(mu, nu)] + g_term))
-            })
-            .collect::<Result<Vec<_>, T::Error>>()?;
-
-        let mut fock_matrix = DMatrix::zeros(nbasis, nbasis);
-        for (mu, nu, value) in values {
-            fock_matrix[(mu, nu)] = value;
-            if mu != nu {
-                fock_matrix[(nu, mu)] = value;
-            }
-        }
-        Ok(fock_matrix)
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        self.fock_backend
+            .restricted(&self.h_core, density_matrix, token)
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {

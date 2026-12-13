@@ -629,7 +629,7 @@ neither depend on nor manipulate the numeric index.
 let prepared = CalculationBuilder::new(&geometry, &basis_file).prepare()?;
 let hf = prepared.run_hf()?;
 let mut data = RustiQData::from_calculation(&prepared)?;
-data.write_with_eri("water.rustiq", hf.ao_eri())?;
+data.write_with_eri("water.rustiq", hf.ao_eri().ok_or(ArtifactError::Missing)?)?;
 ```
 
 For one publication, prefer `write_with_artifacts`: it streams a slice of typed
@@ -641,9 +641,9 @@ only, while the remaining artifacts are copied as verified streams. The source
 data and caller-owned values remain unchanged.
 
 ```rust,ignore
-use rustiq_core::persistence::{AoEriArtifact, ArtifactRef};
+use rustiq_core::persistence::{AoEriArtifact, ArtifactError, ArtifactRef};
 
-let artifacts = [ArtifactRef::new::<AoEriArtifact>(hf.ao_eri())];
+let artifacts = [ArtifactRef::new::<AoEriArtifact>(hf.ao_eri().ok_or(ArtifactError::Missing)?)];
 data.write_with_artifacts("water.rustiq", &artifacts)?;
 ```
 
@@ -876,10 +876,11 @@ energy tolerance is changed by this persistence addition.
 
 These structural checks do not recompute energies, overlap orthonormality,
 canonicality, or physical reliability. `RestoreFromRustiQ` reconstructs converged
-RHF/UHF solutions only when the same entry also supplies compatible AO ERIs.
-`RustiQData::restore::<T>()` delegates to this trait. Restoration validates both
-artifacts and the resolved context, rejects a mismatched requested reference,
-and fails on missing or corrupt data without running SCF or computing ERIs.
+RHF/UHF solutions from saved converged orbitals, with compatible AO ERIs when
+present. `RustiQData::restore::<T>()` delegates to this trait. Restoration
+validates the artifacts it reads and the resolved context, rejects a mismatched
+requested reference, and never runs SCF or computes ERIs. MP2 requires stored
+AO ERIs and returns a typed error if the restored reference has none.
 It recomputes one-electron integrals and the occupied-orbital density to recover
 kinetic and nuclear-attraction components; the electron-repulsion component is
 the persisted electronic energy minus these terms. Reconstructed components can
