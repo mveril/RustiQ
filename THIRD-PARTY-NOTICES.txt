@@ -1,5 +1,5 @@
-Cargo.lock SHA-256: e2eb308579014d648fd7bff9f212e61a2366ff6b8b6b2c0c9b033c3517ecc297
-Notice inputs SHA-256: 386d8b8891e6ce03a1156cad7923e63b8506a4e8b1f72d29141da4749b2c95c7
+Cargo.lock SHA-256: fd7bbac4ceecbe3c63690c0d8bda0e37dfbfe5a0a16e2c45a7a406bb451f6aa4
+Notice inputs SHA-256: 40d455564a30bc59396c22f66643f50e57f45190a3ba9aff1b7cf782a3777815
 Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.3.dev/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
@@ -10035,6 +10035,7 @@ Used by:
   half 2.7.1 — https://github.com/VoidStarKat/half-rs
   ident_case 1.0.1 — https://github.com/TedDriggs/ident_case
   indoc 2.0.8 — https://github.com/dtolnay/indoc
+  integral 0.4.3 — https://github.com/nmrtist/integral
   itoa 1.0.18 — https://github.com/dtolnay/itoa
   jni-macros 0.22.4 — https://github.com/jni-rs/jni-rs
   jni-sys-macros 0.4.1 — https://github.com/jni-rs/jni-sys
@@ -34382,6 +34383,11 @@ Identical text reproduced above: allocator-api2 0.2.21 / LICENSE-APACHE
 
 FILE: LICENSE-MIT
 Identical text reproduced above: adler2 2.0.1 / LICENSE-MIT
+
+PACKAGE: integral 0.4.3
+Declared license: Apache-2.0 OR MIT
+Repository: https://github.com/nmrtist/integral
+Authors: integral contributors
 
 PACKAGE: io-close 0.3.7
 Declared license: MIT OR Apache-2.0
