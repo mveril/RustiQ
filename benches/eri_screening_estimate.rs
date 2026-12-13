@@ -3,7 +3,17 @@ use std::{env, path::PathBuf, time::Instant};
 use rustiq_core::bench_support::{BasisStore, EriBenchInput};
 
 fn main() {
-    let args: Vec<_> = env::args_os().filter(|arg| arg != "--bench").collect();
+    let mut args: Vec<_> = env::args_os().filter(|arg| arg != "--bench").collect();
+    // Cargo also executes harness-free benchmarks during all-target tests.
+    if args.len() == 1 {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        args.extend([
+            root.join("tests/data/reference/RustiQ/basis_sets")
+                .into_os_string(),
+            "sto-3g".into(),
+            root.join("samples/h2o/h2o.xyz").into_os_string(),
+        ]);
+    }
     assert_eq!(
         args.len(),
         4,
