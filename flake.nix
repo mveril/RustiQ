@@ -157,7 +157,7 @@
             version = cargoToml.package.version;
             src = cargoSource;
             strictDeps = true;
-            cargoExtraArgs = "--locked --workspace --no-default-features --features online";
+            cargoExtraArgs = "--locked --workspace --no-default-features --features online,experimental-integral";
             # Crane builds from a filtered source tree without .git. Supply
             # the same flake provenance used by the installed package so
             # vergen-gix does not warn or emit placeholder Git metadata.

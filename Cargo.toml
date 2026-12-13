@@ -83,7 +83,7 @@ path = "src/main.rs"
 doc = false
 
 [features]
-default = ["online", "manpages", "completions"]
+default = ["online", "manpages", "completions", "experimental-integral"]
 online = ["rustiq-core/online", "dep:tokio"]
 bench = ["rustiq-core/bench"]
 experimental-integral = ["rustiq-core/experimental-integral"]

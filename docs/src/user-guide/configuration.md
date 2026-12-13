@@ -54,7 +54,9 @@ limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
 `[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
-With the `experimental-integral` feature, `"auto"` prefers stored AO ERIs and
+The standard CLI includes Direct HF. Rust embedding applications enable it
+with the core crate’s `experimental-integral` feature. When Direct HF is
+available, `"auto"` prefers stored AO ERIs and
 selects direct HF when the stored allocation exceeds the budget. Choose
 `"direct"` to avoid building an AO ERI tensor even when it would fit.
 Direct HF retains orbitals and energies. MP2 requires stored AO ERIs.

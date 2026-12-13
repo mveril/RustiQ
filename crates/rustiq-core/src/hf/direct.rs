@@ -23,7 +23,7 @@ use crate::{
 /// Maximum angular momentum supported by the pinned integral release.
 const MAX_L: u8 = 6;
 // Bound the quadratic per-worker J/K storage independently of pool size.
-const MAX_WORKERS: usize = 8;
+const MAX_WORKERS: usize = 14;
 
 #[derive(Debug, Error)]
 pub(crate) enum DirectSetupError {

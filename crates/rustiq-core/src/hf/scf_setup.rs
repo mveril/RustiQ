@@ -208,30 +208,33 @@ fn prepare_scf_setup_with_thresholds<'a>(
                     crate::eri::check_eri_budget(basis.nbasis(), limit),
                     Err(EriError::MemoryBudgetExceeded { .. })
                 ));
-        if direct {
-            #[cfg(feature = "experimental-integral")]
-            {
-                use super::direct::{DirectFockBuilder, DirectSetupError};
-                let direct =
-                    DirectFockBuilder::with_budget(basis, eri_schwarz_threshold, limit, token)
-                        .map_err(|error| match error {
-                            DirectSetupError::Cancelled(cancelled) => {
-                                NumericalError::Cancelled(cancelled)
-                            }
-                            DirectSetupError::MemoryBudgetExceeded { required, budget } => {
-                                NumericalError::DirectMemoryBudget { required, budget }
-                            }
-                            other => NumericalError::DirectSetup {
-                                reason: other.to_string(),
-                            },
-                        })?;
-                (super::fock::FockBackend::Direct(Box::new(direct)), None)
+        match direct {
+            false => {
+                let (eri, event) = builder.electron_repulsion_cancellable(token, eri_progress)?;
+                (super::fock::FockBackend::Stored(eri), event)
             }
-            #[cfg(not(feature = "experimental-integral"))]
-            return Err(NumericalError::DirectUnavailable.into());
-        } else {
-            let (eri, event) = builder.electron_repulsion_cancellable(token, eri_progress)?;
-            (super::fock::FockBackend::Stored(eri), event)
+            true => {
+                #[cfg(feature = "experimental-integral")]
+                {
+                    use super::direct::{DirectFockBuilder, DirectSetupError};
+                    let direct =
+                        DirectFockBuilder::with_budget(basis, eri_schwarz_threshold, limit, token)
+                            .map_err(|error| match error {
+                                DirectSetupError::Cancelled(cancelled) => {
+                                    NumericalError::Cancelled(cancelled)
+                                }
+                                DirectSetupError::MemoryBudgetExceeded { required, budget } => {
+                                    NumericalError::DirectMemoryBudget { required, budget }
+                                }
+                                other => NumericalError::DirectSetup {
+                                    reason: other.to_string(),
+                                },
+                            })?;
+                    (super::fock::FockBackend::Direct(Box::new(direct)), None)
+                }
+                #[cfg(not(feature = "experimental-integral"))]
+                return Err(NumericalError::DirectUnavailable.into());
+            }
         }
     };
     if let Some(event) = eri_cache_event {
