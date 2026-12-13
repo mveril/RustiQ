@@ -5,8 +5,11 @@
 //! stored backend would discard with its individual AO-pair bounds.
 
 use integral::{
-    engine::os_eri::{surviving_pair_count, ShellRef},
-    math::{am::cart_index, norm::cart_unit_factor},
+    math::{
+        am::cart_index,
+        norm::cart_unit_factor,
+        solid_harmonics::{c2s_matrix, monomial_to_raw_factor},
+    },
     DirectBuffers, DirectContractor, DirectWorkspace, ShellKind,
 };
 use nalgebra::DMatrix;
@@ -24,6 +27,10 @@ use crate::{
 const MAX_L: u8 = 6;
 // Bound the quadratic per-worker J/K storage independently of pool size.
 const MAX_WORKERS: usize = 14;
+// Pinned integral 0.4.3 OS/HGP cutoff on the effective primitive-pair prefactor.
+const ENGINE_PRIMITIVE_CUTOFF: f64 = 1e-32;
+// Maximum absolute error per RustiQ AO ERI due to the fixed upstream screen.
+const PRIMITIVE_ERI_ERROR_LIMIT: f64 = 1e-18;
 
 #[derive(Debug, Error)]
 pub(crate) enum DirectSetupError {
@@ -40,7 +47,7 @@ pub(crate) enum DirectSetupError {
     #[error("experimental direct HF cannot represent the primitive data in shell {shell}")]
     InvalidPrimitives { shell: usize },
     #[error(
-        "experimental direct HF cannot evaluate shell pair ({first}, {second}) because integral's fixed primitive-pair cutoff would discard nonzero primitive pairs"
+        "experimental direct HF cannot bound the error from integral's fixed primitive-pair cutoff within tolerance for shell pair ({first}, {second})"
     )]
     UnsupportedPrimitiveScreening { first: usize, second: usize },
 }
@@ -58,10 +65,20 @@ struct ShellScreening {
 }
 
 impl ShellScreening {
-    fn new(shell_count: usize, aos: &[Ao], cutoff: Option<PositiveFiniteF64>) -> Self {
+    fn new(
+        shell_count: usize,
+        aos: &[Ao],
+        cutoff: Option<PositiveFiniteF64>,
+        primitive_error: f64,
+    ) -> Self {
         let engine_cutoff = cutoff.map_or(0.0, |cutoff| {
             let max_scale = aos.iter().fold(1.0_f64, |max, ao| max.max(ao.scale.abs()));
-            let cutoff = cutoff.into_inner();
+            let mut cutoff = cutoff.into_inner();
+            if primitive_error > 0.0 {
+                // Reserve room for the error in using a primitive-screened
+                // Schwarz bound to decide whether to omit a whole quartet.
+                cutoff = (cutoff - primitive_error).next_down().max(0.0);
+            }
             if max_scale <= 1.0 {
                 return cutoff;
             }
@@ -76,6 +93,69 @@ impl ShellScreening {
             unit_weights: vec![1.0; shell_count * shell_count],
             engine_cutoff,
         }
+    }
+}
+
+struct Primitive {
+    exponent: f64,
+    coefficient: f64,
+    envelope_exponent: f64,
+    envelope_amplitude: f64,
+}
+
+impl Primitive {
+    fn new(exponent: f64, coefficient: f64, l: usize, angular_scale: f64) -> Self {
+        // Bound each Cartesian monomial by r^l. For l > 0, spend 1/16
+        // of the Gaussian exponent to bound the polynomial:
+        // max r^l exp(-alpha r^2/16) = (8l/(e alpha))^(l/2)
+        // <= (4l/alpha)^(l/2). An s primitive needs no such adjustment.
+        let mut envelope_amplitude = (coefficient.abs() * angular_scale).next_up();
+        let mut envelope_exponent = exponent;
+        if l > 0 {
+            let radius = ((4.0 * f64::from(u32::try_from(l).expect("supported angular momentum"))
+                / exponent)
+                .next_up())
+            .sqrt()
+            .next_up();
+            for _ in 0..l {
+                envelope_amplitude = (envelope_amplitude * radius).next_up();
+            }
+            envelope_exponent = (exponent * (15.0 / 16.0)).next_down().max(0.0);
+        }
+        Self {
+            exponent,
+            coefficient,
+            envelope_exponent,
+            envelope_amplitude,
+        }
+    }
+
+    fn pair_coulomb_norm(&self, other: &Self, distance2_lower: f64) -> f64 {
+        let a = self.envelope_exponent.min(other.envelope_exponent);
+        let b = self.envelope_exponent.max(other.envelope_exponent);
+        let reduced_exponent = (a / (1.0 + (a / b).next_up()).next_up()).next_down();
+        let decay = (reduced_exponent.max(0.0) * distance2_lower).next_down();
+        // e^-decay <= 2^-floor(1.375 * decay) since 1.375 ln(2) < 1.
+        // Construct the power of two exactly and cap its exponent at the
+        // smallest normal value so attenuation can never round to zero.
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "value is clamped to 0..=1022 before truncation"
+        )]
+        let power = (decay * 1.375).next_down().clamp(0.0, 1022.0) as u64;
+        let attenuation = f64::from_bits((1023 - power) << 52);
+
+        // The product of the two envelopes is a Gaussian with exponent
+        // zeta = a + b. The Coulomb norm of exp(-zeta r^2) is
+        // (2 pi^(5/2)/sqrt(2))^(1/2) * zeta^(-5/4) < 6 * zeta^(-5/4).
+        let zeta = (a + b).next_down().max(0.0);
+        let inverse = (1.0 / zeta).next_up();
+        let fourth_root = inverse.sqrt().next_up().sqrt().next_up();
+        let amplitude = (attenuation * self.envelope_amplitude).next_up();
+        let amplitude = (amplitude * other.envelope_amplitude).next_up();
+        let norm = ((amplitude * 6.0).next_up() * inverse).next_up();
+        (norm * fourth_root).next_up()
     }
 }
 
@@ -225,8 +305,14 @@ impl DirectFockBuilder {
             effective_coefficients.push(effective_coeffs);
         }
 
-        Self::check_primitive_screening(&shells, &effective_coefficients, token)?;
-        let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff);
+        let primitive_error = Self::primitive_screening_error(
+            &shells,
+            &effective_coefficients,
+            &aos,
+            shell_cutoff,
+            token,
+        )?;
+        let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff, primitive_error);
         let plan = DirectContractor::new(&integral::Basis::new(shells));
         token.check()?;
         let worker_count = workers.min(plan.bra_pairs().len().max(1));
@@ -269,40 +355,109 @@ impl DirectFockBuilder {
         Ok(((u128::from(budget) - shared) / worker).min(max_workers as u128) as usize)
     }
 
-    fn check_primitive_screening(
+    fn primitive_screening_error(
         shells: &[integral::Shell],
         effective_coefficients: &[Vec<f64>],
+        mut aos: &[Ao],
+        shell_cutoff: Option<PositiveFiniteF64>,
         token: CancellationToken<'_>,
-    ) -> Result<(), DirectSetupError> {
+    ) -> Result<f64, DirectSetupError> {
         let primitives = shells
             .iter()
             .zip(effective_coefficients)
             .map(|(shell, coeffs)| {
-                let shell_ref = ShellRef {
-                    center: shell.center(),
-                    l: shell.l(),
-                    exps: shell.exponents(),
-                    coeffs,
+                let (shell_aos, rest) = aos.split_at(shell.n_func());
+                aos = rest;
+                let angular_scale = match shell.kind() {
+                    ShellKind::Cartesian => shell_aos.iter().map(|ao| ao.scale).fold(1.0, f64::max),
+                    ShellKind::Spherical => {
+                        let raw_factor = monomial_to_raw_factor(shell.l());
+                        c2s_matrix(shell.l())
+                            .chunks_exact(shell.n_cart())
+                            .map(|row| {
+                                row.iter()
+                                    .fold(0.0, |sum, &c| (sum + (raw_factor * c).abs()).next_up())
+                            })
+                            .fold(1.0, f64::max)
+                    }
                 };
-                let active = coeffs.iter().filter(|&&c| c != 0.0).count();
-                (shell_ref, active)
+                shell
+                    .exponents()
+                    .iter()
+                    .zip(coeffs)
+                    .filter(|&(_, &coeff)| coeff != 0.0)
+                    .map(|(&exponent, &coeff)| {
+                        Primitive::new(exponent, coeff, shell.l(), angular_scale)
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
 
-        // integral 0.4.3 always applies its 1e-32 OS/HGP prefactor cutoff,
-        // even at zero shell threshold. Diffuse primitives can have tiny
-        // prefactors and substantial ERIs after the angular recurrences.
-        // Rys quartets can still retain those primitives while OS/HGP drops
-        // them, and a zero Schwarz bound can suppress later quartets.
-        for (first, &(shell, active)) in primitives.iter().enumerate() {
-            for (second, &(partner, partner_active)) in primitives[..=first].iter().enumerate() {
+        let mut max_full: f64 = 0.0;
+        let mut max_omitted = 0.0;
+        let mut largest_omission = (0, 0);
+        for (first, shell) in primitives.iter().enumerate() {
+            for (second, partner) in primitives[..=first].iter().enumerate() {
                 token.check()?;
-                if surviving_pair_count(shell, partner) != active * partner_active {
-                    return Err(DirectSetupError::UnsupportedPrimitiveScreening { first, second });
+                let delta = std::array::from_fn::<_, 3, _>(|axis| {
+                    shells[first].center()[axis] - shells[second].center()[axis]
+                });
+                let [x, y, z] = delta;
+                let distance2 = x * x + y * y + z * z;
+                let distance2_lower = delta.iter().fold(0.0, |sum, d| {
+                    let d = d.abs().next_down().max(0.0);
+                    (sum + (d * d).next_down().max(0.0)).next_down().max(0.0)
+                });
+                let (mut full, mut omitted) = (0.0, 0.0);
+                for a in shell {
+                    for b in partner {
+                        // Match integral 0.4.3's build_pairs operation order.
+                        // Rys can keep the same pairs, including for Schwarz
+                        // bounds, so account for any subset of these omissions.
+                        let zeta = a.exponent + b.exponent;
+                        let kappa = (-(a.exponent * b.exponent / zeta) * distance2).exp();
+                        let prefactor = kappa * (a.coefficient * b.coefficient).abs();
+                        if !prefactor.is_finite() {
+                            return Err(DirectSetupError::UnsupportedPrimitiveScreening {
+                                first,
+                                second,
+                            });
+                        }
+                        let norm = a.pair_coulomb_norm(b, distance2_lower);
+                        let norm = if norm.is_finite() {
+                            norm
+                        } else {
+                            f64::INFINITY
+                        };
+                        full = (full + norm).next_up();
+                        if prefactor < ENGINE_PRIMITIVE_CUTOFF {
+                            omitted = (omitted + norm).next_up();
+                        }
+                    }
+                }
+                max_full = max_full.max(full);
+                if omitted > max_omitted {
+                    max_omitted = omitted;
+                    largest_omission = (first, second);
                 }
             }
         }
-        Ok(())
+        if max_omitted == 0.0 {
+            return Ok(0.0);
+        }
+        // Triangle inequality within each AO pair and Schwarz between
+        // pairs: |(AB|CD) - (kept AB|kept CD)| <= D_AB B_CD + B_AB D_CD,
+        // where D bounds the omitted pair norm and B bounds all pair terms.
+        // The same allowance covers underestimation by screened Schwarz bounds.
+        let error = (2.0 * (max_omitted * max_full).next_up()).next_up();
+        let limit = shell_cutoff.map_or(PRIMITIVE_ERI_ERROR_LIMIT, |cutoff| {
+            cutoff.into_inner().min(PRIMITIVE_ERI_ERROR_LIMIT)
+        });
+        if error > limit {
+            let (first, second) = largest_omission;
+            return Err(DirectSetupError::UnsupportedPrimitiveScreening { first, second });
+        }
+        Ok(error)
     }
 
     pub(crate) fn restricted(
@@ -453,6 +608,7 @@ impl DirectFockBuilder {
 #[cfg(test)]
 mod tests {
     use approx::assert_abs_diff_eq;
+    use integral::engine::os_eri::{surviving_pair_count, ShellRef};
     use nalgebra::{Point3, Rotation3};
 
     use super::*;
@@ -674,19 +830,106 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_partially_screened_shell_pair() {
+    fn accepts_partially_and_fully_screened_far_shell_pairs() {
         let basis = Basis::new(vec![
             shell(0, false, Point3::origin(), vec![1.0, 0.1], vec![1.0, 1.0]),
             shell(0, false, Point3::new(15.0, 0.0, 0.0), vec![1.0], vec![1.0]),
+            shell(2, true, Point3::new(0.0, 50.0, 0.0), vec![1.0], vec![1.0]),
         ]);
-        // The tight pair is cut at this separation while the diffuse pair survives.
+        let exps = [1.0, 0.1];
+        let coeffs = basis.shells[0].contr[0].coeff.as_slice();
+        let effective = std::array::from_fn::<_, 2, _>(|i| {
+            coeffs[i] * integral::math::norm::shell_norm(exps[i], 0)
+        });
+        let contracted = ShellRef {
+            center: [0.0; 3],
+            l: 0,
+            exps: &exps,
+            coeffs: &effective,
+        };
+        let tight = ShellRef {
+            center: [15.0, 0.0, 0.0],
+            l: 0,
+            exps: &[1.0],
+            coeffs: &[integral::math::norm::shell_norm(1.0, 0)],
+        };
+        let far = ShellRef {
+            center: [0.0, 50.0, 0.0],
+            l: 2,
+            exps: &[1.0],
+            coeffs: &[integral::math::norm::shell_norm(1.0, 2)],
+        };
+        assert_eq!(surviving_pair_count(tight, contracted), 1);
+        assert_eq!(surviving_pair_count(far, contracted), 0);
+
+        assert_jk_and_fock(&basis);
+        // A requested cutoff below the certified primitive error is rejected.
+        let cutoff = PositiveFiniteF64::try_new(1e-80).unwrap();
         assert!(matches!(
-            DirectFockBuilder::new(&basis, None, CancellationToken::never()),
+            DirectFockBuilder::new(&basis, Some(cutoff), CancellationToken::never()),
             Err(DirectSetupError::UnsupportedPrimitiveScreening {
                 first: 1,
                 second: 0
             })
         ));
+    }
+
+    #[test]
+    fn rejects_partial_screening_when_diffuse_pair_is_significant() {
+        let center = Point3::origin();
+        let basis = Basis::new(vec![
+            shell(2, true, center, vec![1.0, 1e-13], vec![1.0, 1.0]),
+            shell(1, false, center, vec![1e-13], vec![1.0]),
+        ]);
+        let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        assert!(eri[(0, 0, 0, 0)] > 1e-2);
+        assert!(eri[(5, 5, 5, 5)] > 1e-8);
+        assert!(matches!(
+            DirectFockBuilder::new(&basis, None, CancellationToken::never()),
+            Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+        ));
+    }
+
+    #[test]
+    fn david_302_cc_pvdz_direct_setup_accepts_geometry() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let geometry = crate::molecules::Geometry::from_file(
+            std::fs::File::open(root.join("samples/david-302/molecule.xyz")).unwrap(),
+        )
+        .unwrap();
+        let mut molecule = crate::molecules::Molecule::new_unchecked(
+            geometry,
+            crate::molecules::Units::Angstrom,
+            0,
+            std::num::NonZeroU8::MIN,
+        );
+        molecule.convert_to(crate::molecules::Units::Bohr);
+        let file = crate::basis::BasisFile::from_reader(
+            std::fs::File::open(root.join("tests/data/reference/RustiQ/basis_sets/cc-pvdz.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        let basis = Basis::try_load(&file, molecule.geometry()).unwrap();
+        DirectFockBuilder::new(
+            &basis,
+            Some(PositiveFiniteF64::try_new(1e-12).unwrap()),
+            CancellationToken::never(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn standard_and_augmented_basis_jk_match_native() {
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        for name in ["cc-pvdz", "def2-tzvpd"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/data/reference/RustiQ/basis_sets")
+                .join(format!("{name}.json"));
+            let file =
+                crate::basis::BasisFile::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+            let basis = Basis::try_load(&file, &geometry).unwrap();
+            assert_jk_and_fock(&basis);
+        }
     }
 
     #[test]

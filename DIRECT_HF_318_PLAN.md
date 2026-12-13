@@ -65,3 +65,12 @@ The SCF setup now wires explicit Direct, explicit Stored, and Auto fallback on a
 ## Distribution and artifact checkpoint
 
 Default CLI Cargo and Nix builds enable Direct HF. The core library retains its native-only default; embedding enables experimental-integral. The CLI converged H2 with explicit direct selection. Worker count can reach 14 subject to Rayon and the admission estimate. Regenerated notices passed the distribution check. HF artifacts V2 record the actual backend, and V1 remains readable. Direct RHF and UHF round trips and MP2 MissingAoEri passed. The native workspace Clippy failure was corrected and the strict native check passed locally. Remaining: qualify memory and primitive-cutoff behavior for representative basis sets, review automatic portable reuse under budget, run remaining CI checks, and prepare the original benchmark fixtures. The two large calculations have not run.
+
+## Intermediate David case results
+
+Tested the local, uncommitted primitive-screening bound prototype based on PR head 4fc2336. The bound has not received independent scientific review. Build: `cargo build --release --locked --offline`; 12 Rayon threads; explicit direct strategy; 4 GiB configured budget; no cold-cache guarantee; host reports 11 GiB RAM. Both geometries retain the original thresholds and SCF settings.
+
+- #302 cc-pVDZ: RustiQ converged in 29 iterations, total energy printed as -833.711601 Eh (six decimal places), wall time 16:42.35, peak RSS 74,084 KiB, no swap. PySCF 2.15.0 reported -833.711600514976 Eh, 20 cycles, wall time 1:37.72, peak RSS 158,316 KiB. Both use 274 AOs. Full-precision RustiQ JSON was not obtained.
+- #303 def2-TZVP: RustiQ JSON run was stopped by the original 30-minute timeout, peak RSS 167,616 KiB, no swap, no JSON result. A subsequent unlimited run was interrupted at the user's request without a final result. PySCF 2.15.0 converged to -833.9236600714898 Eh in 21 cycles, wall time 14:35.23, peak RSS 251,152 KiB. Both use 556 AOs.
+
+PySCF used 12 threads, 1e initial guess, DIIS history 6, convergence threshold 1e-8, direct cutoff 1e-12 and max 100 cycles. Native and PySCF screening and SCF residual criteria are not identical. The unreviewed primitive bound must be independently checked before treating these measurements as scientific validation. No release-gate claim is made for #303.
