@@ -6,8 +6,6 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum NumericalError {
-    #[error("SCF has no Fock operator or stored AO integrals")]
-    MissingFockOperator,
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
     #[error(transparent)]

@@ -249,6 +249,20 @@ pub mod bench_support {
     }
 
     impl EriBenchInput {
+        /// Counts screened ERIs without allocating an ERI tensor.
+        ///
+        /// Returns the number of AO pairs, logical quartets and retained quartets
+        /// using the default screening threshold.
+        ///
+        /// # Errors
+        /// Returns an error if dimensions overflow or a self-integral is invalid.
+        pub fn estimate_screened_eri(&self) -> Result<(usize, usize, usize), EriError> {
+            crate::eri::estimate_screened_eri(
+                &self.basis,
+                crate::config::DEFAULT_ERI_SCHWARZ_THRESHOLD,
+            )
+        }
+
         /// Loads a geometry and basis for repeated ERI benchmarks.
         ///
         /// # Errors

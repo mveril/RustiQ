@@ -688,6 +688,54 @@ fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
 }
 
 #[test]
+fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
+    use crate::{
+        calculation::{CalculationError, ExecutionContext},
+        cancellation::CancellationTokenSource,
+        config::Mp2Config,
+        mp2::Mp2Error,
+    };
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        let (_, _, data) = fixture(method, false);
+        let restored = data.restore::<AnyHfSolution>().unwrap();
+        assert!(restored.ao_eri().is_none());
+        for cancelled in [false, true] {
+            let source = CancellationTokenSource::new();
+            if cancelled {
+                source.cancel();
+            }
+            let context = ExecutionContext::builder()
+                .with_token(source.token())
+                .with_event(|_| panic!("missing ERIs must not emit MP2 progress"))
+                .build();
+            let error = match &restored {
+                AnyHfSolution::Restricted(hf) => {
+                    hf.mp2_with_context(Mp2Config::default(), context)
+                }
+                AnyHfSolution::Unrestricted(hf) => {
+                    hf.mp2_with_context(Mp2Config::default(), context)
+                }
+            }
+            .unwrap_err();
+            if cancelled {
+                assert!(error.is_cancelled());
+            } else {
+                assert!(matches!(
+                    error.cause(),
+                    CalculationError::Mp2 {
+                        error: Mp2Error::MissingAoEri,
+                        ..
+                    }
+                ));
+            }
+            let retained = error.hf().unwrap().as_converged().unwrap();
+            assert!(retained.ao_eri().is_none());
+            assert!(std::ptr::eq(retained.summary(), restored.summary()));
+        }
+    }
+}
+
+#[test]
 fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     use crate::{calculation::UhfSolution, config::Mp2Config, persistence::RestoreFromRustiQ};
     let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");

@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use std::time::Instant;
 
 use crate::{
-    cancellation::{CancellationKind, CancellationToken},
+    cancellation::CancellationToken,
     config::{validated::DiisSize, DiisConfig},
     eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_values, NumericalError},
@@ -61,9 +61,7 @@ pub struct ScfCalculation<'a> {
     /// Current SCF residual norm from F(P) P S - S P F(P).
     pub(crate) residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    /// Two-electron integrals.
-    pub(crate) two_electron_integrals: Option<CompactEri>,
-    direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
+    pub(crate) fock_backend: super::fock::FockBackend<'a>,
     /// One-electron integrals - Hcore (kinetic + nuclear potential integrals combined).
     pub(crate) h_core: DMatrix<f64>,
     /// Kinetic energy matrix (T).
@@ -173,8 +171,7 @@ impl<'a> ScfCalculation<'a> {
         let setup_start = Instant::now();
         let PreparedScfSetup {
             integrals,
-            stored_eri: two_electron_integrals,
-            direct_fock,
+            fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
@@ -227,8 +224,7 @@ impl<'a> ScfCalculation<'a> {
             fock_matrix,
             residual_norm: f64::INFINITY,
             diis: None,
-            two_electron_integrals,
-            direct_fock,
+            fock_backend,
             h_core,
             t_matrix,
             v_matrix,
@@ -424,29 +420,18 @@ impl<'a> ScfCalculation<'a> {
             .expect("test Fock construction succeeds")
     }
 
+    /// Borrows the stored AO integrals without generating a tensor.
+    #[must_use]
+    pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
+        self.fock_backend.stored_eri()
+    }
+
     fn build_fock_matrix_cancellable(
         &self,
         density_matrix: &DMatrix<f64>,
         token: CancellationToken<'_>,
     ) -> Result<DMatrix<f64>, NumericalError> {
-        if let Some(builder) = &self.direct_fock {
-            token.check()?;
-            return builder.restricted(&self.h_core, density_matrix, token);
-        }
-        let eri = self
-            .two_electron_integrals
-            .as_ref()
-            .ok_or(NumericalError::MissingFockOperator)?;
-        match token.kind() {
-            CancellationKind::Never(never) => {
-                super::fock::restricted(&self.h_core, eri, density_matrix, &never)
-                    .map_err(|never| match never {})
-            }
-            CancellationKind::Cancellable(token) => {
-                super::fock::restricted(&self.h_core, eri, density_matrix, token)
-                    .map_err(Into::into)
-            }
-        }
+        self.fock_backend.restricted(&self.h_core, density_matrix, token)
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {

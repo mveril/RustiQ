@@ -165,10 +165,7 @@ pub(crate) fn rhf_closed_shell_with_memory(
         orbital_energies: &scf.orbital_energies,
         occupied_orbitals: scf.occupied_orbitals,
         frozen_orbitals,
-        two_electron_integrals: scf
-            .two_electron_integrals
-            .as_ref()
-            .ok_or(Mp2Error::MissingAoEri)?,
+        two_electron_integrals: scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
     };
     let correlation_energy = correlation_energy_with_memory(&input, budget, &mut |_| {})?;
     Ok(Mp2Result {
@@ -209,9 +206,7 @@ pub(crate) fn uhf_unrestricted_with_memory(
     let correlation_energy = uhf_correlation_energy_with_memory(
         alpha,
         beta,
-        scf.two_electron_integrals
-            .as_ref()
-            .ok_or(Mp2Error::MissingAoEri)?,
+        scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
         budget,
         &mut |_| {},
     )?;

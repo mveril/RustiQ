@@ -185,8 +185,8 @@ pub(crate) struct EcpPotential {
     #[serde(deserialize_with = "deserialize_vec_string_to_vec_f64")]
     pub(crate) gaussian_exponents: Vec<f64>,
     /// General contraction coefficients for this contracted shell
-    #[serde(deserialize_with = "deserialize_vec_string_to_vec_f64")]
-    pub(crate) coefficients: Vec<f64>,
+    #[serde(deserialize_with = "deserialize_vec_vec_string_to_vec_vec_f64")]
+    pub(crate) coefficients: Vec<Vec<f64>>,
 }
 #[derive(Debug, Hash, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -246,6 +246,36 @@ pub(crate) enum TagElement {
 mod tests {
     use super::*;
     use std::io::{self, Cursor};
+
+    #[test]
+    fn mixed_basis_preserves_nested_ecp_coefficients() {
+        let basis =
+            BasisFile::from_reader(include_bytes!("../../tests/data/mixed-ecp.json").as_slice())
+                .unwrap();
+        assert!(basis.elements.contains_key(&1));
+        let rubidium = &basis.elements[&37];
+        assert_eq!(rubidium.ecp_electrons, 28);
+        assert_eq!(rubidium.ecp_potentials.len(), 1);
+        let potential = &rubidium.ecp_potentials[0];
+        assert_eq!(potential.gaussian_exponents, vec![1.25, 0.5]);
+        assert_eq!(
+            potential.coefficients,
+            vec![vec![-3.5, 2.25], vec![0.125, -0.75]]
+        );
+    }
+
+    #[test]
+    fn mixed_basis_rejects_malformed_ecp_coefficients() {
+        let fixture = include_str!("../../tests/data/mixed-ecp.json");
+        for invalid in ["[[\"not-a-number\"]]", "[\"1.0\"]", "[[1.0]]"] {
+            let json = fixture.replace("[[\"-3.5\", \"2.25\"], [\"0.125\", \"-0.75\"]]", invalid);
+            assert_ne!(json, fixture);
+            assert!(
+                BasisFile::from_reader(json.as_bytes()).is_err(),
+                "accepted {invalid}"
+            );
+        }
+    }
 
     struct CountingReader<'a> {
         data: Cursor<&'a [u8]>,

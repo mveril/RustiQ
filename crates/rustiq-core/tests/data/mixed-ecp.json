@@ -1,0 +1,28 @@
+{
+  "molssi_bse_schema": { "schema_type": "complete", "schema_version": "0.1" },
+  "revision_description": "Synthetic mixed-element regression fixture",
+  "revision_date": "2026-01-01",
+  "elements": {
+    "1": {
+      "electron_shells": [{
+        "function_type": "gto", "angular_momentum": [0],
+        "exponents": ["1.0"], "coefficients": [["1.0"]]
+      }]
+    },
+    "37": {
+      "electron_shells": [{
+        "function_type": "gto", "angular_momentum": [0],
+        "exponents": ["0.5"], "coefficients": [["1.0"]]
+      }],
+      "ecp_electrons": 28,
+      "ecp_potentials": [{
+        "ecp_type": "scalar_ecp", "angular_momentum": [0],
+        "r_exponents": [2, 2], "gaussian_exponents": ["1.25", "0.5"],
+        "coefficients": [["-3.5", "2.25"], ["0.125", "-0.75"]]
+      }]
+    }
+  },
+  "version": "1", "function_types": ["gto"], "names": ["mixed-ecp"],
+  "tags": [], "family": "test", "description": "Mixed ECP regression fixture",
+  "role": "orbital", "name": "mixed-ecp"
+}

@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::{
     basis::gaussian::basis::Basis,
-    cancellation::{CancellationKind, CancellationToken},
+    cancellation::CancellationToken,
     config::DiisConfig,
     eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
@@ -52,9 +52,7 @@ pub struct UhfCalculation<'a> {
     pub fock: SpinMatrices,
     pub residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    /// Stored AO integrals, if the Fock builder retains them.
-    pub two_electron_integrals: Option<CompactEri>,
-    direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
+    pub(crate) fock_backend: super::fock::FockBackend<'a>,
     pub h_core: DMatrix<f64>,
     pub t_matrix: DMatrix<f64>,
     pub v_matrix: DMatrix<f64>,
@@ -162,8 +160,7 @@ impl<'a> UhfCalculation<'a> {
         let setup_start = Instant::now();
         let PreparedScfSetup {
             integrals,
-            stored_eri: two_electron_integrals,
-            direct_fock,
+            fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
@@ -226,8 +223,7 @@ impl<'a> UhfCalculation<'a> {
             fock,
             residual_norm: f64::INFINITY,
             diis: None,
-            two_electron_integrals,
-            direct_fock,
+            fock_backend,
             h_core,
             t_matrix,
             v_matrix,
@@ -487,28 +483,18 @@ impl<'a> UhfCalculation<'a> {
             .expect("test Fock construction succeeds")
     }
 
+    /// Borrows the stored AO integrals without generating a tensor.
+    #[must_use]
+    pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
+        self.fock_backend.stored_eri()
+    }
+
     fn build_fock_matrices_cancellable(
         &self,
         density: &SpinMatrices,
         token: CancellationToken<'_>,
     ) -> Result<SpinMatrices, NumericalError> {
-        if let Some(builder) = &self.direct_fock {
-            token.check()?;
-            return builder.unrestricted(&self.h_core, density, token);
-        }
-        let eri = self
-            .two_electron_integrals
-            .as_ref()
-            .ok_or(NumericalError::MissingFockOperator)?;
-        match token.kind() {
-            CancellationKind::Never(never) => {
-                super::fock::unrestricted(&self.h_core, eri, density, &never)
-                    .map_err(|never| match never {})
-            }
-            CancellationKind::Cancellable(token) => {
-                super::fock::unrestricted(&self.h_core, eri, density, token).map_err(Into::into)
-            }
-        }
+        self.fock_backend.unrestricted(&self.h_core, density, token)
     }
 
     fn update_total_energy_from_current_fock(&mut self) {
@@ -1097,11 +1083,9 @@ mod tests {
                     for lambda in 0..n {
                         for sigma in 0..n {
                             correction += total_density[(lambda, sigma)]
-                                * uhf.two_electron_integrals.as_ref().unwrap()
-                                    [(mu, nu, lambda, sigma)]
+                                * uhf.ao_eri().unwrap()[(mu, nu, lambda, sigma)]
                                 - spin[(lambda, sigma)]
-                                    * uhf.two_electron_integrals.as_ref().unwrap()
-                                        [(mu, sigma, lambda, nu)];
+                                    * uhf.ao_eri().unwrap()[(mu, sigma, lambda, nu)];
                         }
                     }
                     uhf.h_core[(mu, nu)] + correction

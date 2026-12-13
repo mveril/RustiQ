@@ -118,7 +118,7 @@ impl<State> AnyHfSolution<State> {
                 s.mo_coefficients,
                 s.orbital_energies,
                 s.occupied_orbitals,
-                s.two_electron_integrals,
+                s.fock_backend.into_stored_eri(),
             )),
             HfState::Uhf(s) => Self::Unrestricted(HfSolution::new(
                 UnrestrictedMethod::Uhf,
@@ -127,7 +127,7 @@ impl<State> AnyHfSolution<State> {
                 s.mo_coefficients,
                 s.orbital_energies,
                 s.occupied_orbitals,
-                s.two_electron_integrals,
+                s.fock_backend.into_stored_eri(),
             )),
         }
     }

@@ -4,7 +4,77 @@ use nalgebra::DMatrix;
 use rayon::prelude::*;
 
 use super::spin::SpinMatrices;
-use crate::eri::{index::PairIndex, CompactEri};
+use super::numerical_error::NumericalError;
+use crate::{
+    cancellation::{CancellationKind, CancellationToken},
+    eri::{index::PairIndex, CompactEri},
+};
+
+/// Owns the sole operator used by an SCF calculation.
+pub(crate) enum FockBackend<'a> {
+    Stored(CompactEri),
+    Direct(Box<dyn DirectFock + 'a>),
+}
+
+impl FockBackend<'_> {
+    pub(crate) fn stored_eri(&self) -> Option<&CompactEri> {
+        match self {
+            Self::Stored(eri) => Some(eri),
+            Self::Direct(_) => None,
+        }
+    }
+
+    pub(crate) fn into_stored_eri(self) -> Option<CompactEri> {
+        match self {
+            Self::Stored(eri) => Some(eri),
+            Self::Direct(_) => None,
+        }
+    }
+
+    pub(crate) fn restricted(
+        &self,
+        core: &DMatrix<f64>,
+        density: &DMatrix<f64>,
+        token: CancellationToken<'_>,
+    ) -> Result<DMatrix<f64>, NumericalError> {
+        match self {
+            Self::Stored(eri) => match token.kind() {
+                CancellationKind::Never(never) => {
+                    restricted(core, eri, density, &never).map_err(|never| match never {})
+                }
+                CancellationKind::Cancellable(token) => {
+                    restricted(core, eri, density, token).map_err(Into::into)
+                }
+            },
+            Self::Direct(builder) => {
+                token.check()?;
+                builder.restricted(core, density, token)
+            }
+        }
+    }
+
+    pub(crate) fn unrestricted(
+        &self,
+        core: &DMatrix<f64>,
+        density: &SpinMatrices,
+        token: CancellationToken<'_>,
+    ) -> Result<SpinMatrices, NumericalError> {
+        match self {
+            Self::Stored(eri) => match token.kind() {
+                CancellationKind::Never(never) => {
+                    unrestricted(core, eri, density, &never).map_err(|never| match never {})
+                }
+                CancellationKind::Cancellable(token) => {
+                    unrestricted(core, eri, density, token).map_err(Into::into)
+                }
+            },
+            Self::Direct(builder) => {
+                token.check()?;
+                builder.unrestricted(core, density, token)
+            }
+        }
+    }
+}
 
 #[allow(
     clippy::manual_midpoint,
@@ -124,9 +194,9 @@ pub(crate) trait DirectFock: Send + Sync {
 mod tests {
     use super::*;
     use crate::{
-        cancellation::CancellationToken,
+        cancellation::CancellationTokenSource,
         hf::{
-            density_guess::core_hamiltonian::CoreHamiltonian, numerical_error::NumericalError,
+            density_guess::core_hamiltonian::CoreHamiltonian,
             scf::ScfCalculation, scf_driver::ScfControls, scf_result::ScfOutcome,
             scf_setup::prepare_direct_scf_setup, uhf::UhfCalculation,
         },
@@ -202,8 +272,112 @@ mod tests {
         ));
         assert!(matches!(rhf.run().unwrap(), ScfOutcome::Converged(_)));
         assert!(matches!(uhf.run().unwrap(), ScfOutcome::Converged(_)));
-        assert!(rhf.two_electron_integrals.is_none());
-        assert!(uhf.two_electron_integrals.is_none());
+        assert!(rhf.ao_eri().is_none());
+        assert!(uhf.ao_eri().is_none());
         assert!((rhf.energy - uhf.energy).abs() < 1e-12);
+    }
+
+    struct FailOnSecond<'a> {
+        calls: std::sync::atomic::AtomicUsize,
+        cancellation: Option<&'a CancellationTokenSource>,
+    }
+
+    impl FailOnSecond<'_> {
+        fn check(&self, token: CancellationToken<'_>) -> Result<(), NumericalError> {
+            use std::sync::atomic::Ordering;
+            token.check()?;
+            if self.calls.fetch_add(1, Ordering::Relaxed) == 1 {
+                if let Some(source) = self.cancellation {
+                    source.cancel();
+                    token.check()?;
+                }
+                return Err(NumericalError::NonFiniteScalar {
+                    value: "test Fock failure",
+                });
+            }
+            Ok(())
+        }
+    }
+
+    impl DirectFock for FailOnSecond<'_> {
+        fn restricted(
+            &self,
+            core: &DMatrix<f64>,
+            _: &DMatrix<f64>,
+            token: CancellationToken<'_>,
+        ) -> Result<DMatrix<f64>, NumericalError> {
+            self.check(token)?;
+            Ok(core.clone())
+        }
+
+        fn unrestricted(
+            &self,
+            core: &DMatrix<f64>,
+            _: &SpinMatrices,
+            token: CancellationToken<'_>,
+        ) -> Result<SpinMatrices, NumericalError> {
+            self.check(token)?;
+            Ok(SpinMatrices::duplicate(core.clone()))
+        }
+    }
+
+    #[test]
+    fn both_references_propagate_direct_fock_failures_during_iteration() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let controls = ScfControls {
+            max_iterations: 30,
+            convergence_threshold: 1e-8,
+        };
+        for cancel in [false, true] {
+            for unrestricted in [false, true] {
+                let source = CancellationTokenSource::new();
+                let backend = FailOnSecond {
+                    calls: std::sync::atomic::AtomicUsize::new(0),
+                    cancellation: cancel.then_some(&source),
+                };
+                let prepared =
+                    prepare_direct_scf_setup(&molecule, &basis, 1, Box::new(backend))
+                        .unwrap();
+                let error = if unrestricted {
+                    let mut scf = UhfCalculation::new_with_prepared(
+                        &molecule,
+                        &basis,
+                        controls,
+                        CoreHamiltonian::default(),
+                        prepared,
+                        |_| {},
+                    )
+                    .unwrap();
+                    scf.run_with_iterations_cancellable(|_| {}, source.token())
+                        .unwrap_err()
+                } else {
+                    let mut scf = ScfCalculation::new_with_prepared(
+                        &molecule,
+                        &basis,
+                        controls,
+                        CoreHamiltonian::default(),
+                        prepared,
+                        |_| {},
+                    )
+                    .unwrap();
+                    scf.run_with_iterations_cancellable(|_| {}, source.token())
+                        .unwrap_err()
+                };
+                if cancel {
+                    assert!(source.is_cancelled());
+                    assert!(matches!(error, NumericalError::Cancelled(_)));
+                } else {
+                    assert!(matches!(
+                        error,
+                        NumericalError::NonFiniteScalar {
+                            value: "test Fock failure"
+                        }
+                    ));
+                }
+            }
+        }
     }
 }

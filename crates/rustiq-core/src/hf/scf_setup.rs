@@ -41,8 +41,7 @@ pub enum ScfSetupStep {
 /// Shared SCF setup state, prepared before constructing either SCF engine.
 pub(crate) struct PreparedScfSetup<'a> {
     pub(crate) integrals: ScfIntegrals,
-    pub(crate) stored_eri: Option<CompactEri>,
-    pub(crate) direct_fock: Option<Box<dyn super::fock::DirectFock + 'a>>,
+    pub(crate) fock_backend: super::fock::FockBackend<'a>,
     pub(crate) orthogonalizer: DMatrix<f64>,
     pub(crate) orthogonalization: OrthogonalizationInfo,
     pub(crate) timings: ScfSetupTimings,
@@ -193,8 +192,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
             kinetic,
             nuclear_attraction,
         },
-        stored_eri: Some(electron_repulsion),
-        direct_fock: None,
+        fock_backend: super::fock::FockBackend::Stored(electron_repulsion),
         orthogonalizer,
         orthogonalization,
         timings,
@@ -286,8 +284,7 @@ pub(super) fn prepare_direct_scf_setup<'a>(
         },
         orthogonalizer: one.orthogonalizer,
         orthogonalization: one.orthogonalization,
-        stored_eri: None,
-        direct_fock: Some(direct_fock),
+        fock_backend: super::fock::FockBackend::Direct(direct_fock),
         timings,
     })
 }

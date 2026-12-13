@@ -6,7 +6,7 @@ pub(crate) mod core;
 mod damping;
 pub(crate) mod density_guess;
 pub(crate) mod diis;
-mod fock;
+pub(crate) mod fock;
 pub(crate) mod integrals;
 pub(crate) mod numerical_error;
 pub(crate) mod orthogonalization;
