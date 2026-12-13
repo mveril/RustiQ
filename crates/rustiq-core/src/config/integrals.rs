@@ -16,6 +16,27 @@ pub enum IntegralStrategy {
     Direct,
 }
 
+/// Concrete backend used to evaluate electron-repulsion integrals.
+///
+/// Unlike [`IntegralStrategy`], this type cannot represent automatic selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum IntegralBackend {
+    /// Materialized AO electron-repulsion integrals.
+    Stored,
+    /// Direct contraction without materializing the AO ERI tensor.
+    Direct,
+}
+
+impl From<IntegralBackend> for IntegralStrategy {
+    fn from(backend: IntegralBackend) -> Self {
+        match backend {
+            IntegralBackend::Stored => Self::Stored,
+            IntegralBackend::Direct => Self::Direct,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct IntegralConfig {
@@ -40,5 +61,22 @@ impl Default for IntegralConfig {
             .into(),
             memory_limit: MemoryLimit::Auto.into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concrete_backends_convert_to_explicit_strategies() {
+        assert_eq!(
+            IntegralStrategy::from(IntegralBackend::Stored),
+            IntegralStrategy::Stored
+        );
+        assert_eq!(
+            IntegralStrategy::from(IntegralBackend::Direct),
+            IntegralStrategy::Direct
+        );
     }
 }

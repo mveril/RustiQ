@@ -499,6 +499,11 @@ impl<'a> UhfCalculation<'a> {
             .expect("test Fock construction succeeds")
     }
 
+    /// Reports the actual integral backend independently of retained data.
+    pub(crate) fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
+        self.fock_backend.integral_backend()
+    }
+
     /// Transfers the orbital data and any retained integrals without cloning.
     pub(crate) fn into_solution_parts(
         self,

@@ -71,7 +71,7 @@ impl<State> AnyHfSolution<State> {
 
     /// Actual integral backend, or `None` when legacy provenance is unavailable.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
+    pub fn integral_backend(&self) -> Option<crate::config::IntegralBackend> {
         match self {
             Self::Restricted(hf) => hf.integral_backend(),
             Self::Unrestricted(hf) => hf.integral_backend(),
@@ -121,12 +121,8 @@ impl<State> AnyHfSolution<State> {
     ) -> Self {
         match state {
             HfState::Rhf(s) => {
+                let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
-                let backend = Some(if integrals.is_some() {
-                    crate::config::IntegralStrategy::Stored
-                } else {
-                    crate::config::IntegralStrategy::Direct
-                });
                 Self::Restricted(HfSolution::new(
                     (RestrictedMethod::Rhf, backend),
                     identity,
@@ -138,12 +134,8 @@ impl<State> AnyHfSolution<State> {
                 ))
             }
             HfState::Uhf(s) => {
+                let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
-                let backend = Some(if integrals.is_some() {
-                    crate::config::IntegralStrategy::Stored
-                } else {
-                    crate::config::IntegralStrategy::Direct
-                });
                 Self::Unrestricted(HfSolution::new(
                     (UnrestrictedMethod::Uhf, backend),
                     identity,

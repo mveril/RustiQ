@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::{artifact::private, Artifact, RustiQData, HF_ARTIFACT};
 use crate::{
     calculation::{AnyHfSolution, PreparedCalculation},
-    config::ResolvedHfMethod,
+    config::{IntegralBackend, ResolvedHfMethod},
     persistence::{ArtifactError, Sha256Digest},
 };
 
@@ -82,7 +82,7 @@ pub struct UhfOrbitals<C = HfOrbitalChannel> {
 struct HfRecord<O = HfOrbitals> {
     version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    integral_backend: Option<IntegralBackend>,
+    integral_backend: Option<PersistedIntegralBackend>,
     identity: Sha256Digest,
     basis_dimension: u64,
     effective_rank: u64,
@@ -100,16 +100,25 @@ struct HfRecord<O = HfOrbitals> {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum IntegralBackend {
+enum PersistedIntegralBackend {
     Stored,
     Direct,
 }
 
-impl IntegralBackend {
-    fn strategy(self) -> crate::config::IntegralStrategy {
-        match self {
-            Self::Stored => crate::config::IntegralStrategy::Stored,
-            Self::Direct => crate::config::IntegralStrategy::Direct,
+impl From<IntegralBackend> for PersistedIntegralBackend {
+    fn from(backend: IntegralBackend) -> Self {
+        match backend {
+            IntegralBackend::Stored => Self::Stored,
+            IntegralBackend::Direct => Self::Direct,
+        }
+    }
+}
+
+impl From<PersistedIntegralBackend> for IntegralBackend {
+    fn from(backend: PersistedIntegralBackend) -> Self {
+        match backend {
+            PersistedIntegralBackend::Stored => Self::Stored,
+            PersistedIntegralBackend::Direct => Self::Direct,
         }
     }
 }
@@ -158,11 +167,7 @@ impl ConvergedHf {
             } else {
                 1
             },
-            integral_backend: solution.integral_backend().map(|backend| match backend {
-                crate::config::IntegralStrategy::Stored => IntegralBackend::Stored,
-                crate::config::IntegralStrategy::Direct => IntegralBackend::Direct,
-                _ => unreachable!("solutions contain only concrete integral backends"),
-            }),
+            integral_backend: solution.integral_backend().map(Into::into),
             identity: solution
                 .summary()
                 .persistence_identity
@@ -193,8 +198,8 @@ impl ConvergedHf {
     }
     /// Actual HF backend, absent for V1 artifacts which did not record it.
     #[must_use]
-    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
-        self.0.integral_backend.map(IntegralBackend::strategy)
+    pub fn integral_backend(&self) -> Option<IntegralBackend> {
+        self.0.integral_backend.map(Into::into)
     }
     #[must_use]
     pub fn linear_dependency_threshold(&self) -> f64 {

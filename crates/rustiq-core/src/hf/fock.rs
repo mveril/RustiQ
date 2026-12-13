@@ -7,6 +7,7 @@ use super::numerical_error::NumericalError;
 use super::spin::SpinMatrices;
 use crate::{
     cancellation::{CancellationKind, CancellationToken},
+    config::IntegralBackend,
     eri::{index::PairIndex, CompactEri},
 };
 
@@ -20,6 +21,20 @@ pub(crate) enum FockBackend {
 }
 
 impl FockBackend {
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "Test backends do not represent a scientific integral backend"
+    )]
+    pub(crate) fn integral_backend(&self) -> Option<IntegralBackend> {
+        match self {
+            Self::Stored(_) => Some(IntegralBackend::Stored),
+            #[cfg(feature = "experimental-integral")]
+            Self::Direct(_) => Some(IntegralBackend::Direct),
+            #[cfg(test)]
+            Self::Test(_) => None,
+        }
+    }
+
     #[allow(
         clippy::unnecessary_wraps,
         reason = "Test and future backends may not retain AO integrals"
