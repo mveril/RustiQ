@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f2328de0.js";
+            window.path_to_searchindex_js = "../searchindex-1b8f5bfe.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -533,8 +533,15 @@ coefficients and MP2 correlation energy. The API checks context identity, dimens
 values, convergence metadata, and payload integrity on each typed access. These
 checks do not independently establish physical validity or orbital orthonormality.
 <code>hf_is_compatible</code> checks context compatibility without verifying the payload.
-Reading the artifact alone does not construct an executable solution. To restore
-one for MP2, the same calculation entry must also contain compatible AO ERIs.
+A calculation entry with converged HF orbitals can be restored for inspection
+without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
+Missing integrals produce <code>Mp2Error::MissingAoEri</code> without rebuilding the tensor.</p>
+<p>In Rust, <code>HfSolution::ao_eri()</code>, <code>AnyHfSolution::ao_eri()</code>, and
+<code>HfOutcome::ao_eri()</code> return <code>Option&lt;&amp;CompactEri&gt;</code>. Before passing the tensor
+to an explicit export or reuse API, handle <code>None</code> in the same way as other
+missing input. Generic HF <code>ScfSolution::retained_data()</code> now borrows an
+<code>Option&lt;CompactEri&gt;</code>. The CLI includes the AO ERI artifact when the result
+retains a tensor. Historical dense V1 bundles retain the same format.
 In Rust, <code>RustiQData::check::&lt;A&gt;()</code> checks one typed artifact and returns
 <code>Ok(false)</code> when it is absent. <code>RustiQBundle::check()</code> returns an
 <code>ArtifactCheckSummary</code> with the outcome of every declared artifact.</p>
