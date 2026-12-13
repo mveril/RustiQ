@@ -69,6 +69,15 @@ impl<State> AnyHfSolution<State> {
         }
     }
 
+    /// Actual integral backend, or `None` when legacy provenance is unavailable.
+    #[must_use]
+    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
+        match self {
+            Self::Restricted(hf) => hf.integral_backend(),
+            Self::Unrestricted(hf) => hf.integral_backend(),
+        }
+    }
+
     /// Borrows the restricted solution while preserving its convergence state.
     ///
     /// `AnyHfSolution` itself does not expose MP2; call it on a typed, converged HF variant.
@@ -113,8 +122,13 @@ impl<State> AnyHfSolution<State> {
         match state {
             HfState::Rhf(s) => {
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                let backend = Some(if integrals.is_some() {
+                    crate::config::IntegralStrategy::Stored
+                } else {
+                    crate::config::IntegralStrategy::Direct
+                });
                 Self::Restricted(HfSolution::new(
-                    RestrictedMethod::Rhf,
+                    (RestrictedMethod::Rhf, backend),
                     identity,
                     scf,
                     coefficients,
@@ -125,8 +139,13 @@ impl<State> AnyHfSolution<State> {
             }
             HfState::Uhf(s) => {
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
+                let backend = Some(if integrals.is_some() {
+                    crate::config::IntegralStrategy::Stored
+                } else {
+                    crate::config::IntegralStrategy::Direct
+                });
                 Self::Unrestricted(HfSolution::new(
-                    UnrestrictedMethod::Uhf,
+                    (UnrestrictedMethod::Uhf, backend),
                     identity,
                     scf,
                     coefficients,

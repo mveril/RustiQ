@@ -789,7 +789,7 @@ results through `artifact verify --format json` and its
 
 A portable calculation entry may contain `converged_hf`, with representation
 `rustiq-converged-hf-orbitals-v1` and entry-relative path `orbitals/converged-hf.json`.
-Readers accept only this HF representation identifier.
+Readers also accept the HF V2 representation described below.
 The normal artifact manifest records its exact byte size and SHA-256 digest;
 `attributes` is an empty object. This optional addition leaves the outer format
 at V1. Existing archives with no HF artifact remain valid.
@@ -906,3 +906,15 @@ owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
 RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
+
+## Converged HF artifact V2
+
+The representation `rustiq-converged-hf-orbitals-v2` uses the same path,
+orbital payloads, identity, and validation rules as V1. Its JSON `version` is
+`2` and it adds the required `integral_backend` field, either `stored` or
+`direct`, recording the backend actually used during HF. The representation
+and JSON version must agree. V1 records have no backend field and restore with
+unknown backend provenance. Re-saving such a solution preserves V1; the
+presence or absence of a separately saved AO ERI does not infer its backend.
+New solutions record the actual backend even when automatic selection chose it.
+Older readers that only understand V1 cannot use the V2 representation.

@@ -80,6 +80,12 @@ impl<R: HfReference, State> HfSolution<R, State> {
         self.0.method_descriptor().method()
     }
 
+    /// Actual backend used for HF, if recorded. This is independent of retained AO ERIs.
+    #[must_use]
+    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
+        self.0.method_descriptor().integral_backend()
+    }
+
     /// Borrows shared MO coefficients, or separate alpha and beta coefficients.
     /// Rows follow the AO basis ordering; columns correspond to orbital energies.
     /// Occupied orbitals are the first `n` columns for the relevant occupied count.
@@ -108,7 +114,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
     }
 
     pub(crate) fn new(
-        method: R::Method,
+        (method, backend): (R::Method, Option<crate::config::IntegralStrategy>),
         persistence_identity: Option<crate::persistence::Sha256Digest>,
         scf: ScfResult,
         coefficients: MoCoefficients<R>,
@@ -117,7 +123,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
         integrals: Option<CompactEri>,
     ) -> Self {
         Self(ScfSolution::new(
-            HfMethodDescriptor(method),
+            HfMethodDescriptor(method, backend),
             HfCalculationResult {
                 persistence_identity,
                 method: method.into(),

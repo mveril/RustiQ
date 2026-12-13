@@ -8,7 +8,10 @@ use crate::{
 /// HF method descriptor with a reference-checked physical method identity.
 /// Adapts [`HfReference`] to the owned-output contract; it does not execute SCF.
 #[derive(Debug)]
-pub struct HfMethodDescriptor<R: HfReference>(pub(super) R::Method);
+pub struct HfMethodDescriptor<R: HfReference>(
+    pub(super) R::Method,
+    pub(super) Option<crate::config::IntegralStrategy>,
+);
 
 impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {
     type Coefficients = MoCoefficients<R>;
@@ -23,6 +26,12 @@ impl<R: HfReference> HfMethodDescriptor<R> {
     #[must_use]
     pub fn method(&self) -> R::Method {
         self.0
+    }
+
+    /// Actual integral backend, or `None` for a legacy artifact without provenance.
+    #[must_use]
+    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
+        self.1
     }
 }
 

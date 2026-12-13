@@ -385,6 +385,7 @@ impl RustiQData {
                 && matches!(
                     artifact.representation.as_str(),
                     super::hf_artifact::HF_REPRESENTATION
+                        | super::hf_artifact::HF_REPRESENTATION_V2
                 )
             {
                 super::hf_artifact::copy_payloads(source, &mut destination)?;

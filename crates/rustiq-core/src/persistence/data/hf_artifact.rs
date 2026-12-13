@@ -13,6 +13,7 @@ use crate::{
 
 pub(super) const HF_PATH: &str = "orbitals/converged-hf.json";
 pub(super) const HF_REPRESENTATION: &str = "rustiq-converged-hf-orbitals-v1";
+pub(super) const HF_REPRESENTATION_V2: &str = "rustiq-converged-hf-orbitals-v2";
 const MAX_HF_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Converged HF orbitals, independently owned and cheap to clone. Contains no AO integrals.
@@ -80,6 +81,8 @@ pub struct UhfOrbitals<C = HfOrbitalChannel> {
 #[serde(deny_unknown_fields)]
 struct HfRecord<O = HfOrbitals> {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    integral_backend: Option<IntegralBackend>,
     identity: Sha256Digest,
     basis_dimension: u64,
     effective_rank: u64,
@@ -93,6 +96,22 @@ struct HfRecord<O = HfOrbitals> {
     // S^2, ideal S^2, and contamination, absent for RHF.
     spin: Option<[f64; 3]>,
     orbitals: O,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum IntegralBackend {
+    Stored,
+    Direct,
+}
+
+impl IntegralBackend {
+    fn strategy(self) -> crate::config::IntegralStrategy {
+        match self {
+            Self::Stored => crate::config::IntegralStrategy::Stored,
+            Self::Direct => crate::config::IntegralStrategy::Direct,
+        }
+    }
 }
 
 impl ConvergedHf {
@@ -134,7 +153,16 @@ impl ConvergedHf {
             }),
         };
         Ok(Self(Arc::new(HfRecord {
-            version: 1,
+            version: if solution.integral_backend().is_some() {
+                2
+            } else {
+                1
+            },
+            integral_backend: solution.integral_backend().map(|backend| match backend {
+                crate::config::IntegralStrategy::Stored => IntegralBackend::Stored,
+                crate::config::IntegralStrategy::Direct => IntegralBackend::Direct,
+                _ => unreachable!("solutions contain only concrete integral backends"),
+            }),
             identity: solution
                 .summary()
                 .persistence_identity
@@ -162,6 +190,11 @@ impl ConvergedHf {
     #[must_use]
     pub fn version(&self) -> u32 {
         self.0.version
+    }
+    /// Actual HF backend, absent for V1 artifacts which did not record it.
+    #[must_use]
+    pub fn integral_backend(&self) -> Option<crate::config::IntegralStrategy> {
+        self.0.integral_backend.map(IntegralBackend::strategy)
     }
     #[must_use]
     pub fn linear_dependency_threshold(&self) -> f64 {
@@ -240,7 +273,7 @@ impl<C> HfRecord<HfOrbitals<C>> {
             .as_ref()
             .ok_or_else(|| invalid("HF requires resolved context"))?;
         let r = self;
-        if r.version != 1 {
+        if !matches!((r.version, r.integral_backend), (1, None) | (2, Some(_))) {
             return Err(ArtifactError::UnsupportedRepresentation(format!(
                 "HF version {}",
                 r.version
@@ -383,7 +416,10 @@ impl ConvergedHfArtifact {
         data: &'a RustiQData,
         a: &crate::persistence::ArtifactManifest,
     ) -> Result<(StoredHfRecord, &'a Storage), ArtifactError> {
-        if !matches!(a.representation.as_str(), HF_REPRESENTATION) {
+        if !matches!(
+            a.representation.as_str(),
+            HF_REPRESENTATION | HF_REPRESENTATION_V2
+        ) {
             return Err(ArtifactError::UnsupportedRepresentation(
                 a.representation.clone(),
             ));
@@ -407,6 +443,12 @@ impl ConvergedHfArtifact {
         let record: StoredHfRecord = source
             .read_json(RelativePath::new(HF_PATH), MAX_HF_BYTES)
             .map_err(|e| invalid(&e.to_string()))?;
+        if !matches!(
+            (a.representation.as_str(), record.version),
+            (HF_REPRESENTATION, 1) | (HF_REPRESENTATION_V2, 2)
+        ) {
+            return Err(invalid("HF representation and version disagree"));
+        }
         Ok((record, source))
     }
 }
@@ -421,7 +463,12 @@ impl RustiQData {
                 .manifest
                 .artifacts
                 .get(ConvergedHfArtifact::NAME)
-                .is_some_and(|a| matches!(a.representation.as_str(), HF_REPRESENTATION)))
+                .is_some_and(|a| {
+                    matches!(
+                        a.representation.as_str(),
+                        HF_REPRESENTATION | HF_REPRESENTATION_V2
+                    )
+                }))
             && ConvergedHfArtifact::is_compatible(self, calculation)
     }
 }
@@ -440,7 +487,12 @@ impl ConvergedHf {
         }
         Ok(crate::persistence::ArtifactManifest {
             path: HF_PATH.into(),
-            representation: HF_REPRESENTATION.into(),
+            representation: if self.0.version == 2 {
+                HF_REPRESENTATION_V2
+            } else {
+                HF_REPRESENTATION
+            }
+            .into(),
             size: metadata.size,
             digest: metadata.digest,
             attributes: crate::persistence::ArtifactAttributes::Unknown(
@@ -532,6 +584,7 @@ impl<O> HfRecord<O> {
     fn with_orbitals<P>(&self, orbitals: P) -> HfRecord<P> {
         HfRecord {
             version: self.version,
+            integral_backend: self.integral_backend,
             identity: self.identity,
             basis_dimension: self.basis_dimension,
             effective_rank: self.effective_rank,
