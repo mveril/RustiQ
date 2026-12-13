@@ -549,6 +549,17 @@ cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 ```
 
+To estimate the number of ERIs retained by the default Schwarz threshold without
+allocating the ERI tensor, pass a basis-store directory, basis name, and XYZ file:
+
+```sh
+cargo bench --bench eri_screening_estimate --features bench -- tests/data/reference/RustiQ/basis_sets cc-pvdz samples/h2o/h2o.xyz
+```
+
+The reported sparse value and index sizes estimate the proposed prefix-compressed
+representation; they are not allocations or a total peak-memory estimate. Pair
+expansions and Schwarz bounds are still computed, and no SCF calculation runs.
+
 The basis construction benchmark prepares shells outside timed iterations and
 measures basis construction separately from parsing and integral evaluation.
 It covers spherical shells through angular momentum 10 and benzene/def2-TZVPD.

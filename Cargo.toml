@@ -159,6 +159,11 @@ name = "eri_storage_memory"
 harness = false
 required-features = ["bench"]
 
+[[bench]]
+name = "eri_screening_estimate"
+harness = false
+required-features = ["bench"]
+
 [build-dependencies]
 bat = { workspace = true, features = ["build-assets"] }
 toml_edit = "0.25"
