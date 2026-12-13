@@ -491,7 +491,12 @@ impl<'a> UhfCalculation<'a> {
     /// Transfers the orbital data and any retained integrals without cloning.
     pub(crate) fn into_solution_parts(
         self,
-    ) -> (SpinMatrices, Spin<DVector<f64>>, Spin<usize>, Option<CompactEri>) {
+    ) -> (
+        SpinMatrices,
+        Spin<DVector<f64>>,
+        Spin<usize>,
+        Option<CompactEri>,
+    ) {
         (
             self.mo_coefficients,
             self.orbital_energies,

@@ -279,9 +279,13 @@ mod tests {
 
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
-        let molecule =
-            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::new(3).unwrap())
-                .unwrap();
+        let molecule = Molecule::try_new(
+            geometry,
+            Units::Bohr,
+            0,
+            std::num::NonZeroU8::new(3).unwrap(),
+        )
+        .unwrap();
         // Keep only the largest overlap eigenvalue. The caller deliberately
         // requests too few occupied orbitals for the triplet reference.
         let prepared = prepare_scf_setup(&molecule, &basis, 1, 0.9, |_| {}).unwrap();
