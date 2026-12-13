@@ -27,6 +27,8 @@ const MAX_WORKERS: usize = 8;
 
 #[derive(Debug, Error)]
 pub(crate) enum DirectSetupError {
+    #[error("direct HF requires an estimated {required} bytes for one worker, exceeding the {budget}-byte budget")]
+    MemoryBudgetExceeded { required: u128, budget: u64 },
     #[error(transparent)]
     Cancelled(#[from] Cancelled),
     #[error("experimental direct HF requires one Gaussian contraction per resolved shell (shell {shell})")]
@@ -137,12 +139,23 @@ impl DirectFockBuilder {
     /// `shell_cutoff` bounds individual AO ERIs omitted by the shell screen
     /// up to numerical precision. Fock and energy errors also depend on
     /// the density and the accumulation of omitted terms.
+    #[cfg(test)]
     pub(crate) fn new(
         basis: &Basis,
         shell_cutoff: Option<PositiveFiniteF64>,
         token: CancellationToken<'_>,
     ) -> Result<Self, DirectSetupError> {
+        Self::with_budget(basis, shell_cutoff, u64::MAX, token)
+    }
+
+    pub(crate) fn with_budget(
+        basis: &Basis,
+        shell_cutoff: Option<PositiveFiniteF64>,
+        budget: u64,
+        token: CancellationToken<'_>,
+    ) -> Result<Self, DirectSetupError> {
         token.check()?;
+        let workers = Self::admitted_workers(basis, budget)?;
         let mut shells = Vec::with_capacity(basis.shells.len());
         let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
         let mut aos = Vec::with_capacity(basis.nbasis());
@@ -216,9 +229,7 @@ impl DirectFockBuilder {
         let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff);
         let plan = DirectContractor::new(&integral::Basis::new(shells));
         token.check()?;
-        let worker_count = rayon::current_num_threads()
-            .min(MAX_WORKERS)
-            .min(plan.bra_pairs().len().max(1));
+        let worker_count = workers.min(plan.bra_pairs().len().max(1));
         Ok(Self {
             plan,
             workers: (0..worker_count).map(|_| Worker::new()).collect(),
@@ -226,6 +237,36 @@ impl DirectFockBuilder {
             screening,
             channels: std::array::from_fn(|_| Channel::default()),
         })
+    }
+
+    // Admission estimate for the pinned engine. The caller-owned matrix
+    // buffers have exact sizes. Upstream scratch and allocation overhead
+    // are covered by conservative allowances rather than allocator quotas.
+    fn admitted_workers(basis: &Basis, budget: u64) -> Result<usize, DirectSetupError> {
+        let n = basis.nbasis() as u128;
+        let shells = basis.shells.len() as u128;
+        let primitives = basis
+            .shells
+            .iter()
+            .map(|shell| shell.alpha.len() as u128)
+            .sum::<u128>();
+        let matrix = n.saturating_pow(2).saturating_mul(8);
+        let shared = matrix
+            .saturating_mul(32)
+            .saturating_add(shells.saturating_pow(2).saturating_mul(256))
+            .saturating_add(primitives.saturating_pow(2).saturating_mul(128))
+            .saturating_add(shells.saturating_mul(8192))
+            .saturating_add(64 << 20);
+        let worker = matrix
+            .saturating_mul(4)
+            .saturating_add(shells.saturating_pow(2).saturating_mul(256))
+            .saturating_add(128 << 20);
+        let required = shared.saturating_add(worker);
+        if required > u128::from(budget) {
+            return Err(DirectSetupError::MemoryBudgetExceeded { required, budget });
+        }
+        let max_workers = rayon::current_num_threads().min(MAX_WORKERS);
+        Ok(((u128::from(budget) - shared) / worker).min(max_workers as u128) as usize)
     }
 
     fn check_primitive_screening(

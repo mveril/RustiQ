@@ -96,6 +96,7 @@ impl PreparedCalculation {
             },
         };
         let integrals = IntegralConfig {
+            strategy: request.integrals().strategy,
             memory_limit: request.integrals().memory_limit,
             schwarz_threshold: context
                 .eri_schwarz_threshold()
@@ -277,6 +278,11 @@ impl PreparedCalculation {
         token.check().map_err(CalculationError::from)?;
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
+            (None, _)
+                if self.integrals.strategy.value == crate::config::IntegralStrategy::Direct =>
+            {
+                None
+            }
             (None, CalculationSource::Portable(reuse)) => {
                 let (eri, decision) = reuse
                     .resolve::<AoEriArtifact>(self)

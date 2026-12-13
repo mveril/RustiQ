@@ -578,3 +578,45 @@ fn post_scf_input_keeps_optional_mp2_settings_read_only() {
         rustiq_input::parse_post_scf_toml("mp2.toml", "[method.mp2]\nfrozen_orbitals = 2").unwrap();
     assert_eq!(input.mp2().unwrap().frozen_orbitals, 2);
 }
+
+#[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "Exercise valid and invalid strategy inputs"
+)]
+fn integral_strategies_round_trip_across_frontends() {
+    use rustiq_input::config::IntegralStrategy;
+    for (name, expected) in [
+        ("auto", IntegralStrategy::Auto),
+        ("stored", IntegralStrategy::Stored),
+        ("direct", IntegralStrategy::Direct),
+    ] {
+        let source = format!("[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = '{name}'\n");
+        let input = parse_toml("input.toml", &source).unwrap();
+        assert_eq!(input[0].integrals.strategy, expected);
+        assert_eq!(
+            parse_nickel("output.ncl", &input.to_nickel().unwrap()).unwrap(),
+            input
+        );
+        for defaults in [Defaults::Include, Defaults::Omit] {
+            assert_eq!(
+                parse_toml(
+                    "output.toml",
+                    &input.to_toml_with_defaults(defaults).unwrap()
+                )
+                .unwrap(),
+                input
+            );
+        }
+    }
+    assert!(parse_toml(
+        "invalid.toml",
+        "[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = 'bad'\n"
+    )
+    .is_err());
+    assert!(parse_nickel(
+        "invalid.ncl",
+        r#"{ basis.name = "sto-3g", integrals.strategy = "bad" }"#
+    )
+    .is_err());
+}
