@@ -10,6 +10,7 @@ use integral::{
     DirectBuffers, DirectContractor, DirectWorkspace, ShellKind,
 };
 use nalgebra::DMatrix;
+use rayon::prelude::*;
 use thiserror::Error;
 
 use super::{numerical_error::NumericalError, spin::SpinMatrices};
@@ -21,6 +22,8 @@ use crate::{
 
 /// Maximum angular momentum supported by the pinned integral release.
 const MAX_L: u8 = 6;
+// Bound the quadratic per-worker J/K storage independently of pool size.
+const MAX_WORKERS: usize = 8;
 
 #[derive(Debug, Error)]
 pub(crate) enum DirectSetupError {
@@ -107,11 +110,24 @@ impl Channel {
     }
 }
 
-/// Owns the prepared shell pairs and one reusable worker workspace. The
-/// prototype uses one worker and retains no AO ERI tensor.
+struct Worker {
+    workspace: DirectWorkspace,
+    outputs: [(Vec<f64>, Vec<f64>); 2],
+}
+
+impl Worker {
+    fn new() -> Self {
+        Self {
+            workspace: DirectWorkspace::new(),
+            outputs: std::array::from_fn(|_| (Vec::new(), Vec::new())),
+        }
+    }
+}
+
+/// Owns prepared shell pairs and a bounded set of reusable workspaces.
 pub(crate) struct DirectFockBuilder {
     plan: DirectContractor,
-    workspace: DirectWorkspace,
+    workers: Vec<Worker>,
     aos: Vec<Ao>,
     screening: ShellScreening,
     channels: [Channel; 2],
@@ -200,9 +216,12 @@ impl DirectFockBuilder {
         let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff);
         let plan = DirectContractor::new(&integral::Basis::new(shells));
         token.check()?;
+        let worker_count = rayon::current_num_threads()
+            .min(MAX_WORKERS)
+            .min(plan.bra_pairs().len().max(1));
         Ok(Self {
             plan,
-            workspace: DirectWorkspace::new(),
+            workers: (0..worker_count).map(|_| Worker::new()).collect(),
             aos,
             screening,
             channels: std::array::from_fn(|_| Channel::default()),
@@ -253,7 +272,7 @@ impl DirectFockBuilder {
     ) -> Result<DMatrix<f64>, NumericalError> {
         Self::contract(
             &self.plan,
-            &mut self.workspace,
+            &mut self.workers,
             &self.aos,
             &self.screening,
             std::array::from_mut(&mut self.channels[0]),
@@ -272,7 +291,7 @@ impl DirectFockBuilder {
     ) -> Result<SpinMatrices, NumericalError> {
         Self::contract(
             &self.plan,
-            &mut self.workspace,
+            &mut self.workers,
             &self.aos,
             &self.screening,
             &mut self.channels,
@@ -291,7 +310,7 @@ impl DirectFockBuilder {
 
     fn contract<const N: usize>(
         plan: &DirectContractor,
-        workspace: &mut DirectWorkspace,
+        workers: &mut [Worker],
         aos: &[Ao],
         screening: &ShellScreening,
         channels: &mut [Channel; N],
@@ -302,29 +321,60 @@ impl DirectFockBuilder {
         for (channel, density) in channels.iter_mut().zip(densities) {
             channel.prepare(density, aos)?;
         }
-        let mut densities = [&[][..]; N];
-        let mut index = 0;
-        let mut outputs = channels.each_mut().map(|channel| {
-            densities[index] = channel.density.as_slice();
-            index += 1;
-            DirectBuffers {
-                coulomb: &mut channel.coulomb,
-                exchange: Some(&mut channel.exchange),
-            }
-        });
+        let densities: [&[f64]; N] = std::array::from_fn(|i| channels[i].density.as_slice());
         // Unit weights disable density-dependent screening. integral still
         // skips bra shell pairs with zero Schwarz bounds at zero threshold.
-        for &bra in plan.bra_pairs() {
+        let worker_count = workers.len();
+        workers.par_iter_mut().enumerate().try_for_each(
+            |(worker_index, worker)| -> Result<(), Cancelled> {
+                token.check()?;
+                for (j, k) in &mut worker.outputs[..N] {
+                    j.resize(aos.len() * aos.len(), 0.0);
+                    k.resize(aos.len() * aos.len(), 0.0);
+                    j.fill(0.0);
+                    k.fill(0.0);
+                }
+                let mut output_iter = worker.outputs[..N].iter_mut();
+                let mut outputs: [DirectBuffers<'_>; N] = std::array::from_fn(|_| {
+                    let (j, k) = output_iter.next().expect("one output per channel");
+                    DirectBuffers {
+                        coulomb: j,
+                        exchange: Some(k),
+                    }
+                });
+                for &bra in plan
+                    .bra_pairs()
+                    .iter()
+                    .skip(worker_index)
+                    .step_by(worker_count)
+                {
+                    token.check()?;
+                    plan.accumulate_bra_pair(
+                        &mut worker.workspace,
+                        bra,
+                        &densities,
+                        &[screening.unit_weights.as_slice(); N],
+                        screening.engine_cutoff,
+                        true,
+                        &mut outputs,
+                    );
+                }
+                token.check()
+            },
+        )?;
+        for worker in workers {
             token.check()?;
-            plan.accumulate_bra_pair(
-                workspace,
-                bra,
-                &densities,
-                &[screening.unit_weights.as_slice(); N],
-                screening.engine_cutoff,
-                true,
-                &mut outputs,
-            );
+            for (channel, (j, k)) in channels.iter_mut().zip(&worker.outputs[..N]) {
+                for ((total_j, total_k), (&j, &k)) in channel
+                    .coulomb
+                    .iter_mut()
+                    .zip(&mut channel.exchange)
+                    .zip(j.iter().zip(k))
+                {
+                    *total_j += j;
+                    *total_k += k;
+                }
+            }
         }
         token.check()?;
         if channels
@@ -608,6 +658,64 @@ mod tests {
             vec![1.0, 0.0],
         )]);
         assert_jk_and_fock(&basis);
+    }
+
+    #[test]
+    fn bounded_workers_match_reference_and_reuse_buffers() {
+        let basis = Basis::new(vec![
+            shell(0, false, Point3::origin(), vec![0.8], vec![1.0]),
+            shell(1, false, Point3::new(0.5, 0.1, 0.2), vec![0.7], vec![1.0]),
+            shell(0, false, Point3::new(-0.4, 0.3, 0.6), vec![0.9], vec![1.0]),
+            shell(0, false, Point3::new(0.2, -0.5, 0.1), vec![0.6], vec![1.0]),
+        ]);
+        let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        for threads in [1, 4, MAX_WORKERS + 1] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                assert_jk_and_fock_against(&basis, None, &eri);
+                let token = CancellationToken::never();
+                let mut builder = DirectFockBuilder::new(&basis, None, token).unwrap();
+                assert_eq!(
+                    builder.workers.len(),
+                    threads.min(MAX_WORKERS).min(builder.plan.bra_pairs().len())
+                );
+                let p = density(basis.nbasis(), 0.5);
+                let spin = SpinMatrices::new(p.clone(), p.clone());
+                builder.spin_resolved(&p, &spin, token).unwrap();
+                let buffers: Vec<_> = builder
+                    .workers
+                    .iter()
+                    .map(|worker| {
+                        worker
+                            .outputs
+                            .each_ref()
+                            .map(|(j, k)| (j.as_ptr(), k.as_ptr()))
+                    })
+                    .collect();
+                builder.spin_resolved(&p, &spin, token).unwrap();
+                for (worker, expected) in builder.workers.iter().zip(buffers) {
+                    assert_eq!(
+                        worker
+                            .outputs
+                            .each_ref()
+                            .map(|(j, k)| (j.as_ptr(), k.as_ptr())),
+                        expected
+                    );
+                }
+                let source = CancellationTokenSource::new();
+                source.cancel();
+                assert!(matches!(
+                    builder.restricted(&p, &p, source.token()),
+                    Err(NumericalError::Cancelled(_))
+                ));
+                let result = builder.restricted(&p, &p, token).unwrap();
+                let (j, k) = reference_jk(&eri, &p);
+                assert_abs_diff_eq!(result, &p + j - 0.5 * k, epsilon = TOLERANCE);
+            });
+        }
     }
 
     #[test]

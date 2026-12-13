@@ -499,4 +499,64 @@ mod direct_selection_tests {
                 > 1e-3
         );
     }
+    #[test]
+    #[cfg(feature = "experimental-integral")]
+    fn hydroxyl_doublet_direct_uhf_matches_stored() {
+        use crate::hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, direct::DirectFockBuilder,
+            fock::FockBackend, scf_driver::ScfControls, scf_result::ScfOutcome,
+            uhf::UhfCalculation,
+        };
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule = Molecule::try_new(
+            geometry,
+            Units::Bohr,
+            0,
+            std::num::NonZeroU8::new(2).unwrap(),
+        )
+        .unwrap();
+        let token = CancellationToken::never();
+        let cutoff = Some(PositiveFiniteF64::try_new(1e-12).unwrap());
+        let direct = DirectFockBuilder::new(&basis, cutoff, token).unwrap();
+        let direct = prepare_scf_setup_with_test_backend(
+            &molecule,
+            &basis,
+            5,
+            FockBackend::Direct(Box::new(direct)),
+        )
+        .unwrap();
+        let stored = prepare_scf_setup_with_thresholds(
+            &molecule,
+            &basis,
+            5,
+            1e-8,
+            cutoff,
+            MemoryLimit::Auto,
+            None,
+            None,
+            |_| {},
+            |_| {},
+            None,
+            token,
+        )
+        .unwrap();
+        let energy = |setup| {
+            let mut calc = UhfCalculation::new_with_prepared(
+                ScfControls {
+                    max_iterations: 100,
+                    convergence_threshold: 1e-8,
+                },
+                CoreHamiltonian::default(),
+                setup,
+                |_| {},
+            )
+            .unwrap();
+            match calc.run().unwrap() {
+                ScfOutcome::Converged(result) => result.total_energy,
+                ScfOutcome::Unconverged(_) => panic!("OH doublet did not converge"),
+            }
+        };
+        assert!((energy(direct) - energy(stored)).abs() < 1e-8);
+    }
 }
