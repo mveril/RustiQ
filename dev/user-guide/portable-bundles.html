@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1b8f5bfe.js";
+            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -437,6 +437,10 @@ each result reports its own selection.</p>
 <li>Matching entry in the enabled local AO ERI cache.</li>
 <li>Recompute the AO ERIs.</li>
 </ol>
+<p>When automatic Direct HF fallback is available and the requested workflow does
+not require MP2, an archived AO ERI payload exceeding the configured budget is
+not loaded. Direct HF admission uses the same resolved budget. Other archive
+errors remain errors; this is not a fallback for corrupt data.</p>
 <p>The local-cache step is used only when <code>[cache].enabled = true</code> in the runfile.
 <code>--cache-dir</code> selects the cache location but does not enable caching; see the
 <a href="configuration.html#optional-local-ao-eri-cache">configuration guide</a> for the
@@ -535,7 +539,11 @@ checks do not independently establish physical validity or orbital orthonormalit
 <code>hf_is_compatible</code> checks context compatibility without verifying the payload.
 A calculation entry with converged HF orbitals can be restored for inspection
 without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
-Missing integrals produce <code>Mp2Error::MissingAoEri</code> without rebuilding the tensor.</p>
+Missing integrals produce <code>Mp2Error::MissingAoEri</code> without rebuilding the tensor.
+HF solutions and V2 orbital artifacts also report the integral backend actually
+used, including when it was selected automatically. Restored V1 orbital
+artifacts report the stored backend because V1 predates direct HF. Backend
+provenance is independent of whether the bundle contains AO ERIs.</p>
 <p>In Rust, <code>HfSolution::ao_eri()</code>, <code>AnyHfSolution::ao_eri()</code>, and
 <code>HfOutcome::ao_eri()</code> return <code>Option&lt;&amp;CompactEri&gt;</code>. Before passing the tensor
 to an explicit export or reuse API, handle <code>None</code> in the same way as other

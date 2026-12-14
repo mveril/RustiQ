@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1b8f5bfe.js";
+            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -242,6 +242,23 @@ See the <a href="../reference/index.html">authoritative Nickel input contracts</
 and <code>memory_limit</code>; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.</p>
+<p><code>[integrals].strategy</code> accepts <code>"auto"</code> (the default), <code>"stored"</code>, or <code>"direct"</code>.
+The standard CLI includes Direct HF. Rust embedding applications enable it
+with the core crate’s <code>experimental-integral</code> feature. When Direct HF is
+available, <code>"auto"</code> prefers stored AO ERIs and
+selects direct HF when the stored allocation exceeds the budget. Choose
+<code>"direct"</code> to avoid building an AO ERI tensor even when it would fit.
+Direct HF retains orbitals and energies. MP2 requires stored AO ERIs.
+For a calculation requesting MP2, <code>"auto"</code> retains the stored strategy and
+reports an insufficient-memory error rather than falling back to Direct HF.</p>
+<p>Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
+a conservative bound for an entire shell quartet and can retain more terms
+at the same cutoff. The cutoff bounds omitted individual integrals up to
+numerical precision. Errors in the Fock matrix and energy also depend on
+the density and on accumulation. Direct HF uses no density-dependent screen.</p>
+<p>The direct memory check uses an estimate for the plan, SCF matrices, and
+worker scratch, and reduces the number of workers to fit that estimate.
+It does not enforce a process memory limit.</p>
 <p><code>[integrals].memory_limit</code> sets a budget for the dense AO ERI payload. It accepts
 <code>"auto"</code> (the default) or a byte size such as <code>"2 GiB"</code>. Automatic selection
 uses half the available memory, considering container limits when available,
