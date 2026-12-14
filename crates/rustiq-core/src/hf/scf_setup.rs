@@ -454,7 +454,7 @@ mod direct_selection_tests {
                     crate::eri::electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
                 assert_eq!(actual.ordered_values(), expected.ordered_values());
                 if cfg!(feature = "experimental-stored-integral") {
-                    assert!(events.is_empty());
+                    assert_eq!(events.len(), 0);
                 } else {
                     assert_eq!(events.last().unwrap().action, expected_action);
                 }
