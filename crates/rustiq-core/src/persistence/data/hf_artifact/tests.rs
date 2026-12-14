@@ -63,7 +63,10 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         for retain_eri in [false, true] {
             let (_, solution, mut data) = fixture(method, false);
-            assert_eq!(solution.integral_backend(), ResolvedIntegralStrategy::Stored);
+            assert_eq!(
+                solution.integral_backend(),
+                ResolvedIntegralStrategy::Stored
+            );
             let mut legacy = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
             legacy["version"] = serde_json::json!(1);
             legacy.as_object_mut().unwrap().remove("integral_backend");
@@ -78,13 +81,22 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
             let data = RustiQData::open(path).unwrap();
             let artifact = data.get::<ConvergedHfArtifact>().unwrap().unwrap();
             assert_eq!(artifact.version(), 1);
-            assert_eq!(artifact.integral_backend(), ResolvedIntegralStrategy::Stored);
+            assert_eq!(
+                artifact.integral_backend(),
+                ResolvedIntegralStrategy::Stored
+            );
             let restored = data.restore::<AnyHfSolution>().unwrap();
-            assert_eq!(restored.integral_backend(), ResolvedIntegralStrategy::Stored);
+            assert_eq!(
+                restored.integral_backend(),
+                ResolvedIntegralStrategy::Stored
+            );
             assert_eq!(restored.ao_eri().is_some(), retain_eri);
             let upgraded = ConvergedHf::from_solution(&restored).unwrap();
             assert_eq!(upgraded.version(), 2);
-            assert_eq!(upgraded.integral_backend(), ResolvedIntegralStrategy::Stored);
+            assert_eq!(
+                upgraded.integral_backend(),
+                ResolvedIntegralStrategy::Stored
+            );
         }
     }
 }
@@ -152,7 +164,10 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
             ResolvedIntegralStrategy::Direct
         );
         let restored = data.restore::<AnyHfSolution>().unwrap();
-        assert_eq!(restored.integral_backend(), ResolvedIntegralStrategy::Direct);
+        assert_eq!(
+            restored.integral_backend(),
+            ResolvedIntegralStrategy::Direct
+        );
         assert!(restored.ao_eri().is_none());
         let error = match &restored {
             AnyHfSolution::Restricted(hf) => hf.mp2(Mp2Config::default()),
