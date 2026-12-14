@@ -8,8 +8,8 @@ use crate::{
     basis::Basis,
     config::{
         validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64},
-        DiisConfig, HfConfig, HfMethod, IntegralConfig, Mp2Config, OrthogonalizationConfig,
-        ResolvedHfMethod,
+        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, Mp2Config,
+        OrthogonalizationConfig, ResolvedHfMethod,
     },
     molecules::{Atom, Geometry, Molecule, Units},
     persistence::{AoEriArtifact, EriCache, PortableError, RustiQData},
@@ -235,7 +235,7 @@ impl PreparedCalculation {
     ) -> Result<HfOutcome, CalculationExecutionError> {
         let progress = context.reports_progress();
         let (token, events) = context.split();
-        self.run_hf_from_eri(None, events, token, progress)
+        self.run_hf_from_eri(None, &self.integrals, events, token, progress)
     }
 
     /// Runs HF with an owned AO ERI, bypassing integral computation and the ERI cache.
@@ -258,12 +258,13 @@ impl PreparedCalculation {
     ) -> Result<HfOutcome, CalculationExecutionError> {
         let progress = context.reports_progress();
         let (token, events) = context.split();
-        self.run_hf_from_eri(Some(eri), events, token, progress)
+        self.run_hf_from_eri(Some(eri), &self.integrals, events, token, progress)
     }
 
     fn run_hf_from_eri(
         &self,
         eri: Option<CompactEri>,
+        integrals: &IntegralConfig,
         events: impl FnMut(CalculationEvent<'_>),
         token: crate::cancellation::CancellationToken<'_>,
         progress: bool,
@@ -278,11 +279,7 @@ impl PreparedCalculation {
         token.check().map_err(CalculationError::from)?;
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
-            (None, _)
-                if self.integrals.strategy.value == crate::config::IntegralStrategy::Direct =>
-            {
-                None
-            }
+            (None, _) if integrals.strategy.value == IntegralStrategy::Direct => None,
             (None, CalculationSource::Portable(reuse)) => {
                 let (eri, decision) = reuse
                     .resolve::<AoEriArtifact>(self)
@@ -299,7 +296,7 @@ impl PreparedCalculation {
             &self.molecule,
             &self.basis,
             config,
-            &self.integrals,
+            integrals,
             if eri.is_some() {
                 None
             } else {
@@ -372,7 +369,13 @@ impl PreparedCalculation {
         token: crate::cancellation::CancellationToken<'_>,
         progress: bool,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let hf = self.run_hf_from_eri(eri, &mut events, token, progress)?;
+        let mut integrals = self.integrals;
+        // Automatic selection must preserve the capabilities of the requested
+        // workflow. MP2 still requires materialized AO ERIs.
+        if self.mp2.is_some() && integrals.strategy.value == IntegralStrategy::Auto {
+            integrals.strategy.value = IntegralStrategy::Stored;
+        }
+        let hf = self.run_hf_from_eri(eri, &integrals, &mut events, token, progress)?;
         let mp2 = self
             .mp2
             .as_ref()
@@ -412,5 +415,51 @@ impl CalculationExecution for PreparedCalculation {
         let progress = context.reports_progress();
         let (token, events) = context.split();
         self.execute_from_eri(None, events, token, progress)
+    }
+}
+
+
+#[cfg(all(test, feature = "experimental-integral"))]
+mod tests {
+    use super::*;
+    use crate::{
+        basis::BasisFile,
+        calculation::{CalculationBuilder, EriError, HfSetupError},
+        config::MemoryLimit,
+    };
+
+    #[test]
+    fn auto_with_mp2_does_not_fall_back_to_direct_hf() {
+        let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+        let basis = BasisFile::from_reader(
+            &include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/sto-3g.json"
+            ))[..],
+        )
+        .unwrap();
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(IntegralConfig {
+                strategy: IntegralStrategy::Auto.into(),
+                memory_limit: MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+                ..IntegralConfig::default()
+            })
+            .with_mp2(Mp2Config::default())
+            .prepare()
+            .unwrap();
+        let Err(error) = prepared.execute() else {
+            panic!("MP2 requires a stored AO ERI tensor");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::ElectronRepulsion(EriError::MemoryBudgetExceeded {
+                    required: 48,
+                    limit: 1
+                }),
+                ..
+            }
+        ));
+        assert!(error.hf().is_none());
     }
 }

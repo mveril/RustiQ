@@ -732,10 +732,8 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
             .into_inner(),
         1e-12
     );
-    assert_eq!(
-        parsed.integral_config.strategy.value,
-        expected.integral_strategy
-    );
+    let strategy = parsed.integral_config.strategy.value;
+    assert_eq!(strategy, expected.integral_strategy);
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);
 }
 
