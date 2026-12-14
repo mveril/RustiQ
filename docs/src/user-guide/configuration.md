@@ -54,13 +54,14 @@ limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
 `[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
-The standard CLI includes Direct HF. Rust embedding applications enable it
-with the core crate’s `direct-scf` feature. The CLI always enables it, including in builds without default features. When Direct HF is
-available, `"auto"` prefers stored AO ERIs and
-selects direct HF when the stored allocation exceeds the budget. Choose
-`"direct"` to avoid building an AO ERI tensor even when it would fit.
-MP2 follows the resolved HF strategy. With Direct HF it generates shell
-integrals on demand, while with Stored HF it reads the retained AO ERIs.
+The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
+The CLI always enables it, including with `--no-default-features`. The core
+crate has no default features. When Direct HF is available, `"auto"`
+prefers stored AO ERIs and selects Direct HF when the stored allocation
+exceeds the budget. Choose `"direct"` to avoid building an AO ERI tensor
+even when it would fit. MP2 follows the resolved HF strategy. With Direct HF
+it generates shell integrals on demand, while with Stored HF it reads the
+retained AO ERIs.
 
 Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms
@@ -69,12 +70,14 @@ numerical precision. Errors in the Fock matrix and energy also depend on
 the density and on accumulation. Direct HF uses no density-dependent screen.
 
 For the [stored ERI experiment](https://github.com/mveril/RustiQ/issues/286),
-a source build can enable the `experimental-stored-integral` Cargo feature. Fresh stored builds then
-use `integral` 0.4.3 for AO ERI generation and the existing stored contraction
-for HF and MP2. Standard builds use the native stored engine; enabling `experimental-stored-integral` excludes that engine from compilation. The core crate can enable `direct-scf` and `experimental-stored-integral` independently. The experiment
-uses the shared Direct HF basis adapter, including its angular-momentum and
-primitive-screening checks, and admits engine workspace in addition to the
-packed payload.
+a source build can enable the `experimental-stored-integral` Cargo feature.
+Fresh stored builds then use `integral` 0.4.3 for AO ERI generation and the
+existing stored contraction for HF and MP2. Standard builds use the native
+stored engine. Enabling `experimental-stored-integral` excludes that engine
+from compilation. The core crate can enable `direct-scf` and
+`experimental-stored-integral` independently. Both use a shared basis adapter
+for angular-momentum and primitive-screening checks. The experiment budgets
+for engine workspace in addition to the packed payload.
 
 The upstream packed builder groups AO pairs by shell pair. RustiQ normalizes
 the values and permutes both pair axes in place into canonical AO order.
@@ -84,7 +87,9 @@ filtering. The experimental payload carries
 AO ERI computation version `2147483649` (`integral` 0.4.3, RustiQ stored
 adapter v1). It can be inspected in portable archives and is excluded from
 automatic ERI reuse. Experimental stored builds bypass the disposable ERI
-cache.
+cache. To rerun an experimental stored calculation, use its original input
+and basis data. Portable AO snapshots do not retain the shell contractions
+required to rebuild experimental stored ERIs.
 
 From the repository root on Linux, run
 `bash tools/benchmarks/compare_stored_eri.sh /tmp/rustiq-stored-comparison`

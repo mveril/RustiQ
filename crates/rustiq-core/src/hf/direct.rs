@@ -405,17 +405,6 @@ mod tests {
     fn assert_jk_and_fock(basis: &Basis) {
         let eri = electron_repulsion_ints_with_threshold(basis, None).unwrap();
         assert_jk_and_fock_against(basis, None, &eri);
-        let packed = crate::eri::experimental::build(
-            basis,
-            None,
-            u64::MAX,
-            CancellationToken::never(),
-            None,
-        )
-        .unwrap();
-        for (reference, actual) in eri.ordered_values().iter().zip(packed.ordered_values()) {
-            assert_abs_diff_eq!(reference, actual, epsilon = TOLERANCE);
-        }
     }
 
     #[test]
@@ -524,8 +513,11 @@ mod tests {
         );
         for shells in [vec![p.clone(), d.clone()], vec![d, p]] {
             let basis = Basis::new(shells);
-            let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
-            assert!(eri[(0, 0, 0, 0)] > 1e-8);
+            #[cfg(not(feature = "experimental-stored-integral"))]
+            {
+                let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+                assert!(eri[(0, 0, 0, 0)] > 1e-8);
+            }
             assert!(matches!(
                 DirectFockBuilder::new(&basis, None, CancellationToken::never()),
                 Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
@@ -585,9 +577,12 @@ mod tests {
             shell(2, true, center, vec![1.0, 1e-13], vec![1.0, 1.0]),
             shell(1, false, center, vec![1e-13], vec![1.0]),
         ]);
-        let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
-        assert!(eri[(0, 0, 0, 0)] > 1e-2);
-        assert!(eri[(5, 5, 5, 5)] > 1e-8);
+        #[cfg(not(feature = "experimental-stored-integral"))]
+        {
+            let eri = electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+            assert!(eri[(0, 0, 0, 0)] > 1e-2);
+            assert!(eri[(5, 5, 5, 5)] > 1e-8);
+        }
         assert!(matches!(
             DirectFockBuilder::new(&basis, None, CancellationToken::never()),
             Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })

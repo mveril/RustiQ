@@ -770,6 +770,11 @@ tensor is allocated. The scientific report above includes an independent AO
 integral section and full precision JSON diagnostics. Harness failures are
 reported as failures, not omitted.
 
+The default CLI test suite checks native stored ERI archive reuse and split
+post-SCF runs. The all-features build selects the experimental stored ERI
+backend. Its CLI tests check that incompatible AO ERIs are recomputed and
+skip cases that require native stored ERI reuse.
+
 The same reference suite also builds the native and `experimental-stored-integral`
 configurations separately and compares every compact AO ERI for those cases at
 an absolute tolerance of `1e-10` Hartree. Run only this comparison with

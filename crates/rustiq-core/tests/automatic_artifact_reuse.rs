@@ -24,6 +24,10 @@ fn inputs(distance: f64) -> (Geometry, BasisFile) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -165,6 +169,10 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -233,6 +241,10 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -311,6 +323,10 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -364,6 +380,10 @@ fn restored_open_shell_calculation_preserves_requested_units_and_resolved_method
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -408,6 +428,10 @@ fn resolved_spherical_ao_components_are_restored_without_renormalization() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 fn execution_does_not_need_temporary_artifact_storage() {
     const CHILD_ARCHIVE: &str = "RUSTIQ_TEST_READ_ONLY_EXECUTION_ARCHIVE";
     if let Some(path) = std::env::var_os(CHILD_ARCHIVE) {

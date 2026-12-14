@@ -299,8 +299,11 @@ fn standalone_manual_workflows_run_offline() {
     fs::remove_dir_all(root.join("data")).unwrap();
     fs::remove_file(root.join("h2.xyz")).unwrap();
     fs::remove_file(root.join("calculation.toml")).unwrap();
-    let rerun = run(&["run", "h2.rustiq"]);
-    assert!(rerun.contains("-1.116759"), "{rerun}");
+    #[cfg(not(feature = "experimental-stored-integral"))]
+    {
+        let rerun = run(&["run", "h2.rustiq"]);
+        assert!(rerun.contains("-1.116759"), "{rerun}");
+    }
 }
 
 // Ensure generated TOML and Nickel inputs resolve to equivalent calculations.

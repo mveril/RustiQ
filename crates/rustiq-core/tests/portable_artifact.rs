@@ -174,6 +174,10 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -299,12 +303,12 @@ fn explicit_input_reports_corrupt_and_unsupported_eri() {
     let prepared = CalculationBuilder::new(&geometry, &basis)
         .prepare()
         .unwrap();
-    let hf = prepared.run_hf().unwrap();
+    let eri = CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let original = directory.path().join("original.rustiq");
     RustiQData::from_calculation(&prepared)
         .unwrap()
-        .write_with_eri(&original, hf.ao_eri().unwrap())
+        .write_with_eri(&original, &eri)
         .unwrap();
     for unsupported in [false, true] {
         let path = directory
