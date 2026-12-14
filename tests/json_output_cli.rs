@@ -305,7 +305,7 @@ fn single_nickel_sample_runs_transparently_like_toml() {
 }
 
 #[test]
-fn eri_budget_returns_a_recoverable_cli_error() {
+fn eri_budget_auto_reports_direct_memory_error() {
     let directory = TempDir::new().unwrap();
     let path = directory.path().join("eri-memory.toml");
     fs::copy(
@@ -318,7 +318,7 @@ fn eri_budget_returns_a_recoverable_cli_error() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("48 bytes") && stderr.contains("1-byte"),
+        stderr.contains("direct HF requires") && stderr.contains("1-byte"),
         "{stderr}"
     );
 }
