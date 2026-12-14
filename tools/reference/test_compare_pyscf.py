@@ -103,6 +103,37 @@ def test_rustiq_matches_pyscf(
         )
 
 
+@pytest.mark.parametrize("name", ["h2o-cc-pvdz-rhf", "oh-sto-3g-uhf"])
+def test_direct_hf_matches_pyscf(
+    name: str, tmp_path: Path, rustiq_env: dict[str, str]
+) -> None:
+    import re
+    from dataclasses import replace
+
+    binary = os.environ.get("RUSTIQ_BIN")
+    prefix = [binary] if binary else ["cargo", "run", "--quiet", "--"]
+    version = compare_pyscf.run_command(
+        [*prefix, "--version", "--verbose"], env=rustiq_env
+    )
+    if "experimental-integral" not in version:
+        pytest.skip("direct HF is unavailable in this build")
+
+    original = next(case for case in compare_pyscf.CASES if case.name == name)
+    source = original.runfile.read_text(encoding="utf-8")
+    source = re.sub(
+        r"^geometry = .*$",
+        lambda _: f"geometry = {json.dumps(str(original.xyz))}",
+        source,
+        flags=re.MULTILINE,
+    )
+    # These HF-only reference cases use the default integral configuration.
+    assert "[integrals]" not in source
+    source += '\n[integrals]\nstrategy = "direct"\n'
+    runfile = tmp_path / "direct.toml"
+    runfile.write_text(source, encoding="utf-8")
+    test_rustiq_matches_pyscf(replace(original, runfile=runfile), rustiq_env)
+
+
 @pytest.mark.skipif(
     os.environ.get("RUSTIQ_TEST_HEAVY") != "1",
     reason="set RUSTIQ_TEST_HEAVY=1 to run the benzene stress comparison",
