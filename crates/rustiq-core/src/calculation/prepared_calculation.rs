@@ -32,7 +32,7 @@ use super::CalculationRequest;
 pub struct PreparedCalculation {
     pub(super) request: CalculationRequest,
     pub(super) molecule: Molecule,
-    pub(super) basis: Basis,
+    pub(super) basis: std::sync::Arc<Basis>,
     pub(super) basis_name: String,
     pub(super) hf: (HfConfig, ResolvedHfMethod),
     pub(super) integrals: IntegralConfig,
@@ -112,7 +112,7 @@ impl PreparedCalculation {
             mp2: request.mp2().copied(),
             request,
             molecule,
-            basis,
+            basis: basis.into(),
             hf: (hf, context.hf_method()),
             integrals,
             eri_cache: None,
@@ -154,6 +154,10 @@ impl PreparedCalculation {
     #[must_use]
     pub fn get_molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    pub(crate) fn shared_basis(&self) -> std::sync::Arc<Basis> {
+        self.basis.clone()
     }
 
     #[must_use]
@@ -338,12 +342,16 @@ impl PreparedCalculation {
             .ok()
             .and_then(|snapshot| snapshot.hf_identity().ok());
         let hf = match outcome {
-            ScfOutcome::Converged(scf) => {
-                HfOutcome::Converged(AnyHfSolution::from_state(scf, calculation.state, identity))
-            }
-            ScfOutcome::Unconverged(scf) => {
-                HfOutcome::Unconverged(AnyHfSolution::from_state(scf, calculation.state, identity))
-            }
+            ScfOutcome::Converged(scf) => HfOutcome::Converged(AnyHfSolution::from_state(
+                scf,
+                calculation.state,
+                (identity, self.basis.clone()),
+            )),
+            ScfOutcome::Unconverged(scf) => HfOutcome::Unconverged(AnyHfSolution::from_state(
+                scf,
+                calculation.state,
+                (identity, self.basis.clone()),
+            )),
         };
         token.check().map_err(CalculationError::from)?;
         events.borrow_mut()(CalculationEvent::HfCompleted(&hf));
@@ -385,13 +393,7 @@ impl PreparedCalculation {
         token: crate::cancellation::CancellationToken<'_>,
         progress: bool,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let mut integrals = self.integrals;
-        // Automatic selection must preserve the capabilities of the requested
-        // workflow. MP2 still requires materialized AO ERIs.
-        if self.mp2.is_some() && integrals.strategy.value == IntegralStrategy::Auto {
-            integrals.strategy.value = IntegralStrategy::Stored;
-        }
-        let hf = self.run_hf_from_eri(eri, &integrals, &mut events, token, progress)?;
+        let hf = self.run_hf_from_eri(eri, &self.integrals, &mut events, token, progress)?;
         let mp2 = self
             .mp2
             .as_ref()
@@ -444,7 +446,7 @@ mod tests {
     };
 
     #[test]
-    fn auto_with_mp2_does_not_fall_back_to_direct_hf() {
+    fn auto_with_mp2_checks_direct_hf_budget() {
         let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
         let basis = BasisFile::from_reader(
             &include_bytes!(concat!(
@@ -463,14 +465,14 @@ mod tests {
             .prepare()
             .unwrap();
         let Err(error) = prepared.execute() else {
-            panic!("MP2 requires a stored AO ERI tensor");
+            panic!("The budget must be insufficient for direct HF");
         };
         assert!(matches!(
             error.cause(),
             CalculationError::HfSetup {
-                error: HfSetupError::ElectronRepulsion(EriError::MemoryBudgetExceeded {
-                    required: 48,
-                    limit: 1
+                error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                    budget: 1,
+                    ..
                 }),
                 ..
             }

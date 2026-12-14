@@ -103,6 +103,33 @@ The calculation reports a UHF-MP2 correlation energy. Existing PySCF
 comparisons cover this specific example within the tolerances documented
 below; they do not establish general chemical accuracy.
 
+## Direct MP2
+
+Set `strategy = "direct"` under `[integrals]`, or let automatic selection resolve to Direct HF. MP2 then
+evaluates shell quartets through the optional `integral` engine and
+contracts them into blocks of occupied orbitals. This avoids allocating the
+full AO ERI tensor. Shell integrals are recomputed for each occupied block
+and spin sector. The MP2 transform applies no additional Schwarz cutoff.
+The HF Schwarz threshold still applies when solving for the reference
+orbitals.
+
+The MP2 workspace budget includes the transformation buffers and an
+allowance for integral engine setup and shell scratch. An insufficient
+budget produces an error and retains the converged HF solution. The
+standard CLI includes the engine, and Rust applications enable it with
+the `experimental-integral` feature. A saved direct reference can run MP2
+from its resolved basis and converged orbitals.
+
+The direct OH/STO-3G regression checks the correlation energy against the
+same PySCF reference described below within `5e-9` Hartree. It also compares
+direct and stored results with zero and one frozen orbital per spin within
+`1e-10` Hartree, and compares restored and in-memory direct results within
+`1e-12` Hartree.
+
+```sh
+cargo test -p rustiq-chem-core --features experimental-integral --lib direct_blocked_ump2_oh
+```
+
 ## Frozen occupied orbitals
 
 Occupied orbitals contain electrons in the HF reference; virtual orbitals are

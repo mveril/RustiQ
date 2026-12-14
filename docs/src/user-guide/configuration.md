@@ -59,9 +59,8 @@ with the core crate’s `experimental-integral` feature. When Direct HF is
 available, `"auto"` prefers stored AO ERIs and
 selects direct HF when the stored allocation exceeds the budget. Choose
 `"direct"` to avoid building an AO ERI tensor even when it would fit.
-Direct HF retains orbitals and energies. MP2 requires stored AO ERIs.
-For a calculation requesting MP2, `"auto"` retains the stored strategy and
-reports an insufficient-memory error rather than falling back to Direct HF.
+MP2 follows the resolved HF strategy. With Direct HF it generates shell
+integrals on demand, while with Stored HF it reads the retained AO ERIs.
 
 Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms

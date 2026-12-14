@@ -308,8 +308,8 @@ The reuse order is:
 2. Matching entry in the enabled local AO ERI cache.
 3. Recompute the AO ERIs.
 
-When automatic Direct HF fallback is available and the requested workflow does
-not require MP2, an archived AO ERI payload exceeding the configured budget is
+When automatic Direct HF fallback is available, an archived AO ERI payload
+exceeding the configured budget is
 not loaded. Direct HF admission uses the same resolved budget. Other archive
 errors remain errors; this is not a fallback for corrupt data.
 
@@ -430,8 +430,10 @@ values, convergence metadata, and payload integrity on each typed access. These
 checks do not independently establish physical validity or orbital orthonormality.
 `hf_is_compatible` checks context compatibility without verifying the payload.
 A calculation entry with converged HF orbitals can be restored for inspection
-without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
-Missing integrals produce `Mp2Error::MissingAoEri` without rebuilding the tensor.
+without an AO ERI artifact. With the optional integral engine enabled, MP2 on
+a direct HF reference uses the resolved basis from the bundle to generate
+shell integrals. A stored HF reference still requires compatible AO ERIs in
+the same entry. Missing stored integrals produce `Mp2Error::MissingAoEri`.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
 artifacts report the stored backend because V1 predates direct HF. Backend

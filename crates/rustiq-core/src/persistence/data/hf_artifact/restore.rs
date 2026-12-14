@@ -91,7 +91,7 @@ fn restore_hf(
                 &(2.0 * density(&coefficients, occupied)),
             )?;
             AnyHfSolution::Restricted(HfSolution::new(
-                (RestrictedMethod::Rhf, backend),
+                (RestrictedMethod::Rhf, backend, prepared.shared_basis()),
                 Some(record.identity),
                 summary,
                 coefficients,
@@ -109,7 +109,7 @@ fn restore_hf(
                 &(density(&alpha_c, alpha_n) + density(&beta_c, beta_n)),
             )?;
             AnyHfSolution::Unrestricted(HfSolution::new(
-                (UnrestrictedMethod::Uhf, backend),
+                (UnrestrictedMethod::Uhf, backend, prepared.shared_basis()),
                 Some(record.identity),
                 summary,
                 Spin::new(alpha_c, beta_c),

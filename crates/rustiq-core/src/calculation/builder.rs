@@ -235,7 +235,7 @@ impl CalculationBuilder<'_> {
         Ok(PreparedCalculation {
             request,
             molecule,
-            basis,
+            basis: basis.into(),
             basis_name: self.basis_file.name().to_owned(),
             hf,
             integrals: self.integrals,

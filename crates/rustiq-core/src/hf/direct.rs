@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// Maximum angular momentum supported by the pinned integral release.
-const MAX_L: u8 = 6;
+pub(crate) const MAX_L: u8 = 6;
 // Bound the quadratic per-worker J/K storage independently of pool size.
 const MAX_WORKERS: usize = 14;
 // Pinned integral 0.4.3 OS/HGP cutoff on the effective primitive-pair prefactor.
@@ -54,9 +54,9 @@ pub(crate) enum DirectSetupError {
 
 /// The upstream AO corresponding to a RustiQ AO and its multiplicative scale.
 #[derive(Clone, Copy)]
-struct Ao {
-    index: usize,
-    scale: f64,
+pub(crate) struct Ao {
+    pub(crate) index: usize,
+    pub(crate) scale: f64,
 }
 
 struct ShellScreening {
@@ -236,84 +236,10 @@ impl DirectFockBuilder {
     ) -> Result<Self, DirectSetupError> {
         token.check()?;
         let workers = Self::admitted_workers(basis, budget)?;
-        let mut shells = Vec::with_capacity(basis.shells.len());
-        let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
-        let mut aos = Vec::with_capacity(basis.nbasis());
-        for (shell, source) in basis.shells.iter().enumerate() {
-            token.check()?;
-            // Basis::try_load splits general and combined sp shells into
-            // separate contractions. A portable AO snapshot has no such shells.
-            let [contraction] = source.contr.as_slice() else {
-                return Err(DirectSetupError::UnsupportedShell { shell });
-            };
-            if contraction.l > MAX_L {
-                return Err(DirectSetupError::UnsupportedAngularMomentum {
-                    shell,
-                    l: contraction.l,
-                });
-            }
-
-            // RustiQ stores coefficients of normalized primitives, including
-            // the overall contraction normalization. integral applies its own
-            // primitive norms and uses the supplied contraction coefficients as-is.
-            // RustiQ treats pure s/p as Cartesian and enumerates its p AOs z,y,x.
-            let spherical = contraction.pure && contraction.l >= 2;
-            let l = usize::from(contraction.l);
-            let kind = if spherical {
-                ShellKind::Spherical
-            } else {
-                ShellKind::Cartesian
-            };
-            let converted = integral::Shell::with_kind(
-                l,
-                source.origin.into(),
-                source.alpha.as_slice().to_vec(),
-                contraction.coeff.as_slice().to_vec(),
-                kind,
-            )
-            .map_err(|_| DirectSetupError::InvalidPrimitives { shell })?;
-
-            let mut effective_coeffs = Vec::with_capacity(converted.n_prim());
-            for p in 0..converted.n_prim() {
-                let effective = converted.primitive_coeff(p);
-                if !effective.is_finite()
-                    || (effective == 0.0 && converted.coefficients()[p] != 0.0)
-                {
-                    return Err(DirectSetupError::InvalidPrimitives { shell });
-                }
-                effective_coeffs.push(effective);
-            }
-            let start = aos.len();
-            for local in 0..converted.n_func() {
-                let (index, scale) = if spherical {
-                    // Both use m=-l,...,+l, with sine for negative m, cosine
-                    // for positive m, no Condon–Shortley phase and unit norms.
-                    (local, 1.0)
-                } else {
-                    let powers = basis.angular_momenta[start + local].map(usize::from);
-                    let [x, y, z] = powers.into();
-                    // integral uses the x^l primitive norm for all Cartesian
-                    // components, while RustiQ normalizes each component.
-                    (cart_index([x, y, z]), cart_unit_factor(x, y, z))
-                };
-                aos.push(Ao {
-                    index: start + index,
-                    scale,
-                });
-            }
-            shells.push(converted);
-            effective_coefficients.push(effective_coeffs);
-        }
-
-        let primitive_error = Self::primitive_screening_error(
-            &shells,
-            &effective_coefficients,
-            &aos,
-            shell_cutoff,
-            token,
-        )?;
-        let screening = ShellScreening::new(shells.len(), &aos, shell_cutoff, primitive_error);
-        let plan = DirectContractor::new(&integral::Basis::new(shells));
+        let (basis, aos, primitive_error) = convert_basis(basis, shell_cutoff, token)?;
+        let screening =
+            ShellScreening::new(basis.shells().len(), &aos, shell_cutoff, primitive_error);
+        let plan = DirectContractor::new(&basis);
         token.check()?;
         let worker_count = workers.min(plan.bra_pairs().len().max(1));
         Ok(Self {
@@ -355,7 +281,7 @@ impl DirectFockBuilder {
         Ok(((u128::from(budget) - shared) / worker).min(max_workers as u128) as usize)
     }
 
-    fn primitive_screening_error(
+    pub(crate) fn primitive_screening_error(
         shells: &[integral::Shell],
         effective_coefficients: &[Vec<f64>],
         mut aos: &[Ao],
@@ -603,6 +529,88 @@ impl DirectFockBuilder {
         }
         Ok(fock)
     }
+}
+
+pub(crate) fn convert_basis(
+    basis: &Basis,
+    shell_cutoff: Option<PositiveFiniteF64>,
+    token: CancellationToken<'_>,
+) -> Result<(integral::Basis, Vec<Ao>, f64), DirectSetupError> {
+    let mut shells = Vec::with_capacity(basis.shells.len());
+    let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
+    let mut aos = Vec::with_capacity(basis.nbasis());
+    for (shell, source) in basis.shells.iter().enumerate() {
+        token.check()?;
+        // Basis::try_load splits general and combined sp shells into
+        // separate contractions. A portable AO snapshot has no such shells.
+        let [contraction] = source.contr.as_slice() else {
+            return Err(DirectSetupError::UnsupportedShell { shell });
+        };
+        if contraction.l > MAX_L {
+            return Err(DirectSetupError::UnsupportedAngularMomentum {
+                shell,
+                l: contraction.l,
+            });
+        }
+
+        // RustiQ stores coefficients of normalized primitives, including
+        // the overall contraction normalization. integral applies its own
+        // primitive norms and uses the supplied contraction coefficients as-is.
+        // RustiQ treats pure s/p as Cartesian and enumerates its p AOs z,y,x.
+        let spherical = contraction.pure && contraction.l >= 2;
+        let l = usize::from(contraction.l);
+        let kind = if spherical {
+            ShellKind::Spherical
+        } else {
+            ShellKind::Cartesian
+        };
+        let converted = integral::Shell::with_kind(
+            l,
+            source.origin.into(),
+            source.alpha.as_slice().to_vec(),
+            contraction.coeff.as_slice().to_vec(),
+            kind,
+        )
+        .map_err(|_| DirectSetupError::InvalidPrimitives { shell })?;
+
+        let mut effective_coeffs = Vec::with_capacity(converted.n_prim());
+        for p in 0..converted.n_prim() {
+            let effective = converted.primitive_coeff(p);
+            if !effective.is_finite() || (effective == 0.0 && converted.coefficients()[p] != 0.0) {
+                return Err(DirectSetupError::InvalidPrimitives { shell });
+            }
+            effective_coeffs.push(effective);
+        }
+        let start = aos.len();
+        for local in 0..converted.n_func() {
+            let (index, scale) = if spherical {
+                // Both use m=-l,...,+l, with sine for negative m, cosine
+                // for positive m, no Condon–Shortley phase and unit norms.
+                (local, 1.0)
+            } else {
+                let powers = basis.angular_momenta[start + local].map(usize::from);
+                let [x, y, z] = powers.into();
+                // integral uses the x^l primitive norm for all Cartesian
+                // components, while RustiQ normalizes each component.
+                (cart_index([x, y, z]), cart_unit_factor(x, y, z))
+            };
+            aos.push(Ao {
+                index: start + index,
+                scale,
+            });
+        }
+        shells.push(converted);
+        effective_coefficients.push(effective_coeffs);
+    }
+
+    let primitive_error = DirectFockBuilder::primitive_screening_error(
+        &shells,
+        &effective_coefficients,
+        &aos,
+        shell_cutoff,
+        token,
+    )?;
+    Ok((integral::Basis::new(shells), aos, primitive_error))
 }
 
 #[cfg(test)]

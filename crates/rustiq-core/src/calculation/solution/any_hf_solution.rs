@@ -117,14 +117,17 @@ impl<State> AnyHfSolution<State> {
     pub(in crate::calculation) fn from_state(
         scf: ScfResult,
         state: HfState<'_>,
-        identity: Option<crate::persistence::Sha256Digest>,
+        (identity, basis): (
+            Option<crate::persistence::Sha256Digest>,
+            std::sync::Arc<crate::basis::Basis>,
+        ),
     ) -> Self {
         match state {
             HfState::Rhf(s) => {
                 let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
                 Self::Restricted(HfSolution::new(
-                    (RestrictedMethod::Rhf, backend),
+                    (RestrictedMethod::Rhf, backend, basis),
                     identity,
                     scf,
                     coefficients,
@@ -137,7 +140,7 @@ impl<State> AnyHfSolution<State> {
                 let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
                 Self::Unrestricted(HfSolution::new(
-                    (UnrestrictedMethod::Uhf, backend),
+                    (UnrestrictedMethod::Uhf, backend, basis),
                     identity,
                     scf,
                     coefficients,
