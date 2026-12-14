@@ -101,48 +101,69 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
 #[test]
 fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     use rustiq_core::{
-        calculation::{CalculationError, EriError},
-        config::MemoryLimit,
+        calculation::{CalculationError, EriError, HfSetupError, NumericalError},
+        config::{IntegralConfig, IntegralStrategy, MemoryLimit, ResolvedIntegralStrategy},
         persistence::{ArtifactError, NpyError},
     };
 
     let (geometry, basis) = inputs(1.4);
     let limited = MemoryLimit::Fixed(bytesize::ByteSize::b(1));
-    let original = CalculationBuilder::new(&geometry, &basis)
-        .prepare()
-        .unwrap()
-        .with_eri_memory_limit(limited);
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("limited.rustiq");
-    RustiQData::from_calculation(&original)
-        .unwrap()
-        .write_with_eri(
-            &path,
-            &CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap(),
-        )
-        .unwrap();
-    let restored = RustiQData::open(path)
-        .unwrap()
-        .prepare_calculation()
-        .unwrap();
-    assert_eq!(restored.integral_config().memory_limit.value, limited);
-    let error = restored.run_hf().unwrap_err();
-    assert!(matches!(
-        error.cause(),
-        CalculationError::Artifact(ArtifactError::Npy(NpyError::EriMemoryLimit(
-            EriError::MemoryBudgetExceeded {
-                required: 48,
-                limit: 1
-            }
-        )))
-    ));
     let sufficient = MemoryLimit::Fixed(bytesize::ByteSize::b(48));
-    let restored = restored.with_eri_memory_limit(sufficient);
-    assert_eq!(
-        restored.request().integrals().memory_limit.value,
-        sufficient
-    );
-    assert!(restored.run_hf().is_ok());
+    for strategy in [IntegralStrategy::Auto, IntegralStrategy::Stored] {
+        let mut integrals = IntegralConfig::default();
+        integrals.strategy = strategy.into();
+        let original = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(integrals)
+            .prepare()
+            .unwrap()
+            .with_eri_memory_limit(limited);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("limited.rustiq");
+        RustiQData::from_calculation(&original)
+            .unwrap()
+            .write_with_eri(
+                &path,
+                &CompactEri::try_zeroed(2, MemoryLimit::Auto).unwrap(),
+            )
+            .unwrap();
+        let restored = RustiQData::open(path)
+            .unwrap()
+            .prepare_calculation()
+            .unwrap();
+        assert_eq!(restored.integral_config().strategy.value, strategy);
+        assert_eq!(restored.integral_config().memory_limit.value, limited);
+        let error = restored.run_hf().unwrap_err();
+        if cfg!(feature = "experimental-integral") && strategy == IntegralStrategy::Auto {
+            assert!(matches!(
+                error.cause(),
+                CalculationError::HfSetup {
+                    error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                        budget: 1,
+                        ..
+                    }),
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(
+                error.cause(),
+                CalculationError::Artifact(ArtifactError::Npy(NpyError::EriMemoryLimit(
+                    EriError::MemoryBudgetExceeded {
+                        required: 48,
+                        limit: 1
+                    }
+                )))
+            ));
+        }
+        let restored = restored.with_eri_memory_limit(sufficient);
+        assert_eq!(
+            restored.request().integrals().memory_limit.value,
+            sufficient
+        );
+        let hf = restored.run_hf().unwrap();
+        assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Stored);
+        assert!(hf.ao_eri().is_some());
+    }
 }
 
 #[test]
