@@ -119,12 +119,10 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
             .with_eri_memory_limit(limited);
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("limited.rustiq");
+        let eri = CompactEri::try_zeroed(2, MemoryLimit::Auto).unwrap();
         RustiQData::from_calculation(&original)
             .unwrap()
-            .write_with_eri(
-                &path,
-                &CompactEri::try_zeroed(2, MemoryLimit::Auto).unwrap(),
-            )
+            .write_with_eri(&path, &eri)
             .unwrap();
         let restored = RustiQData::open(path)
             .unwrap()
@@ -160,7 +158,7 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
             restored.request().integrals().memory_limit.value,
             sufficient
         );
-        let hf = restored.run_hf().unwrap();
+        let hf = restored.run_hf().unwrap().into_converged().unwrap();
         assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Stored);
         assert!(hf.ao_eri().is_some());
     }
