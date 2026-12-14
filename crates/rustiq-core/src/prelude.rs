@@ -44,7 +44,10 @@ pub use crate::{
         ScfSolution, Spin, UhfSolution, Unconverged, Unrestricted, UnrestrictedMethod,
     },
     cancellation::{CancellationToken, CancellationTokenSource, Cancelled},
-    config::{HfConfig, HfMethod, IntegralConfig, Located, MoleculeConfig, Mp2Config},
+    config::{
+        HfConfig, HfMethod, IntegralConfig, IntegralStrategy, Located, MoleculeConfig, Mp2Config,
+        ResolvedIntegralStrategy,
+    },
     molecules::{Atom, Geometry, GeometryParseError, Units},
     persistence::RestoreFromRustiQ,
     Element,

@@ -148,6 +148,7 @@ pub fn parse_runfile(
     }
     molecule_config.charge.span = span(&["molecule", "charge"]);
     molecule_config.multiplicity.span = span(&["molecule", "multiplicity"]);
+    integral_config.strategy.span = span(&["integrals", "strategy"]);
     integral_config.schwarz_threshold.span = span(&["integrals", "schwarz_threshold"]);
     integral_config.memory_limit.span = span(&["integrals", "memory_limit"]);
 
@@ -202,6 +203,27 @@ mod tests {
             .unwrap();
         let replay = parse_runfile("canonical.toml", &canonical).unwrap();
         assert_eq!(parsed.resolved, replay.resolved);
+    }
+
+    #[test]
+    fn integral_strategy_is_converted_with_its_source_span() {
+        let source = "[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = 'direct'\n";
+        let parsed = parse_runfile("input.toml", source).unwrap();
+        assert_eq!(
+            parsed.integral_config.strategy.value,
+            rustiq_core::config::IntegralStrategy::Direct
+        );
+        assert!(parsed.integral_config.strategy.span.is_some());
+        let rendered = parsed
+            .resolved
+            .to_toml_with_defaults(super::super::output::Defaults::Omit)
+            .unwrap();
+        assert!(rendered.contains("direct"));
+        let restored = parse_runfile("rendered.toml", &rendered).unwrap();
+        assert_eq!(
+            restored.integral_config.strategy.value,
+            rustiq_core::config::IntegralStrategy::Direct
+        );
     }
 
     #[test]

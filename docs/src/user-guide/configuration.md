@@ -53,6 +53,26 @@ and `memory_limit`; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
+`[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
+The standard CLI includes Direct HF. Rust embedding applications enable it
+with the core crate’s `experimental-integral` feature. When Direct HF is
+available, `"auto"` prefers stored AO ERIs and
+selects direct HF when the stored allocation exceeds the budget. Choose
+`"direct"` to avoid building an AO ERI tensor even when it would fit.
+Direct HF retains orbitals and energies. MP2 requires stored AO ERIs.
+For a calculation requesting MP2, `"auto"` retains the stored strategy and
+reports an insufficient-memory error rather than falling back to Direct HF.
+
+Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
+a conservative bound for an entire shell quartet and can retain more terms
+at the same cutoff. The cutoff bounds omitted individual integrals up to
+numerical precision. Errors in the Fock matrix and energy also depend on
+the density and on accumulation. Direct HF uses no density-dependent screen.
+
+The direct memory check uses an estimate for the plan, SCF matrices, and
+worker scratch, and reduces the number of workers to fit that estimate.
+It does not enforce a process memory limit.
+
 `[integrals].memory_limit` sets a budget for the dense AO ERI payload. It accepts
 `"auto"` (the default) or a byte size such as `"2 GiB"`. Automatic selection
 uses half the available memory, considering container limits when available,

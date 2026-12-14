@@ -46,6 +46,16 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
 
     fn try_from(value: &InputIntegralConfig) -> Result<Self, Self::Error> {
         let mut config = rustiq_core::config::IntegralConfig::default();
+        config.strategy = match value.strategy {
+            rustiq_input::config::IntegralStrategy::Auto => crate::config::IntegralStrategy::Auto,
+            rustiq_input::config::IntegralStrategy::Stored => {
+                crate::config::IntegralStrategy::Stored
+            }
+            rustiq_input::config::IntegralStrategy::Direct => {
+                crate::config::IntegralStrategy::Direct
+            }
+        }
+        .into();
         config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
             None
         } else {
@@ -359,6 +369,17 @@ impl TryFrom<&crate::config::Mp2Config> for InputMp2Config {
 impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
     fn from(value: &crate::config::IntegralConfig) -> Self {
         Self {
+            strategy: match value.strategy.value {
+                crate::config::IntegralStrategy::Auto => {
+                    rustiq_input::config::IntegralStrategy::Auto
+                }
+                crate::config::IntegralStrategy::Stored => {
+                    rustiq_input::config::IntegralStrategy::Stored
+                }
+                crate::config::IntegralStrategy::Direct => {
+                    rustiq_input::config::IntegralStrategy::Direct
+                }
+            },
             schwarz_threshold: value
                 .schwarz_threshold
                 .value

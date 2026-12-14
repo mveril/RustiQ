@@ -354,10 +354,12 @@ spans, source paths, cache configuration, and output/UI settings are excluded.
 The V1 wire fields remain independent of Rust struct organization: integral screening
 is encoded as `hf.eri_schwarz_threshold`, orthogonalization as
 `hf.linear_dependency_threshold`, and DIIS as `hf.diis` / `hf.diis_size`.
-An explicitly fixed AO ERI payload budget is encoded as the optional
-`hf.eri_memory_limit` object `{"kind":"fixed","bytes":...}`. Its absence
-means automatic selection, including in older V1 snapshots. Readers predating
-this optional field may reject snapshots that contain it.
+The optional `hf.eri_strategy` records a non-default requested integral strategy
+(`"stored"` or `"direct"`); its absence means `"auto"`. An explicitly fixed
+AO ERI payload budget is encoded as the optional `hf.eri_memory_limit` object
+`{"kind":"fixed","bytes":...}`. Its absence means automatic selection, including
+in older V1 snapshots. Readers predating these optional fields may reject
+snapshots that contain them.
 The decoder maps these to `IntegralConfig`, `OrthogonalizationConfig`, and
 `DiisConfig`, respectively.
 The basis label is informational; resolved AO contents define scientific identity.
@@ -787,7 +789,7 @@ results through `artifact verify --format json` and its
 
 A portable calculation entry may contain `converged_hf`, with representation
 `rustiq-converged-hf-orbitals-v1` and entry-relative path `orbitals/converged-hf.json`.
-Readers accept only this HF representation identifier.
+Readers also accept the HF V2 representation described below.
 The normal artifact manifest records its exact byte size and SHA-256 digest;
 `attributes` is an empty object. This optional addition leaves the outer format
 at V1. Existing archives with no HF artifact remain valid.
@@ -904,3 +906,17 @@ owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
 RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
+
+## Converged HF artifact V2
+
+The representation `rustiq-converged-hf-orbitals-v2` uses the same path,
+orbital payloads, identity, and validation rules as V1. Its JSON `version` is
+`2` and it adds the required `integral_backend` field, either `stored` or
+`direct`, recording the backend actually used during HF. The representation
+and JSON version must agree. V1 records have no backend field because they
+predate direct HF; they restore with the stored backend regardless of whether a
+separate AO ERI artifact is present. Creating an artifact from a restored
+solution writes V2 with explicit stored provenance. Forwarding an existing V1
+artifact without recreating it preserves its representation.
+New solutions record the actual backend even when automatic selection chose it.
+Older readers that only understand V1 cannot use the V2 representation.

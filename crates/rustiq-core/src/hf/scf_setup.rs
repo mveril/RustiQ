@@ -1,3 +1,4 @@
+use crate::config::IntegralStrategy;
 use std::time::Instant;
 
 use nalgebra::DMatrix;
@@ -50,7 +51,7 @@ pub(super) struct PreparedScfParts<'a> {
     pub(super) molecule: &'a Molecule,
     pub(super) basis: &'a Basis,
     pub(super) integrals: ScfIntegrals,
-    pub(super) fock_backend: super::fock::FockBackend<'a>,
+    pub(super) fock_backend: super::fock::FockBackend,
     pub(super) orthogonalizer: DMatrix<f64>,
     pub(super) orthogonalization: OrthogonalizationInfo,
     pub(super) timings: ScfSetupTimings,
@@ -87,6 +88,7 @@ pub(crate) fn prepare_scf_setup<'a>(
                 .expect("default ERI Schwarz threshold is valid"),
         ),
         crate::config::MemoryLimit::Auto,
+        IntegralStrategy::Auto,
         None,
         None,
         progress,
@@ -123,6 +125,7 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
             .into_inner(),
         integrals.schwarz_threshold.value,
         integrals.memory_limit.value,
+        integrals.strategy.value,
         eri_cache,
         supplied_eri,
         progress,
@@ -143,6 +146,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_memory_limit: crate::config::MemoryLimit,
+    strategy: IntegralStrategy,
     eri_cache: Option<&EriCache>,
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
@@ -152,6 +156,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
+    let eri_memory_limit = crate::config::MemoryLimit::Fixed(eri_memory_limit.resolve());
     let builder = IntegralBuilder::new(
         molecule,
         basis,
@@ -178,22 +183,40 @@ fn prepare_scf_setup_with_thresholds<'a>(
     progress(ScfSetupStep::ElectronRepulsionIntegrals);
     token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
-    let (electron_repulsion, eri_cache_event) = match supplied_eri {
-        Some(eri) => {
-            let basis_functions = basis.nbasis();
-            let expected = CompactEri::checked_storage_len(basis_functions)
-                .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
-            if eri.len() != expected {
-                return Err(EriError::InvalidValueCount {
-                    basis_functions,
-                    expected,
-                    actual: eri.len(),
-                }
-                .into());
-            }
-            (eri, None)
+    let (fock_backend, eri_cache_event) = if let Some(eri) = supplied_eri {
+        if strategy == IntegralStrategy::Direct {
+            return Err(NumericalError::DirectWithSuppliedEri.into());
         }
-        None => builder.electron_repulsion_cancellable(token, eri_progress)?,
+        let basis_functions = basis.nbasis();
+        let expected = CompactEri::checked_storage_len(basis_functions)
+            .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
+        if eri.len() != expected {
+            return Err(EriError::InvalidValueCount {
+                basis_functions,
+                expected,
+                actual: eri.len(),
+            }
+            .into());
+        }
+        (super::fock::FockBackend::Stored(eri), None)
+    } else {
+        let limit = eri_memory_limit.resolve().as_u64();
+        let direct = strategy == IntegralStrategy::Direct
+            || (cfg!(feature = "experimental-integral")
+                && strategy == IntegralStrategy::Auto
+                && matches!(
+                    crate::eri::check_eri_budget(basis.nbasis(), limit),
+                    Err(EriError::MemoryBudgetExceeded { .. })
+                ));
+        if direct {
+            (
+                prepare_direct_backend(basis, eri_schwarz_threshold, limit, token)?,
+                None,
+            )
+        } else {
+            let (eri, event) = builder.electron_repulsion_cancellable(token, eri_progress)?;
+            (super::fock::FockBackend::Stored(eri), event)
+        }
     };
     if let Some(event) = eri_cache_event {
         cache_event(event);
@@ -210,12 +233,40 @@ fn prepare_scf_setup_with_thresholds<'a>(
                 kinetic,
                 nuclear_attraction,
             },
-            fock_backend: super::fock::FockBackend::Stored(electron_repulsion),
+            fock_backend,
             orthogonalizer,
             orthogonalization,
             timings,
         },
     })
+}
+
+fn prepare_direct_backend(
+    basis: &Basis,
+    cutoff: Option<PositiveFiniteF64>,
+    limit: u64,
+    token: CancellationToken<'_>,
+) -> Result<super::fock::FockBackend, NumericalError> {
+    #[cfg(feature = "experimental-integral")]
+    {
+        use super::direct::{DirectFockBuilder, DirectSetupError};
+        DirectFockBuilder::with_budget(basis, cutoff, limit, token)
+            .map(|builder| super::fock::FockBackend::Direct(Box::new(builder)))
+            .map_err(|error| match error {
+                DirectSetupError::Cancelled(cancelled) => NumericalError::Cancelled(cancelled),
+                DirectSetupError::MemoryBudgetExceeded { required, budget } => {
+                    NumericalError::DirectMemoryBudget { required, budget }
+                }
+                other => NumericalError::DirectSetup {
+                    reason: other.to_string(),
+                },
+            })
+    }
+    #[cfg(not(feature = "experimental-integral"))]
+    {
+        let _ = (basis, cutoff, limit, token);
+        Err(NumericalError::DirectUnavailable)
+    }
 }
 
 struct OneElectronSetup {
@@ -275,7 +326,22 @@ pub(super) fn prepare_direct_scf_setup<'a>(
     molecule: &'a Molecule,
     basis: &'a Basis,
     occupied: usize,
-    direct_fock: Box<dyn super::fock::DirectFock + 'a>,
+    direct_fock: super::fock::TestFock,
+) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
+    prepare_scf_setup_with_test_backend(
+        molecule,
+        basis,
+        occupied,
+        super::fock::FockBackend::Test(direct_fock),
+    )
+}
+
+#[cfg(test)]
+fn prepare_scf_setup_with_test_backend<'a>(
+    molecule: &'a Molecule,
+    basis: &'a Basis,
+    occupied: usize,
+    fock_backend: super::fock::FockBackend,
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let start = Instant::now();
     let mut timings = ScfSetupTimings::default();
@@ -306,8 +372,248 @@ pub(super) fn prepare_direct_scf_setup<'a>(
             },
             orthogonalizer: one.orthogonalizer,
             orthogonalization: one.orthogonalization,
-            fock_backend: super::fock::FockBackend::Direct(direct_fock),
+            fock_backend,
             timings,
         },
     })
+}
+
+#[cfg(test)]
+mod direct_selection_tests {
+    use super::*;
+    use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
+
+    #[test]
+    fn supplied_integrals_take_precedence_and_budget_rejects_automatic_direct() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let eri = crate::eri::electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        let prepare = |supplied| {
+            prepare_scf_setup_with_thresholds(
+                &molecule,
+                &basis,
+                1,
+                1e-8,
+                None,
+                MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
+                IntegralStrategy::Stored,
+                None,
+                supplied,
+                |_| {},
+                |_| {},
+                None,
+                CancellationToken::never(),
+            )
+        };
+        let prepared = prepare(Some(eri)).unwrap();
+        assert!(prepared.parts.fock_backend.stored_eri().is_some());
+        assert!(matches!(
+            prepare(None),
+            Err(ScfPreparationError::ElectronRepulsion(
+                EriError::MemoryBudgetExceeded {
+                    required: 48,
+                    limit: 1
+                }
+            ))
+        ));
+    }
+
+    #[test]
+    fn configured_screening_and_cache_provenance_are_preserved() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = EriCache::new(dir.path());
+        let mut fingerprints = Vec::new();
+        let mut results = Vec::new();
+        for threshold in [None, Some(PositiveFiniteF64::try_new(100.0).unwrap())] {
+            let mut events = Vec::new();
+            for expected_action in [EriCacheAction::Stored, EriCacheAction::Hit] {
+                let setup = prepare_scf_setup_with_thresholds(
+                    &molecule,
+                    &basis,
+                    1,
+                    1e-8,
+                    threshold,
+                    MemoryLimit::Auto,
+                    IntegralStrategy::Stored,
+                    Some(&cache),
+                    None,
+                    |_| {},
+                    |event| events.push(event),
+                    None,
+                    CancellationToken::never(),
+                )
+                .unwrap();
+                let actual = setup.parts.fock_backend.stored_eri().unwrap();
+                let expected =
+                    crate::eri::electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
+                assert_eq!(actual.ordered_values(), expected.ordered_values());
+                assert_eq!(events.last().unwrap().action, expected_action);
+                if expected_action == EriCacheAction::Stored {
+                    results.push(actual.ordered_values().to_vec());
+                }
+            }
+            assert_eq!(events.len(), 2);
+            assert_eq!(events[0].fingerprint, events[1].fingerprint);
+            fingerprints.push(events[0].fingerprint.clone());
+        }
+        assert_ne!(fingerprints[0], fingerprints[1]);
+        assert_ne!(results[0], results[1]);
+    }
+
+    #[test]
+    #[cfg(feature = "experimental-integral")]
+    fn concrete_direct_backend_runs_both_scf_references() {
+        use crate::hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, direct::DirectFockBuilder,
+            fock::FockBackend, scf::ScfCalculation, scf_driver::ScfControls,
+            scf_result::ScfOutcome, uhf::UhfCalculation,
+        };
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let prepare = |direct, cutoff| {
+            if direct {
+                let builder =
+                    DirectFockBuilder::new(&basis, cutoff, CancellationToken::never()).unwrap();
+                let setup = prepare_scf_setup_with_test_backend(
+                    &molecule,
+                    &basis,
+                    1,
+                    FockBackend::Direct(Box::new(builder)),
+                )
+                .unwrap();
+                assert!(setup.parts.fock_backend.stored_eri().is_none());
+                return setup;
+            }
+            prepare_scf_setup_with_thresholds(
+                &molecule,
+                &basis,
+                1,
+                1e-8,
+                cutoff,
+                MemoryLimit::Auto,
+                IntegralStrategy::Stored,
+                None,
+                None,
+                |_| {},
+                |_| {},
+                None,
+                CancellationToken::never(),
+            )
+            .unwrap()
+        };
+        let controls = ScfControls {
+            max_iterations: 30,
+            convergence_threshold: 1e-8,
+        };
+        let rhf = |direct, cutoff| {
+            let mut calc = ScfCalculation::new_with_prepared(
+                controls,
+                CoreHamiltonian::default(),
+                prepare(direct, cutoff),
+                |_| {},
+            )
+            .unwrap();
+            match calc.run().unwrap() {
+                ScfOutcome::Converged(result) => result.total_energy,
+                ScfOutcome::Unconverged(_) => panic!("RHF did not converge"),
+            }
+        };
+        let uhf = |direct, cutoff| {
+            let mut calc = UhfCalculation::new_with_prepared(
+                controls,
+                CoreHamiltonian::default(),
+                prepare(direct, cutoff),
+                |_| {},
+            )
+            .unwrap();
+            match calc.run().unwrap() {
+                ScfOutcome::Converged(result) => result.total_energy,
+                ScfOutcome::Unconverged(_) => panic!("UHF did not converge"),
+            }
+        };
+        // STO-3G H2 has one AO per shell, so both Schwarz policies use
+        // the same pair bounds to numerical precision.
+        for cutoff in [None, Some(PositiveFiniteF64::try_new(0.4).unwrap())] {
+            assert!((rhf(true, cutoff) - rhf(false, cutoff)).abs() < 1e-9);
+            assert!((uhf(true, cutoff) - uhf(false, cutoff)).abs() < 1e-9);
+        }
+        assert!(
+            (rhf(true, None) - rhf(true, Some(PositiveFiniteF64::try_new(0.4).unwrap()))).abs()
+                > 1e-3
+        );
+    }
+    #[test]
+    #[cfg(feature = "experimental-integral")]
+    fn hydroxyl_doublet_direct_uhf_matches_stored() {
+        use crate::hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, scf_driver::ScfControls,
+            scf_result::ScfOutcome, uhf::UhfCalculation,
+        };
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule = Molecule::try_new(
+            geometry,
+            Units::Bohr,
+            0,
+            std::num::NonZeroU8::new(2).unwrap(),
+        )
+        .unwrap();
+        let token = CancellationToken::never();
+        let cutoff = Some(PositiveFiniteF64::try_new(1e-12).unwrap());
+        let prepare = |strategy, memory_limit| {
+            prepare_scf_setup_with_thresholds(
+                &molecule,
+                &basis,
+                5,
+                1e-8,
+                cutoff,
+                memory_limit,
+                strategy,
+                None,
+                None,
+                |_| {},
+                |_| {},
+                None,
+                token,
+            )
+        };
+        let direct = prepare(IntegralStrategy::Direct, MemoryLimit::Auto).unwrap();
+        let stored = prepare(IntegralStrategy::Stored, MemoryLimit::Auto).unwrap();
+        assert!(matches!(
+            prepare(
+                IntegralStrategy::Direct,
+                MemoryLimit::Fixed(bytesize::ByteSize::b(1))
+            ),
+            Err(ScfPreparationError::Numerical(
+                NumericalError::DirectMemoryBudget { budget: 1, .. }
+            ))
+        ));
+        assert!(direct.parts.fock_backend.stored_eri().is_none());
+        assert!(stored.parts.fock_backend.stored_eri().is_some());
+        let energy = |setup| {
+            let mut calc = UhfCalculation::new_with_prepared(
+                ScfControls {
+                    max_iterations: 100,
+                    convergence_threshold: 1e-8,
+                },
+                CoreHamiltonian::default(),
+                setup,
+                |_| {},
+            )
+            .unwrap();
+            match calc.run().unwrap() {
+                ScfOutcome::Converged(result) => result.total_energy,
+                ScfOutcome::Unconverged(_) => panic!("OH doublet did not converge"),
+            }
+        };
+        assert!((energy(direct) - energy(stored)).abs() < 1e-8);
+    }
 }

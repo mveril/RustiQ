@@ -274,6 +274,10 @@
             }
           ]
         },
+        "eri_strategy": {
+          "type": "string",
+          "enum": ["auto", "stored", "direct"]
+        },
         "eri_memory_limit": {
           "oneOf": [
             {

@@ -64,7 +64,9 @@ pub use hf::{
     HfMethodConversionError, HfMethodResolutionError, OrthogonalizationConfig, RandomGuessConfig,
     ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod,
 };
-pub use integrals::{IntegralConfig, DEFAULT_ERI_SCHWARZ_THRESHOLD};
+pub use integrals::{
+    IntegralConfig, IntegralStrategy, ResolvedIntegralStrategy, DEFAULT_ERI_SCHWARZ_THRESHOLD,
+};
 
 /// MP2 options shared by restricted and unrestricted calculations.
 #[derive(Debug, Clone, Copy)]

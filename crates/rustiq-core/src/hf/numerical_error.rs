@@ -6,8 +6,19 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum NumericalError {
+    #[error("direct HF is unavailable in this build")]
+    DirectUnavailable,
+    #[error("direct HF cannot use explicitly supplied AO ERIs")]
+    DirectWithSuppliedEri,
+    #[error(
+        "direct HF requires an estimated {required} bytes, exceeding the {budget}-byte budget"
+    )]
+    DirectMemoryBudget { required: u128, budget: u64 },
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
+    #[cfg(feature = "experimental-integral")]
+    #[error("experimental direct HF setup failed: {reason}")]
+    DirectSetup { reason: String },
     #[error(transparent)]
     NuclearRepulsion(#[from] crate::molecules::NuclearRepulsionError),
     #[error("{matrix} matrix is not positive definite")]

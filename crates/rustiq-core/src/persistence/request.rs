@@ -66,10 +66,20 @@ struct RequestedHf {
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_strategy: Option<RequestedIntegralStrategy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     eri_memory_limit: Option<RequestedMemory>,
     diis: bool,
     diis_size: u64,
     guess: Guess,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RequestedIntegralStrategy {
+    Auto,
+    Stored,
+    Direct,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -127,6 +137,15 @@ impl RequestSnapshot {
                     .schwarz_threshold
                     .value
                     .map(crate::config::validated::PositiveFiniteF64::into_inner),
+                eri_strategy: match request.integrals().strategy.value {
+                    crate::config::IntegralStrategy::Auto => None,
+                    crate::config::IntegralStrategy::Stored => {
+                        Some(RequestedIntegralStrategy::Stored)
+                    }
+                    crate::config::IntegralStrategy::Direct => {
+                        Some(RequestedIntegralStrategy::Direct)
+                    }
+                },
                 eri_memory_limit: match request.integrals().memory_limit.value {
                     MemoryLimit::Auto => None,
                     MemoryLimit::Fixed(bytes) => Some(RequestedMemory::Fixed {
@@ -230,6 +249,18 @@ impl RequestSnapshot {
             basis_name: self.basis.clone(),
             hf,
             integrals: IntegralConfig {
+                strategy: match self.hf.eri_strategy {
+                    None | Some(RequestedIntegralStrategy::Auto) => {
+                        crate::config::IntegralStrategy::Auto
+                    }
+                    Some(RequestedIntegralStrategy::Stored) => {
+                        crate::config::IntegralStrategy::Stored
+                    }
+                    Some(RequestedIntegralStrategy::Direct) => {
+                        crate::config::IntegralStrategy::Direct
+                    }
+                }
+                .into(),
                 memory_limit: match self.hf.eri_memory_limit {
                     None | Some(RequestedMemory::Auto) => MemoryLimit::Auto,
                     Some(RequestedMemory::Fixed { bytes }) => {
@@ -288,6 +319,34 @@ mod tests {
             "../../tests/data/persistence/request-h2-v1.json"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn eri_strategy_round_trips_and_old_records_default_to_auto() {
+        for (text, expected) in [
+            ("stored", crate::config::IntegralStrategy::Stored),
+            ("direct", crate::config::IntegralStrategy::Direct),
+        ] {
+            let mut value = golden();
+            value["hf"]["eri_strategy"] = json!(text);
+            let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+                .unwrap()
+                .to_request()
+                .unwrap();
+            assert_eq!(request.integrals().strategy.value, expected);
+            assert_eq!(
+                serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+                value
+            );
+        }
+        let request = serde_json::from_value::<RequestSnapshot>(golden())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().strategy.value,
+            crate::config::IntegralStrategy::Auto
+        );
     }
 
     #[test]

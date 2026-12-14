@@ -69,6 +69,15 @@ impl<State> AnyHfSolution<State> {
         }
     }
 
+    /// Actual integral backend used for HF.
+    #[must_use]
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+        match self {
+            Self::Restricted(hf) => hf.integral_backend(),
+            Self::Unrestricted(hf) => hf.integral_backend(),
+        }
+    }
+
     /// Borrows the restricted solution while preserving its convergence state.
     ///
     /// `AnyHfSolution` itself does not expose MP2; call it on a typed, converged HF variant.
@@ -112,9 +121,10 @@ impl<State> AnyHfSolution<State> {
     ) -> Self {
         match state {
             HfState::Rhf(s) => {
+                let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
                 Self::Restricted(HfSolution::new(
-                    RestrictedMethod::Rhf,
+                    (RestrictedMethod::Rhf, backend),
                     identity,
                     scf,
                     coefficients,
@@ -124,9 +134,10 @@ impl<State> AnyHfSolution<State> {
                 ))
             }
             HfState::Uhf(s) => {
+                let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
                 Self::Unrestricted(HfSolution::new(
-                    UnrestrictedMethod::Uhf,
+                    (UnrestrictedMethod::Uhf, backend),
                     identity,
                     scf,
                     coefficients,

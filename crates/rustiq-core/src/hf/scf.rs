@@ -63,7 +63,7 @@ pub struct ScfCalculation<'a> {
     /// Current SCF residual norm from F(P) P S - S P F(P).
     pub(crate) residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    fock_backend: super::fock::FockBackend<'a>,
+    fock_backend: super::fock::FockBackend,
     /// One-electron integrals - Hcore (kinetic + nuclear potential integrals combined).
     pub(crate) h_core: DMatrix<f64>,
     /// Kinetic energy matrix (T).
@@ -318,7 +318,14 @@ impl<'a> ScfCalculation<'a> {
     }
 
     fn update_fock_matrix(&mut self) {
-        self.fock_matrix = self.build_fock_matrix(&self.density_matrix);
+        self.fock_matrix = self
+            .fock_backend
+            .restricted(
+                &self.h_core,
+                &self.density_matrix,
+                CancellationToken::default(),
+            )
+            .expect("test Fock construction succeeds");
     }
 
     fn apply_optimal_damping(
@@ -409,16 +416,29 @@ impl<'a> ScfCalculation<'a> {
         &mut self,
         token: CancellationToken<'_>,
     ) -> Result<(), NumericalError> {
-        let next = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
+        let next = self
+            .fock_backend
+            .restricted(&self.h_core, &self.density_matrix, token)?;
         self.residual_norm =
             Self::scf_residual_norm(&next, &self.density_matrix, &self.overlap_matrix);
         self.fock_matrix = next;
         Ok(())
     }
 
-    fn build_fock_matrix(&self, density_matrix: &DMatrix<f64>) -> DMatrix<f64> {
-        self.build_fock_matrix_cancellable(density_matrix, CancellationToken::default())
+    #[cfg(test)]
+    fn build_fock_matrix(
+        backend: &mut super::fock::FockBackend,
+        core: &DMatrix<f64>,
+        density: &DMatrix<f64>,
+    ) -> DMatrix<f64> {
+        backend
+            .restricted(core, density, CancellationToken::default())
             .expect("test Fock construction succeeds")
+    }
+
+    /// Reports the actual integral backend independently of retained data.
+    pub(crate) fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+        self.fock_backend.integral_backend()
     }
 
     /// Transfers the orbital data and any retained integrals without cloning.
@@ -437,15 +457,6 @@ impl<'a> ScfCalculation<'a> {
     #[must_use]
     pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
         self.fock_backend.stored_eri()
-    }
-
-    fn build_fock_matrix_cancellable(
-        &self,
-        density_matrix: &DMatrix<f64>,
-        token: CancellationToken<'_>,
-    ) -> Result<DMatrix<f64>, NumericalError> {
-        self.fock_backend
-            .restricted(&self.h_core, density_matrix, token)
     }
 
     fn solve_roothaan_hall(&self) -> Result<(DMatrix<f64>, DVector<f64>), NumericalError> {
@@ -522,7 +533,9 @@ impl MeanFieldModel for ScfCalculation<'_> {
     type Error = NumericalError;
 
     fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
-        self.fock_matrix = self.build_fock_matrix_cancellable(&self.density_matrix, token)?;
+        self.fock_matrix =
+            self.fock_backend
+                .restricted(&self.h_core, &self.density_matrix, token)?;
         Ok(())
     }
 
@@ -690,7 +703,11 @@ mod tests {
         );
         assert_abs_diff_eq!(
             scf.fock_matrix,
-            scf.build_fock_matrix(&scf.density_matrix),
+            ScfCalculation::build_fock_matrix(
+                &mut scf.fock_backend,
+                &scf.h_core,
+                &scf.density_matrix
+            ),
             epsilon = 1e-12
         );
         assert_abs_diff_eq!(
@@ -781,7 +798,11 @@ mod tests {
             .unwrap();
 
         assert!(scf.energy <= previous_energy.min(candidate_energy) + 1e-12);
-        let rebuilt_fock = scf.build_fock_matrix(&scf.density_matrix);
+        let rebuilt_fock = ScfCalculation::build_fock_matrix(
+            &mut scf.fock_backend,
+            &scf.h_core,
+            &scf.density_matrix,
+        );
         assert_abs_diff_eq!(scf.fock_matrix, rebuilt_fock, epsilon = 1e-12);
         assert_abs_diff_eq!(
             scf.density_matrix.dot(&scf.overlap_matrix),
@@ -860,7 +881,11 @@ mod tests {
         assert!(first.summary().electronic_energy <= initial_energy + 1e-12);
         assert_abs_diff_eq!(
             scf.fock_matrix,
-            scf.build_fock_matrix(&scf.density_matrix),
+            ScfCalculation::build_fock_matrix(
+                &mut scf.fock_backend,
+                &scf.h_core,
+                &scf.density_matrix
+            ),
             epsilon = 1e-12
         );
         assert!(!scf.apply_diis_if_enabled());
@@ -1003,9 +1028,14 @@ mod tests {
 
         let _two_electron_integrals = electron_repulsion_ints(&basis);
 
-        let scf = ScfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
+        let mut scf =
+            ScfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
 
-        let fock = scf.build_fock_matrix(&scf.density_matrix);
+        let fock = ScfCalculation::build_fock_matrix(
+            &mut scf.fock_backend,
+            &scf.h_core,
+            &scf.density_matrix,
+        );
 
         // With identity density and zero two-electron integrals, Fock should be H_core
         // However, this uses real integrals, so this test is more complex

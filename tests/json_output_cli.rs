@@ -305,7 +305,7 @@ fn single_nickel_sample_runs_transparently_like_toml() {
 }
 
 #[test]
-fn eri_budget_returns_a_recoverable_cli_error() {
+fn eri_budget_auto_reports_recoverable_memory_error() {
     let directory = TempDir::new().unwrap();
     let path = directory.path().join("eri-memory.toml");
     fs::copy(
@@ -314,6 +314,21 @@ fn eri_budget_returns_a_recoverable_cli_error() {
     )
     .unwrap();
     fs::write(&path, "[molecule]\ngeometry = 'molecule.xyz'\n[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '1 B'\n").unwrap();
+    let output = run_command(path.to_str().unwrap(), Some("text"));
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected = if cfg!(feature = "experimental-integral") {
+        "direct HF requires"
+    } else {
+        "48 bytes"
+    };
+    assert!(
+        stderr.contains(expected) && stderr.contains("1-byte"),
+        "{stderr}"
+    );
+
+    // Explicit Stored must retain its original budget error in every build.
+    fs::write(&path, "[molecule]\ngeometry = 'molecule.xyz'\n[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = 'stored'\nmemory_limit = '1 B'\n").unwrap();
     let output = run_command(path.to_str().unwrap(), Some("text"));
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);

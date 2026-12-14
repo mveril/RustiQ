@@ -81,6 +81,7 @@ fn restore_hf(
         // Execution timings are not persisted. Restoration does not represent a new SCF run.
         timings: ScfTimings::default(),
     };
+    let backend = record.integral_backend();
     Ok(match record.orbitals {
         HfOrbitals::Rhf(RhfOrbitals { shared }) => {
             let (coefficients, energies, occupied) = channel(shared);
@@ -90,7 +91,7 @@ fn restore_hf(
                 &(2.0 * density(&coefficients, occupied)),
             )?;
             AnyHfSolution::Restricted(HfSolution::new(
-                RestrictedMethod::Rhf,
+                (RestrictedMethod::Rhf, backend),
                 Some(record.identity),
                 summary,
                 coefficients,
@@ -108,7 +109,7 @@ fn restore_hf(
                 &(density(&alpha_c, alpha_n) + density(&beta_c, beta_n)),
             )?;
             AnyHfSolution::Unrestricted(HfSolution::new(
-                UnrestrictedMethod::Uhf,
+                (UnrestrictedMethod::Uhf, backend),
                 Some(record.identity),
                 summary,
                 Spin::new(alpha_c, beta_c),
