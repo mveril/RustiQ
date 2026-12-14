@@ -77,7 +77,10 @@ impl<'a> IntegralBuilder<'a> {
         token.check()?;
         let resolved_limit = self.eri_memory_limit.resolve();
         crate::eri::check_eri_budget(self.basis.nbasis(), resolved_limit.as_u64())?;
-        let cached = match self.eri_cache {
+        let cache = self.eri_cache;
+        #[cfg(feature = "experimental-integral")]
+        let cache = cache.filter(|_| !crate::eri::experimental::ENABLED);
+        let cached = match cache {
             Some(cache) => cache.load_with_reference(
                 self.molecule,
                 self.basis,
@@ -103,7 +106,7 @@ impl<'a> IntegralBuilder<'a> {
             token,
             progress,
         )?;
-        if let Some(cache) = self.eri_cache {
+        if let Some(cache) = cache {
             // Caching is an optimization: cache I/O never invalidates a calculation.
             let event = cache
                 .store_with_reference(self.molecule, self.basis, self.eri_schwarz_threshold, &eri)

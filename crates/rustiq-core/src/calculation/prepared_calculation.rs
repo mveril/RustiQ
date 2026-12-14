@@ -312,6 +312,8 @@ impl PreparedCalculation {
         token.check().map_err(CalculationError::from)?;
         let mut report_eri =
             |progress| events.borrow_mut()(CalculationEvent::EriProgress(progress));
+        #[cfg(feature = "bench")]
+        let setup = crate::bench_stage::Stage::new("hf_setup");
         let mut calculation = HfCalculation::new_with_progress_and_cache(
             &self.molecule,
             &self.basis,
@@ -329,6 +331,10 @@ impl PreparedCalculation {
             token,
         )?;
         token.check().map_err(CalculationError::from)?;
+        #[cfg(feature = "bench")]
+        drop(setup);
+        #[cfg(feature = "bench")]
+        let scf = crate::bench_stage::Stage::new("hf_scf");
         let outcome = calculation.run_with_iterations_cancellable(
             |iteration| {
                 events.borrow_mut()(CalculationEvent::ScfIteration(iteration));
@@ -336,6 +342,8 @@ impl PreparedCalculation {
             token,
         )?;
         token.check().map_err(CalculationError::from)?;
+        #[cfg(feature = "bench")]
+        drop(scf);
         // Scientific execution remains available even for inputs outside portable V1.
         // Artifact conversion explicitly rejects a solution with no portable identity.
         let identity = crate::persistence::calculation::Snapshot::from_calculation(self)

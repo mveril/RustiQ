@@ -250,6 +250,14 @@ version changes the fingerprint and causes older ERI artifacts to be reported as
 `invalid`, even when their inputs and storage representation are otherwise
 unchanged.
 
+A portable experimental stored ERI artifact can carry computation version
+`2147483649` for `integral` 0.4.3 with RustiQ stored adapter v1. Its binary
+payload uses the same canonical compact ordering. The calculation snapshot
+retains the native input fingerprint and the artifact attribute records how
+the values were produced. Readers can inspect or decode this payload, and
+scientific reuse and the disposable AO ERI cache require the qualified native
+computation version.
+
 ## Portable `.rustiq` V1
 
 ### Relationship to EZFIO

@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 #[cfg(feature = "bench")]
 use std::time::{Duration, Instant};
 mod compact;
+#[cfg(feature = "experimental-integral")]
+pub(crate) mod experimental;
 pub(crate) use compact::CompactEriBuildError;
 pub use compact::{CompactEri, CompactEriMut};
 pub(crate) mod index;
@@ -179,6 +181,10 @@ pub fn compute_eri_primitive(
 #[derive(Debug, Error, PartialEq)]
 #[non_exhaustive]
 pub enum EriError {
+    #[error("integral 0.4.3 stored ERI setup failed ({reason})")]
+    ExperimentalSetup { reason: String },
+    #[error("integral 0.4.3 stored ERI {index} is non-finite")]
+    ExperimentalNonFinite { index: usize },
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
     #[error(
@@ -242,12 +248,24 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     token.check()?;
     check_eri_budget(basis.nbasis(), memory_limit.as_u64())?;
     let total = checked_eri_storage_len(basis.nbasis())?;
-    let build = |advance: Option<&mut dyn FnMut(usize)>| match token.kind() {
-        CancellationKind::Never(token) => {
-            electron_repulsion_ints_checked(basis, schwarz_threshold, &token, advance)
+    let build = |advance: Option<&mut dyn FnMut(usize)>| {
+        #[cfg(feature = "experimental-integral")]
+        if experimental::ENABLED {
+            return experimental::build(
+                basis,
+                schwarz_threshold,
+                memory_limit.as_u64(),
+                token,
+                advance,
+            );
         }
-        CancellationKind::Cancellable(token) => {
-            electron_repulsion_ints_checked(basis, schwarz_threshold, token, advance)
+        match token.kind() {
+            CancellationKind::Never(token) => {
+                electron_repulsion_ints_checked(basis, schwarz_threshold, &token, advance)
+            }
+            CancellationKind::Cancellable(token) => {
+                electron_repulsion_ints_checked(basis, schwarz_threshold, token, advance)
+            }
         }
     };
     let Some(report) = progress else {
@@ -293,9 +311,15 @@ fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
 ) -> Result<CompactEri, EriError> {
     token.check_cancelled()?;
     let n = basis.nbasis();
+    #[cfg(feature = "bench")]
+    let setup = crate::bench_stage::Stage::new("native_eri_setup");
     let pairs = build_pair_expansions(basis, token)?;
     let bounds = build_pair_schwarz_bounds(&pairs, token)?;
     let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
+    #[cfg(feature = "bench")]
+    drop(setup);
+    #[cfg(feature = "bench")]
+    let _generation = crate::bench_stage::Stage::new("native_eri_generation");
     build_compact_eri(n, &pairs, &bounds, threshold, token, progress)
 }
 

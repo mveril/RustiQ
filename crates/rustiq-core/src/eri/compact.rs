@@ -36,6 +36,7 @@ enum StorageInitError<E> {
 #[derive(Debug, Clone)]
 pub struct CompactEri {
     storage: Arc<Vec<f64>>,
+    pub(crate) computation_version: u32,
 }
 
 impl CompactEri {
@@ -160,6 +161,7 @@ impl CompactEri {
         }
         Ok(Self {
             storage: Arc::new(values),
+            computation_version: crate::persistence::AO_ERI_COMPUTATION_VERSION,
         })
     }
 
@@ -300,6 +302,7 @@ impl CompactEri {
         unsafe { storage.set_len(storage_len) };
         Ok(Self {
             storage: Arc::new(storage),
+            computation_version: crate::persistence::AO_ERI_COMPUTATION_VERSION,
         })
     }
 }

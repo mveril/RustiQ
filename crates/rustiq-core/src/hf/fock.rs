@@ -66,6 +66,8 @@ impl FockBackend {
         density: &DMatrix<f64>,
         token: CancellationToken<'_>,
     ) -> Result<DMatrix<f64>, NumericalError> {
+        #[cfg(feature = "bench")]
+        let _contraction = crate::bench_stage::Stage::new("fock_contraction");
         match self {
             Self::Stored(eri) => match token.kind() {
                 CancellationKind::Never(never) => {
@@ -91,6 +93,8 @@ impl FockBackend {
         density: &SpinMatrices,
         token: CancellationToken<'_>,
     ) -> Result<SpinMatrices, NumericalError> {
+        #[cfg(feature = "bench")]
+        let _contraction = crate::bench_stage::Stage::new("fock_contraction");
         match self {
             Self::Stored(eri) => match token.kind() {
                 CancellationKind::Never(never) => {

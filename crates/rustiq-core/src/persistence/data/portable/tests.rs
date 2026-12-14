@@ -41,6 +41,24 @@ fn data() -> RustiQData {
 }
 
 #[test]
+fn experimental_eri_round_trips_without_qualifying_for_reuse() {
+    let calculation = calculation();
+    let mut data = RustiQData::from_calculation(&calculation).unwrap();
+    let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
+    eri.computation_version = crate::persistence::EXPERIMENTAL_STORED_ERI_VERSION;
+    data.set_eri(&eri).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("experimental.rustiq");
+    data.write(&path).unwrap();
+
+    let archive = RustiQData::open(path).unwrap();
+    assert!(!archive.eri_is_compatible(&calculation));
+    let decoded = archive.read_eri().unwrap();
+    assert_eq!(decoded.computation_version, eri.computation_version);
+    assert_eq!(decoded.ordered_values(), eri.ordered_values());
+}
+
+#[test]
 fn borrowed_eri_writer_rejects_multi_calculation_input() {
     let first = RustiQData::from_calculation(&calculation()).unwrap();
     let second = RustiQData::from_calculation(&calculation()).unwrap();

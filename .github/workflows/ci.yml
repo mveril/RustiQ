@@ -158,6 +158,13 @@ jobs:
       - name: Run complete PySCF comparisons on Linux
         if: runner.os == 'Linux'
         run: uv run --locked pytest tools/reference
+      - name: Compare experimental stored ERIs, HF and MP2 with PySCF
+        env:
+          RUSTIQ_EXPERIMENTAL_STORED_ERI: "1"
+        run: >-
+          uv run --locked pytest tools/reference/test_integrals.py
+          tools/reference/test_compare_pyscf.py
+          -k "test_ao_integrals or test_rustiq_matches_pyscf or test_frozen_core_mp2_matches_pyscf"
 
       - name: Run representative PySCF comparisons on macOS and Windows
         if: runner.os != 'Linux'

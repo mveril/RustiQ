@@ -179,6 +179,11 @@ def validate():
     with tempfile.TemporaryDirectory(prefix="rustiq-integrals-") as temp:
         output = Path(temp)
         env = dict(os.environ, RUSTIQ_INTEGRAL_OUTPUT=str(output))
+        features = (
+            ["--features", "experimental-integral"]
+            if "RUSTIQ_EXPERIMENTAL_STORED_ERI" in env
+            else []
+        )
         cargo_error = None
         try:
             run_command(
@@ -188,6 +193,7 @@ def validate():
                     "-p",
                     "rustiq-chem-core",
                     "--lib",
+                    *features,
                     "integral_reference_tests::export_integral_validation",
                 ],
                 env=env,

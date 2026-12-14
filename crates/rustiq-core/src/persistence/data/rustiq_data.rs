@@ -207,7 +207,14 @@ impl RustiQData {
         limit: crate::config::MemoryLimit,
     ) -> Result<CompactEri, ArtifactError> {
         let bytes = limit.resolve().as_u64();
-        self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)
+        let mut eri =
+            self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)?;
+        if let ArtifactAttributes::AoEri(attributes) =
+            &self.manifest.artifacts[AO_ERI_ARTIFACT].attributes
+        {
+            eri.computation_version = attributes.computation_version;
+        }
+        Ok(eri)
     }
 
     pub(crate) fn check_eri(&self) -> Result<(), ArtifactError> {
@@ -233,7 +240,10 @@ impl RustiQData {
         };
         if artifact.path.as_str() != AO_ERI_PATH
             || artifact.representation != COMPACT_ERI_REPRESENTATION
-            || attributes.computation_version != AO_ERI_COMPUTATION_VERSION
+            || !matches!(
+                attributes.computation_version,
+                AO_ERI_COMPUTATION_VERSION | crate::persistence::EXPERIMENTAL_STORED_ERI_VERSION
+            )
         {
             return Err(ArtifactError::UnsupportedRepresentation(
                 artifact.representation.clone(),

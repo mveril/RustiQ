@@ -139,7 +139,9 @@ impl RustiQData {
                 if name != AO_ERI_ARTIFACT
                     || artifact.path.as_str() != AO_ERI_PATH
                     || attributes.basis_functions != snapshot.basis_functions()
-                    || attributes.computation_version != snapshot.computation_version()
+                    || (attributes.computation_version != snapshot.computation_version()
+                        && attributes.computation_version
+                            != crate::persistence::EXPERIMENTAL_STORED_ERI_VERSION)
                 {
                     return Err(ArtifactError::InvalidMetadata(
                         "AO ERI metadata disagrees with calculation context".into(),

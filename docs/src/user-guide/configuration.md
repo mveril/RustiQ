@@ -68,6 +68,34 @@ at the same cutoff. The cutoff bounds omitted individual integrals up to
 numerical precision. Errors in the Fock matrix and energy also depend on
 the density and on accumulation. Direct HF uses no density-dependent screen.
 
+For the [stored ERI experiment](https://github.com/mveril/RustiQ/issues/286),
+a source build with the `experimental-integral` feature can set
+`RUSTIQ_EXPERIMENTAL_STORED_ERI=1` during compilation. Fresh stored builds then
+use `integral` 0.4.3 for AO ERI generation and the existing stored contraction
+for HF and MP2. Standard builds use the native stored engine. The experiment
+uses the shared Direct HF basis adapter, including its angular-momentum and
+primitive-screening checks, and admits engine workspace in addition to the
+packed payload.
+
+The upstream packed builder groups AO pairs by shell pair. RustiQ normalizes
+the values and permutes both pair axes in place into canonical AO order.
+The experiment applies Schwarz screening after quartet evaluation using
+individual normalized AO-pair bounds with an allowance for upstream primitive
+filtering. The experimental payload carries
+AO ERI computation version `2147483649` (`integral` 0.4.3, RustiQ stored
+adapter v1). It can be inspected in portable archives and is excluded from
+automatic ERI reuse. Experimental stored builds bypass the disposable ERI
+cache.
+
+From the repository root on Linux, run
+`bash tools/benchmarks/compare_stored_eri.sh /tmp/rustiq-stored-comparison`
+with GNU `time`, Python 3 and cc-pVDZ installed. The script runs issue #302 with native
+stored, experimental stored and Direct HF using the same release profile,
+geometry, 8 GiB integral budget and thread count. Each run generates its own
+integrals and writes
+stage timings, peak resident memory and full-precision energies.
+
+
 The direct memory check uses an estimate for the plan, SCF matrices, and
 worker scratch, and reduces the number of workers to fit that estimate.
 It does not enforce a process memory limit.

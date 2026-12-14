@@ -293,6 +293,12 @@ impl EriCache {
         threshold: Option<PositiveFiniteF64>,
         eri: &CompactEri,
     ) -> io::Result<EriCacheReference> {
+        if eri.computation_version != AO_ERI_COMPUTATION_VERSION {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "unqualified AO ERI computation version",
+            ));
+        }
         let identity = ao_eri_identity(molecule.geometry(), basis, threshold);
         self.store_identity(identity, basis.nbasis(), eri)?;
         let fingerprint = identity.digest.to_hex();

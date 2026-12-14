@@ -105,6 +105,9 @@ pub use mendeleev::Element;
 #[deny(clippy::doc_markdown)]
 pub mod basis;
 #[deny(clippy::doc_markdown)]
+#[cfg(feature = "bench")]
+mod bench_stage;
+#[deny(clippy::doc_markdown)]
 pub mod calculation;
 #[deny(clippy::doc_markdown)]
 pub mod cancellation;
@@ -114,6 +117,8 @@ pub mod config;
 pub(crate) mod eri;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod hf;
+#[cfg(feature = "experimental-integral")]
+mod integral_adapter;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod math_utils;
 #[deny(clippy::doc_markdown)]

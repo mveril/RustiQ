@@ -23,7 +23,7 @@ impl Artifact for AoEriArtifact {
         data: &RustiQData,
         calculation: &crate::calculation::PreparedCalculation,
     ) -> bool {
-        data.matches_eri_identity(calculation)
+        data.eri_is_compatible(calculation)
     }
 
     fn get(data: &RustiQData) -> Result<Option<CompactEri>, ArtifactError> {
