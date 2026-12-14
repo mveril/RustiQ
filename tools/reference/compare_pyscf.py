@@ -41,6 +41,7 @@ class ReferenceCase:
     frozen_core_reference: bool = False
     bse_reference: bool = False
     full_overlap_rank: bool = False
+    cartesian: bool = False
     pyscf_guess: str = "1e"
     pyscf_conv_tol: float | None = None
     pyscf_conv_tol_grad: float = 1e-10
@@ -453,7 +454,9 @@ def prepare_rustiq_env() -> dict[str, str]:
     return env
 
 
-def rustiq_result(case: ReferenceCase, env: dict[str, str]) -> dict[str, object]:
+def rustiq_result(
+    case: ReferenceCase, env: dict[str, str], artifact_path: Path | None = None
+) -> dict[str, object]:
     rustiq_bin = os.environ.get("RUSTIQ_BIN")
     command = (
         [rustiq_bin, "run", str(case.runfile), "--format", "json"]
@@ -473,8 +476,8 @@ def rustiq_result(case: ReferenceCase, env: dict[str, str]) -> dict[str, object]
     # geometry without extending the public calculation-result JSON schema.
     with tempfile.TemporaryDirectory(prefix="rustiq-state-") as temp:
         env = dict(env, RUSTIQ_CACHE_HOME=str(Path(temp) / "cache"))
-        artifact = Path(temp) / "reference.rustiq"
-        if case.bse_reference:
+        artifact = artifact_path or Path(temp) / "reference.rustiq"
+        if case.bse_reference or artifact_path is not None:
             command += ["--artifact", str(artifact)]
         stdout = run_command(command, env=env)
         resolved = None
@@ -506,7 +509,7 @@ def bse_basis(case: ReferenceCase) -> dict:
 
     source = json.loads(
         (
-            REPO_ROOT / "tests/data/reference/RustiQ/basis_sets" / f"{case.basis}.json"
+            REPO_ROOT / "tests/data/reference/RustiQ/basis_sets" / f"{case.basis.removesuffix('-cart')}.json"
         ).read_text()
     )
     basis = {}
@@ -611,7 +614,7 @@ def pyscf_result(
         charge=case.charge,
         spin=case.spin,
         unit="Bohr" if case.bse_reference else "Angstrom",
-        cart=False,
+        cart=case.cartesian,
         verbose=0,
     )
     assert mol.nao_nr() == case.ao_dimension

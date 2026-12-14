@@ -28,12 +28,12 @@ def rustiq_env_without_pyscf() -> Iterator[dict[str, str]]:
     shutil.rmtree(Path(env["RUSTIQ_DATA_HOME"]), ignore_errors=True)
 
 
-@pytest.mark.parametrize("case", compare_pyscf.CASES, ids=lambda case: case.name)
-def test_rustiq_matches_pyscf(
+def assert_rustiq_matches_pyscf(
     case: compare_pyscf.ReferenceCase,
     rustiq_env: dict[str, str],
-) -> None:
-    rustiq = compare_pyscf.rustiq_result(case, rustiq_env)
+    artifact_path: Path | None = None,
+) -> dict | None:
+    rustiq = compare_pyscf.rustiq_result(case, rustiq_env, artifact_path)
     diagnostics: dict = {}
     pyscf_hf_energy, pyscf_mp2_energy, pyscf_s_squared = compare_pyscf.pyscf_result(
         case, diagnostics
@@ -102,6 +102,13 @@ def test_rustiq_matches_pyscf(
             pyscf_mp2_energy, abs=case.mp2_tolerance, rel=0.0
         )
 
+    return mp2
+
+
+@pytest.mark.parametrize("case", compare_pyscf.CASES, ids=lambda case: case.name)
+def test_rustiq_matches_pyscf(case: compare_pyscf.ReferenceCase, rustiq_env: dict[str, str]) -> None:
+    assert_rustiq_matches_pyscf(case, rustiq_env)
+
 
 @pytest.mark.parametrize("name", ["h2o-cc-pvdz-rhf", "oh-sto-3g-uhf"])
 def test_direct_hf_matches_pyscf(
@@ -131,7 +138,7 @@ def test_direct_hf_matches_pyscf(
     source += '\n[integrals]\nstrategy = "direct"\n'
     runfile = tmp_path / "direct.toml"
     runfile.write_text(source, encoding="utf-8")
-    test_rustiq_matches_pyscf(replace(original, runfile=runfile), rustiq_env)
+    assert_rustiq_matches_pyscf(replace(original, runfile=runfile), rustiq_env)
 
 
 @pytest.mark.skipif(
@@ -139,7 +146,7 @@ def test_direct_hf_matches_pyscf(
     reason="set RUSTIQ_TEST_HEAVY=1 to run the benzene stress comparison",
 )
 def test_benzene_def2_tzvpd_rhf_matches_pyscf(rustiq_env: dict[str, str]) -> None:
-    test_rustiq_matches_pyscf(compare_pyscf.BENZENE_DEF2_TZVPD, rustiq_env)
+    assert_rustiq_matches_pyscf(compare_pyscf.BENZENE_DEF2_TZVPD, rustiq_env)
 
 
 @pytest.mark.parametrize(
@@ -154,7 +161,7 @@ def test_frozen_core_mp2_matches_pyscf(
 ) -> None:
     original = next(case for case in compare_pyscf.CASES if case.name == name)
     case = compare_pyscf.frozen_core_case(original, budget, tmp_path)
-    test_rustiq_matches_pyscf(case, rustiq_env)
+    assert_rustiq_matches_pyscf(case, rustiq_env)
 
 
 @pytest.mark.parametrize("name", ["co-sto-3g-rhf-mp2", "oh-6-31g-uhf-mp2"])
@@ -505,3 +512,88 @@ def test_synthetic_helium_hf_matches_pyscf(l: int, tmp_path: Path) -> None:
     assert mf.converged and hf["converged"]
     assert hf["orthogonalization"]["effective_rank"] == mol.nao == 2 * l + 2
     assert hf["total_energy"] == pytest.approx(energy, abs=1e-10, rel=0)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "h2-sto-3g-rhf-mp2",
+        pytest.param("h2o-cc-pvdz-rhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
+        "oh-6-31g-uhf-mp2",
+        pytest.param("oh-cc-pvdz-uhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
+        pytest.param("oh-cc-pvdz-uhf-mp2-frozen", marks=pytest.mark.direct_mp2_exhaustive),
+        pytest.param("o2-cc-pvdz-uhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
+        pytest.param("h2o-cc-pvtz-spherical", marks=pytest.mark.direct_mp2_exhaustive),
+        pytest.param("h2o-cc-pvtz-cart", marks=pytest.mark.direct_mp2_exhaustive),
+    ],
+)
+@pytest.mark.parametrize("strategy", ["stored", "direct"])
+def test_mp2_integral_strategies_match_pyscf(
+    name: str, strategy: str, tmp_path: Path, rustiq_env: dict[str, str]
+) -> None:
+    """Use identical inputs and reference tolerances for both ERI strategies."""
+    import re
+    from dataclasses import replace
+
+    if name.startswith("h2o-cc-pvtz"):
+        base = next(case for case in compare_pyscf.CASES if case.name == "h2o-cc-pvdz-rhf-mp2")
+        cart = name.endswith("cart")
+        basis_name = "cc-pvtz-cart" if cart else "cc-pvtz"
+        basis_data = json.loads((compare_pyscf.REPO_ROOT / "tests/data/reference/RustiQ/basis_sets/cc-pvtz.json").read_text())
+        if cart:
+            for element in basis_data["elements"].values():
+                for shell in element["electron_shells"]:
+                    shell["function_type"] = "gto_cartesian"
+        basis_data["name"] = basis_name
+        store = Path(rustiq_env["RUSTIQ_DATA_HOME"]) / "rustiq/basis_sets"
+        (store / f"{basis_name}.json").write_text(json.dumps(basis_data))
+        original = replace(base, name=name, basis=basis_name, cartesian=cart,
+                           ao_dimension=65 if cart else 58)
+        source = base.runfile.read_text(encoding="utf-8").replace('name = "cc-pvdz"', f'name = "{basis_name}"')
+        source = source.replace("convergence_threshold = 1e-12", "convergence_threshold = 1e-10")
+    elif name.startswith(("oh-cc-pvdz", "o2-cc-pvdz")):
+        base = next(case for case in compare_pyscf.CASES if case.name == "oh-6-31g-uhf-mp2")
+        is_o2 = name.startswith("o2-")
+        xyz = tmp_path / "o2.xyz" if is_o2 else base.xyz
+        if is_o2:
+            xyz.write_text("2\nO2 triplet\nO 0 0 0\nO 0 0 1.21\n", encoding="utf-8")
+        original = replace(base, name=name, xyz=xyz, basis="cc-pvdz",
+                           spin=2 if is_o2 else 1, ao_dimension=28 if is_o2 else 19,
+                           frozen_orbitals=1 if name.endswith("frozen") else 0)
+        source = base.runfile.read_text(encoding="utf-8").replace('name = "6-31g"', 'name = "cc-pvdz"')
+        source = source.replace("multiplicity = 2", f"multiplicity = {original.spin + 1}")
+        source = source.replace("frozen_orbitals = 0", f"frozen_orbitals = {original.frozen_orbitals}")
+    else:
+        original = next(case for case in compare_pyscf.CASES if case.name == name)
+        source = original.runfile.read_text(encoding="utf-8")
+    source = re.sub(
+        r"^geometry = .*$",
+        lambda _: f"geometry = {json.dumps(str(original.xyz))}",
+        source,
+        flags=re.MULTILINE,
+    )
+    assert "[integrals]" not in source
+    source += f'\n[integrals]\nstrategy = "{strategy}"\n'
+    runfile = tmp_path / f"{strategy}.toml"
+    runfile.write_text(source, encoding="utf-8")
+    case = replace(original, runfile=runfile, tolerance=1e-9, mp2_tolerance=1e-8)
+    if strategy != "direct" or not name.startswith("h2o-cc-pvtz"):
+        assert_rustiq_matches_pyscf(case, rustiq_env)
+        return
+
+    artifact = tmp_path / "direct.rustiq"
+    fresh = assert_rustiq_matches_pyscf(case, rustiq_env, artifact)
+    assert fresh is not None
+    binary = os.environ.get("RUSTIQ_BIN")
+    prefix = [binary] if binary else ["cargo", "run", "--quiet", "--"]
+    settings = tmp_path / "postscf.toml"
+    settings.write_text("[method.mp2]\n", encoding="utf-8")
+    result = json.loads(compare_pyscf.run_command(
+        [*prefix, "run", str(artifact), "--post-scf", str(settings), "--format", "json"],
+        env=rustiq_env,
+    ))
+    assert result["summary"] == {"succeeded": 1, "skipped": 0, "failed": 0}
+    restored = result["calculations"][0]["methods"][0]["result"]
+    assert restored["correlation_energy"] == pytest.approx(
+        fresh["correlation_energy"], abs=1e-10, rel=0
+    )
