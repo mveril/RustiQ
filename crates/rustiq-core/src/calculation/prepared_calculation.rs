@@ -8,8 +8,8 @@ use crate::{
     basis::Basis,
     config::{
         validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64},
-        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, MemoryLimit,
-        Mp2Config, OrthogonalizationConfig, ResolvedHfMethod,
+        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config,
+        OrthogonalizationConfig, ResolvedHfMethod,
     },
     molecules::{Atom, Geometry, Molecule, Units},
     persistence::{AoEriArtifact, ArtifactError, EriCache, NpyError, PortableError, RustiQData},
@@ -281,27 +281,28 @@ impl PreparedCalculation {
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
             (None, _) if integrals.strategy.value == IntegralStrategy::Direct => None,
-            (None, CalculationSource::Portable(reuse)) => match reuse.resolve::<AoEriArtifact>(self)
-            {
-                Ok((eri, decision)) => {
-                    events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
-                    eri
+            (None, CalculationSource::Portable(reuse)) => {
+                match reuse.resolve::<AoEriArtifact>(self) {
+                    Ok((eri, decision)) => {
+                        events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
+                        eri
+                    }
+                    Err(ArtifactError::Npy(NpyError::EriMemoryLimit(
+                        EriError::MemoryBudgetExceeded { limit, .. },
+                    ))) if cfg!(feature = "experimental-integral")
+                        && integrals.strategy.value == IntegralStrategy::Auto =>
+                    {
+                        // The compatible archived ERIs do not fit. Use the same
+                        // resolved budget for direct admission instead of loading
+                        // them or retrying the stored path.
+                        integrals.strategy.value = IntegralStrategy::Direct;
+                        integrals.memory_limit.value =
+                            MemoryLimit::Fixed(bytesize::ByteSize::b(limit));
+                        None
+                    }
+                    Err(error) => return Err(CalculationError::from(error).into()),
                 }
-                Err(ArtifactError::Npy(NpyError::EriMemoryLimit(
-                    EriError::MemoryBudgetExceeded { limit, .. },
-                ))) if cfg!(feature = "experimental-integral")
-                    && integrals.strategy.value == IntegralStrategy::Auto =>
-                {
-                    // The compatible archived ERIs do not fit. Use the same
-                    // resolved budget for direct admission instead of loading
-                    // them or retrying the stored path.
-                    integrals.strategy.value = IntegralStrategy::Direct;
-                    integrals.memory_limit.value =
-                        MemoryLimit::Fixed(bytesize::ByteSize::b(limit));
-                    None
-                }
-                Err(error) => return Err(CalculationError::from(error).into()),
-            },
+            }
             (None, CalculationSource::Configuration) => None,
         };
         token.check().map_err(CalculationError::from)?;
