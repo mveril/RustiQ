@@ -548,7 +548,7 @@ def test_mp2_integral_strategies_match_pyscf(
         store = Path(rustiq_env["RUSTIQ_DATA_HOME"]) / "rustiq/basis_sets"
         (store / f"{basis_name}.json").write_text(json.dumps(basis_data))
         original = replace(base, name=name, basis=basis_name, cartesian=cart,
-                           ao_dimension=65 if cart else 58)
+                           ao_dimension=65 if cart else 58, conv_tol=1e-10)
         source = base.runfile.read_text(encoding="utf-8").replace('name = "cc-pvdz"', f'name = "{basis_name}"')
         source = source.replace("convergence_threshold = 1e-12", "convergence_threshold = 1e-10")
     elif name.startswith(("oh-cc-pvdz", "o2-cc-pvdz")):
