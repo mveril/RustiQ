@@ -29,14 +29,15 @@ fn restore_hf(
             "HF artifact is incompatible with the prepared calculation".into(),
         ));
     }
-    let integrals = AoEriArtifact::is_present(data)
-        .then(|| data.take_compatible_eri(prepared))
-        .transpose()?;
     // The getter returns a fresh, independently owned record. Moving it into the
     // executable solution avoids copying any decoded orbital buffers.
     let record = std::sync::Arc::try_unwrap(artifact.0).map_err(|_| {
         PortableError::InvalidCalculation("decoded HF record is unexpectedly shared".into())
     })?;
+    let integrals = (record.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored
+        && AoEriArtifact::is_present(data))
+    .then(|| data.take_compatible_eri(prepared))
+    .transpose()?;
     let n = usize::try_from(record.basis_dimension).map_err(|_| {
         PortableError::InvalidCalculation("HF basis dimension exceeds host range".into())
     })?;

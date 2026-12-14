@@ -128,13 +128,7 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
         mp2::Mp2Error,
     };
     let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
-    let basis = BasisFile::from_reader(
-        &include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/data/sto-3g.json"
-        ))[..],
-    )
-    .unwrap();
+    let basis = crate::test_utils::load_minimal_basis_file();
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let prepared = CalculationBuilder::new(&geometry, &basis)
             .with_hf(HfConfig {
@@ -157,6 +151,18 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&hf).unwrap())
             .unwrap();
+        let stored = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(HfConfig {
+                method: method.into(),
+                ..HfConfig::default()
+            })
+            .prepare()
+            .unwrap()
+            .run_hf()
+            .unwrap()
+            .into_converged()
+            .unwrap();
+        data.set::<AoEriArtifact>(stored.ao_eri().unwrap()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("direct.rustiq");
         data.write(&path).unwrap();
@@ -177,17 +183,6 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
         assert!(restored.ao_eri().is_none());
         let energy = mp2_energy(&restored);
         approx::assert_abs_diff_eq!(energy, mp2_energy(&hf), epsilon = 1e-12);
-        let stored = CalculationBuilder::new(&geometry, &basis)
-            .with_hf(HfConfig {
-                method: method.into(),
-                ..HfConfig::default()
-            })
-            .prepare()
-            .unwrap()
-            .run_hf()
-            .unwrap()
-            .into_converged()
-            .unwrap();
         approx::assert_abs_diff_eq!(energy, mp2_energy(&stored), epsilon = 1e-11);
         let config = Mp2Config {
             memory_limit: MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
@@ -1035,6 +1030,25 @@ fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
     data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&direct_hf).unwrap())
         .unwrap();
     let restored = data.restore::<AnyHfSolution>().unwrap();
+    let cancel = crate::cancellation::CancellationTokenSource::new();
+    let context = crate::calculation::ExecutionContext::builder()
+        .with_token(cancel.token())
+        .with_event(|event| {
+            if matches!(event, crate::calculation::CalculationEvent::Mp2Planned(_)) {
+                cancel.cancel();
+            }
+        })
+        .build();
+    let error = restored
+        .as_unrestricted()
+        .unwrap()
+        .mp2_with_context(Mp2Config::default(), context)
+        .unwrap_err();
+    assert!(error.is_cancelled());
+    assert!(std::ptr::eq(
+        error.hf().unwrap().as_converged().unwrap().summary(),
+        restored.summary(),
+    ));
     for frozen in [0, 1] {
         let config = Mp2Config {
             frozen_orbitals: frozen.into(),

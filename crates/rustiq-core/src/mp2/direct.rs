@@ -21,18 +21,25 @@ impl ShellIntegrals {
         token: CancellationToken<'_>,
     ) -> Result<Self, Mp2Error> {
         token.check()?;
-        // Reserve for conversion, the largest shell quartet and upstream scratch.
+        // Estimate conversion and screening storage, plus an allowance for
+        // upstream shell-quartet buffers and scratch allocations.
+        let component_bytes = basis
+            .normalized_components
+            .iter()
+            .flatten()
+            .try_fold(0_u64, |bytes, component| {
+                let primitives = u64::try_from(component.primitives.len()).ok()?;
+                bytes.checked_add(primitives.checked_add(64)?.checked_mul(128)?)
+            })
+            .ok_or(Mp2Error::SizeOverflow)?;
+        let ao_bytes = u64::try_from(basis.nbasis())
+            .ok()
+            .and_then(|count| count.checked_mul(64))
+            .ok_or(Mp2Error::SizeOverflow)?;
         let workspace = (128_u64 << 20)
-            .saturating_add((basis.nbasis() as u64).saturating_mul(64))
-            .saturating_add(
-                basis
-                    .normalized_components
-                    .iter()
-                    .flatten()
-                    .map(|component| component.primitives.len() as u64 + 64)
-                    .sum::<u64>()
-                    .saturating_mul(128),
-            );
+            .checked_add(ao_bytes)
+            .and_then(|bytes| bytes.checked_add(component_bytes))
+            .ok_or(Mp2Error::SizeOverflow)?;
         if workspace >= budget {
             return Err(Mp2Error::InsufficientMemory {
                 required: workspace.saturating_add(1),

@@ -231,9 +231,6 @@ impl<R: HfReference> HfSolution<R, Converged> {
         evaluate: impl FnOnce(mp2::Source<'_>) -> Result<T, mp2::Mp2Error>,
     ) -> Result<T, mp2::Mp2Error> {
         token.check()?;
-        if let Some(eri) = self.ao_eri() {
-            return evaluate(mp2::Source::Stored(eri));
-        }
         #[cfg(feature = "experimental-integral")]
         if let Some(basis) = &self.0.method_descriptor().2 {
             let source = mp2::direct::ShellIntegrals::new(basis, budget, token)?;
@@ -241,6 +238,11 @@ impl<R: HfReference> HfSolution<R, Converged> {
         }
         #[cfg(not(feature = "experimental-integral"))]
         let _ = (budget, &self.0.method_descriptor().2);
+        if self.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored {
+            if let Some(eri) = self.ao_eri() {
+                return evaluate(mp2::Source::Stored(eri));
+            }
+        }
         Err(mp2::Mp2Error::MissingAoEri)
     }
 }

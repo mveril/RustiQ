@@ -108,8 +108,9 @@ below; they do not establish general chemical accuracy.
 Set `strategy = "direct"` under `[integrals]`, or let automatic selection resolve to Direct HF. MP2 then
 evaluates shell quartets through the optional `integral` engine and
 contracts them into blocks of occupied orbitals. This avoids allocating the
-full AO ERI tensor. Shell integrals are recomputed for each occupied block
-and spin sector. The MP2 transform applies no additional Schwarz cutoff.
+full AO ERI tensor. Shell quartets are evaluated sequentially and recomputed
+for each occupied block and spin sector. The first transformation intermediate
+has a size proportional to the block size times the cube of the AO count. The MP2 transform applies no additional Schwarz cutoff.
 The HF Schwarz threshold still applies when solving for the reference
 orbitals.
 
@@ -118,7 +119,9 @@ allowance for integral engine setup and shell scratch. An insufficient
 budget produces an error and retains the converged HF solution. The
 standard CLI includes the engine, and Rust applications enable it with
 the `experimental-integral` feature. A saved direct reference can run MP2
-from its resolved basis and converged orbitals.
+from its resolved basis and converged orbitals. Restoration reconstructs the
+normalized Cartesian components in the saved AO order, including the components
+of spherical functions. It does not rerun SCF or load an AO ERI tensor.
 
 The direct OH/STO-3G regression checks the correlation energy against the
 same PySCF reference described below within `5e-9` Hartree. It also compares

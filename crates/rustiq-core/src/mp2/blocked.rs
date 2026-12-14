@@ -860,4 +860,118 @@ mod tests {
             Err(Mp2Error::NearZeroDenominator { .. })
         ));
     }
+    #[cfg(feature = "experimental-integral")]
+    #[test]
+    fn direct_blocks_match_stored_for_spin_sectors_and_frozen_orbitals() {
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let eri = crate::eri::electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        let direct = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let ca = coefficients(n, n, 0.3);
+        let cb = coefficients(n, n, 1.2);
+        let energies = DVector::from_iterator(
+            n,
+            (0..n).map(|i| f64::from(u32::try_from(i).unwrap()) - 4.5),
+        );
+        for frozen in [0, 1] {
+            let alpha = Mp2SpinInput {
+                mo_coefficients: &ca,
+                orbital_energies: &energies,
+                occupied_orbitals: 5,
+                frozen_orbitals: frozen,
+            };
+            let beta = Mp2SpinInput {
+                mo_coefficients: &cb,
+                ..alpha
+            };
+            for (left, right, sector) in [
+                (alpha, alpha, Mp2Sector::Rhf),
+                (alpha, alpha, Mp2Sector::UhfAlphaAlpha),
+                (alpha, beta, Mp2Sector::UhfAlphaBeta),
+            ] {
+                let d = Dimensions {
+                    n,
+                    left: 5 - frozen,
+                    right: 5 - frozen,
+                    va: n - 5,
+                    vb: n - 5,
+                };
+                let expected = energy(left, right, &eri, u64::MAX, sector, &mut |_| {}).unwrap();
+                for b in [1, 2, 3, d.left] {
+                    let budget = d.workspace(b).unwrap() + direct.workspace;
+                    let mut observed = None;
+                    let actual = energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |plan| {
+                            observed = Some(plan.block_size);
+                            assert_eq!(plan.workspace_bytes, budget);
+                        },
+                        CancellationToken::default(),
+                    )
+                    .unwrap();
+                    assert_eq!(observed, Some(b));
+                    assert_relative_eq!(actual, expected, epsilon = 1e-10);
+                }
+                let budget = d.workspace(1).unwrap() + direct.workspace - 1;
+                assert!(matches!(
+                    energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |_| {},
+                        CancellationToken::default()
+                    ),
+                    Err(Mp2Error::InsufficientMemory { .. })
+                ));
+            }
+        }
+    }
+    #[cfg(feature = "experimental-integral")]
+    #[test]
+    fn direct_transform_honors_cancellation_during_shell_traversal() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CancelAfter {
+            checks: AtomicUsize,
+            limit: usize,
+        }
+        impl crate::cancellation::CancellationCheck for CancelAfter {
+            type Error = crate::cancellation::Cancelled;
+            fn check(&self) -> Result<(), Self::Error> {
+                if self.checks.fetch_add(1, Ordering::SeqCst) >= self.limit {
+                    Err(crate::cancellation::Cancelled)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let source = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let mut output = DMatrix::zeros(1, n * n * n);
+        let ci = DMatrix::from_element(1, n, 1.0);
+        let token = CancelAfter {
+            checks: AtomicUsize::new(0),
+            limit: 3,
+        };
+        assert!(source.first_transform(&ci, &mut output, &token).is_err());
+        assert_eq!(token.checks.load(Ordering::SeqCst), 4);
+    }
 }
