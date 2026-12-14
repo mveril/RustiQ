@@ -442,10 +442,12 @@ fn transform_checked<T: crate::cancellation::CancellationCheck>(
 
     // Storage order: i, nu, lambda, sigma. Only one N x N AO panel is expanded.
     let mut t1 = DMatrix::zeros(b, n * n * n);
-    peak = coefficients + t1.len();
     match eri {
         #[cfg(feature = "experimental-integral")]
-        Source::Direct(source) => source.first_transform(&ci, &mut t1, token)?,
+        Source::Direct(source) => {
+            source.first_transform(&ci, &mut t1, token)?;
+            peak = coefficients + t1.len();
+        }
         Source::Stored(eri) => {
             let mut panel = DMatrix::zeros(n, n);
             peak = coefficients + t1.len() + panel.len();

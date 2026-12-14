@@ -121,7 +121,7 @@ fn rejects_backend_fields_inconsistent_with_artifact_version() {
 #[test]
 fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     use crate::{
-        calculation::CalculationError,
+        calculation::{CalculationError, CalculationExecution},
         config::{
             IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config, ResolvedIntegralStrategy,
         },
@@ -145,9 +145,13 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
                 strategy: IntegralStrategy::Direct.into(),
                 ..IntegralConfig::default()
             })
+            .with_mp2(Mp2Config::default())
             .prepare()
             .unwrap();
-        let hf = prepared.run_hf().unwrap().into_converged().unwrap();
+        let result = prepared.execute().unwrap();
+        let combined_energy = result.mp2.unwrap().correlation_energy;
+        let hf = result.hf.into_converged().unwrap();
+        approx::assert_abs_diff_eq!(combined_energy, mp2_energy(&hf), epsilon = 1e-12);
         assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Direct);
         assert!(hf.ao_eri().is_none());
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
