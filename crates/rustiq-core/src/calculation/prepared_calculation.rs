@@ -293,7 +293,7 @@ impl PreparedCalculation {
                     }
                     Err(ArtifactError::Npy(NpyError::EriMemoryLimit(
                         EriError::MemoryBudgetExceeded { limit, .. },
-                    ))) if cfg!(feature = "experimental-integral")
+                    ))) if cfg!(feature = "direct-scf")
                         && integrals.strategy.value == IntegralStrategy::Auto =>
                     {
                         // The compatible archived ERIs do not fit. Use the same
@@ -444,7 +444,7 @@ impl CalculationExecution for PreparedCalculation {
     }
 }
 
-#[cfg(all(test, feature = "experimental-integral"))]
+#[cfg(all(test, feature = "direct-scf"))]
 mod tests {
     use super::*;
     use crate::{

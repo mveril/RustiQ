@@ -770,6 +770,12 @@ tensor is allocated. The scientific report above includes an independent AO
 integral section and full precision JSON diagnostics. Harness failures are
 reported as failures, not omitted.
 
+The same reference suite also builds the native and `experimental-stored-integral`
+configurations separately and compares every compact AO ERI for those cases at
+an absolute tolerance of `1e-10` Hartree. Run only this comparison with
+`uv run --locked pytest tools/reference/test_eri_backends.py`. Both builds also
+check the checked-in PySCF arrays.
+
 Three forms of evidence remain distinct: independent integral comparisons
 check agreement with libcint; internal eightfold compact reconstruction checks
 validate storage symmetry; end-to-end HF/MP2 comparisons validate selected

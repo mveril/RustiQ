@@ -14,7 +14,7 @@ use crate::{
 /// Owns the sole operator used by an SCF calculation.
 pub(crate) enum FockBackend {
     Stored(CompactEri),
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     Direct(Box<super::direct::DirectFockBuilder>),
     #[cfg(test)]
     Test(TestFock),
@@ -24,7 +24,7 @@ impl FockBackend {
     pub(crate) fn integral_backend(&self) -> ResolvedIntegralStrategy {
         match self {
             Self::Stored(_) => ResolvedIntegralStrategy::Stored,
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(_) => ResolvedIntegralStrategy::Direct,
             // Test doubles substitute for the direct execution path.
             #[cfg(test)]
@@ -39,7 +39,7 @@ impl FockBackend {
     pub(crate) fn stored_eri(&self) -> Option<&CompactEri> {
         match self {
             Self::Stored(eri) => Some(eri),
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(_) => None,
             #[cfg(test)]
             Self::Test(_) => None,
@@ -53,7 +53,7 @@ impl FockBackend {
     pub(crate) fn into_stored_eri(self) -> Option<CompactEri> {
         match self {
             Self::Stored(eri) => Some(eri),
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(_) => None,
             #[cfg(test)]
             Self::Test(_) => None,
@@ -77,7 +77,7 @@ impl FockBackend {
                     restricted(core, eri, density, token).map_err(Into::into)
                 }
             },
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(builder) => builder.restricted(core, density, token),
             #[cfg(test)]
             Self::Test(builder) => {
@@ -104,7 +104,7 @@ impl FockBackend {
                     spin_resolved(core, eri, density, token).map_err(Into::into)
                 }
             },
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(builder) => builder.spin_resolved(core, density, token),
             #[cfg(test)]
             Self::Test(builder) => {

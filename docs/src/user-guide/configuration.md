@@ -55,7 +55,7 @@ not a second specification in this guide.
 
 `[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
 The standard CLI includes Direct HF. Rust embedding applications enable it
-with the core crate’s `experimental-integral` feature. When Direct HF is
+with the core crate’s `direct-scf` feature. The CLI always enables it, including in builds without default features. When Direct HF is
 available, `"auto"` prefers stored AO ERIs and
 selects direct HF when the stored allocation exceeds the budget. Choose
 `"direct"` to avoid building an AO ERI tensor even when it would fit.
@@ -69,10 +69,9 @@ numerical precision. Errors in the Fock matrix and energy also depend on
 the density and on accumulation. Direct HF uses no density-dependent screen.
 
 For the [stored ERI experiment](https://github.com/mveril/RustiQ/issues/286),
-a source build with the `experimental-integral` feature can set
-`RUSTIQ_EXPERIMENTAL_STORED_ERI=1` during compilation. Fresh stored builds then
+a source build can enable the `experimental-stored-integral` Cargo feature. Fresh stored builds then
 use `integral` 0.4.3 for AO ERI generation and the existing stored contraction
-for HF and MP2. Standard builds use the native stored engine. The experiment
+for HF and MP2. Standard builds use the native stored engine; enabling `experimental-stored-integral` excludes that engine from compilation. The core crate can enable `direct-scf` and `experimental-stored-integral` independently. The experiment
 uses the shared Direct HF basis adapter, including its angular-momentum and
 primitive-screening checks, and admits engine workspace in addition to the
 packed payload.

@@ -21,9 +21,9 @@ sed 's/^strategy = "direct"/strategy = "stored"/' "$output/direct.toml" > "$outp
     printf 'RAYON_NUM_THREADS=%s\n' "$RAYON_NUM_THREADS"
 } > "$output/environment.txt"
 
-RUSTIQ_EXPERIMENTAL_STORED_ERI=1 cargo build --locked --release --features bench
+cargo build --locked --release --features bench,experimental-stored-integral
 cp "$build_dir/release/rustiq" "$output/rustiq-integral"
-env -u RUSTIQ_EXPERIMENTAL_STORED_ERI cargo build --locked --release --features bench
+cargo build --locked --release --features bench
 cp "$build_dir/release/rustiq" "$output/rustiq-native"
 
 run_case() {

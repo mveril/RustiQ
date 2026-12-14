@@ -218,7 +218,7 @@ pub(super) fn energy(
 #[derive(Clone, Copy)]
 pub(crate) enum Source<'a> {
     Stored(&'a CompactEri),
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     Direct(&'a super::direct::ShellIntegrals),
 }
 
@@ -226,7 +226,7 @@ impl Source<'_> {
     fn overhead(self) -> u64 {
         match self {
             Self::Stored(_) => 0,
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Self::Direct(source) => source.workspace,
         }
     }
@@ -286,7 +286,7 @@ fn energy_checked<T: crate::cancellation::CancellationCheck>(
     let resident = sum(&[
         match eri {
             Source::Stored(eri) => eri.len(),
-            #[cfg(feature = "experimental-integral")]
+            #[cfg(feature = "direct-scf")]
             Source::Direct(_) => 0,
         },
         left.mo_coefficients.len(),
@@ -443,7 +443,7 @@ fn transform_checked<T: crate::cancellation::CancellationCheck>(
     // Storage order: i, nu, lambda, sigma. Only one N x N AO panel is expanded.
     let mut t1 = DMatrix::zeros(b, n * n * n);
     match eri {
-        #[cfg(feature = "experimental-integral")]
+        #[cfg(feature = "direct-scf")]
         Source::Direct(source) => {
             source.first_transform(&ci, &mut t1, token)?;
             peak = coefficients + t1.len();
@@ -860,7 +860,7 @@ mod tests {
             Err(Mp2Error::NearZeroDenominator { .. })
         ));
     }
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     #[test]
     fn direct_blocks_match_stored_for_spin_sectors_and_frozen_orbitals() {
         let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
@@ -938,7 +938,7 @@ mod tests {
             }
         }
     }
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     #[test]
     fn direct_transform_honors_cancellation_during_shell_traversal() {
         use std::sync::atomic::{AtomicUsize, Ordering};

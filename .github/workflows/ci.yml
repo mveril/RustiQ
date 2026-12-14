@@ -80,6 +80,12 @@ jobs:
       - name: Test without default features
         run: cargo test --workspace --all-targets --no-default-features
 
+      - name: Test independent integral features
+        run: |
+          cargo test -p rustiq-chem-core --no-default-features --features direct-scf
+          cargo test -p rustiq-chem-core --no-default-features --features experimental-stored-integral
+          cargo test -p rustiq-chem-core --no-default-features --features direct-scf,experimental-stored-integral
+
       - name: Test CLI generators independently
         run: |
           cargo test -p rustiq-chem --test generation_cli --no-default-features --features manpages
@@ -158,9 +164,12 @@ jobs:
       - name: Run complete PySCF comparisons on Linux
         if: runner.os == 'Linux'
         run: uv run --locked pytest tools/reference
+      - name: Build stored integral binary
+        run: cargo build --release --features experimental-stored-integral
       - name: Compare experimental stored ERIs, HF and MP2 with PySCF
         env:
-          RUSTIQ_EXPERIMENTAL_STORED_ERI: "1"
+          RUSTIQ_REFERENCE_FEATURES: "experimental-stored-integral"
+          RUSTIQ_BIN: target/release/rustiq${{ matrix.os == 'windows-latest' && '.exe' || '' }}
         run: >-
           uv run --locked pytest tools/reference/test_integrals.py
           tools/reference/test_compare_pyscf.py

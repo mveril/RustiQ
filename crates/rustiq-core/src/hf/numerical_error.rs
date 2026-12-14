@@ -16,7 +16,7 @@ pub enum NumericalError {
     DirectMemoryBudget { required: u128, budget: u64 },
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     #[error("experimental direct HF setup failed: {reason}")]
     DirectSetup { reason: String },
     #[error(transparent)]

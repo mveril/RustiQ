@@ -202,7 +202,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
     } else {
         let limit = eri_memory_limit.resolve().as_u64();
         let direct = strategy == IntegralStrategy::Direct
-            || (cfg!(feature = "experimental-integral")
+            || (cfg!(feature = "direct-scf")
                 && strategy == IntegralStrategy::Auto
                 && matches!(
                     crate::eri::check_eri_budget(basis.nbasis(), limit),
@@ -247,7 +247,7 @@ fn prepare_direct_backend(
     limit: u64,
     token: CancellationToken<'_>,
 ) -> Result<super::fock::FockBackend, NumericalError> {
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     {
         use super::direct::{DirectFockBuilder, DirectSetupError};
         DirectFockBuilder::with_budget(basis, cutoff, limit, token)
@@ -262,7 +262,7 @@ fn prepare_direct_backend(
                 },
             })
     }
-    #[cfg(not(feature = "experimental-integral"))]
+    #[cfg(not(feature = "direct-scf"))]
     {
         let _ = (basis, cutoff, limit, token);
         Err(NumericalError::DirectUnavailable)
@@ -453,21 +453,29 @@ mod direct_selection_tests {
                 let expected =
                     crate::eri::electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
                 assert_eq!(actual.ordered_values(), expected.ordered_values());
-                assert_eq!(events.last().unwrap().action, expected_action);
+                if cfg!(feature = "experimental-stored-integral") {
+                    assert!(events.is_empty());
+                } else {
+                    assert_eq!(events.last().unwrap().action, expected_action);
+                }
                 if expected_action == EriCacheAction::Stored {
                     results.push(actual.ordered_values().to_vec());
                 }
             }
-            assert_eq!(events.len(), 2);
-            assert_eq!(events[0].fingerprint, events[1].fingerprint);
-            fingerprints.push(events[0].fingerprint.clone());
+            if !cfg!(feature = "experimental-stored-integral") {
+                assert_eq!(events.len(), 2);
+                assert_eq!(events[0].fingerprint, events[1].fingerprint);
+                fingerprints.push(events[0].fingerprint.clone());
+            }
         }
-        assert_ne!(fingerprints[0], fingerprints[1]);
+        if !cfg!(feature = "experimental-stored-integral") {
+            assert_ne!(fingerprints[0], fingerprints[1]);
+        }
         assert_ne!(results[0], results[1]);
     }
 
     #[test]
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     fn concrete_direct_backend_runs_both_scf_references() {
         use crate::hf::{
             density_guess::core_hamiltonian::CoreHamiltonian, direct::DirectFockBuilder,
@@ -551,7 +559,7 @@ mod direct_selection_tests {
         );
     }
     #[test]
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     fn hydroxyl_doublet_direct_uhf_matches_stored() {
         use crate::hf::{
             density_guess::core_hamiltonian::CoreHamiltonian, scf_driver::ScfControls,

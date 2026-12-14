@@ -305,6 +305,13 @@ mod tests {
         let bundle = RustiQBundle::open_for_restore(path).unwrap();
         let requests = [Request::RestrictedProbe, Request::Mp2(Mp2Config::default())];
         let campaign = execute(bundle.calculations().iter().enumerate(), &requests);
+        if cfg!(feature = "experimental-stored-integral") {
+            assert_eq!(campaign.summary.succeeded, 0);
+            assert_eq!(campaign.summary.skipped, 6);
+            assert_eq!(campaign.summary.failed, 0);
+            assert!(campaign.finish().unwrap_err().is::<NoSuccess>());
+            return;
+        }
         assert_eq!(campaign.summary.succeeded, 3);
         assert_eq!(campaign.summary.skipped, 3);
         assert_eq!(campaign.summary.failed, 0);

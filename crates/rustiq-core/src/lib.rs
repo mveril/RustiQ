@@ -117,7 +117,7 @@ pub mod config;
 pub(crate) mod eri;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod hf;
-#[cfg(feature = "experimental-integral")]
+#[cfg(any(feature = "direct-scf", feature = "experimental-stored-integral"))]
 mod integral_adapter;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod math_utils;
@@ -140,13 +140,17 @@ pub(crate) mod test_utils;
 #[deny(clippy::doc_markdown)]
 pub mod bench_support {
     pub use crate::basis::BasisStore;
+    #[cfg(not(feature = "experimental-stored-integral"))]
+    pub use crate::eri::CacheSizeStats;
     pub use crate::eri::CompactEri;
-    pub use crate::eri::{CacheSizeStats, EriError};
+    pub use crate::eri::EriError;
     pub use crate::mp2::{benchmark_mp2, Mp2BenchInput, Mp2BenchResult};
     use std::path::Path;
+    #[cfg(not(feature = "experimental-stored-integral"))]
     use std::time::Duration;
 
     use crate::basis::{Basis, BasisFile};
+    #[cfg(not(feature = "experimental-stored-integral"))]
     use crate::eri::electron_repulsion_ints_timed_with_observer;
     use crate::molecules::Geometry;
 
@@ -241,6 +245,7 @@ pub mod bench_support {
         basis: Basis,
     }
 
+    #[cfg(not(feature = "experimental-stored-integral"))]
     pub struct EriBenchResult {
         pub name: String,
         pub basis_functions: usize,
@@ -261,6 +266,7 @@ pub mod bench_support {
         ///
         /// # Errors
         /// Returns an error if dimensions overflow or a self-integral is invalid.
+        #[cfg(not(feature = "experimental-stored-integral"))]
         pub fn estimate_screened_eri(&self) -> Result<(usize, usize, usize), EriError> {
             crate::eri::estimate_screened_eri(
                 &self.basis,
@@ -316,6 +322,7 @@ pub mod bench_support {
         /// # Errors
         ///
         /// Returns an error if ERI allocation, size calculations, or numerical evaluation fails.
+        #[cfg(not(feature = "experimental-stored-integral"))]
         pub fn run_once(&self) -> Result<EriBenchResult, EriError> {
             self.run_once_with_observer(|_, _| {})
         }
@@ -325,6 +332,7 @@ pub mod bench_support {
         /// # Errors
         ///
         /// Returns an error if ERI allocation, size calculations, or numerical evaluation fails.
+        #[cfg(not(feature = "experimental-stored-integral"))]
         pub fn run_once_with_observer(
             &self,
             observer: impl FnMut(&'static str, Duration),

@@ -78,8 +78,8 @@ impl<'a> IntegralBuilder<'a> {
         let resolved_limit = self.eri_memory_limit.resolve();
         crate::eri::check_eri_budget(self.basis.nbasis(), resolved_limit.as_u64())?;
         let cache = self.eri_cache;
-        #[cfg(feature = "experimental-integral")]
-        let cache = cache.filter(|_| !crate::eri::experimental::ENABLED);
+        #[cfg(feature = "experimental-stored-integral")]
+        let cache = cache.filter(|_| false);
         let cached = match cache {
             Some(cache) => cache.load_with_reference(
                 self.molecule,
@@ -208,6 +208,9 @@ mod tests {
 
         assert_eq!(cached.ordered_values(), uncached.ordered_values());
         assert_eq!(reused.ordered_values(), uncached.ordered_values());
-        assert_eq!(cache.entries().unwrap().len(), 1);
+        assert_eq!(
+            cache.entries().unwrap().len(),
+            usize::from(!cfg!(feature = "experimental-stored-integral"))
+        );
     }
 }

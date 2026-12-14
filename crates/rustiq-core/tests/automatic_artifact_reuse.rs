@@ -131,7 +131,7 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
         assert_eq!(restored.integral_config().strategy.value, strategy);
         assert_eq!(restored.integral_config().memory_limit.value, limited);
         let error = restored.run_hf().unwrap_err();
-        if cfg!(feature = "experimental-integral") && strategy == IntegralStrategy::Auto {
+        if cfg!(feature = "direct-scf") && strategy == IntegralStrategy::Auto {
             assert!(matches!(
                 error.cause(),
                 CalculationError::HfSetup {

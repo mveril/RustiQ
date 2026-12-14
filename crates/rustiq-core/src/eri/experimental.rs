@@ -13,8 +13,6 @@ use crate::{
     integral_adapter::{adapt_basis, admitted_workers, DirectSetupError},
 };
 
-pub(crate) const ENABLED: bool = option_env!("RUSTIQ_EXPERIMENTAL_STORED_ERI").is_some();
-
 pub(crate) fn build(
     basis: &Basis,
     cutoff: Option<PositiveFiniteF64>,
@@ -204,7 +202,6 @@ fn reorder(
 mod tests {
     use super::*;
     use crate::{cancellation::CancellationTokenSource, test_utils};
-    use approx::assert_abs_diff_eq;
 
     fn hydrogen_basis() -> Basis {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -216,24 +213,10 @@ mod tests {
         let basis = hydrogen_basis();
         let token = CancellationToken::never();
         let threshold = PositiveFiniteF64::try_new(0.5).unwrap();
-        let native = super::super::electron_repulsion_ints_checked(
-            &basis,
-            Some(threshold),
-            &crate::cancellation::NeverCancellationToken,
-            None,
-        )
-        .unwrap();
         let screened = build(&basis, Some(threshold), u64::MAX, token, None).unwrap();
         let full = build(&basis, None, u64::MAX, token, None).unwrap();
         assert!(screened[(1, 0, 1, 0)].abs() < f64::EPSILON);
         assert!(full[(1, 0, 1, 0)] > 0.1);
-        for (reference, actual) in native
-            .ordered_values()
-            .iter()
-            .zip(screened.ordered_values())
-        {
-            assert_abs_diff_eq!(reference, actual, epsilon = 1e-12);
-        }
     }
 
     #[test]
