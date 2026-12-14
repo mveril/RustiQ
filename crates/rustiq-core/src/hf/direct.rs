@@ -453,7 +453,7 @@ impl DirectFockBuilder {
         let limit = shell_cutoff.map_or(PRIMITIVE_ERI_ERROR_LIMIT, |cutoff| {
             cutoff.into_inner().min(PRIMITIVE_ERI_ERROR_LIMIT)
         });
-        if error > limit {
+        if !error.is_finite() || error > limit {
             let (first, second) = largest_omission;
             return Err(DirectSetupError::UnsupportedPrimitiveScreening { first, second });
         }

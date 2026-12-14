@@ -308,6 +308,11 @@ The reuse order is:
 2. Matching entry in the enabled local AO ERI cache.
 3. Recompute the AO ERIs.
 
+When automatic Direct HF fallback is available and the requested workflow does
+not require MP2, an archived AO ERI payload exceeding the configured budget is
+not loaded. Direct HF admission uses the same resolved budget. Other archive
+errors remain errors; this is not a fallback for corrupt data.
+
 The local-cache step is used only when `[cache].enabled = true` in the runfile.
 `--cache-dir` selects the cache location but does not enable caching; see the
 [configuration guide](configuration.md#optional-local-ao-eri-cache) for the

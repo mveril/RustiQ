@@ -2,17 +2,17 @@ use super::{
     AnyHfSolution, CalculationError, CalculationEvent, CalculationExecution,
     CalculationExecutionError, CalculationResult, ExecutionContext, HfCalculation, HfOutcome,
 };
-use crate::eri::CompactEri;
+use crate::eri::{CompactEri, EriError};
 use crate::hf::scf_result::ScfOutcome;
 use crate::{
     basis::Basis,
     config::{
         validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64},
-        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, Mp2Config,
-        OrthogonalizationConfig, ResolvedHfMethod,
+        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, MemoryLimit,
+        Mp2Config, OrthogonalizationConfig, ResolvedHfMethod,
     },
     molecules::{Atom, Geometry, Molecule, Units},
-    persistence::{AoEriArtifact, EriCache, PortableError, RustiQData},
+    persistence::{AoEriArtifact, ArtifactError, EriCache, NpyError, PortableError, RustiQData},
 };
 use mendeleev::Element;
 use std::{
@@ -277,15 +277,31 @@ impl PreparedCalculation {
             config,
         });
         token.check().map_err(CalculationError::from)?;
+        let mut integrals = *integrals;
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
             (None, _) if integrals.strategy.value == IntegralStrategy::Direct => None,
             (None, CalculationSource::Portable(reuse)) => {
-                let (eri, decision) = reuse
-                    .resolve::<AoEriArtifact>(self)
-                    .map_err(CalculationError::from)?;
-                events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
-                eri
+                match reuse.resolve::<AoEriArtifact>(self) {
+                    Ok((eri, decision)) => {
+                        events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
+                        eri
+                    }
+                    Err(ArtifactError::Npy(NpyError::EriMemoryLimit(
+                        EriError::MemoryBudgetExceeded { limit, .. },
+                    ))) if cfg!(feature = "experimental-integral")
+                        && integrals.strategy.value == IntegralStrategy::Auto =>
+                    {
+                        // The compatible archived ERIs do not fit. Use the same
+                        // resolved budget for direct admission instead of loading
+                        // them or retrying the stored path.
+                        integrals.strategy.value = IntegralStrategy::Direct;
+                        integrals.memory_limit.value =
+                            MemoryLimit::Fixed(bytesize::ByteSize::b(limit));
+                        None
+                    }
+                    Err(error) => return Err(CalculationError::from(error).into()),
+                }
             }
             (None, CalculationSource::Configuration) => None,
         };
@@ -296,7 +312,7 @@ impl PreparedCalculation {
             &self.molecule,
             &self.basis,
             config,
-            integrals,
+            &integrals,
             if eri.is_some() {
                 None
             } else {
@@ -415,17 +431,16 @@ impl CalculationExecution for PreparedCalculation {
         let progress = context.reports_progress();
         let (token, events) = context.split();
         self.execute_from_eri(None, events, token, progress)
-    }
+    } 
 }
-
 
 #[cfg(all(test, feature = "experimental-integral"))]
 mod tests {
     use super::*;
     use crate::{
         basis::BasisFile,
-        calculation::{CalculationBuilder, EriError, HfSetupError},
-        config::MemoryLimit,
+        calculation::{CalculationBuilder, HfSetupError},
+        hf::numerical_error::NumericalError,
     };
 
     #[test]
@@ -461,5 +476,40 @@ mod tests {
             }
         ));
         assert!(error.hf().is_none());
+    }
+
+    #[test]
+    fn auto_with_oversized_portable_eri_attempts_direct_hf() {
+        let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+        let basis = BasisFile::from_reader(
+            &include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/sto-3g.json"
+            ))[..],
+        )
+        .unwrap();
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .prepare()
+            .unwrap();
+        let hf = prepared.run_hf().unwrap().into_converged().unwrap();
+        let mut data = RustiQData::from_calculation(&prepared).unwrap();
+        data.set::<AoEriArtifact>(hf.ao_eri().unwrap()).unwrap();
+        let prepared = data
+            .prepare_calculation()
+            .unwrap()
+            .with_eri_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1)));
+        let Err(error) = prepared.run_hf() else {
+            panic!("The budget must be insufficient for direct HF as well");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                    budget: 1,
+                    ..
+                }),
+                ..
+            }
+        ));
     }
 }
