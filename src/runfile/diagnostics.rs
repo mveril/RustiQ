@@ -161,7 +161,7 @@ mod tests {
             ),
             (
                 "[basis]\nname = \"sto-3g\"\n[method.mp2]\nmemory_limit = \"0 B\"\n",
-                "The MP2 memory limit must be a positive byte size or auto.",
+                "The MP2 memory limit must be a positive byte size, an integer from 1% through 100%, or auto.",
                 "\"0 B\"",
             ),
         ] {

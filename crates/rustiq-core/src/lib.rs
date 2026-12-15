@@ -310,7 +310,7 @@ pub mod bench_support {
                 crate::config::IntegralConfig::default()
                     .schwarz_threshold
                     .value,
-                crate::config::MemoryLimit::Auto.resolve(),
+                crate::resources::automatic_memory_limit(),
                 crate::cancellation::CancellationToken::never(),
                 observer,
             )?;

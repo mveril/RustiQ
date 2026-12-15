@@ -206,7 +206,11 @@ impl RustiQData {
         &self,
         limit: crate::config::MemoryLimit,
     ) -> Result<CompactEri, ArtifactError> {
-        let bytes = limit.resolve().as_u64();
+        let bytes = limit
+            .resolve()
+            .map_err(crate::eri::EriError::from)
+            .map_err(crate::persistence::NpyError::EriMemoryLimit)?
+            .as_u64();
         let mut eri =
             self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)?;
         if let ArtifactAttributes::AoEri(attributes) =

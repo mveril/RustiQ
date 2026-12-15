@@ -353,9 +353,10 @@ charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf` metho
 defaulted HF settings, and optional MP2 settings. The requested history size
 `diis_size` is required and remains present even when DIIS is disabled.
 `diis` and `diis_size` are independent requested values. The requested MP2 memory limit is tagged
-`{"kind":"auto"}` or `{"kind":"fixed","bytes":...}`; no machine-resolved
-memory budget is stored. A random seed may remain unspecified in the request;
-this deliberately asks preparation to choose a fresh seed. The unresolved request
+`{"kind":"auto"}`, `{"kind":"fixed","bytes":...}`, or
+`{"kind":"percentage","percent":75}`. The percentage is an integer from 1
+through 100. RustiQ resolves memory budgets during execution. If the request
+leaves the random seed unspecified, preparation chooses a fresh seed. The unresolved request
 keeps that state while `calculation.json` records the concrete seed actually used.
 Comments, source
 spans, source paths, cache configuration, and output/UI settings are excluded.
@@ -363,11 +364,11 @@ The V1 wire fields remain independent of Rust struct organization: integral scre
 is encoded as `hf.eri_schwarz_threshold`, orthogonalization as
 `hf.linear_dependency_threshold`, and DIIS as `hf.diis` / `hf.diis_size`.
 The optional `hf.eri_strategy` records a non-default requested integral strategy
-(`"stored"` or `"direct"`); its absence means `"auto"`. An explicitly fixed
-AO ERI payload budget is encoded as the optional `hf.eri_memory_limit` object
-`{"kind":"fixed","bytes":...}`. Its absence means automatic selection, including
-in older V1 snapshots. Readers predating these optional fields may reject
-snapshots that contain them.
+(`"stored"` or `"direct"`). The default is `"auto"`. An explicit AO ERI
+payload budget is encoded in the optional `hf.eri_memory_limit` object using
+the same fixed or percentage representation as MP2. Its absence means
+automatic selection, including in older V1 snapshots. Older readers may reject
+snapshots with a policy they do not recognize.
 The decoder maps these to `IntegralConfig`, `OrthogonalizationConfig`, and
 `DiisConfig`, respectively.
 The basis label is informational; resolved AO contents define scientific identity.

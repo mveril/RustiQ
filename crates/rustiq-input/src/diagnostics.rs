@@ -144,8 +144,8 @@ pub(crate) fn humanized_runfile_error(
             "expected a non-negative finite threshold".to_string(),
         ),
         "integrals.memory_limit" => (
-            "The AO ERI memory limit must be a positive byte size or auto.".to_string(),
-            "expected a byte size such as \"512 MiB\" or \"auto\"".to_string(),
+            "The AO ERI memory limit must be a positive byte size, an integer from 1% through 100%, or auto.".to_string(),
+            "expected a string such as \"512 MiB\", \"75%\", or \"auto\"".to_string(),
         ),
         "method.hf.diis.enabled" => (
             "The DIIS flag must be a boolean.".to_string(),
@@ -160,8 +160,8 @@ pub(crate) fn humanized_runfile_error(
             "expected a count of frozen orbitals".to_string(),
         ),
         "method.mp2.memory_limit" => (
-            "The MP2 memory limit must be a positive byte size or auto.".to_string(),
-            "expected a byte size such as \"512 MiB\" or \"auto\"".to_string(),
+            "The MP2 memory limit must be a positive byte size, an integer from 1% through 100%, or auto.".to_string(),
+            "expected a string such as \"512 MiB\", \"75%\", or \"auto\"".to_string(),
         ),
         "method.hf.guess" => (
             "The HF density guess must be configured as a table.".to_string(),

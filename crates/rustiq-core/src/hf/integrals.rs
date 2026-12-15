@@ -25,7 +25,6 @@ pub(crate) struct IntegralBuilder<'a> {
     basis: &'a Basis,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_cache: Option<&'a EriCache>,
-    eri_memory_limit: bytesize::ByteSize,
 }
 
 impl<'a> IntegralBuilder<'a> {
@@ -34,14 +33,12 @@ impl<'a> IntegralBuilder<'a> {
         basis: &'a Basis,
         eri_schwarz_threshold: Option<PositiveFiniteF64>,
         eri_cache: Option<&'a EriCache>,
-        eri_memory_limit: bytesize::ByteSize,
     ) -> Self {
         Self {
             molecule,
             basis,
             eri_schwarz_threshold,
             eri_cache,
-            eri_memory_limit,
         }
     }
 
@@ -65,8 +62,9 @@ impl<'a> IntegralBuilder<'a> {
     #[cfg(test)]
     pub(crate) fn electron_repulsion(
         &self,
+        budget: bytesize::ByteSize,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        let plan = StoredEriPlan::admit(self.basis, self.eri_memory_limit.as_u64())?;
+        let plan = StoredEriPlan::admit(self.basis, budget.as_u64())?;
         self.electron_repulsion_cancellable(plan, CancellationToken::default(), None)
     }
 
@@ -85,7 +83,7 @@ impl<'a> IntegralBuilder<'a> {
                 self.molecule,
                 self.basis,
                 self.eri_schwarz_threshold,
-                crate::config::MemoryLimit::Fixed(self.eri_memory_limit),
+                crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(plan.limit)),
             )?,
             None => None,
         };
@@ -143,19 +141,13 @@ mod tests {
         let basis = load_sto3g_basis(molecule.geometry());
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
-        IntegralBuilder::new(
-            &molecule,
-            &basis,
-            None,
-            Some(&cache),
-            bytesize::ByteSize::b(u64::MAX),
-        )
-        .electron_repulsion()
-        .unwrap();
+        IntegralBuilder::new(&molecule, &basis, None, Some(&cache))
+            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .unwrap();
         let limit = bytesize::ByteSize::b(1);
         for cache in [None, Some(&cache)] {
             assert!(matches!(
-                IntegralBuilder::new(&molecule, &basis, None, cache, limit).electron_repulsion(),
+                IntegralBuilder::new(&molecule, &basis, None, cache).electron_repulsion(limit),
                 Err(EriError::MemoryBudgetExceeded { limit: 1, .. })
             ));
         }
@@ -175,36 +167,18 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
 
-        let uncached = IntegralBuilder::new(
-            &molecule,
-            &basis,
-            threshold,
-            None,
-            bytesize::ByteSize::b(u64::MAX),
-        )
-        .electron_repulsion()
-        .unwrap()
-        .0;
-        let cached = IntegralBuilder::new(
-            &molecule,
-            &basis,
-            threshold,
-            Some(&cache),
-            bytesize::ByteSize::b(u64::MAX),
-        )
-        .electron_repulsion()
-        .unwrap()
-        .0;
-        let reused = IntegralBuilder::new(
-            &molecule,
-            &basis,
-            threshold,
-            Some(&cache),
-            bytesize::ByteSize::b(u64::MAX),
-        )
-        .electron_repulsion()
-        .unwrap()
-        .0;
+        let uncached = IntegralBuilder::new(&molecule, &basis, threshold, None)
+            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .unwrap()
+            .0;
+        let cached = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
+            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .unwrap()
+            .0;
+        let reused = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
+            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .unwrap()
+            .0;
 
         assert_eq!(cached.ordered_values(), uncached.ordered_values());
         assert_eq!(reused.ordered_values(), uncached.ordered_values());

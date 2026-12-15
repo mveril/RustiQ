@@ -17,7 +17,7 @@ use std::{fs::read_to_string, path::Path};
 use parser::configuration_report;
 
 pub use input::Input;
-pub use memory_limit::MemoryLimit;
+pub use memory_limit::{MemoryLimit, MemoryPercentage};
 pub use post_scf::PostScfInput;
 
 /// Errors from operations on a nonempty calculation batch.

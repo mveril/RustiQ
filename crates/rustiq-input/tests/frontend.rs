@@ -620,3 +620,56 @@ fn integral_strategies_round_trip_across_frontends() {
     )
     .is_err());
 }
+
+#[test]
+fn percentage_memory_limits_round_trip_through_both_frontends() {
+    for percent in [25, 50, 75, 100] {
+        let toml = format!(
+            "[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '{percent}%'\n[method.mp2]\nmemory_limit = '{percent}%'\n"
+        );
+        let input = parse_toml("input.toml", &toml).unwrap();
+        let calculation = input.single_calculation().unwrap();
+        let expected = rustiq_input::MemoryLimit::Percentage(
+            rustiq_input::MemoryPercentage::new(percent).unwrap(),
+        );
+        assert_eq!(calculation.integrals.memory_limit, expected);
+        assert_eq!(
+            calculation.method.mp2.as_ref().unwrap().memory_limit,
+            expected
+        );
+        let canonical = input.to_toml_with_defaults(Defaults::Include).unwrap();
+        assert_eq!(canonical.matches(&format!("\"{percent}%\"")).count(), 2);
+        assert_eq!(parse_toml("canonical.toml", &canonical).unwrap(), input);
+        let canonical = input.to_nickel().unwrap();
+        assert_eq!(parse_nickel("canonical.ncl", &canonical).unwrap(), input);
+        let post_scf = format!("[method.mp2]\nmemory_limit = '{percent}%'");
+        assert_eq!(
+            rustiq_input::parse_post_scf_toml("post-scf.toml", &post_scf)
+                .unwrap()
+                .0
+                .mp2()
+                .unwrap()
+                .memory_limit,
+            expected
+        );
+    }
+}
+
+#[test]
+fn both_frontends_reject_invalid_memory_percentages() {
+    for invalid in [
+        "0%", "101%", "-1%", "1.5%", "foo%", "12%%", "+25%", "25% MiB",
+    ] {
+        assert!(
+            invalid.parse::<rustiq_input::MemoryLimit>().is_err(),
+            "{invalid}"
+        );
+        for key in ["integrals", "method.mp2"] {
+            let toml = format!("[basis]\nname = 'sto-3g'\n[{key}]\nmemory_limit = '{invalid}'");
+            let nickel =
+                format!(r#"{{ basis.name = "sto-3g", {key}.memory_limit = "{invalid}" }}"#);
+            assert!(parse_toml("input.toml", &toml).is_err(), "{toml}");
+            assert!(parse_nickel("input.ncl", &nickel).is_err(), "{nickel}");
+        }
+    }
+}

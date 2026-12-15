@@ -156,14 +156,13 @@ fn prepare_scf_setup_with_thresholds<'a>(
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
-    let eri_memory_limit = eri_memory_limit.resolve();
-    let builder = IntegralBuilder::new(
-        molecule,
-        basis,
-        eri_schwarz_threshold,
-        eri_cache,
-        eri_memory_limit,
-    );
+    token.check().map_err(NumericalError::from)?;
+    let resolved_limit = supplied_eri
+        .is_none()
+        .then(|| eri_memory_limit.resolve())
+        .transpose()
+        .map_err(EriError::from)?;
+    let builder = IntegralBuilder::new(molecule, basis, eri_schwarz_threshold, eri_cache);
 
     let OneElectronSetup {
         overlap,
@@ -200,7 +199,9 @@ fn prepare_scf_setup_with_thresholds<'a>(
         }
         (super::fock::FockBackend::Stored(eri), None)
     } else {
-        let limit = eri_memory_limit.as_u64();
+        let limit = resolved_limit
+            .expect("HF without supplied ERIs resolves its budget")
+            .as_u64();
         let direct = || prepare_direct_backend(basis, eri_schwarz_threshold, limit, token);
         if strategy == IntegralStrategy::Direct {
             (direct()?, None)
@@ -348,7 +349,7 @@ fn prepare_scf_setup_with_test_backend<'a>(
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let start = Instant::now();
     let mut timings = ScfSetupTimings::default();
-    let builder = IntegralBuilder::new(molecule, basis, None, None, bytesize::ByteSize::b(1));
+    let builder = IntegralBuilder::new(molecule, basis, None, None);
     let one = prepare_one_electron_setup(
         &builder,
         occupied,

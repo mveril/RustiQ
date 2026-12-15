@@ -91,6 +91,9 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
+    /// The available memory needed to resolve a percentage budget is unknown.
+    #[error(transparent)]
+    MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
     #[error("MP2 requires stored AO electron repulsion integrals")]
     MissingAoEri,
     #[error("Direct MP2 integral setup failed: {0}")]
@@ -134,6 +137,15 @@ pub enum Mp2Error {
     Numerical(#[from] NumericalError),
 }
 
+impl Mp2Error {
+    pub(crate) fn input_label(&self) -> &'static str {
+        match self {
+            Self::InvalidFrozenOrbitalCount { .. } => "frozen orbital count",
+            _ => "MP2 memory limit",
+        }
+    }
+}
+
 // Absolute floor in Hartree: reject numerically singular perturbation terms.
 // This is a numerical guard, not a criterion for MP2's physical validity.
 const MIN_MP2_DENOMINATOR: f64 = 1e-12;
@@ -156,7 +168,7 @@ pub fn rhf_closed_shell(
     rhf_closed_shell_with_memory(
         scf,
         frozen_orbitals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
     )
 }
 
@@ -186,7 +198,7 @@ pub fn uhf_unrestricted(
     uhf_unrestricted_with_memory(
         scf,
         frozen_orbitals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
     )
 }
 
@@ -225,7 +237,7 @@ pub(crate) fn uhf_unrestricted_with_memory(
 pub(crate) fn correlation_energy(input: &Mp2Input<'_>) -> Result<f64, Mp2Error> {
     correlation_energy_with_memory(
         input,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
         &mut |_| {},
     )
 }
@@ -337,7 +349,7 @@ pub(crate) fn uhf_correlation_energy(
         alpha,
         beta,
         two_electron_integrals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
         &mut |_| {},
     )
 }

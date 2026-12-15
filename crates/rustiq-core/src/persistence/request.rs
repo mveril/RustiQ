@@ -94,6 +94,7 @@ struct RequestedMp2 {
 enum RequestedMemory {
     Auto,
     Fixed { bytes: u64 },
+    Percentage { percent: u8 },
 }
 
 impl RequestSnapshot {
@@ -148,6 +149,9 @@ impl RequestSnapshot {
                 },
                 eri_memory_limit: match request.integrals().memory_limit.value {
                     MemoryLimit::Auto => None,
+                    MemoryLimit::Percentage(percentage) => Some(RequestedMemory::Percentage {
+                        percent: percentage.get(),
+                    }),
                     MemoryLimit::Fixed(bytes) => Some(RequestedMemory::Fixed {
                         bytes: bytes.as_u64(),
                     }),
@@ -165,6 +169,9 @@ impl RequestSnapshot {
                             .map_err(|_| invalid())?,
                         memory_limit: match mp2.memory_limit.value {
                             MemoryLimit::Auto => RequestedMemory::Auto,
+                            MemoryLimit::Percentage(percentage) => RequestedMemory::Percentage {
+                                percent: percentage.get(),
+                            },
                             MemoryLimit::Fixed(bytes) => RequestedMemory::Fixed {
                                 bytes: bytes.as_u64(),
                             },
@@ -263,6 +270,9 @@ impl RequestSnapshot {
                 .into(),
                 memory_limit: match self.hf.eri_memory_limit {
                     None | Some(RequestedMemory::Auto) => MemoryLimit::Auto,
+                    Some(RequestedMemory::Percentage { percent }) => MemoryLimit::Percentage(
+                        crate::config::MemoryPercentage::new(percent).ok_or_else(invalid)?,
+                    ),
                     Some(RequestedMemory::Fixed { bytes }) => {
                         if bytes == 0 || bytes > isize::MAX as u64 {
                             return Err(invalid());
@@ -289,6 +299,10 @@ impl RequestSnapshot {
                             .into(),
                         memory_limit: match mp2.memory_limit {
                             RequestedMemory::Auto => MemoryLimit::Auto,
+                            RequestedMemory::Percentage { percent } => MemoryLimit::Percentage(
+                                crate::config::MemoryPercentage::new(percent)
+                                    .ok_or_else(invalid)?,
+                            ),
                             RequestedMemory::Fixed { bytes } => {
                                 MemoryLimit::Fixed(bytesize::ByteSize(bytes))
                             }
@@ -347,6 +361,38 @@ mod tests {
             request.integrals().strategy.value,
             crate::config::IntegralStrategy::Auto
         );
+    }
+
+    #[test]
+    fn percentage_memory_limits_round_trip_as_unresolved_policies() {
+        let mut value = golden();
+        value["hf"]["eri_memory_limit"] = json!({"kind": "percentage", "percent": 75});
+        value["mp2"] = json!({
+            "frozen_orbitals": 0,
+            "memory_limit": {"kind": "percentage", "percent": 25}
+        });
+        let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().memory_limit.value,
+            MemoryLimit::Percentage(crate::config::MemoryPercentage::new(75).unwrap())
+        );
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value
+        );
+
+        for path in ["/hf/eri_memory_limit/percent", "/mp2/memory_limit/percent"] {
+            for invalid in [json!(0), json!(101), json!(-1), json!(12.5)] {
+                let mut invalid_value = value.clone();
+                *invalid_value.pointer_mut(path).unwrap() = invalid;
+                assert!(serde_json::from_value::<RequestSnapshot>(invalid_value)
+                    .and_then(|snapshot| snapshot.to_request().map_err(serde::de::Error::custom))
+                    .is_err());
+            }
+        }
     }
 
     #[test]

@@ -29,12 +29,14 @@ mod integrals;
 mod molecule;
 pub(crate) mod random_config;
 pub(crate) mod validated;
+pub use crate::resources::MemoryDiscoveryError;
 use bytesize::ByteSize;
 pub use molecule::{MoleculeConfig, MoleculeConfigError};
 pub use random_config::{
     distribution_config::{NormalDistributionConfig, UniformDistributionConfig},
     DistributionConfig, DistributionCreationError, RandomConfig,
 };
+pub use validated::MemoryPercentage;
 pub use validated::{
     DiisSize, DiisSizeError, NonNegativeFiniteF64, NonNegativeFiniteF64Error, PositiveFiniteF64,
     PositiveFiniteF64Error,
@@ -77,21 +79,29 @@ pub struct Mp2Config {
     pub memory_limit: Located<MemoryLimit>,
 }
 
+/// Resource-planning budget for an individual calculation stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum MemoryLimit {
+    /// Half the currently available memory, with a 512 MiB discovery fallback.
     #[default]
     Auto,
+    /// An exact byte budget.
     Fixed(ByteSize),
+    /// A percentage of currently available memory, rounded down to whole bytes.
+    Percentage(MemoryPercentage),
 }
 
 impl MemoryLimit {
     /// Resolve a resource budget before allocating its buffers.
     ///
-    /// Machine-dependent resource discovery is owned by the execution-resource
-    /// layer rather than by scientific configuration.
-    #[must_use]
-    pub fn resolve(self) -> ByteSize {
+    /// Available memory is constrained by both the system and detected cgroup.
+    /// The resolved budget applies to one resource and does not reserve memory.
+    ///
+    /// # Errors
+    /// Returns an error if an explicit percentage requires memory discovery
+    /// and available memory could not be determined.
+    pub fn resolve(self) -> Result<ByteSize, MemoryDiscoveryError> {
         crate::resources::resolve_memory_limit(self)
     }
 }

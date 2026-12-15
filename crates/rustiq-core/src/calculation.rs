@@ -171,7 +171,7 @@ pub enum CalculationError {
         method: ResolvedHfMethod,
         #[source]
         error: HfSetupError,
-        #[label("SCF configuration")]
+        #[label("{}", error.input_label())]
         span: Option<SourceSpan>,
     },
     #[error(transparent)]
@@ -188,7 +188,7 @@ pub enum CalculationError {
     Mp2 {
         #[source]
         error: Mp2Error,
-        #[label("frozen orbital count")]
+        #[label("{}", error.input_label())]
         span: Option<SourceSpan>,
     },
     #[error(
@@ -320,6 +320,9 @@ impl<'a> HfCalculation<'a> {
                         NumericalError::InsufficientOverlapRank { .. }
                         | NumericalError::InvalidLinearDependencyThreshold { .. },
                     ) => config.orthogonalization.linear_dependency_threshold.span,
+                    ScfPreparationError::ElectronRepulsion(
+                        crate::eri::EriError::MemoryDiscovery(_),
+                    ) => integrals.memory_limit.span,
                     ScfPreparationError::ElectronRepulsion(_)
                     | ScfPreparationError::Numerical(_) => None,
                 },
@@ -420,17 +423,22 @@ impl<'a> HfCalculation<'a> {
                     .map_or(0, |result| result.summary().iterations),
             });
         }
+        let budget = config
+            .memory_limit
+            .value
+            .resolve()
+            .map_err(|error| CalculationError::Mp2 {
+                error: error.into(),
+                span: config.memory_limit.span,
+            })?
+            .as_u64();
         match &self.state {
-            HfState::Rhf(scf) => mp2::rhf_closed_shell_with_memory(
-                scf,
-                config.frozen_orbitals.into_inner(),
-                config.memory_limit.value.resolve().as_u64(),
-            ),
-            HfState::Uhf(scf) => mp2::uhf_unrestricted_with_memory(
-                scf,
-                config.frozen_orbitals.into_inner(),
-                config.memory_limit.value.resolve().as_u64(),
-            ),
+            HfState::Rhf(scf) => {
+                mp2::rhf_closed_shell_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
+            }
+            HfState::Uhf(scf) => {
+                mp2::uhf_unrestricted_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
+            }
         }
         .map_err(|error| CalculationError::Mp2 {
             span: match error {

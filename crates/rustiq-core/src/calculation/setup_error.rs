@@ -14,6 +14,15 @@ pub enum HfSetupError {
     ElectronRepulsion(#[from] EriError),
 }
 
+impl HfSetupError {
+    pub(crate) fn input_label(&self) -> &'static str {
+        match self {
+            Self::ElectronRepulsion(EriError::MemoryDiscovery(_)) => "AO ERI memory limit",
+            _ => "SCF configuration",
+        }
+    }
+}
+
 impl From<ScfSetupError<DensityGuessError>> for HfSetupError {
     fn from(error: ScfSetupError<DensityGuessError>) -> Self {
         match error {
