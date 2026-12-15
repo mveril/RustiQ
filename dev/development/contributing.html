@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
+            window.path_to_searchindex_js = "../searchindex-849dc1d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -515,7 +515,7 @@ generic contract requires neither an HF summary nor AO ERIs.</p>
 <p>Implementing this trait does not provide an SCF engine or a public solution
 constructor: the library establishes the method-specific convergence state.
 For HF, <code>HfMethodDescriptor&lt;R&gt;</code> identifies the compatible method, with an
-<code>HfCalculationResult</code> summary and retained AO ERIs. Its <code>ScfSolution</code>
+<code>HfCalculationResult</code> summary and backend-specific data for subsequent MP2. Its <code>ScfSolution</code>
 specialization exposes <code>scf_result()</code> to borrow metrics from the summary.
 Only compatible converged HF wrappers implement <code>Mp2Calculation</code>; generic HF
 output can be restored through <code>Into</code> or <code>from_scf()</code>. <code>AnyHfSolution</code> itself
@@ -563,8 +563,8 @@ propagate as errors. The example illustrates API ownership and error handling;
 the independent scientific comparisons remain separate verification procedures.</p>
 <p><code>prepare()</code> constructs reusable input data; it does not compute integrals or
 solve HF. Each normal <code>run_hf()</code> call builds a new HF execution state, including
-one-electron integrals and the orthogonalizer. Without an explicit reuse source,
-AO ERIs are recomputed too. Repeated execution of a prepared calculation does
+one-electron integrals and the orthogonalizer. Stored HF recomputes AO ERIs
+when there is no explicit reuse source. Repeated execution of a prepared calculation does
 not itself memoize these numerical arrays. Random seeds resolved at preparation
 are retained for repeated executions.</p>
 <p>An optional <code>EriCache</code> can load compatible AO ERIs from a directory or store
@@ -573,9 +573,11 @@ through <code>run_hf_with_eri()</code> bypasses AO ERI computation and cache loo
 the raw tensor API checks its expected element count rather than proving its
 scientific provenance. The caller must supply ERIs for the prepared geometry,
 AO ordering, and screening policy. Use the persistence APIs’ compatibility
-checks when reusing an archive. HF solutions retain their AO ERIs, and cloned
-solutions share immutable result data; these retained results are distinct from
-the prepared input data.</p>
+checks when reusing an archive. Stored HF solutions retain their AO ERIs.
+Direct HF solutions share the resolved basis with the prepared calculation
+and release the Fock workspace after HF. Subsequent MP2 calls prepare their
+own integral workspace and generate shell integrals for each occupied block.
+Cloning either solution shares the immutable data through reference counting.</p>
 <p>Portable <code>.rustiq</code> bundles can be read and written through the core persistence
 APIs and through the CLI’s <code>run --reuse</code>, <code>run --artifact</code>, <code>artifact inspect</code>,
 and <code>artifact verify</code> commands. <code>run INPUT --reuse BUNDLE</code> resolves the supplied

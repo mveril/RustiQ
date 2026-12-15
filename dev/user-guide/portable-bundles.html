@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
+            window.path_to_searchindex_js = "../searchindex-849dc1d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -437,8 +437,8 @@ each result reports its own selection.</p>
 <li>Matching entry in the enabled local AO ERI cache.</li>
 <li>Recompute the AO ERIs.</li>
 </ol>
-<p>When automatic Direct HF fallback is available and the requested workflow does
-not require MP2, an archived AO ERI payload exceeding the configured budget is
+<p>When automatic Direct HF fallback is available, an archived AO ERI payload
+exceeding the configured budget is
 not loaded. Direct HF admission uses the same resolved budget. Other archive
 errors remain errors; this is not a fallback for corrupt data.</p>
 <p>The local-cache step is used only when <code>[cache].enabled = true</code> in the runfile.
@@ -538,8 +538,10 @@ values, convergence metadata, and payload integrity on each typed access. These
 checks do not independently establish physical validity or orbital orthonormality.
 <code>hf_is_compatible</code> checks context compatibility without verifying the payload.
 A calculation entry with converged HF orbitals can be restored for inspection
-without an AO ERI artifact. MP2 requires compatible AO ERIs in that same entry.
-Missing integrals produce <code>Mp2Error::MissingAoEri</code> without rebuilding the tensor.
+without an AO ERI artifact. With the optional integral engine enabled, MP2 on
+a direct HF reference uses the resolved basis from the bundle to generate
+shell integrals. A stored HF reference still requires compatible AO ERIs in
+the same entry. Missing stored integrals produce <code>Mp2Error::MissingAoEri</code>.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
 artifacts report the stored backend because V1 predates direct HF. Backend

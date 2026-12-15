@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
+            window.path_to_searchindex_js = "../searchindex-849dc1d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -248,9 +248,8 @@ with the core crate’s <code>experimental-integral</code> feature. When Direct 
 available, <code>"auto"</code> prefers stored AO ERIs and
 selects direct HF when the stored allocation exceeds the budget. Choose
 <code>"direct"</code> to avoid building an AO ERI tensor even when it would fit.
-Direct HF retains orbitals and energies. MP2 requires stored AO ERIs.
-For a calculation requesting MP2, <code>"auto"</code> retains the stored strategy and
-reports an insufficient-memory error rather than falling back to Direct HF.</p>
+MP2 follows the resolved HF strategy. With Direct HF it generates shell
+integrals on demand, while with Stored HF it reads the retained AO ERIs.</p>
 <p>Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms
 at the same cutoff. The cutoff bounds omitted individual integrals up to

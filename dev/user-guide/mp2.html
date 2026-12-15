@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ae5d4ca4.js";
+            window.path_to_searchindex_js = "../searchindex-849dc1d8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -296,6 +296,30 @@ the <a href="basis-sets.html">basis-set guide</a>:</p>
 <p>The calculation reports a UHF-MP2 correlation energy. Existing PySCF
 comparisons cover this specific example within the tolerances documented
 below; they do not establish general chemical accuracy.</p>
+<h2 id="direct-mp2"><a class="header" href="#direct-mp2">Direct MP2</a></h2>
+<p>Set <code>strategy = "direct"</code> under <code>[integrals]</code>, or let automatic selection resolve to Direct HF. MP2 then
+evaluates shell quartets through the optional <code>integral</code> engine and
+contracts them into blocks of occupied orbitals. This avoids allocating the
+full AO ERI tensor. Shell quartets are evaluated sequentially and recomputed
+for each occupied block and spin sector. The first transformation intermediate
+has a size proportional to the block size times the cube of the AO count. The MP2 transform applies no additional Schwarz cutoff.
+The HF Schwarz threshold still applies when solving for the reference
+orbitals.</p>
+<p>The MP2 workspace budget includes the transformation buffers and an
+allowance for integral engine setup and shell scratch. An insufficient
+budget produces an error and retains the converged HF solution. The
+standard CLI includes the engine, and Rust applications enable it with
+the <code>experimental-integral</code> feature. A saved direct reference can run MP2
+from its resolved basis and converged orbitals. Restoration reconstructs the
+normalized Cartesian components in the saved AO order, including the components
+of spherical functions. It does not rerun SCF or load an AO ERI tensor.</p>
+<p>The direct OH/STO-3G regression checks the correlation energy against the
+same PySCF reference described below within <code>5e-9</code> Hartree. It also compares
+direct and stored results with zero and one frozen orbital per spin within
+<code>1e-10</code> Hartree, and compares restored and in-memory direct results within
+<code>1e-12</code> Hartree.</p>
+<pre><code class="language-sh">cargo test -p rustiq-chem-core --features experimental-integral --lib direct_blocked_ump2_oh
+</code></pre>
 <h2 id="frozen-occupied-orbitals"><a class="header" href="#frozen-occupied-orbitals">Frozen occupied orbitals</a></h2>
 <p>Occupied orbitals contain electrons in the HF reference; virtual orbitals are
 unoccupied orbitals available as excitation destinations. The
