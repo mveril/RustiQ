@@ -11,6 +11,7 @@ use crate::{
 pub struct HfMethodDescriptor<R: HfReference>(
     pub(super) R::Method,
     pub(super) crate::config::ResolvedIntegralStrategy,
+    pub(super) Option<std::sync::Arc<crate::basis::Basis>>,
 );
 
 impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {

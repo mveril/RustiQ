@@ -7,7 +7,7 @@ mod damping;
 pub(crate) mod density_guess;
 pub(crate) mod diis;
 #[cfg(feature = "experimental-integral")]
-mod direct;
+pub(crate) mod direct;
 pub(crate) mod fock;
 pub(crate) mod integrals;
 pub(crate) mod numerical_error;

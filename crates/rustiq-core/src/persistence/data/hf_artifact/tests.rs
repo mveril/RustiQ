@@ -119,20 +119,16 @@ fn rejects_backend_fields_inconsistent_with_artifact_version() {
 
 #[cfg(feature = "experimental-integral")]
 #[test]
-fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
+fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     use crate::{
-        calculation::CalculationError,
-        config::{IntegralConfig, IntegralStrategy, Mp2Config, ResolvedIntegralStrategy},
+        calculation::{CalculationError, CalculationExecution},
+        config::{
+            IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config, ResolvedIntegralStrategy,
+        },
         mp2::Mp2Error,
     };
     let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
-    let basis = BasisFile::from_reader(
-        &include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/data/sto-3g.json"
-        ))[..],
-    )
-    .unwrap();
+    let basis = crate::test_utils::load_minimal_basis_file();
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let prepared = CalculationBuilder::new(&geometry, &basis)
             .with_hf(HfConfig {
@@ -143,14 +139,30 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
                 strategy: IntegralStrategy::Direct.into(),
                 ..IntegralConfig::default()
             })
+            .with_mp2(Mp2Config::default())
             .prepare()
             .unwrap();
-        let hf = prepared.run_hf().unwrap().into_converged().unwrap();
+        let result = prepared.execute().unwrap();
+        let combined_energy = result.mp2.unwrap().correlation_energy;
+        let hf = result.hf.into_converged().unwrap();
+        approx::assert_abs_diff_eq!(combined_energy, mp2_energy(&hf), epsilon = 1e-12);
         assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Direct);
         assert!(hf.ao_eri().is_none());
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&hf).unwrap())
             .unwrap();
+        let stored = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(HfConfig {
+                method: method.into(),
+                ..HfConfig::default()
+            })
+            .prepare()
+            .unwrap()
+            .run_hf()
+            .unwrap()
+            .into_converged()
+            .unwrap();
+        data.set::<AoEriArtifact>(stored.ao_eri().unwrap()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("direct.rustiq");
         data.write(&path).unwrap();
@@ -169,27 +181,29 @@ fn direct_hf_roundtrips_backend_and_mp2_reports_missing_eri() {
             ResolvedIntegralStrategy::Direct
         );
         assert!(restored.ao_eri().is_none());
+        let energy = mp2_energy(&restored);
+        approx::assert_abs_diff_eq!(energy, mp2_energy(&hf), epsilon = 1e-12);
+        approx::assert_abs_diff_eq!(energy, mp2_energy(&stored), epsilon = 1e-11);
+        let config = Mp2Config {
+            memory_limit: MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+            ..Mp2Config::default()
+        };
         let error = match &restored {
-            AnyHfSolution::Restricted(hf) => hf.mp2(Mp2Config::default()),
-            AnyHfSolution::Unrestricted(hf) => hf.mp2(Mp2Config::default()),
+            AnyHfSolution::Restricted(hf) => hf.mp2(config),
+            AnyHfSolution::Unrestricted(hf) => hf.mp2(config),
         }
         .unwrap_err();
         assert!(matches!(
             error.cause(),
             CalculationError::Mp2 {
-                error: Mp2Error::MissingAoEri,
+                error: Mp2Error::InsufficientMemory { budget: 1, .. },
                 ..
             }
         ));
-        assert_eq!(
-            error
-                .hf()
-                .unwrap()
-                .as_converged()
-                .unwrap()
-                .integral_backend(),
-            ResolvedIntegralStrategy::Direct
-        );
+        assert!(std::ptr::eq(
+            error.hf().unwrap().as_converged().unwrap().summary(),
+            restored.summary(),
+        ));
         let forwarded = dir.path().join("forwarded.rustiq");
         data.write(&forwarded).unwrap();
         assert_eq!(
@@ -990,4 +1004,71 @@ fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
         data.restore::<AnyHfSolution>(),
         Err(PortableError::InvalidCalculation(_))
     ));
+}
+
+#[cfg(feature = "experimental-integral")]
+#[test]
+fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
+    use crate::config::{IntegralConfig, IntegralStrategy, Mp2Config};
+
+    let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+    let basis = crate::test_utils::load_minimal_basis_file();
+    let mut builder =
+        CalculationBuilder::new(&geometry, &basis).with_molecule_config(MoleculeConfig {
+            multiplicity: std::num::NonZeroU8::new(2).unwrap().into(),
+            ..MoleculeConfig::default()
+        });
+    let stored = builder.prepare().unwrap();
+    builder = builder.with_integrals(IntegralConfig {
+        strategy: IntegralStrategy::Direct.into(),
+        ..IntegralConfig::default()
+    });
+    let direct = builder.prepare().unwrap();
+    let stored_hf = stored.run_hf().unwrap().into_converged().unwrap();
+    let direct_hf = direct.run_hf().unwrap().into_converged().unwrap();
+    let mut data = RustiQData::from_calculation(&direct).unwrap();
+    data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&direct_hf).unwrap())
+        .unwrap();
+    let restored = data.restore::<AnyHfSolution>().unwrap();
+    let cancel = crate::cancellation::CancellationTokenSource::new();
+    let context = crate::calculation::ExecutionContext::builder()
+        .with_token(cancel.token())
+        .with_event(|event| {
+            if matches!(event, crate::calculation::CalculationEvent::Mp2Planned(_)) {
+                cancel.cancel();
+            }
+        })
+        .build();
+    let error = restored
+        .as_unrestricted()
+        .unwrap()
+        .mp2_with_context(Mp2Config::default(), context)
+        .unwrap_err();
+    assert!(error.is_cancelled());
+    assert!(std::ptr::eq(
+        error.hf().unwrap().as_converged().unwrap().summary(),
+        restored.summary(),
+    ));
+    for frozen in [0, 1] {
+        let config = Mp2Config {
+            frozen_orbitals: frozen.into(),
+            ..Mp2Config::default()
+        };
+        let energy = |hf: &AnyHfSolution| {
+            hf.as_unrestricted()
+                .unwrap()
+                .mp2(config)
+                .unwrap()
+                .correlation_energy
+        };
+        approx::assert_abs_diff_eq!(energy(&direct_hf), energy(&stored_hf), epsilon = 1e-10);
+        approx::assert_abs_diff_eq!(energy(&restored), energy(&direct_hf), epsilon = 1e-12);
+        if frozen == 0 {
+            approx::assert_abs_diff_eq!(
+                energy(&direct_hf),
+                -0.015_810_842_704_457_904,
+                epsilon = 5e-9
+            );
+        }
+    }
 }

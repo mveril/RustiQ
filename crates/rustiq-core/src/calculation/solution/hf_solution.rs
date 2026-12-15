@@ -12,7 +12,7 @@ use crate::{
     hf::reference::{
         HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
     },
-    mp2::{self, Mp2Input, Mp2Result, Mp2SpinInput},
+    mp2::{self, Mp2Result, Mp2SpinInput},
 };
 
 /// Immutable HF output owning the orbitals and any retained AO integrals.
@@ -114,7 +114,11 @@ impl<R: HfReference, State> HfSolution<R, State> {
     }
 
     pub(crate) fn new(
-        (method, backend): (R::Method, crate::config::ResolvedIntegralStrategy),
+        (method, backend, basis): (
+            R::Method,
+            crate::config::ResolvedIntegralStrategy,
+            std::sync::Arc<crate::basis::Basis>,
+        ),
         persistence_identity: Option<crate::persistence::Sha256Digest>,
         scf: ScfResult,
         coefficients: MoCoefficients<R>,
@@ -123,7 +127,11 @@ impl<R: HfReference, State> HfSolution<R, State> {
         integrals: Option<CompactEri>,
     ) -> Self {
         Self(ScfSolution::new(
-            HfMethodDescriptor(method, backend),
+            HfMethodDescriptor(
+                method,
+                backend,
+                (backend == crate::config::ResolvedIntegralStrategy::Direct).then_some(basis),
+            ),
             HfCalculationResult {
                 persistence_identity,
                 method: method.into(),
@@ -215,6 +223,30 @@ impl<R: HfReference, State> AsRef<ScfSolution<HfMethodDescriptor<R>, State>>
     }
 }
 
+impl<R: HfReference> HfSolution<R, Converged> {
+    fn with_mp2_source<T>(
+        &self,
+        budget: u64,
+        token: crate::cancellation::CancellationToken<'_>,
+        evaluate: impl FnOnce(mp2::Source<'_>) -> Result<T, mp2::Mp2Error>,
+    ) -> Result<T, mp2::Mp2Error> {
+        token.check()?;
+        #[cfg(feature = "experimental-integral")]
+        if let Some(basis) = &self.0.method_descriptor().2 {
+            let source = mp2::direct::ShellIntegrals::new(basis, budget, token)?;
+            return evaluate(mp2::Source::Direct(&source));
+        }
+        #[cfg(not(feature = "experimental-integral"))]
+        let _ = (budget, &self.0.method_descriptor().2);
+        if self.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored {
+            if let Some(eri) = self.ao_eri() {
+                return evaluate(mp2::Source::Stored(eri));
+            }
+        }
+        Err(mp2::Mp2Error::MissingAoEri)
+    }
+}
+
 impl HfSolution<Restricted, Converged> {
     /// Evaluates MP2 using this converged reference without rerunning HF.
     ///
@@ -242,30 +274,22 @@ impl HfSolution<Restricted, Converged> {
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
         token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        let eri = self.ao_eri().ok_or_else(|| {
-            let cause = match token.check() {
-                Ok(()) => CalculationError::Mp2 {
-                    error: mp2::Mp2Error::MissingAoEri,
-                    span: None,
-                },
-                Err(error) => error.into(),
-            };
-            let retained: AnyHfSolution = self.clone().into();
-            CalculationExecutionError::with_hf(cause, retained.into())
-        })?;
         let orbitals = self.as_scf();
-        let correlation = mp2::correlation_energy_with_memory_cancellable(
-            &Mp2Input {
-                mo_coefficients: orbitals.mo_coefficients(),
-                orbital_energies: orbitals.orbital_energies(),
-                occupied_orbitals: *orbitals.occupations(),
-                frozen_orbitals: config.frozen_orbitals.value,
-                two_electron_integrals: eri,
-            },
-            config.memory_limit.value.resolve().as_u64(),
-            report,
-            token,
-        );
+        let budget = config.memory_limit.value.resolve().as_u64();
+        let correlation = self.with_mp2_source(budget, token, |source| {
+            mp2::rhf_energy(
+                Mp2SpinInput {
+                    mo_coefficients: orbitals.mo_coefficients(),
+                    orbital_energies: orbitals.orbital_energies(),
+                    occupied_orbitals: *orbitals.occupations(),
+                    frozen_orbitals: config.frozen_orbitals.value,
+                },
+                source,
+                budget,
+                report,
+                token,
+            )
+        });
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,
@@ -306,17 +330,6 @@ impl HfSolution<Unrestricted, Converged> {
         report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
         token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
-        let eri = self.ao_eri().ok_or_else(|| {
-            let cause = match token.check() {
-                Ok(()) => CalculationError::Mp2 {
-                    error: mp2::Mp2Error::MissingAoEri,
-                    span: None,
-                },
-                Err(error) => error.into(),
-            };
-            let retained: AnyHfSolution = self.clone().into();
-            CalculationExecutionError::with_hf(cause, retained.into())
-        })?;
         let orbitals = self.as_scf();
         let spin = |coefficients, energies, occupied| Mp2SpinInput {
             mo_coefficients: coefficients,
@@ -324,22 +337,25 @@ impl HfSolution<Unrestricted, Converged> {
             occupied_orbitals: occupied,
             frozen_orbitals: config.frozen_orbitals.value,
         };
-        let correlation = mp2::uhf_correlation_energy_with_memory_cancellable(
-            spin(
-                &orbitals.mo_coefficients().alpha,
-                &orbitals.orbital_energies().alpha,
-                orbitals.occupations().alpha,
-            ),
-            spin(
-                &orbitals.mo_coefficients().beta,
-                &orbitals.orbital_energies().beta,
-                orbitals.occupations().beta,
-            ),
-            eri,
-            config.memory_limit.value.resolve().as_u64(),
-            report,
-            token,
-        );
+        let budget = config.memory_limit.value.resolve().as_u64();
+        let correlation = self.with_mp2_source(budget, token, |source| {
+            mp2::uhf_correlation_energy_with_memory_cancellable(
+                spin(
+                    &orbitals.mo_coefficients().alpha,
+                    &orbitals.orbital_energies().alpha,
+                    orbitals.occupations().alpha,
+                ),
+                spin(
+                    &orbitals.mo_coefficients().beta,
+                    &orbitals.orbital_energies().beta,
+                    orbitals.occupations().beta,
+                ),
+                source,
+                budget,
+                report,
+                token,
+            )
+        });
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,

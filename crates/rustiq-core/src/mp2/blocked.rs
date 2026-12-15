@@ -127,6 +127,18 @@ impl Dimensions {
         Ok((lo, self.workspace(lo)?))
     }
 
+    fn block_with_overhead(self, budget: u64, overhead: u64) -> Result<(usize, u64), Mp2Error> {
+        let required = self
+            .workspace(1)?
+            .checked_add(overhead)
+            .ok_or(Mp2Error::SizeOverflow)?;
+        if required > budget {
+            return Err(Mp2Error::InsufficientMemory { required, budget });
+        }
+        let (block, bytes) = self.block(budget - overhead)?;
+        Ok((block, bytes + overhead))
+    }
+
     // Upper bound for the previous dense contraction, including its transpose.
     fn dense(self) -> Result<u64, Mp2Error> {
         let p = product(&[self.n, sum(&[self.n, 1])?])? / 2;
@@ -195,7 +207,7 @@ pub(super) fn energy(
     energy_cancellable(
         left,
         right,
-        eri,
+        Source::Stored(eri),
         budget,
         sector,
         report,
@@ -203,15 +215,36 @@ pub(super) fn energy(
     )
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Source<'a> {
+    Stored(&'a CompactEri),
+    #[cfg(feature = "experimental-integral")]
+    Direct(&'a super::direct::ShellIntegrals),
+}
+
+impl Source<'_> {
+    fn overhead(self) -> u64 {
+        match self {
+            Self::Stored(_) => 0,
+            #[cfg(feature = "experimental-integral")]
+            Self::Direct(source) => source.workspace,
+        }
+    }
+}
+
 pub(super) fn energy_cancellable(
     left: Mp2SpinInput<'_>,
     right: Mp2SpinInput<'_>,
-    eri: &CompactEri,
+    eri: Source<'_>,
     budget: u64,
     sector: Mp2Sector,
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: CancellationToken<'_>,
 ) -> Result<f64, Mp2Error> {
+    token.check()?;
+    if budget == 0 {
+        return Err(Mp2Error::InvalidMemoryLimit);
+    }
     match token.kind() {
         CancellationKind::Never(token) => {
             energy_checked(left, right, eri, budget, sector, report, &token)
@@ -225,16 +258,13 @@ pub(super) fn energy_cancellable(
 fn energy_checked<T: crate::cancellation::CancellationCheck>(
     left: Mp2SpinInput<'_>,
     right: Mp2SpinInput<'_>,
-    eri: &CompactEri,
+    eri: Source<'_>,
     budget: u64,
     sector: Mp2Sector,
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: &T,
 ) -> Result<f64, Mp2Error> {
     token.check_cancelled()?;
-    if budget == 0 {
-        return Err(Mp2Error::InvalidMemoryLimit);
-    }
     let d = Dimensions {
         n: left.mo_coefficients.nrows(),
         left: left.occupied_orbitals - left.frozen_orbitals,
@@ -251,10 +281,14 @@ fn energy_checked<T: crate::cancellation::CancellationCheck>(
     {
         return Ok(0.0);
     }
-    let (block_size, workspace_bytes) = d.block(budget)?;
+    let (block_size, workspace_bytes) = d.block_with_overhead(budget, eri.overhead())?;
     let same_coefficients = std::ptr::eq(left.mo_coefficients, right.mo_coefficients);
     let resident = sum(&[
-        eri.len(),
+        match eri {
+            Source::Stored(eri) => eri.len(),
+            #[cfg(feature = "experimental-integral")]
+            Source::Direct(_) => 0,
+        },
         left.mo_coefficients.len(),
         left.orbital_energies.len(),
         if same_coefficients {
@@ -371,7 +405,7 @@ fn transform(
     match transform_checked(
         left,
         staged,
-        eri,
+        Source::Stored(eri),
         d,
         start,
         b,
@@ -385,7 +419,7 @@ fn transform(
 fn transform_checked<T: crate::cancellation::CancellationCheck>(
     left: Mp2SpinInput<'_>,
     staged: &StagedCoefficients<'_>,
-    eri: &CompactEri,
+    eri: Source<'_>,
     d: Dimensions,
     start: usize,
     b: usize,
@@ -408,31 +442,38 @@ fn transform_checked<T: crate::cancellation::CancellationCheck>(
 
     // Storage order: i, nu, lambda, sigma. Only one N x N AO panel is expanded.
     let mut t1 = DMatrix::zeros(b, n * n * n);
-    {
-        let mut panel = DMatrix::zeros(n, n);
-        peak = coefficients + t1.len() + panel.len();
-        for sigma in 0..n {
-            token.check()?;
-            for lambda in 0..=sigma {
-                // Compact ERIs are symmetric in the first AO pair. Expand
-                // both triangles from one lookup without changing GEMM order.
-                for nu in 0..n {
-                    for mu in 0..=nu {
-                        let value = eri[(mu, nu, lambda, sigma)];
-                        panel[(mu, nu)] = value;
-                        panel[(nu, mu)] = value;
-                    }
-                }
-                t1.columns_mut(n * (lambda + n * sigma), n)
-                    .gemm(1.0, &ci, &panel, 0.0);
-                // Symmetry of the second AO pair survives the mu contraction:
-                // reuse the transformed panel for the swapped lambda/sigma pair.
-                if lambda != sigma {
+    match eri {
+        #[cfg(feature = "experimental-integral")]
+        Source::Direct(source) => {
+            source.first_transform(&ci, &mut t1, token)?;
+            peak = coefficients + t1.len();
+        }
+        Source::Stored(eri) => {
+            let mut panel = DMatrix::zeros(n, n);
+            peak = coefficients + t1.len() + panel.len();
+            for sigma in 0..n {
+                token.check()?;
+                for lambda in 0..=sigma {
+                    // Compact ERIs are symmetric in the first AO pair. Expand
+                    // both triangles from one lookup without changing GEMM order.
                     for nu in 0..n {
-                        let source = nu + n * (lambda + n * sigma);
-                        let target = nu + n * (sigma + n * lambda);
-                        for i in 0..b {
-                            t1[(i, target)] = t1[(i, source)];
+                        for mu in 0..=nu {
+                            let value = eri[(mu, nu, lambda, sigma)];
+                            panel[(mu, nu)] = value;
+                            panel[(nu, mu)] = value;
+                        }
+                    }
+                    t1.columns_mut(n * (lambda + n * sigma), n)
+                        .gemm(1.0, &ci, &panel, 0.0);
+                    // Symmetry of the second AO pair survives the mu contraction:
+                    // reuse the transformed panel for the swapped lambda/sigma pair.
+                    if lambda != sigma {
+                        for nu in 0..n {
+                            let source = nu + n * (lambda + n * sigma);
+                            let target = nu + n * (sigma + n * lambda);
+                            for i in 0..b {
+                                t1[(i, target)] = t1[(i, source)];
+                            }
                         }
                     }
                 }
@@ -818,5 +859,119 @@ mod tests {
             ),
             Err(Mp2Error::NearZeroDenominator { .. })
         ));
+    }
+    #[cfg(feature = "experimental-integral")]
+    #[test]
+    fn direct_blocks_match_stored_for_spin_sectors_and_frozen_orbitals() {
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let eri = crate::eri::electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        let direct = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let ca = coefficients(n, n, 0.3);
+        let cb = coefficients(n, n, 1.2);
+        let energies = DVector::from_iterator(
+            n,
+            (0..n).map(|i| f64::from(u32::try_from(i).unwrap()) - 4.5),
+        );
+        for frozen in [0, 1] {
+            let alpha = Mp2SpinInput {
+                mo_coefficients: &ca,
+                orbital_energies: &energies,
+                occupied_orbitals: 5,
+                frozen_orbitals: frozen,
+            };
+            let beta = Mp2SpinInput {
+                mo_coefficients: &cb,
+                ..alpha
+            };
+            for (left, right, sector) in [
+                (alpha, alpha, Mp2Sector::Rhf),
+                (alpha, alpha, Mp2Sector::UhfAlphaAlpha),
+                (alpha, beta, Mp2Sector::UhfAlphaBeta),
+            ] {
+                let d = Dimensions {
+                    n,
+                    left: 5 - frozen,
+                    right: 5 - frozen,
+                    va: n - 5,
+                    vb: n - 5,
+                };
+                let expected = energy(left, right, &eri, u64::MAX, sector, &mut |_| {}).unwrap();
+                for b in [1, 2, 3, d.left] {
+                    let budget = d.workspace(b).unwrap() + direct.workspace;
+                    let mut observed = None;
+                    let actual = energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |plan| {
+                            observed = Some(plan.block_size);
+                            assert_eq!(plan.workspace_bytes, budget);
+                        },
+                        CancellationToken::default(),
+                    )
+                    .unwrap();
+                    assert_eq!(observed, Some(b));
+                    assert_relative_eq!(actual, expected, epsilon = 1e-10);
+                }
+                let budget = d.workspace(1).unwrap() + direct.workspace - 1;
+                assert!(matches!(
+                    energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |_| {},
+                        CancellationToken::default()
+                    ),
+                    Err(Mp2Error::InsufficientMemory { .. })
+                ));
+            }
+        }
+    }
+    #[cfg(feature = "experimental-integral")]
+    #[test]
+    fn direct_transform_honors_cancellation_during_shell_traversal() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CancelAfter {
+            checks: AtomicUsize,
+            limit: usize,
+        }
+        impl crate::cancellation::CancellationCheck for CancelAfter {
+            type Error = crate::cancellation::Cancelled;
+            fn check(&self) -> Result<(), Self::Error> {
+                if self.checks.fetch_add(1, Ordering::SeqCst) >= self.limit {
+                    Err(crate::cancellation::Cancelled)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let source = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let mut output = DMatrix::zeros(1, n * n * n);
+        let ci = DMatrix::from_element(1, n, 1.0);
+        let token = CancelAfter {
+            checks: AtomicUsize::new(0),
+            limit: 3,
+        };
+        assert!(source.first_transform(&ci, &mut output, &token).is_err());
+        assert_eq!(token.checks.load(Ordering::SeqCst), 4);
     }
 }

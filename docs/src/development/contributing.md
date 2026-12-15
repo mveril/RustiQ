@@ -384,7 +384,7 @@ generic contract requires neither an HF summary nor AO ERIs.
 Implementing this trait does not provide an SCF engine or a public solution
 constructor: the library establishes the method-specific convergence state.
 For HF, `HfMethodDescriptor<R>` identifies the compatible method, with an
-`HfCalculationResult` summary and retained AO ERIs. Its `ScfSolution`
+`HfCalculationResult` summary and backend-specific data for subsequent MP2. Its `ScfSolution`
 specialization exposes `scf_result()` to borrow metrics from the summary.
 Only compatible converged HF wrappers implement `Mp2Calculation`; generic HF
 output can be restored through `Into` or `from_scf()`. `AnyHfSolution` itself
@@ -440,8 +440,8 @@ the independent scientific comparisons remain separate verification procedures.
 
 `prepare()` constructs reusable input data; it does not compute integrals or
 solve HF. Each normal `run_hf()` call builds a new HF execution state, including
-one-electron integrals and the orthogonalizer. Without an explicit reuse source,
-AO ERIs are recomputed too. Repeated execution of a prepared calculation does
+one-electron integrals and the orthogonalizer. Stored HF recomputes AO ERIs
+when there is no explicit reuse source. Repeated execution of a prepared calculation does
 not itself memoize these numerical arrays. Random seeds resolved at preparation
 are retained for repeated executions.
 
@@ -451,9 +451,11 @@ through `run_hf_with_eri()` bypasses AO ERI computation and cache lookup, but
 the raw tensor API checks its expected element count rather than proving its
 scientific provenance. The caller must supply ERIs for the prepared geometry,
 AO ordering, and screening policy. Use the persistence APIs' compatibility
-checks when reusing an archive. HF solutions retain their AO ERIs, and cloned
-solutions share immutable result data; these retained results are distinct from
-the prepared input data.
+checks when reusing an archive. Stored HF solutions retain their AO ERIs.
+Direct HF solutions share the resolved basis with the prepared calculation
+and release the Fock workspace after HF. Subsequent MP2 calls prepare their
+own integral workspace and generate shell integrals for each occupied block.
+Cloning either solution shares the immutable data through reference counting.
 
 Portable `.rustiq` bundles can be read and written through the core persistence
 APIs and through the CLI's `run --reuse`, `run --artifact`, `artifact inspect`,

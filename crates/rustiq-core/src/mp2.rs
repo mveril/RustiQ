@@ -19,6 +19,9 @@
 //! rejected to prevent numerically singular perturbative contributions.
 
 mod blocked;
+pub(crate) use blocked::Source;
+#[cfg(feature = "experimental-integral")]
+pub(crate) mod direct;
 #[cfg(any(test, feature = "bench"))]
 use crate::eri::index::{EriIndex, PairIndex};
 pub use blocked::{Mp2MemoryPlan, Mp2Sector};
@@ -90,6 +93,8 @@ pub struct Mp2Result {
 pub enum Mp2Error {
     #[error("MP2 requires stored AO electron repulsion integrals")]
     MissingAoEri,
+    #[error("Direct MP2 integral setup failed: {0}")]
+    DirectSetup(String),
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("MP2 energy denominator {denominator} Hartree is too close to zero (minimum magnitude: {threshold} Hartree)")]
@@ -239,6 +244,27 @@ pub(crate) fn correlation_energy_with_memory_cancellable(
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: CancellationToken<'_>,
 ) -> Result<f64, Mp2Error> {
+    rhf_energy(
+        Mp2SpinInput {
+            mo_coefficients: input.mo_coefficients,
+            orbital_energies: input.orbital_energies,
+            occupied_orbitals: input.occupied_orbitals,
+            frozen_orbitals: input.frozen_orbitals,
+        },
+        Source::Stored(input.two_electron_integrals),
+        budget,
+        report,
+        token,
+    )
+}
+
+pub(crate) fn rhf_energy(
+    input: Mp2SpinInput<'_>,
+    source: Source<'_>,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
     token.check()?;
     let mo_coefficients = input.mo_coefficients;
     let orbital_energies = input.orbital_energies;
@@ -277,15 +303,7 @@ pub(crate) fn correlation_energy_with_memory_cancellable(
         occupied_orbitals,
         frozen_orbitals,
     };
-    blocked::energy_cancellable(
-        spin,
-        spin,
-        input.two_electron_integrals,
-        budget,
-        Mp2Sector::Rhf,
-        report,
-        token,
-    )
+    blocked::energy_cancellable(spin, spin, source, budget, Mp2Sector::Rhf, report, token)
 }
 
 #[cfg(any(test, feature = "bench"))]
@@ -334,7 +352,7 @@ pub(crate) fn uhf_correlation_energy_with_memory(
     uhf_correlation_energy_with_memory_cancellable(
         alpha,
         beta,
-        two_electron_integrals,
+        Source::Stored(two_electron_integrals),
         budget,
         report,
         CancellationToken::default(),
@@ -344,7 +362,7 @@ pub(crate) fn uhf_correlation_energy_with_memory(
 pub(crate) fn uhf_correlation_energy_with_memory_cancellable(
     alpha: Mp2SpinInput<'_>,
     beta: Mp2SpinInput<'_>,
-    two_electron_integrals: &CompactEri,
+    two_electron_integrals: Source<'_>,
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
     token: CancellationToken<'_>,
