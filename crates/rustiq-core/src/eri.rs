@@ -203,6 +203,12 @@ pub enum EriError {
     StorageSizeOverflow { basis_functions: usize },
     #[error("AO ERI payload requires {required} bytes, exceeding its {limit}-byte memory budget")]
     MemoryBudgetExceeded { required: u64, limit: u64 },
+    #[error("stored AO ERI backend requires an estimated {required} bytes for the {payload}-byte payload and workspace for one worker, exceeding the {limit}-byte memory budget")]
+    StoredBackendMemoryBudgetExceeded {
+        required: u128,
+        payload: u64,
+        limit: u64,
+    },
     #[error("could not allocate storage for {values} AO ERI values")]
     AllocationFailed { values: usize },
     #[error("AO ERI index {index:?} is out of bounds")]
@@ -256,18 +262,60 @@ pub(crate) fn electron_repulsion_ints_cancellable(
     progress: Option<&mut dyn FnMut(EriProgress)>,
 ) -> Result<CompactEri, EriError> {
     token.check()?;
-    check_eri_budget(basis.nbasis(), memory_limit.as_u64())?;
-    let total = checked_eri_storage_len(basis.nbasis())?;
+    let plan = StoredEriPlan::admit(basis, memory_limit.as_u64())?;
+    build_stored_eri(basis, schwarz_threshold, plan, token, progress)
+}
+
+/// Allocation-free admission result for a fresh stored ERI build.
+#[derive(Debug)]
+pub(crate) struct StoredEriPlan {
+    len: usize,
+    #[cfg(feature = "experimental-stored-integral")]
+    workers: usize,
+}
+
+impl StoredEriPlan {
+    pub(crate) fn admit(basis: &Basis, limit: u64) -> Result<Self, EriError> {
+        let len = check_eri_budget(basis.nbasis(), limit)?;
+        #[cfg(feature = "experimental-stored-integral")]
+        let workers = {
+            use crate::integral_adapter::{admitted_workers, DirectSetupError};
+            let payload = eri_payload_bytes(len);
+            // Reserve the packed payload before assigning workspace to workers.
+            admitted_workers(basis, limit - payload).map_err(|error| match error {
+                DirectSetupError::MemoryBudgetExceeded { required, .. } => {
+                    EriError::StoredBackendMemoryBudgetExceeded {
+                        required: required.saturating_add(u128::from(payload)),
+                        payload,
+                        limit,
+                    }
+                }
+                other => EriError::ExperimentalSetup {
+                    reason: other.to_string(),
+                },
+            })?
+        };
+        Ok(Self {
+            len,
+            #[cfg(feature = "experimental-stored-integral")]
+            workers,
+        })
+    }
+}
+
+pub(crate) fn build_stored_eri(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    plan: StoredEriPlan,
+    token: CancellationToken<'_>,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+) -> Result<CompactEri, EriError> {
+    token.check()?;
+    let total = plan.len;
     let build = |advance: Option<&mut dyn FnMut(usize)>| {
         #[cfg(feature = "experimental-stored-integral")]
         {
-            experimental::build(
-                basis,
-                schwarz_threshold,
-                memory_limit.as_u64(),
-                token,
-                advance,
-            )
+            experimental::build(basis, schwarz_threshold, plan, token, advance)
         }
         #[cfg(not(feature = "experimental-stored-integral"))]
         match token.kind() {
@@ -305,13 +353,17 @@ fn checked_eri_storage_len(basis_functions: usize) -> Result<usize, EriError> {
     Ok(len)
 }
 
-pub(crate) fn check_eri_budget(basis_functions: usize, limit: u64) -> Result<(), EriError> {
+fn eri_payload_bytes(checked_len: usize) -> u64 {
+    (checked_len * size_of::<f64>()) as u64
+}
+
+pub(crate) fn check_eri_budget(basis_functions: usize, limit: u64) -> Result<usize, EriError> {
     let len = checked_eri_storage_len(basis_functions)?;
-    let required = (len * std::mem::size_of::<f64>()) as u64;
+    let required = eri_payload_bytes(len);
     if required > limit {
         return Err(EriError::MemoryBudgetExceeded { required, limit });
     }
-    Ok(())
+    Ok(len)
 }
 
 #[cfg(not(feature = "experimental-stored-integral"))]

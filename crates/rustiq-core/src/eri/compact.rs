@@ -128,10 +128,7 @@ impl CompactEri {
         size: usize,
         limit: crate::config::MemoryLimit,
     ) -> Result<Self, super::EriError> {
-        super::check_eri_budget(size, limit.resolve().as_u64())?;
-        let len = Self::checked_storage_len(size).ok_or(super::EriError::StorageSizeOverflow {
-            basis_functions: size,
-        })?;
+        let len = super::check_eri_budget(size, limit.resolve().as_u64())?;
         Self::try_initialize_storage(len, |slots| {
             for slot in slots.iter_mut() {
                 slot.write(0.0);

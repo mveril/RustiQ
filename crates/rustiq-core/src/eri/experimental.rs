@@ -3,20 +3,18 @@
 use integral::{PackedEriBuilder, PackedEriWorkspace};
 use rayon::prelude::*;
 
-use super::{
-    checked_eri_storage_len, schwarz_bound_from_self_integral, CompactEri, EriError, PairIndex,
-};
+use super::{schwarz_bound_from_self_integral, CompactEri, EriError, PairIndex, StoredEriPlan};
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::CancellationToken,
     config::validated::PositiveFiniteF64,
-    integral_adapter::{adapt_basis, admitted_workers, DirectSetupError},
+    integral_adapter::{adapt_basis, DirectSetupError},
 };
 
 pub(crate) fn build(
     basis: &Basis,
     cutoff: Option<PositiveFiniteF64>,
-    budget: u64,
+    memory: StoredEriPlan,
     token: CancellationToken<'_>,
     mut progress: Option<&mut dyn FnMut(usize)>,
 ) -> Result<CompactEri, EriError> {
@@ -24,23 +22,13 @@ pub(crate) fn build(
     let setup = crate::bench_stage::Stage::new("integral_0.4.3_stored_adapter_v1_setup");
     token.check()?;
     let n = basis.nbasis();
-    super::check_eri_budget(n, budget)?;
-    let len = checked_eri_storage_len(n)?;
-    let bytes = (len * size_of::<f64>()) as u64;
-    let setup_error = |error: DirectSetupError| match error {
+    let StoredEriPlan { len, workers } = memory;
+    let adapted = adapt_basis(basis, cutoff, token).map_err(|error| match error {
         DirectSetupError::Cancelled(cancelled) => EriError::Cancelled(cancelled),
-        DirectSetupError::MemoryBudgetExceeded { required, .. } => EriError::MemoryBudgetExceeded {
-            required: u64::try_from(required.saturating_add(u128::from(bytes))).unwrap_or(u64::MAX),
-            limit: budget,
-        },
         other => EriError::ExperimentalSetup {
             reason: other.to_string(),
         },
-    };
-    // Reuse the pinned engine's conservative allowance for shared preparation
-    // and worker scratch, in addition to the exactly sized payload.
-    let workers = admitted_workers(basis, budget - bytes).map_err(setup_error)?;
-    let adapted = adapt_basis(basis, cutoff, token).map_err(setup_error)?;
+    })?;
     let plan = PackedEriBuilder::new(&adapted.basis);
     token.check()?;
 
@@ -213,27 +201,23 @@ mod tests {
         let basis = hydrogen_basis();
         let token = CancellationToken::never();
         let threshold = PositiveFiniteF64::try_new(0.5).unwrap();
-        let screened = build(&basis, Some(threshold), u64::MAX, token, None).unwrap();
-        let full = build(&basis, None, u64::MAX, token, None).unwrap();
+        let plan = || StoredEriPlan::admit(&basis, u64::MAX).unwrap();
+        let screened = build(&basis, Some(threshold), plan(), token, None).unwrap();
+        let full = build(&basis, None, plan(), token, None).unwrap();
         assert!(screened[(1, 0, 1, 0)].abs() < f64::EPSILON);
         assert!(full[(1, 0, 1, 0)] > 0.1);
     }
 
     #[test]
-    fn admits_workspace_and_observes_cancellation() {
+    fn observes_cancellation_during_build() {
         let basis = hydrogen_basis();
         let source = CancellationTokenSource::new();
         let token = source.token();
-        let payload = (checked_eri_storage_len(basis.nbasis()).unwrap() * size_of::<f64>()) as u64;
-        assert!(matches!(
-            build(&basis, None, payload, token, None),
-            Err(EriError::MemoryBudgetExceeded { limit, .. }) if limit == payload
-        ));
         assert!(matches!(
             build(
                 &basis,
                 None,
-                u64::MAX,
+                StoredEriPlan::admit(&basis, u64::MAX).unwrap(),
                 token,
                 Some(&mut |_| source.cancel())
             ),

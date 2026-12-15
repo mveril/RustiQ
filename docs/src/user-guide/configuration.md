@@ -57,8 +57,8 @@ not a second specification in this guide.
 The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
 The CLI always enables it, including with `--no-default-features`. The core
 crate has no default features. When Direct HF is available, `"auto"`
-prefers stored AO ERIs and selects Direct HF when the stored allocation
-exceeds the budget. Choose `"direct"` to avoid building an AO ERI tensor
+prefers stored AO ERIs and selects Direct HF when the stored backend's
+memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose `"direct"` to avoid building an AO ERI tensor
 even when it would fit. MP2 follows the resolved HF strategy. With Direct HF
 it generates shell integrals on demand, while with Stored HF it reads the
 retained AO ERIs.
@@ -104,21 +104,26 @@ The direct memory check uses an estimate for the plan, SCF matrices, and
 worker scratch, and reduces the number of workers to fit that estimate.
 It does not enforce a process memory limit.
 
-`[integrals].memory_limit` sets a budget for the dense AO ERI payload. It accepts
-`"auto"` (the default) or a byte size such as `"2 GiB"`. Automatic selection
-uses half the available memory, considering container limits when available,
-and falls back to 512 MiB when memory cannot be discovered. The check applies
-before computing or loading AO ERIs, including cache and compatible bundle
-reuse. Supplied ERIs are already allocated by their owner and are excluded.
-Rust API callers restoring a portable calculation can replace its saved policy
-with `PreparedCalculation::with_eri_memory_limit` without changing scientific
-compatibility.
+`[integrals].memory_limit` accepts `"auto"` (the default) or a byte size
+such as `"2 GiB"`. The automatic budget uses half the available memory,
+considers container limits when available, and falls back to 512 MiB when
+memory cannot be discovered. The same resolved budget applies to backend
+selection and construction.
 
-This budget covers the ERI values, not total process memory: pair expansions,
-matrices, other calculation data and allocation overhead are additional. RustiQ
-checks addressable size and reserves the ERI buffer fallibly, but operating
-system overcommit and unrelated allocations can still cause process failure.
-Screening currently reduces computation, not the size of the dense buffer.
+For fresh native stored builds, the budget covers the packed AO ERI payload.
+Experimental stored builds also budget for estimated engine workspace and
+reduce the worker count to fit. A workspace rejection reports the payload size
+and the combined estimate for the payload and one worker. Explicit
+`"stored"` reports a memory error when admission fails. Cache and compatible
+bundle loads check only the payload, and supplied ERIs are already allocated
+by their owner. Rust API callers restoring a portable calculation can replace
+its saved policy with `PreparedCalculation::with_eri_memory_limit` without
+changing scientific compatibility.
+
+RustiQ checks addressable size and reserves the ERI buffer fallibly. The
+budget covers the specified allocations and estimates. Other calculation data,
+allocation overhead, and operating system overcommit can still cause process
+failure. Screening reduces computation while keeping the packed buffer size.
 For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
 Clones share their ERI storage; use `try_make_mut` to obtain an exclusively
 mutable view or `try_set` to update one integral with an explicit budget.
