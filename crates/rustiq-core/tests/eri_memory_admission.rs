@@ -10,8 +10,9 @@ const WORKSPACE: u64 = 201_350_784;
 
 fn h2() -> (Geometry, BasisFile) {
     (
-        Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap(),
-        BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap(),
+        Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").expect("valid H2 geometry"),
+        BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])
+            .expect("valid STO-3G basis fixture"),
     )
 }
 
