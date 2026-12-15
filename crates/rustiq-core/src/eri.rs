@@ -267,7 +267,7 @@ pub(crate) fn electron_repulsion_ints_cancellable(
 }
 
 /// Allocation-free admission result for a fresh stored ERI build.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct StoredEriPlan {
     len: usize,
     #[cfg(feature = "experimental-stored-integral")]
