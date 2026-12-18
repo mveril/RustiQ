@@ -352,14 +352,15 @@ impl RustiQData {
         }
 
         if let Some(request) = &self.request {
+            let snapshot = super::super::request::RequestSnapshot::from_request(request)
+                .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?;
             let metadata = destination.write_json(
                 RelativePath::new(super::super::request::REQUEST_PATH),
-                &super::super::request::RequestSnapshot::from_request(request)
-                    .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?,
+                &snapshot,
             )?;
             manifest.request = Some(super::super::manifest::SnapshotManifest {
                 path: super::super::request::REQUEST_PATH.into(),
-                version: 1,
+                version: snapshot.version(),
                 size: metadata.size,
                 digest: metadata.digest,
             });

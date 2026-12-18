@@ -1,7 +1,7 @@
 use super::super::{
     calculation::{Snapshot, CALCULATION_PATH, MAX_CALCULATION_BYTES},
     provenance::{MAX_SOURCES, MAX_SOURCE_BYTES, MAX_SOURCE_NAME_BYTES},
-    request::{RequestSnapshot, MAX_REQUEST_BYTES, REQUEST_PATH},
+    request::{RequestSnapshot, MAX_REQUEST_BYTES, REQUEST_PATH, REQUEST_VERSIONS},
     ArtifactAttributes, ArtifactError, CalculationContext, ManifestKind, PortableError,
     SourceProvenance, Storage, AO_ERI_PATH, COMPACT_ERI_REPRESENTATION,
 };
@@ -92,7 +92,13 @@ impl RustiQData {
             data.manifest.calculation.as_ref().ok_or_else(|| {
                 PortableError::InvalidArchive("missing calculation reference".into())
             })?;
-        verify_reference(source, reference, CALCULATION_PATH, MAX_CALCULATION_BYTES)?;
+        verify_reference(
+            source,
+            reference,
+            CALCULATION_PATH,
+            MAX_CALCULATION_BYTES,
+            &[1],
+        )?;
         let snapshot: Snapshot = source
             .read_json(RelativePath::new(CALCULATION_PATH), MAX_CALCULATION_BYTES)
             .map_err(|error| PortableError::InvalidCalculation(error.to_string()))?;
@@ -102,10 +108,21 @@ impl RustiQData {
             .request
             .as_ref()
             .ok_or_else(|| PortableError::InvalidArchive("missing request reference".into()))?;
-        verify_reference(source, reference, REQUEST_PATH, MAX_REQUEST_BYTES)?;
+        verify_reference(
+            source,
+            reference,
+            REQUEST_PATH,
+            MAX_REQUEST_BYTES,
+            REQUEST_VERSIONS,
+        )?;
         let request_snapshot: RequestSnapshot = source
             .read_json(RelativePath::new(REQUEST_PATH), MAX_REQUEST_BYTES)
             .map_err(|error| PortableError::InvalidRequest(error.to_string()))?;
+        if request_snapshot.version() != reference.version {
+            return Err(PortableError::InvalidRequest(
+                "request version does not match the manifest reference".into(),
+            ));
+        }
         let request = request_snapshot.to_request()?;
         snapshot.validate_request(&request)?;
         data.request = Some(request);
@@ -435,7 +452,7 @@ pub(super) fn read_sources(
             size: reference.size,
             digest: reference.digest,
         };
-        verify_reference(source, &expected, &reference.path, MAX_SOURCE_BYTES)?;
+        verify_reference(source, &expected, &reference.path, MAX_SOURCE_BYTES, &[1])?;
         let bytes = source.with_artifact::<_, PortableError, _>(path, |reader| {
             let mut bytes = Vec::new();
             reader.take(reference.size + 1).read_to_end(&mut bytes)?;
@@ -460,8 +477,9 @@ fn verify_reference(
     reference: &super::super::manifest::SnapshotManifest,
     expected_path: &str,
     limit: u64,
+    supported_versions: &[u32],
 ) -> Result<(), PortableError> {
-    if reference.version != 1 {
+    if !supported_versions.contains(&reference.version) {
         return Err(PortableError::UnsupportedVersion);
     }
     if reference.path != expected_path || reference.size > limit {

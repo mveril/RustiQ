@@ -182,6 +182,84 @@ fn refresh_eri_digest(members: &mut [(String, Vec<u8>)]) {
 }
 
 #[test]
+fn request_v2_round_trips_and_version_mismatches_are_rejected() {
+    use crate::config::{MemoryLimit, MemoryPercentage};
+    use serde_json::{json, Value};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("percent.rustiq");
+    let percentage = MemoryLimit::Percentage(MemoryPercentage::new(75).unwrap());
+    let prepared = calculation().with_eri_memory_limit(percentage);
+    RustiQData::from_calculation(&prepared)
+        .unwrap()
+        .with_mp2(Mp2Config {
+            memory_limit: percentage.into(),
+            ..Mp2Config::default()
+        })
+        .unwrap()
+        .write(&path)
+        .unwrap();
+
+    let archive = RustiQData::open(&path).unwrap();
+    let request = archive.request().unwrap();
+    assert_eq!(request.integrals().memory_limit.value, percentage);
+    assert_eq!(request.mp2().unwrap().memory_limit.value, percentage);
+
+    let original = members(&path);
+    let read = |name| -> Value {
+        let bytes = &original
+            .iter()
+            .find(|(member, _)| member == name)
+            .unwrap()
+            .1;
+        serde_json::from_slice(bytes).unwrap()
+    };
+    let manifest = read("manifest.json");
+    let request = read(REQUEST_PATH);
+    assert_eq!(manifest["format_version"], 1);
+    assert_eq!(manifest["calculations"][0]["calculation"]["version"], 1);
+    assert_eq!(manifest["calculations"][0]["request"]["version"], 2);
+    assert_eq!(request["version"], 2);
+
+    let broken = dir.path().join("broken.rustiq");
+    for (version, unsupported) in [(1, false), (99, true)] {
+        let mut contents = original.clone();
+        edit_json(&mut contents, "manifest.json", |m| {
+            m["calculations"][0]["request"]["version"] = json!(version);
+        });
+        write_members(&broken, &contents);
+        let Err(error) = RustiQData::open(&broken) else {
+            panic!("bad request reference version must not be accepted");
+        };
+        if unsupported {
+            assert!(matches!(error, PortableError::UnsupportedVersion));
+        } else {
+            assert!(matches!(error, PortableError::InvalidRequest(_)));
+        }
+    }
+
+    let mut contents = original;
+    edit_json(&mut contents, REQUEST_PATH, |r| r["version"] = json!(1));
+    let bytes = &contents
+        .iter()
+        .find(|(name, _)| name == REQUEST_PATH)
+        .unwrap()
+        .1;
+    let (size, digest) = (bytes.len(), sha256(bytes).to_string());
+    edit_json(&mut contents, "manifest.json", |m| {
+        let reference = &mut m["calculations"][0]["request"];
+        reference["version"] = json!(1);
+        reference["size"] = json!(size);
+        reference["digest"] = json!(digest);
+    });
+    write_members(&broken, &contents);
+    assert!(matches!(
+        RustiQData::open(&broken),
+        Err(PortableError::InvalidRequest(_))
+    ));
+}
+
+#[test]
 fn rust_round_trip_is_lazy_self_describing_and_reproducible() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first.rustiq");
@@ -1397,7 +1475,7 @@ fn portable_manifest_golden_and_schema_required_fields_match_decoder() {
     for (path, definition) in [
         ("", ""),
         ("/calculations/0", "calculation"),
-        ("/calculations/0/request", "snapshot"),
+        ("/calculations/0/request", "requestSnapshot"),
         ("/sources/0", "source"),
     ] {
         let record = if definition.is_empty() {

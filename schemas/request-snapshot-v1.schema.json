@@ -294,15 +294,6 @@
                 "kind": {"const": "fixed"},
                 "bytes": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807}
               }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["kind", "percent"],
-              "properties": {
-                "kind": {"const": "percentage"},
-                "percent": {"type": "integer", "minimum": 1, "maximum": 100}
-              }
             }
           ]
         },
@@ -362,15 +353,6 @@
                   "minimum": 0,
                   "maximum": 18446744073709551615
                 }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["kind", "percent"],
-              "properties": {
-                "kind": {"const": "percentage"},
-                "percent": {"type": "integer", "minimum": 1, "maximum": 100}
               }
             }
           ]

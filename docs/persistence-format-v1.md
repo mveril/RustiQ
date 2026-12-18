@@ -340,13 +340,23 @@ there is no migration reader for that unpublished layout.
 
 ### Normalized request and optional source provenance
 
-The normative request schema is
-[`request-snapshot-v1.schema.json`](../schemas/request-snapshot-v1.schema.json),
-with an [H2 golden request](../crates/rustiq-core/tests/data/persistence/request-h2-v1.json).
+The normalized request has its own version, independent of the V1 bundle,
+the resolved calculation, and numerical artifacts:
+[`request-snapshot-v1.schema.json`](../schemas/request-snapshot-v1.schema.json)
+and [`request-snapshot-v2.schema.json`](../schemas/request-snapshot-v2.schema.json).
+See the [H2 golden V1 request](../crates/rustiq-core/tests/data/persistence/request-h2-v1.json).
 `request.json` is constructed from `PreparedCalculation::request()`, not source
-TOML/XYZ or the resolved snapshot. Its `format: "rustiq-request"` and `version: 1`
-identify the independent wire contract. Reopening reconstructs a typed
-`CalculationRequest`, without depending on original input files.
+TOML/XYZ or the resolved snapshot. It uses `format: "rustiq-request"`; its
+`version` must match the request reference in the manifest. Reopening
+reconstructs a typed `CalculationRequest` without original input files.
+
+Writers use request V2 for a non-default integral strategy, an explicit AO ERI
+budget, or a percentage MP2 budget. Otherwise they continue to write request V1.
+Current readers open existing V1 requests, including development snapshots
+with the integral strategy or fixed AO ERI budget fields, but a percentage
+requires request V2. A reader that supports only V1 rejects the V2 request
+reference when opening the bundle, even if the numerical payloads are unchanged.
+The resolved calculation and source references remain V1.
 
 The request preserves ordered atoms in the requested `bohr`/`angstrom` units,
 charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf` method,
@@ -360,15 +370,14 @@ leaves the random seed unspecified, preparation chooses a fresh seed. The unreso
 keeps that state while `calculation.json` records the concrete seed actually used.
 Comments, source
 spans, source paths, cache configuration, and output/UI settings are excluded.
-The V1 wire fields remain independent of Rust struct organization: integral screening
+The wire fields remain independent of Rust struct organization: integral screening
 is encoded as `hf.eri_schwarz_threshold`, orthogonalization as
 `hf.linear_dependency_threshold`, and DIIS as `hf.diis` / `hf.diis_size`.
 The optional `hf.eri_strategy` records a non-default requested integral strategy
 (`"stored"` or `"direct"`). The default is `"auto"`. An explicit AO ERI
 payload budget is encoded in the optional `hf.eri_memory_limit` object using
 the same fixed or percentage representation as MP2. Its absence means
-automatic selection, including in older V1 snapshots. Older readers may reject
-snapshots with a policy they do not recognize.
+automatic selection, including in older V1 snapshots.
 The decoder maps these to `IntegralConfig`, `OrthogonalizationConfig`, and
 `DiisConfig`, respectively.
 The basis label is informational; resolved AO contents define scientific identity.

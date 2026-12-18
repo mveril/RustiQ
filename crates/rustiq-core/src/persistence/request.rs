@@ -20,6 +20,7 @@ use crate::{
 
 pub(crate) const REQUEST_PATH: &str = "request.json";
 pub(crate) const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const REQUEST_VERSIONS: &[u32] = &[1, 2];
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -101,9 +102,15 @@ impl RequestSnapshot {
     pub(crate) fn from_request(request: &CalculationRequest) -> Result<Self, PortableError> {
         let invalid = || PortableError::InvalidRequest("integer exceeds V1 u64 range".into());
         let hf = request.hf();
+        let integrals = request.integrals();
+        let needs_v2 = integrals.strategy.value != crate::config::IntegralStrategy::Auto
+            || !matches!(integrals.memory_limit.value, MemoryLimit::Auto)
+            || request
+                .mp2()
+                .is_some_and(|mp2| matches!(mp2.memory_limit.value, MemoryLimit::Percentage(_)));
         Ok(Self {
             format: "rustiq-request".into(),
-            version: 1,
+            version: if needs_v2 { 2 } else { 1 },
             units: match request.molecule().units {
                 Units::Bohr => CoordinateUnits::Bohr,
                 Units::Angstrom => CoordinateUnits::Angstrom,
@@ -182,13 +189,30 @@ impl RequestSnapshot {
         })
     }
 
+    pub(crate) fn version(&self) -> u32 {
+        self.version
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "Validate and reconstruct each portable request component in one coherent conversion"
     )]
     pub(crate) fn to_request(&self) -> Result<CalculationRequest, PortableError> {
-        if self.format != "rustiq-request" || self.version != 1 {
+        if self.format != "rustiq-request" || !REQUEST_VERSIONS.contains(&self.version) {
             return Err(PortableError::UnsupportedVersion);
+        }
+        if self.version == 1
+            && (matches!(
+                self.hf.eri_memory_limit,
+                Some(RequestedMemory::Percentage { .. })
+            ) || self
+                .mp2
+                .as_ref()
+                .is_some_and(|mp2| matches!(mp2.memory_limit, RequestedMemory::Percentage { .. })))
+        {
+            return Err(PortableError::InvalidRequest(
+                "percentage memory policy requires request V2".into(),
+            ));
         }
         let invalid = || PortableError::InvalidRequest("invalid normalized request".into());
         if self.atoms.is_empty() {
@@ -198,8 +222,9 @@ impl RequestSnapshot {
             .atoms
             .iter()
             .map(|atom| {
+                let index = atom.atomic_number.checked_sub(1).ok_or_else(invalid)?;
                 let element = *Element::list()
-                    .get(usize::try_from(atom.atomic_number - 1).map_err(|_| invalid())?)
+                    .get(usize::try_from(index).map_err(|_| invalid())?)
                     .ok_or_else(invalid)?;
                 if !atom.position.iter().all(|v| v.is_finite()) {
                     return Err(invalid());
@@ -348,6 +373,8 @@ mod tests {
                 .to_request()
                 .unwrap();
             assert_eq!(request.integrals().strategy.value, expected);
+            // Accept the formerly emitted V1 extension, but do not write it as V1.
+            value["version"] = json!(2);
             assert_eq!(
                 serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
                 value
@@ -366,6 +393,7 @@ mod tests {
     #[test]
     fn percentage_memory_limits_round_trip_as_unresolved_policies() {
         let mut value = golden();
+        value["version"] = json!(2);
         value["hf"]["eri_memory_limit"] = json!({"kind": "percentage", "percent": 75});
         value["mp2"] = json!({
             "frozen_orbitals": 0,
@@ -383,6 +411,13 @@ mod tests {
             serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
             value
         );
+
+        let mut mislabeled = value.clone();
+        mislabeled["version"] = json!(1);
+        assert!(serde_json::from_value::<RequestSnapshot>(mislabeled)
+            .unwrap()
+            .to_request()
+            .is_err());
 
         for path in ["/hf/eri_memory_limit/percent", "/mp2/memory_limit/percent"] {
             for invalid in [json!(0), json!(101), json!(-1), json!(12.5)] {
@@ -414,6 +449,7 @@ mod tests {
             request.integrals().memory_limit.value,
             MemoryLimit::Fixed(bytesize::ByteSize::b(513))
         );
+        value["version"] = json!(2);
         assert_eq!(
             serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
             value
