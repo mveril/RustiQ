@@ -317,11 +317,7 @@ fn eri_budget_auto_reports_recoverable_memory_error() {
     let output = run_command(path.to_str().unwrap(), Some("text"));
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = if cfg!(feature = "experimental-integral") {
-        "direct HF requires"
-    } else {
-        "48 bytes"
-    };
+    let expected = "direct HF requires";
     assert!(
         stderr.contains(expected) && stderr.contains("1-byte"),
         "{stderr}"

@@ -20,7 +20,7 @@
 
 mod blocked;
 pub(crate) use blocked::Source;
-#[cfg(feature = "experimental-integral")]
+#[cfg(feature = "direct-scf")]
 pub(crate) mod direct;
 #[cfg(any(test, feature = "bench"))]
 use crate::eri::index::{EriIndex, PairIndex};

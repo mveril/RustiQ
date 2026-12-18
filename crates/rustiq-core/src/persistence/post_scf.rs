@@ -330,6 +330,13 @@ mod tests {
         let bundle = RustiQBundle::open_for_restore(path).unwrap();
         let mut session = PostScfSession::new(&bundle.calculations()[0]);
 
+        if cfg!(feature = "experimental-stored-integral") {
+            assert!(matches!(
+                session.run(&IntegralProbe),
+                Err(PostScfError::Restore(error)) if matches!(&*error, PortableError::IncompatibleEri)
+            ));
+            return;
+        }
         let first = session.run(&IntegralProbe).unwrap();
         assert!(matches!(
             session.run(&Unsupported),

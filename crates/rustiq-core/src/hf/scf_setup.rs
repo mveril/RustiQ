@@ -12,7 +12,7 @@ use crate::{
         validated::PositiveFiniteF64, IntegralConfig, OrthogonalizationConfig,
         DEFAULT_ERI_SCHWARZ_THRESHOLD,
     },
-    eri::{CompactEri, EriError},
+    eri::{CompactEri, EriError, StoredEriPlan},
     molecules::Molecule,
     persistence::EriCache,
 };
@@ -156,7 +156,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
-    let eri_memory_limit = crate::config::MemoryLimit::Fixed(eri_memory_limit.resolve());
+    let eri_memory_limit = eri_memory_limit.resolve();
     let builder = IntegralBuilder::new(
         molecule,
         basis,
@@ -200,22 +200,25 @@ fn prepare_scf_setup_with_thresholds<'a>(
         }
         (super::fock::FockBackend::Stored(eri), None)
     } else {
-        let limit = eri_memory_limit.resolve().as_u64();
-        let direct = strategy == IntegralStrategy::Direct
-            || (cfg!(feature = "experimental-integral")
-                && strategy == IntegralStrategy::Auto
-                && matches!(
-                    crate::eri::check_eri_budget(basis.nbasis(), limit),
-                    Err(EriError::MemoryBudgetExceeded { .. })
-                ));
-        if direct {
-            (
-                prepare_direct_backend(basis, eri_schwarz_threshold, limit, token)?,
-                None,
-            )
+        let limit = eri_memory_limit.as_u64();
+        let direct = || prepare_direct_backend(basis, eri_schwarz_threshold, limit, token);
+        if strategy == IntegralStrategy::Direct {
+            (direct()?, None)
         } else {
-            let (eri, event) = builder.electron_repulsion_cancellable(token, eri_progress)?;
-            (super::fock::FockBackend::Stored(eri), event)
+            match StoredEriPlan::admit(basis, limit) {
+                Ok(plan) => {
+                    let (eri, event) =
+                        builder.electron_repulsion_cancellable(plan, token, eri_progress)?;
+                    (super::fock::FockBackend::Stored(eri), event)
+                }
+                Err(
+                    EriError::MemoryBudgetExceeded { .. }
+                    | EriError::StoredBackendMemoryBudgetExceeded { .. },
+                ) if cfg!(feature = "direct-scf") && strategy == IntegralStrategy::Auto => {
+                    (direct()?, None)
+                }
+                Err(error) => return Err(error.into()),
+            }
         }
     };
     if let Some(event) = eri_cache_event {
@@ -247,7 +250,7 @@ fn prepare_direct_backend(
     limit: u64,
     token: CancellationToken<'_>,
 ) -> Result<super::fock::FockBackend, NumericalError> {
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     {
         use super::direct::{DirectFockBuilder, DirectSetupError};
         DirectFockBuilder::with_budget(basis, cutoff, limit, token)
@@ -262,7 +265,7 @@ fn prepare_direct_backend(
                 },
             })
     }
-    #[cfg(not(feature = "experimental-integral"))]
+    #[cfg(not(feature = "direct-scf"))]
     {
         let _ = (basis, cutoff, limit, token);
         Err(NumericalError::DirectUnavailable)
@@ -345,13 +348,7 @@ fn prepare_scf_setup_with_test_backend<'a>(
 ) -> Result<PreparedScfSetup<'a>, ScfPreparationError> {
     let start = Instant::now();
     let mut timings = ScfSetupTimings::default();
-    let builder = IntegralBuilder::new(
-        molecule,
-        basis,
-        None,
-        None,
-        crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
-    );
+    let builder = IntegralBuilder::new(molecule, basis, None, None, bytesize::ByteSize::b(1));
     let one = prepare_one_electron_setup(
         &builder,
         occupied,
@@ -384,13 +381,13 @@ mod direct_selection_tests {
     use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
 
     #[test]
-    fn supplied_integrals_take_precedence_and_budget_rejects_automatic_direct() {
+    fn supplied_integrals_take_precedence_over_stored_admission() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
         let molecule =
             Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
         let eri = crate::eri::electron_repulsion_ints_with_threshold(&basis, None).unwrap();
-        let prepare = |supplied| {
+        let prepare = |strategy, supplied| {
             prepare_scf_setup_with_thresholds(
                 &molecule,
                 &basis,
@@ -398,7 +395,7 @@ mod direct_selection_tests {
                 1e-8,
                 None,
                 MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
-                IntegralStrategy::Stored,
+                strategy,
                 None,
                 supplied,
                 |_| {},
@@ -407,10 +404,10 @@ mod direct_selection_tests {
                 CancellationToken::never(),
             )
         };
-        let prepared = prepare(Some(eri)).unwrap();
+        let prepared = prepare(IntegralStrategy::Auto, Some(eri)).unwrap();
         assert!(prepared.parts.fock_backend.stored_eri().is_some());
         assert!(matches!(
-            prepare(None),
+            prepare(IntegralStrategy::Stored, None),
             Err(ScfPreparationError::ElectronRepulsion(
                 EriError::MemoryBudgetExceeded {
                     required: 48,
@@ -453,21 +450,29 @@ mod direct_selection_tests {
                 let expected =
                     crate::eri::electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
                 assert_eq!(actual.ordered_values(), expected.ordered_values());
-                assert_eq!(events.last().unwrap().action, expected_action);
+                if cfg!(feature = "experimental-stored-integral") {
+                    assert_eq!(events.len(), 0);
+                } else {
+                    assert_eq!(events.last().unwrap().action, expected_action);
+                }
                 if expected_action == EriCacheAction::Stored {
                     results.push(actual.ordered_values().to_vec());
                 }
             }
-            assert_eq!(events.len(), 2);
-            assert_eq!(events[0].fingerprint, events[1].fingerprint);
-            fingerprints.push(events[0].fingerprint.clone());
+            if !cfg!(feature = "experimental-stored-integral") {
+                assert_eq!(events.len(), 2);
+                assert_eq!(events[0].fingerprint, events[1].fingerprint);
+                fingerprints.push(events[0].fingerprint.clone());
+            }
         }
-        assert_ne!(fingerprints[0], fingerprints[1]);
+        if !cfg!(feature = "experimental-stored-integral") {
+            assert_ne!(fingerprints[0], fingerprints[1]);
+        }
         assert_ne!(results[0], results[1]);
     }
 
     #[test]
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     fn concrete_direct_backend_runs_both_scf_references() {
         use crate::hf::{
             density_guess::core_hamiltonian::CoreHamiltonian, direct::DirectFockBuilder,
@@ -551,7 +556,7 @@ mod direct_selection_tests {
         );
     }
     #[test]
-    #[cfg(feature = "experimental-integral")]
+    #[cfg(feature = "direct-scf")]
     fn hydroxyl_doublet_direct_uhf_matches_stored() {
         use crate::hf::{
             density_guess::core_hamiltonian::CoreHamiltonian, scf_driver::ScfControls,

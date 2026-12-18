@@ -85,6 +85,13 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
                 artifact.integral_backend(),
                 ResolvedIntegralStrategy::Stored
             );
+            if cfg!(feature = "experimental-stored-integral") && retain_eri {
+                assert!(matches!(
+                    data.restore::<AnyHfSolution>(),
+                    Err(crate::persistence::PortableError::IncompatibleEri)
+                ));
+                continue;
+            }
             let restored = data.restore::<AnyHfSolution>().unwrap();
             assert_eq!(
                 restored.integral_backend(),
@@ -117,7 +124,7 @@ fn rejects_backend_fields_inconsistent_with_artifact_version() {
         .is_err());
 }
 
-#[cfg(feature = "experimental-integral")]
+#[cfg(feature = "direct-scf")]
 #[test]
 fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     use crate::{
@@ -741,6 +748,13 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
                 .unwrap();
             let bytes = std::fs::read(&path).unwrap();
             let data = RustiQData::open(&path).unwrap();
+            if cfg!(feature = "experimental-stored-integral") {
+                assert!(matches!(
+                    data.restore::<AnyHfSolution>(),
+                    Err(crate::persistence::PortableError::IncompatibleEri)
+                ));
+                continue;
+            }
             let restored: AnyHfSolution = data.restore().unwrap();
             assert!((mp2_energy(&restored) - mp2_energy(&solution)).abs() < 1e-12);
             let original = &solution.summary().scf;
@@ -932,6 +946,13 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     )
     .unwrap();
     let data = RustiQData::open(path).unwrap();
+    if cfg!(feature = "experimental-stored-integral") {
+        assert!(matches!(
+            UhfSolution::restore_from_rustiq(&data),
+            Err(crate::persistence::PortableError::IncompatibleEri)
+        ));
+        return;
+    }
     let restored = UhfSolution::restore_from_rustiq(&data).unwrap();
     let expected = original
         .mp2(Mp2Config::default())
@@ -1006,7 +1027,7 @@ fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
     ));
 }
 
-#[cfg(feature = "experimental-integral")]
+#[cfg(feature = "direct-scf")]
 #[test]
 fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
     use crate::config::{IntegralConfig, IntegralStrategy, Mp2Config};

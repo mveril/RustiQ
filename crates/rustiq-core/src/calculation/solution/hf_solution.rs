@@ -231,12 +231,12 @@ impl<R: HfReference> HfSolution<R, Converged> {
         evaluate: impl FnOnce(mp2::Source<'_>) -> Result<T, mp2::Mp2Error>,
     ) -> Result<T, mp2::Mp2Error> {
         token.check()?;
-        #[cfg(feature = "experimental-integral")]
+        #[cfg(feature = "direct-scf")]
         if let Some(basis) = &self.0.method_descriptor().2 {
             let source = mp2::direct::ShellIntegrals::new(basis, budget, token)?;
             return evaluate(mp2::Source::Direct(&source));
         }
-        #[cfg(not(feature = "experimental-integral"))]
+        #[cfg(not(feature = "direct-scf"))]
         let _ = (budget, &self.0.method_descriptor().2);
         if self.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored {
             if let Some(eri) = self.ao_eri() {

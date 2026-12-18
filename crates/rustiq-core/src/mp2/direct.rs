@@ -5,7 +5,7 @@ use super::Mp2Error;
 use crate::{
     basis::Basis,
     cancellation::{CancellationCheck, CancellationToken},
-    hf::direct::{convert_basis, Ao, DirectFockBuilder, DirectSetupError, MAX_L},
+    integral_adapter::{adapt_basis, primitive_screening_error, Ao, DirectSetupError, MAX_L},
 };
 
 pub(crate) struct ShellIntegrals {
@@ -49,7 +49,9 @@ impl ShellIntegrals {
         if basis.shells.iter().all(|shell| shell.contr.is_empty()) {
             return Self::from_portable_basis(basis, workspace, token).map_err(setup_error);
         }
-        let (basis, aos, _) = convert_basis(basis, None, token).map_err(setup_error)?;
+        let adapted = adapt_basis(basis, None, token).map_err(setup_error)?;
+        let basis = adapted.basis;
+        let aos = adapted.aos;
 
         let mut offset = 0;
         let shells = basis
@@ -130,7 +132,7 @@ impl ShellIntegrals {
                 shells.push(converted);
             }
         }
-        DirectFockBuilder::primitive_screening_error(&shells, &effective, &scales, None, token)?;
+        primitive_screening_error(&shells, &effective, &scales, None, token)?;
         Ok(Self {
             basis: integral::Basis::new(shells),
             shells: locations,

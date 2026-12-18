@@ -83,17 +83,17 @@ path = "src/main.rs"
 doc = false
 
 [features]
-default = ["online", "manpages", "completions", "experimental-integral"]
+default = ["online", "manpages", "completions"]
 online = ["rustiq-core/online", "dep:tokio"]
 bench = ["rustiq-core/bench"]
-experimental-integral = ["rustiq-core/experimental-integral"]
+experimental-stored-integral = ["rustiq-core/experimental-stored-integral"]
 manpages = ["dep:clap_mangen"]
 completions = ["dep:clap_complete", "dep:clap_complete_nushell", "dep:sysinfo"]
 
 [dependencies]
 bytesize.workspace = true
 rustiq-input = { package = "rustiq-chem-input", path = "crates/rustiq-input", version = "0.1.0-beta.3.dev" }
-rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.3.dev", default-features = false, features = ["input"] }
+rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.3.dev", default-features = false, features = ["input", "direct-scf"] }
 directories = "6"
 miette = { workspace = true, features = ["fancy"] }
 clap = { version = "4.6", features = ["cargo", "derive", "env"] }

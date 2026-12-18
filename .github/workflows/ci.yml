@@ -80,6 +80,12 @@ jobs:
       - name: Test without default features
         run: cargo test --workspace --all-targets --no-default-features
 
+      - name: Test independent integral features
+        run: |
+          cargo test -p rustiq-chem-core --no-default-features --features direct-scf
+          cargo test -p rustiq-chem-core --no-default-features --features experimental-stored-integral
+          cargo test -p rustiq-chem-core --no-default-features --features direct-scf,experimental-stored-integral
+
       - name: Test CLI generators independently
         run: |
           cargo test -p rustiq-chem --test generation_cli --no-default-features --features manpages
@@ -97,7 +103,6 @@ jobs:
           cargo tree -p rustiq-chem-core --no-default-features --edges normal,build --prefix none > core-dependencies.txt
           if grep -E "^(rustiq-chem-input|nickel-lang-core) " core-dependencies.txt; then exit 1; fi
           cargo test -p rustiq-chem-core --no-default-features
-          cargo test -p rustiq-chem-core --no-default-features --features experimental-integral
 
   uv:
     name: Python tooling with uv (${{ matrix.os }}, Python ${{ matrix.python-version }})
@@ -158,6 +163,16 @@ jobs:
       - name: Run complete PySCF comparisons on Linux
         if: runner.os == 'Linux'
         run: uv run --locked pytest tools/reference
+      - name: Build stored integral binary
+        run: cargo build --release --features experimental-stored-integral
+      - name: Compare experimental stored ERIs, HF and MP2 with PySCF
+        env:
+          RUSTIQ_REFERENCE_FEATURES: "experimental-stored-integral"
+          RUSTIQ_BIN: target/release/rustiq${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+        run: >-
+          uv run --locked pytest tools/reference/test_integrals.py
+          tools/reference/test_compare_pyscf.py
+          -k "test_ao_integrals or test_rustiq_matches_pyscf or test_frozen_core_mp2_matches_pyscf"
 
       - name: Run representative PySCF comparisons on macOS and Windows
         if: runner.os != 'Linux'

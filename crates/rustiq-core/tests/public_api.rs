@@ -852,13 +852,20 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
                 .build(),
         )
         .unwrap();
-    assert_eq!(
-        progress,
-        [
-            EriProgress::Started { total: 6 },
-            EriProgress::Finished { total: 6 }
-        ]
-    );
+    let boundaries: Vec<_> = progress
+        .into_iter()
+        .filter(|event| !matches!(event, EriProgress::Advanced { .. }))
+        .collect();
+    let expected_boundaries = [
+        EriProgress::Started { total: 6 },
+        EriProgress::Finished { total: 6 },
+    ];
+    let expected_runs = if cfg!(feature = "experimental-stored-integral") {
+        2
+    } else {
+        1
+    };
+    assert_eq!(boundaries, expected_boundaries.repeat(expected_runs));
 }
 
 #[test]

@@ -357,6 +357,11 @@ fn test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile() {
     let first_stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!first_stdout.contains("AO ERIs "));
     assert!(!String::from_utf8_lossy(&output.stderr).contains("AO ERIs "));
+    if cfg!(feature = "experimental-stored-integral") {
+        assert!(!first_stdout.contains("AO ERI cache:"));
+        assert!(EriCache::new(cache_root).entries().unwrap().is_empty());
+        return;
+    }
     let stored_line = first_stdout
         .lines()
         .find(|line| line.starts_with("AO ERI cache: stored as "))
@@ -429,6 +434,10 @@ fn cache_list_names_old_entries_and_remove_accepts_names() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires native ERI cache publication"
+)]
 fn calculation_succeeds_when_cache_names_cannot_be_written() {
     let root = temp_root("cache-names-unavailable");
     prepare_basis_store(&root);
@@ -1301,7 +1310,10 @@ fn run_resolves_file_resources_and_cli_cache_from_their_own_directories() {
         stdout.contains(&format!("Calculation\n  Geometry      {expected_geometry}")),
         "{stdout}"
     );
-    assert!(caller.join("local-cache").exists());
+    assert_eq!(
+        caller.join("local-cache").exists(),
+        !cfg!(feature = "experimental-stored-integral")
+    );
     assert!(!inputs.join("local-cache").exists());
 }
 

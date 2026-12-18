@@ -50,7 +50,6 @@ fn print_version_details(
         hyperlinks,
     )?;
 
-    #[cfg(feature = "experimental-integral")]
     print_backend(
         writer,
         "Direct HF integrals",

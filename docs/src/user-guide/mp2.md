@@ -118,7 +118,7 @@ The MP2 workspace budget includes the transformation buffers and an
 allowance for integral engine setup and shell scratch. An insufficient
 budget produces an error and retains the converged HF solution. The
 standard CLI includes the engine, and Rust applications enable it with
-the `experimental-integral` feature. A saved direct reference can run MP2
+the `direct-scf` feature. A saved direct reference can run MP2
 from its resolved basis and converged orbitals. Restoration reconstructs the
 normalized Cartesian components in the saved AO order, including the components
 of spherical functions. It does not rerun SCF or load an AO ERI tensor.
@@ -130,7 +130,7 @@ direct and stored results with zero and one frozen orbital per spin within
 `1e-12` Hartree.
 
 ```sh
-cargo test -p rustiq-chem-core --features experimental-integral --lib direct_blocked_ump2_oh
+cargo test -p rustiq-chem-core --features direct-scf --lib direct_blocked_ump2_oh
 ```
 
 ## Frozen occupied orbitals

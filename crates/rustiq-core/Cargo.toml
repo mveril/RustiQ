@@ -27,7 +27,8 @@ workspace = true
 default = []
 online = ["dep:reqwest", "dep:tokio"]
 bench = []
-experimental-integral = ["dep:integral"]
+direct-scf = ["dep:integral"]
+experimental-stored-integral = ["dep:integral"]
 input = ["dep:rustiq-input"]
 
 [dependencies]

@@ -5,7 +5,7 @@ use crate::{
     basis::gaussian::basis::Basis,
     cancellation::CancellationToken,
     config::validated::PositiveFiniteF64,
-    eri::{electron_repulsion_ints_cancellable, CompactEri, EriError},
+    eri::{build_stored_eri, CompactEri, EriError, StoredEriPlan},
     molecules::Molecule,
     persistence::EriCache,
 };
@@ -25,7 +25,7 @@ pub(crate) struct IntegralBuilder<'a> {
     basis: &'a Basis,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_cache: Option<&'a EriCache>,
-    eri_memory_limit: crate::config::MemoryLimit,
+    eri_memory_limit: bytesize::ByteSize,
 }
 
 impl<'a> IntegralBuilder<'a> {
@@ -34,7 +34,7 @@ impl<'a> IntegralBuilder<'a> {
         basis: &'a Basis,
         eri_schwarz_threshold: Option<PositiveFiniteF64>,
         eri_cache: Option<&'a EriCache>,
-        eri_memory_limit: crate::config::MemoryLimit,
+        eri_memory_limit: bytesize::ByteSize,
     ) -> Self {
         Self {
             molecule,
@@ -66,23 +66,26 @@ impl<'a> IntegralBuilder<'a> {
     pub(crate) fn electron_repulsion(
         &self,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
-        self.electron_repulsion_cancellable(CancellationToken::default(), None)
+        let plan = StoredEriPlan::admit(self.basis, self.eri_memory_limit.as_u64())?;
+        self.electron_repulsion_cancellable(plan, CancellationToken::default(), None)
     }
 
     pub(crate) fn electron_repulsion_cancellable(
         &self,
+        plan: StoredEriPlan,
         token: CancellationToken<'_>,
         progress: Option<&mut dyn FnMut(EriProgress)>,
     ) -> Result<(CompactEri, Option<EriCacheEvent>), EriError> {
         token.check()?;
-        let resolved_limit = self.eri_memory_limit.resolve();
-        crate::eri::check_eri_budget(self.basis.nbasis(), resolved_limit.as_u64())?;
-        let cached = match self.eri_cache {
+        let cache = self.eri_cache;
+        #[cfg(feature = "experimental-stored-integral")]
+        let cache = cache.filter(|_| false);
+        let cached = match cache {
             Some(cache) => cache.load_with_reference(
                 self.molecule,
                 self.basis,
                 self.eri_schwarz_threshold,
-                crate::config::MemoryLimit::Fixed(resolved_limit),
+                crate::config::MemoryLimit::Fixed(self.eri_memory_limit),
             )?,
             None => None,
         };
@@ -96,14 +99,14 @@ impl<'a> IntegralBuilder<'a> {
                 }),
             ));
         }
-        let eri = electron_repulsion_ints_cancellable(
+        let eri = build_stored_eri(
             self.basis,
             self.eri_schwarz_threshold,
-            resolved_limit,
+            plan,
             token,
             progress,
         )?;
-        if let Some(cache) = self.eri_cache {
+        if let Some(cache) = cache {
             // Caching is an optimization: cache I/O never invalidates a calculation.
             let event = cache
                 .store_with_reference(self.molecule, self.basis, self.eri_schwarz_threshold, &eri)
@@ -145,11 +148,11 @@ mod tests {
             &basis,
             None,
             Some(&cache),
-            crate::config::MemoryLimit::Auto,
+            bytesize::ByteSize::b(u64::MAX),
         )
         .electron_repulsion()
         .unwrap();
-        let limit = crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1));
+        let limit = bytesize::ByteSize::b(1);
         for cache in [None, Some(&cache)] {
             assert!(matches!(
                 IntegralBuilder::new(&molecule, &basis, None, cache, limit).electron_repulsion(),
@@ -177,7 +180,7 @@ mod tests {
             &basis,
             threshold,
             None,
-            crate::config::MemoryLimit::Auto,
+            bytesize::ByteSize::b(u64::MAX),
         )
         .electron_repulsion()
         .unwrap()
@@ -187,7 +190,7 @@ mod tests {
             &basis,
             threshold,
             Some(&cache),
-            crate::config::MemoryLimit::Auto,
+            bytesize::ByteSize::b(u64::MAX),
         )
         .electron_repulsion()
         .unwrap()
@@ -197,7 +200,7 @@ mod tests {
             &basis,
             threshold,
             Some(&cache),
-            crate::config::MemoryLimit::Auto,
+            bytesize::ByteSize::b(u64::MAX),
         )
         .electron_repulsion()
         .unwrap()
@@ -205,6 +208,9 @@ mod tests {
 
         assert_eq!(cached.ordered_values(), uncached.ordered_values());
         assert_eq!(reused.ordered_values(), uncached.ordered_values());
-        assert_eq!(cache.entries().unwrap().len(), 1);
+        assert_eq!(
+            cache.entries().unwrap().len(),
+            usize::from(!cfg!(feature = "experimental-stored-integral"))
+        );
     }
 }

@@ -89,10 +89,12 @@ fn creates_inspects_and_reuses_read_only_sources_without_original_inputs() {
         root,
         &["--reuse", "source.rustiq", "--artifact", "result.rustiq"],
     );
-    assert_eq!(
-        report(&reused),
-        &json!({"name":"ao_eri", "decision":"reused", "origin":"archive", "source_index":0})
-    );
+    let expected = if cfg!(feature = "experimental-stored-integral") {
+        json!({"name":"ao_eri", "decision":"incompatible", "origin":"computation"})
+    } else {
+        json!({"name":"ao_eri", "decision":"reused", "origin":"archive", "source_index":0})
+    };
+    assert_eq!(report(&reused), &expected);
     assert_eq!(fresh["calculation"], reused["calculation"]);
     assert_eq!(fs::read(&source).unwrap(), bytes);
     fs::remove_file(root.join("run.toml")).unwrap();
@@ -140,6 +142,10 @@ fn creates_inspects_and_reuses_read_only_sources_without_original_inputs() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn explicit_archive_precedes_cache_and_missing_or_incompatible_fall_back() {
     let directory = fixture();
     let root = directory.path();
@@ -192,6 +198,10 @@ fn explicit_archive_precedes_cache_and_missing_or_incompatible_fall_back() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn same_path_replacement_retains_new_request_and_failure_preserves_source() {
     let directory = fixture();
     let root = directory.path();
@@ -264,6 +274,10 @@ fn forced_artifact_replacement_preserves_previous_bytes_on_failure() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn corrupt_selected_payload_is_an_error_and_invalid_archive_fails_before_execution() {
     let directory = fixture();
     let root = directory.path();
@@ -328,6 +342,10 @@ fn validate_batch(value: &Value) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn nickel_matches_each_calculation_and_writes_only_the_current_collection() {
     let directory = fixture();
     let root = directory.path();
@@ -519,6 +537,10 @@ fn publication_error_keeps_complete_calculation_and_batch_json() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn symbolic_alias_replaces_the_target_and_preserves_the_alias() {
     let directory = fixture();
     let root = directory.path();
@@ -537,6 +559,10 @@ fn symbolic_alias_replaces_the_target_and_preserves_the_alias() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn portable_reruns_preserve_convergence_exit_codes() {
     let success = "{ basis.name = \"sto-3g\" }";
     let unconverged = "{ basis.name = \"sto-3g\", method.hf.max_iterations = 1 }";
@@ -597,6 +623,10 @@ fn portable_reruns_preserve_convergence_exit_codes() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn reuse_without_publication_does_not_need_temporary_storage() {
     let directory = fixture();
     let root = directory.path();
@@ -1268,6 +1298,10 @@ fn post_scf_fixture() -> (TempDir, Vec<Value>) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_campaign_keeps_indices_and_continues_past_missing_references() {
     let (dir, fresh) = post_scf_fixture();
     let root = dir.path();
@@ -1303,6 +1337,10 @@ fn post_scf_campaign_keeps_indices_and_continues_past_missing_references() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_exports_selected_reference_and_preserves_source() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1351,6 +1389,10 @@ fn post_scf_exports_selected_reference_and_preserves_source() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_force_replaces_other_destinations_but_never_the_source() {
     let (directory, _) = post_scf_fixture();
     let root = directory.path();
@@ -1392,6 +1434,10 @@ fn post_scf_force_replaces_other_destinations_but_never_the_source() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_force_preserves_symbolic_output_alias() {
     let (directory, _) = post_scf_fixture();
     let root = directory.path();
@@ -1423,6 +1469,10 @@ fn post_scf_force_preserves_symbolic_output_alias() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_text_reports_mp2_without_running_scf() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1470,6 +1520,10 @@ fn post_scf_rejects_selections_without_a_successful_calculation() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_pretty_json_is_machine_readable_with_forced_color() {
     let dir = fixture();
     let root = dir.path();
@@ -1500,6 +1554,10 @@ fn post_scf_pretty_json_is_machine_readable_with_forced_color() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_publishes_successes_with_unrelated_corrupt_payload() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1551,6 +1609,10 @@ fn post_scf_publishes_successes_with_unrelated_corrupt_payload() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_reports_corrupt_payloads_as_failures_and_preserves_successful_pairs() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1592,6 +1654,10 @@ fn post_scf_reports_corrupt_payloads_as_failures_and_preserves_successful_pairs(
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_distinguishes_execution_errors_from_global_configuration_errors() {
     let dir = fixture();
     let root = dir.path();
@@ -1645,6 +1711,10 @@ fn post_scf_distinguishes_execution_errors_from_global_configuration_errors() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_artifact_requested_matches_direct_nickel_study() {
     let dir = fixture();
     let root = dir.path();
@@ -1710,11 +1780,18 @@ fn post_scf_artifact_requested_matches_direct_nickel_study() {
 #[test]
 fn post_scf_split_run_matches_full_mp2_calculation() {
     for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF")] {
-        assert_post_scf_split_run_matches_full_mp2_calculation(method, reference);
+        if !cfg!(feature = "experimental-stored-integral") {
+            assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "stored");
+        }
+        assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "direct");
     }
 }
 
-fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, reference: &str) {
+fn assert_post_scf_split_run_matches_full_mp2_calculation(
+    method: &str,
+    reference: &str,
+    strategy: &str,
+) {
     let dir = fixture();
     let root = dir.path();
     let runfile = root.join("run.toml");
@@ -1733,7 +1810,9 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, referenc
         )
         .unwrap();
     }
-    let hf_config = format!("{base_config}\n[method.hf]\nmethod = '{method}'\n");
+    let hf_config = format!(
+        "{base_config}\n[integrals]\nstrategy = '{strategy}'\n[method.hf]\nmethod = '{method}'\n"
+    );
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
 
     fs::write(&runfile, format!("{hf_config}\n{mp2_config}")).unwrap();

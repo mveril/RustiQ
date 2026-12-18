@@ -122,7 +122,7 @@ def test_direct_hf_matches_pyscf(
     version = compare_pyscf.run_command(
         [*prefix, "--version", "--verbose"], env=rustiq_env
     )
-    if "experimental-integral" not in version:
+    if "integral" not in version:
         pytest.skip("direct HF is unavailable in this build")
 
     original = next(case for case in compare_pyscf.CASES if case.name == name)

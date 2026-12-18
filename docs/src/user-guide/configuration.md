@@ -54,13 +54,14 @@ limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
 `[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
-The standard CLI includes Direct HF. Rust embedding applications enable it
-with the core crate’s `experimental-integral` feature. When Direct HF is
-available, `"auto"` prefers stored AO ERIs and
-selects direct HF when the stored allocation exceeds the budget. Choose
-`"direct"` to avoid building an AO ERI tensor even when it would fit.
-MP2 follows the resolved HF strategy. With Direct HF it generates shell
-integrals on demand, while with Stored HF it reads the retained AO ERIs.
+The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
+The CLI always enables it, including with `--no-default-features`. The core
+crate has no default features. When Direct HF is available, `"auto"`
+prefers stored AO ERIs and selects Direct HF when the stored backend's
+memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose `"direct"` to avoid building an AO ERI tensor
+even when it would fit. MP2 follows the resolved HF strategy. With Direct HF
+it generates shell integrals on demand, while with Stored HF it reads the
+retained AO ERIs.
 
 Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms
@@ -68,25 +69,61 @@ at the same cutoff. The cutoff bounds omitted individual integrals up to
 numerical precision. Errors in the Fock matrix and energy also depend on
 the density and on accumulation. Direct HF uses no density-dependent screen.
 
+For the [stored ERI experiment](https://github.com/mveril/RustiQ/issues/286),
+a source build can enable the `experimental-stored-integral` Cargo feature.
+Fresh stored builds then use `integral` 0.4.3 for AO ERI generation and the
+existing stored contraction for HF and MP2. Standard builds use the native
+stored engine. Enabling `experimental-stored-integral` excludes that engine
+from compilation. The core crate can enable `direct-scf` and
+`experimental-stored-integral` independently. Both use a shared basis adapter
+for angular-momentum and primitive-screening checks. The experiment budgets
+for engine workspace in addition to the packed payload.
+
+The upstream packed builder groups AO pairs by shell pair. RustiQ normalizes
+the values and permutes both pair axes in place into canonical AO order.
+The experiment applies Schwarz screening after quartet evaluation using
+individual normalized AO-pair bounds with an allowance for upstream primitive
+filtering. The experimental payload carries
+AO ERI computation version `2147483649` (`integral` 0.4.3, RustiQ stored
+adapter v1). It can be inspected in portable archives and is excluded from
+automatic ERI reuse. Experimental stored builds bypass the disposable ERI
+cache. To rerun an experimental stored calculation, use its original input
+and basis data. Portable AO snapshots do not retain the shell contractions
+required to rebuild experimental stored ERIs.
+
+From the repository root on Linux, run
+`bash tools/benchmarks/compare_stored_eri.sh /tmp/rustiq-stored-comparison`
+with GNU `time`, Python 3 and cc-pVDZ installed. The script runs issue #302 with native
+stored, experimental stored and Direct HF using the same release profile,
+geometry, 8 GiB integral budget and thread count. Each run generates its own
+integrals and writes
+stage timings, peak resident memory and full-precision energies.
+
+
 The direct memory check uses an estimate for the plan, SCF matrices, and
 worker scratch, and reduces the number of workers to fit that estimate.
 It does not enforce a process memory limit.
 
-`[integrals].memory_limit` sets a budget for the dense AO ERI payload. It accepts
-`"auto"` (the default) or a byte size such as `"2 GiB"`. Automatic selection
-uses half the available memory, considering container limits when available,
-and falls back to 512 MiB when memory cannot be discovered. The check applies
-before computing or loading AO ERIs, including cache and compatible bundle
-reuse. Supplied ERIs are already allocated by their owner and are excluded.
-Rust API callers restoring a portable calculation can replace its saved policy
-with `PreparedCalculation::with_eri_memory_limit` without changing scientific
-compatibility.
+`[integrals].memory_limit` accepts `"auto"` (the default) or a byte size
+such as `"2 GiB"`. The automatic budget uses half the available memory,
+considers container limits when available, and falls back to 512 MiB when
+memory cannot be discovered. The same resolved budget applies to backend
+selection and construction.
 
-This budget covers the ERI values, not total process memory: pair expansions,
-matrices, other calculation data and allocation overhead are additional. RustiQ
-checks addressable size and reserves the ERI buffer fallibly, but operating
-system overcommit and unrelated allocations can still cause process failure.
-Screening currently reduces computation, not the size of the dense buffer.
+For fresh native stored builds, the budget covers the packed AO ERI payload.
+Experimental stored builds also budget for estimated engine workspace and
+reduce the worker count to fit. A workspace rejection reports the payload size
+and the combined estimate for the payload and one worker. Explicit
+`"stored"` reports a memory error when admission fails. Cache and compatible
+bundle loads check only the payload, and supplied ERIs are already allocated
+by their owner. Rust API callers restoring a portable calculation can replace
+its saved policy with `PreparedCalculation::with_eri_memory_limit` without
+changing scientific compatibility.
+
+RustiQ checks addressable size and reserves the ERI buffer fallibly. The
+budget covers the specified allocations and estimates. Other calculation data,
+allocation overhead, and operating system overcommit can still cause process
+failure. Screening reduces computation while keeping the packed buffer size.
 For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
 Clones share their ERI storage; use `try_make_mut` to obtain an exclusively
 mutable view or `try_set` to update one integral with an explicit budget.

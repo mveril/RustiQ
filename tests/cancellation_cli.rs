@@ -159,7 +159,7 @@ fn interrupted_batch(json: bool) {
     std::fs::write(
         &input,
         r#"[
-        { basis.name = "sto-3g", molecule.geometry = "first.xyz" },
+        { basis.name = "sto-3g", molecule.geometry = "first.xyz", integrals.strategy = "direct" },
         { basis.name = "sto-3g", molecule.geometry = "second.xyz" },
         { basis.name = "sto-3g", molecule.geometry = "must-not-be-read.xyz" },
     ]"#,

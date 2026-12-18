@@ -6,8 +6,8 @@ pub(crate) mod core;
 mod damping;
 pub(crate) mod density_guess;
 pub(crate) mod diis;
-#[cfg(feature = "experimental-integral")]
-pub(crate) mod direct;
+#[cfg(feature = "direct-scf")]
+mod direct;
 pub(crate) mod fock;
 pub(crate) mod integrals;
 pub(crate) mod numerical_error;
