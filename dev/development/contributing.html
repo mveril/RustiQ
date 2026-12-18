@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-849dc1d8.js";
+            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -838,6 +838,15 @@ triangular pairs of pairs p≥q, with pair index i(i+1)/2+j. No full four-index
 tensor is allocated. The scientific report above includes an independent AO
 integral section and full precision JSON diagnostics. Harness failures are
 reported as failures, not omitted.</p>
+<p>The default CLI test suite checks native stored ERI archive reuse and split
+post-SCF runs. The all-features build selects the experimental stored ERI
+backend. Its CLI tests check that incompatible AO ERIs are recomputed and
+skip cases that require native stored ERI reuse.</p>
+<p>The same reference suite also builds the native and <code>experimental-stored-integral</code>
+configurations separately and compares every compact AO ERI for those cases at
+an absolute tolerance of <code>1e-10</code> Hartree. Run only this comparison with
+<code>uv run --locked pytest tools/reference/test_eri_backends.py</code>. Both builds also
+check the checked-in PySCF arrays.</p>
 <p>Three forms of evidence remain distinct: independent integral comparisons
 check agreement with libcint; internal eightfold compact reconstruction checks
 validate storage symmetry; end-to-end HF/MP2 comparisons validate selected
