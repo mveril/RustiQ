@@ -12,6 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Real spherical Gaussian functions through angular momentum 10. Cartesian
   Gaussian shells remain supported through angular momentum 15.
 
+- Accept integer percentages of available memory for HF integral and MP2
+  workspace budgets in TOML, Nickel, and the Rust API.
+
+### Changed
+
+- Rust API: `rustiq_core::config::MemoryLimit::resolve()` now returns a
+  `Result`; handle discovery errors when resolving a percentage. Exhaustive
+  matches on `rustiq_input::MemoryLimit` must handle `Percentage`.
+- Portable bundles still use container V1. Requests using a non-default
+  integral strategy, an explicit AO ERI budget, or a percentage MP2 budget
+  use request V2 and need a V2-capable reader. Existing V1 requests remain
+  readable.
+
 ## [0.1.0-beta.2] - 2026-12-01
 
 ### Added

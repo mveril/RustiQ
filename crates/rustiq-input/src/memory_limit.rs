@@ -85,6 +85,7 @@ impl FromStr for MemoryLimit {
         if text.contains('%') {
             return text
                 .strip_suffix('%')
+                .map(str::trim_end)
                 .filter(|percent| percent.bytes().all(|byte| byte.is_ascii_digit()))
                 .and_then(|percent| percent.parse::<u8>().ok())
                 .and_then(MemoryPercentage::new)

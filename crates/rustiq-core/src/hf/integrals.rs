@@ -142,7 +142,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
         IntegralBuilder::new(&molecule, &basis, None, Some(&cache))
-            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .electron_repulsion(bytesize::ByteSize::gib(1))
             .unwrap();
         let limit = bytesize::ByteSize::b(1);
         for cache in [None, Some(&cache)] {
@@ -168,15 +168,15 @@ mod tests {
         let cache = EriCache::new(temporary.path());
 
         let uncached = IntegralBuilder::new(&molecule, &basis, threshold, None)
-            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .electron_repulsion(bytesize::ByteSize::gib(1))
             .unwrap()
             .0;
         let cached = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
-            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .electron_repulsion(bytesize::ByteSize::gib(1))
             .unwrap()
             .0;
         let reused = IntegralBuilder::new(&molecule, &basis, threshold, Some(&cache))
-            .electron_repulsion(crate::resources::automatic_memory_limit())
+            .electron_repulsion(bytesize::ByteSize::gib(1))
             .unwrap()
             .0;
 

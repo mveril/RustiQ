@@ -106,8 +106,9 @@ It does not enforce a process memory limit.
 
 Both `[integrals].memory_limit` and `[method.mp2].memory_limit` accept `"auto"`
 (the default), byte sizes such as `"2 GiB"`, and integer percentages from
-`"1%"` through `"100%"` in TOML and Nickel. RustiQ evaluates each percentage
-once when planning the relevant stage. It applies the percentage to the
+`"1%"` through `"100%"` in TOML and Nickel. Whitespace before the percent sign
+is accepted, for example `"75 %"`, and canonical output writes `"75%"`.
+RustiQ evaluates each percentage once when planning the relevant stage. It applies the percentage to the
 currently available memory, capped by detected cgroup availability, and rounds
 down to whole bytes. With 20 GiB available, `"75%"` gives that stage a
 15 GiB budget.

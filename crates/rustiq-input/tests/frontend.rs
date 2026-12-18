@@ -656,9 +656,30 @@ fn percentage_memory_limits_round_trip_through_both_frontends() {
 }
 
 #[test]
+fn both_frontends_accept_whitespace_in_memory_percentages() {
+    for space in [" ", "\u{00a0}", "\u{202f}"] {
+        let spelling = format!("75{space}%");
+        let toml = format!(
+            "[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '{spelling}'\n[method.mp2]\nmemory_limit = '{spelling}'\n"
+        );
+        let nickel = format!(
+            r#"{{ basis.name = "sto-3g", integrals.memory_limit = "{spelling}", method.mp2.memory_limit = "{spelling}" }}"#
+        );
+        let input = parse_toml("input.toml", &toml).unwrap();
+        assert_eq!(parse_nickel("input.ncl", &nickel).unwrap(), input);
+        let canonical = input.to_toml_with_defaults(Defaults::Include).unwrap();
+        assert_eq!(canonical.matches(r#""75%""#).count(), 2);
+
+        let post_scf = format!("[method.mp2]\nmemory_limit = '{spelling}'");
+        let (methods, _) = rustiq_input::parse_post_scf_toml("post-scf.toml", &post_scf).unwrap();
+        assert_eq!(methods.mp2().unwrap().memory_limit.to_string(), "75%");
+    }
+}
+
+#[test]
 fn both_frontends_reject_invalid_memory_percentages() {
     for invalid in [
-        "0%", "101%", "-1%", "1.5%", "foo%", "12%%", "+25%", "25% MiB",
+        "0%", "101%", "-1%", "1.5%", "foo%", "12%%", "+25%", "25% MiB", "7 5 %",
     ] {
         assert!(
             invalid.parse::<rustiq_input::MemoryLimit>().is_err(),
