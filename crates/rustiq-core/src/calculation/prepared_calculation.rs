@@ -465,6 +465,71 @@ mod percentage_budget_tests {
         test_utils::{load_minimal_basis_file, load_sample_geometry_in_bohr},
     };
 
+    #[cfg(feature = "experimental-stored-integral")]
+    #[test]
+    fn percentage_budget_admits_direct_but_not_stored_workspace() {
+        let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = load_minimal_basis_file();
+        let percentage = MemoryLimit::Percentage(MemoryPercentage::new(50).unwrap());
+        let prepare = |strategy: IntegralStrategy| {
+            CalculationBuilder::new(&geometry, &basis)
+                .with_integrals(IntegralConfig {
+                    strategy: strategy.into(),
+                    memory_limit: percentage.into(),
+                    ..IntegralConfig::default()
+                })
+                .prepare()
+                .unwrap()
+        };
+        let stored = prepare(IntegralStrategy::Stored);
+        let payload = CompactEri::checked_storage_len(stored.basis.nbasis()).unwrap() as u64
+            * std::mem::size_of::<f64>() as u64;
+        let Err(EriError::StoredBackendMemoryBudgetExceeded { required, .. }) =
+            crate::eri::StoredEriPlan::admit(&stored.basis, payload)
+        else {
+            panic!("the packed payload alone must not admit experimental Stored");
+        };
+        // One byte short of Stored's minimum, but enough for Direct's workspace.
+        let budget = u64::try_from(required).unwrap() - 1;
+        assert!(budget >= payload);
+        let auto = prepare(IntegralStrategy::Auto);
+        let available = budget.checked_mul(2).unwrap();
+        let (stored_result, auto_result) = TEST_AVAILABLE_MEMORY.with(|memory| {
+            let previous = memory.replace(TestMemory::Available(available));
+            let results = (stored.run_hf(), auto.run_hf());
+            memory.set(previous);
+            results
+        });
+
+        let assert_workspace_error = |result: Result<HfOutcome, CalculationExecutionError>| {
+            let Err(error) = result else {
+                panic!("Stored must reject a budget below its workspace requirement");
+            };
+            assert!(matches!(
+                error.cause(),
+                CalculationError::HfSetup {
+                    error: HfSetupError::ElectronRepulsion(
+                        EriError::StoredBackendMemoryBudgetExceeded {
+                            required: actual_required,
+                            payload: actual_payload,
+                            limit,
+                        },
+                    ),
+                    ..
+                } if *actual_required == required && *actual_payload == payload && *limit == budget
+            ));
+        };
+        assert_workspace_error(stored_result);
+
+        #[cfg(feature = "direct-scf")]
+        {
+            let hf = auto_result.unwrap().into_converged().unwrap();
+            assert!(hf.ao_eri().is_none());
+        }
+        #[cfg(not(feature = "direct-scf"))]
+        assert_workspace_error(auto_result);
+    }
+
     #[test]
     fn percentage_budgets_are_used_by_hf_and_mp2() {
         let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
