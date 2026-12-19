@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "../searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -340,7 +340,9 @@ automatically. Select it explicitly when comparing calculations.</p>
 blocks. RustiQ processes these blocks to avoid storing the full transformed
 four-index tensor at once. <code>memory_limit</code> configures the estimated additional
 workspace used for these transformations. <code>"auto"</code> selects a budget based on
-available memory; explicit byte sizes such as <code>"500 MB"</code> can also be set.</p>
+available memory. You can also use a byte size such as <code>"500 MB"</code> or a whole
+percentage such as <code>"75%"</code>. The <a href="configuration.html">memory policy</a> is resolved
+when MP2 begins, using the memory available at that point.</p>
 <p>This workspace budget is <strong>not a limit on total process memory</strong>. It excludes
 already resident HF data and atomic-orbital integrals, allocator overhead, and
 other numerical-library scratch space. If one required block cannot fit within

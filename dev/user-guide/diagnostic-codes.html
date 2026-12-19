@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "../searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -191,6 +191,11 @@ calculation input. If the message says the file was not found, check the file
 name and the directory you ran the command from. For
 <code>rustiq::basis::missing_offline</code>, follow the
 <a href="basis-sets.html">steps for making the basis available locally</a>.</p>
+<p>A diagnostic saying RustiQ could not determine available memory for a
+percentage budget means the affected stage could not plan its workspace.
+Set that stage’s <code>memory_limit</code> to a fixed size such as <code>"512 MiB"</code>, or use
+<code>"auto"</code> to allow the automatic fallback. See the
+<a href="configuration.html">memory policy</a> for what each stage’s budget covers.</p>
 <h2 id="check-the-exit-code"><a class="header" href="#check-the-exit-code">Check the exit code</a></h2>
 <p>The exit code is a number your shell receives when RustiQ finishes. It tells
 you how the command ended. The <code>rustiq::…</code> code identifies an individual

@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "../searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -258,8 +258,11 @@ It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
 configuration produces TOML diagnostics. Use the named parsers to select
 a format, provide an import origin, or obtain TOML source locations. If
 both syntaxes accept the text, TOML takes precedence.
-<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes and <code>auto</code> setting as runfiles. <code>MemoryLimit</code> implements <code>Display</code>
-with an exact byte size and can be constructed from a checked <code>ByteSize</code>.</p>
+<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes, whole percentages,
+and <code>auto</code> setting as runfiles. <code>Display</code> writes the canonical policy, such as
+<code>512 MiB</code>, <code>75%</code>, or <code>auto</code>. The core’s <code>MemoryLimit::resolve</code> returns the byte
+budget as a <code>Result</code>. An explicit percentage can return a
+<code>MemoryDiscoveryError</code> when available memory is unknown.</p>
 <p>A <code>Input&lt;Validated&gt;</code> supports iteration by value and shared reference.
 Call <code>into_editable()</code> to obtain a <code>Input&lt;Editable&gt;</code> supporting mutable
 iteration, editing and reordering while keeping the batch length fixed. Use

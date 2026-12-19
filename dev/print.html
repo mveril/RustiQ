@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -1669,24 +1669,35 @@ stage timings, peak resident memory and full-precision energies.</p>
 <p>The direct memory check uses an estimate for the plan, SCF matrices, and
 worker scratch, and reduces the number of workers to fit that estimate.
 It does not enforce a process memory limit.</p>
-<p><code>[integrals].memory_limit</code> accepts <code>"auto"</code> (the default) or a byte size
-such as <code>"2 GiB"</code>. The automatic budget uses half the available memory,
-considers container limits when available, and falls back to 512 MiB when
-memory cannot be discovered. The same resolved budget applies to backend
-selection and construction.</p>
-<p>For fresh native stored builds, the budget covers the packed AO ERI payload.
-Experimental stored builds also budget for estimated engine workspace and
-reduce the worker count to fit. A workspace rejection reports the payload size
-and the combined estimate for the payload and one worker. Explicit
-<code>"stored"</code> reports a memory error when admission fails. Cache and compatible
-bundle loads check only the payload, and supplied ERIs are already allocated
-by their owner. Rust API callers restoring a portable calculation can replace
-its saved policy with <code>PreparedCalculation::with_eri_memory_limit</code> without
-changing scientific compatibility.</p>
-<p>RustiQ checks addressable size and reserves the ERI buffer fallibly. The
-budget covers the specified allocations and estimates. Other calculation data,
-allocation overhead, and operating system overcommit can still cause process
-failure. Screening reduces computation while keeping the packed buffer size.
+<p>Both <code>[integrals].memory_limit</code> and <code>[method.mp2].memory_limit</code> accept <code>"auto"</code>
+(the default), byte sizes such as <code>"2 GiB"</code>, and integer percentages from
+<code>"1%"</code> through <code>"100%"</code> in TOML and Nickel. Whitespace before the percent sign
+is accepted, for example <code>"75 %"</code>, and canonical output writes <code>"75%"</code>.
+RustiQ evaluates each percentage once when planning the relevant stage. It applies the percentage to the
+currently available memory, capped by detected cgroup availability, and rounds
+down to whole bytes. With 20 GiB available, <code>"75%"</code> gives that stage a
+15 GiB budget.</p>
+<p><code>"auto"</code> uses half the available memory, with a 512 MiB fallback when discovery
+fails. If RustiQ cannot discover available memory for an explicit percentage,
+the affected stage reports an error. Use a fixed byte size or <code>"auto"</code> on
+systems where memory discovery is unavailable.</p>
+<p>The integrals budget applies to the dense AO ERI payload before computing or
+loading it, including cache and compatible bundle reuse. With Direct HF it
+applies to the workspace estimate described above. Supplied ERIs are already
+allocated by their owner and are excluded from the payload check. Rust callers
+can use <code>MemoryLimit::Percentage</code> with <code>MemoryPercentage::new</code>, or override a
+saved integrals policy with <code>PreparedCalculation::with_eri_memory_limit</code>.</p>
+<p>For fresh experimental stored builds, the budget also covers estimated engine
+workspace and reduces the worker count to fit. A workspace rejection reports
+the payload and the combined estimate for the payload and one worker. Explicit
+<code>"stored"</code> reports a memory error when admission fails. Other calculation data
+and allocation overhead are additional to these estimates. RustiQ
+checks addressable size and reserves the ERI buffer fallibly, but operating
+system overcommit and unrelated allocations can still cause process failure.
+The AO ERI and MP2 budgets apply at their respective stages and need not be
+additive. RustiQ allocates buffers as needed, and <code>"100%"</code> can leave too little
+headroom for other allocations.
+Screening currently reduces computation, not the size of the dense buffer.
 For Rust API users, <code>CompactEri::try_zeroed</code> provides budgeted construction.
 Clones share their ERI storage; use <code>try_make_mut</code> to obtain an exclusively
 mutable view or <code>try_set</code> to update one integral with an explicit budget.
@@ -2085,7 +2096,9 @@ automatically. Select it explicitly when comparing calculations.</p>
 blocks. RustiQ processes these blocks to avoid storing the full transformed
 four-index tensor at once. <code>memory_limit</code> configures the estimated additional
 workspace used for these transformations. <code>"auto"</code> selects a budget based on
-available memory; explicit byte sizes such as <code>"500 MB"</code> can also be set.</p>
+available memory. You can also use a byte size such as <code>"500 MB"</code> or a whole
+percentage such as <code>"75%"</code>. The <a href="#toml-calculation-configuration">memory policy</a> is resolved
+when MP2 begins, using the memory available at that point.</p>
 <p>This workspace budget is <strong>not a limit on total process memory</strong>. It excludes
 already resident HF data and atomic-orbital integrals, allocator overhead, and
 other numerical-library scratch space. If one required block cannot fit within
@@ -2291,6 +2304,11 @@ calculation input. If the message says the file was not found, check the file
 name and the directory you ran the command from. For
 <code>rustiq::basis::missing_offline</code>, follow the
 <a href="#gaussian-basis-sets">steps for making the basis available locally</a>.</p>
+<p>A diagnostic saying RustiQ could not determine available memory for a
+percentage budget means the affected stage could not plan its workspace.
+Set that stage’s <code>memory_limit</code> to a fixed size such as <code>"512 MiB"</code>, or use
+<code>"auto"</code> to allow the automatic fallback. See the
+<a href="#toml-calculation-configuration">memory policy</a> for what each stage’s budget covers.</p>
 <h2 id="check-the-exit-code"><a class="header" href="#check-the-exit-code">Check the exit code</a></h2>
 <p>The exit code is a number your shell receives when RustiQ finishes. It tells
 you how the command ended. The <code>rustiq::…</code> code identifies an individual
@@ -4049,7 +4067,8 @@ include RHF/UHF MP2, frozen orbitals, and different workspace budgets.</p>
 On Linux, the process’s cgroup free-memory limit caps the host value when
 available. If memory information is unavailable, the fallback is 512 MiB.
 Explicit sizes such as <code>"500 MB"</code> (decimal units) and <code>"1.5 GiB"</code> (binary units)
-are accepted. The budget covers additional matrix payloads for the blocked
+are accepted. An explicit integer percentage such as <code>"75%"</code> uses the same
+availability measurement and requires successful discovery. The budget covers additional matrix payloads for the blocked
 transformation from atomic to molecular orbitals, including panels and
 coefficient copies. The transformation stages the left virtual coefficient
 transpose once per spin sector and borrows contiguous right occupied and virtual
@@ -4162,8 +4181,11 @@ It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
 configuration produces TOML diagnostics. Use the named parsers to select
 a format, provide an import origin, or obtain TOML source locations. If
 both syntaxes accept the text, TOML takes precedence.
-<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes and <code>auto</code> setting as runfiles. <code>MemoryLimit</code> implements <code>Display</code>
-with an exact byte size and can be constructed from a checked <code>ByteSize</code>.</p>
+<code>str::parse::&lt;MemoryLimit&gt;()</code> accepts the same byte sizes, whole percentages,
+and <code>auto</code> setting as runfiles. <code>Display</code> writes the canonical policy, such as
+<code>512 MiB</code>, <code>75%</code>, or <code>auto</code>. The core’s <code>MemoryLimit::resolve</code> returns the byte
+budget as a <code>Result</code>. An explicit percentage can return a
+<code>MemoryDiscoveryError</code> when available memory is unknown.</p>
 <p>A <code>Input&lt;Validated&gt;</code> supports iteration by value and shared reference.
 Call <code>into_editable()</code> to obtain a <code>Input&lt;Editable&gt;</code> supporting mutable
 iteration, editing and reordering while keeping the batch length fixed. Use

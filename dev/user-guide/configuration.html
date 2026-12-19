@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "../searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -286,24 +286,35 @@ stage timings, peak resident memory and full-precision energies.</p>
 <p>The direct memory check uses an estimate for the plan, SCF matrices, and
 worker scratch, and reduces the number of workers to fit that estimate.
 It does not enforce a process memory limit.</p>
-<p><code>[integrals].memory_limit</code> accepts <code>"auto"</code> (the default) or a byte size
-such as <code>"2 GiB"</code>. The automatic budget uses half the available memory,
-considers container limits when available, and falls back to 512 MiB when
-memory cannot be discovered. The same resolved budget applies to backend
-selection and construction.</p>
-<p>For fresh native stored builds, the budget covers the packed AO ERI payload.
-Experimental stored builds also budget for estimated engine workspace and
-reduce the worker count to fit. A workspace rejection reports the payload size
-and the combined estimate for the payload and one worker. Explicit
-<code>"stored"</code> reports a memory error when admission fails. Cache and compatible
-bundle loads check only the payload, and supplied ERIs are already allocated
-by their owner. Rust API callers restoring a portable calculation can replace
-its saved policy with <code>PreparedCalculation::with_eri_memory_limit</code> without
-changing scientific compatibility.</p>
-<p>RustiQ checks addressable size and reserves the ERI buffer fallibly. The
-budget covers the specified allocations and estimates. Other calculation data,
-allocation overhead, and operating system overcommit can still cause process
-failure. Screening reduces computation while keeping the packed buffer size.
+<p>Both <code>[integrals].memory_limit</code> and <code>[method.mp2].memory_limit</code> accept <code>"auto"</code>
+(the default), byte sizes such as <code>"2 GiB"</code>, and integer percentages from
+<code>"1%"</code> through <code>"100%"</code> in TOML and Nickel. Whitespace before the percent sign
+is accepted, for example <code>"75 %"</code>, and canonical output writes <code>"75%"</code>.
+RustiQ evaluates each percentage once when planning the relevant stage. It applies the percentage to the
+currently available memory, capped by detected cgroup availability, and rounds
+down to whole bytes. With 20 GiB available, <code>"75%"</code> gives that stage a
+15 GiB budget.</p>
+<p><code>"auto"</code> uses half the available memory, with a 512 MiB fallback when discovery
+fails. If RustiQ cannot discover available memory for an explicit percentage,
+the affected stage reports an error. Use a fixed byte size or <code>"auto"</code> on
+systems where memory discovery is unavailable.</p>
+<p>The integrals budget applies to the dense AO ERI payload before computing or
+loading it, including cache and compatible bundle reuse. With Direct HF it
+applies to the workspace estimate described above. Supplied ERIs are already
+allocated by their owner and are excluded from the payload check. Rust callers
+can use <code>MemoryLimit::Percentage</code> with <code>MemoryPercentage::new</code>, or override a
+saved integrals policy with <code>PreparedCalculation::with_eri_memory_limit</code>.</p>
+<p>For fresh experimental stored builds, the budget also covers estimated engine
+workspace and reduces the worker count to fit. A workspace rejection reports
+the payload and the combined estimate for the payload and one worker. Explicit
+<code>"stored"</code> reports a memory error when admission fails. Other calculation data
+and allocation overhead are additional to these estimates. RustiQ
+checks addressable size and reserves the ERI buffer fallibly, but operating
+system overcommit and unrelated allocations can still cause process failure.
+The AO ERI and MP2 budgets apply at their respective stages and need not be
+additive. RustiQ allocates buffers as needed, and <code>"100%"</code> can leave too little
+headroom for other allocations.
+Screening currently reduces computation, not the size of the dense buffer.
 For Rust API users, <code>CompactEri::try_zeroed</code> provides budgeted construction.
 Clones share their ERI storage; use <code>try_make_mut</code> to obtain an exclusively
 mutable view or <code>try_set</code> to update one integral with an explicit budget.

@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8bef0740.js";
+            window.path_to_searchindex_js = "../searchindex-1703215b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -347,7 +347,8 @@ include RHF/UHF MP2, frozen orbitals, and different workspace budgets.</p>
 On Linux, the process’s cgroup free-memory limit caps the host value when
 available. If memory information is unavailable, the fallback is 512 MiB.
 Explicit sizes such as <code>"500 MB"</code> (decimal units) and <code>"1.5 GiB"</code> (binary units)
-are accepted. The budget covers additional matrix payloads for the blocked
+are accepted. An explicit integer percentage such as <code>"75%"</code> uses the same
+availability measurement and requires successful discovery. The budget covers additional matrix payloads for the blocked
 transformation from atomic to molecular orbitals, including panels and
 coefficient copies. The transformation stages the left virtual coefficient
 transpose once per spin sector and borrows contiguous right occupied and virtual
