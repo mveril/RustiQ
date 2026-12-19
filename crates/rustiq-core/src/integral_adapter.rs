@@ -39,6 +39,8 @@ pub(crate) enum DirectSetupError {
         "integral cannot bound the error from integral's fixed primitive-pair cutoff within tolerance for shell pair ({first}, {second})"
     )]
     UnsupportedPrimitiveScreening { first: usize, second: usize },
+    #[error("integral would screen a nonzero auxiliary primitive paired with the unit function in shell {shell}")]
+    UnsupportedAuxiliaryPrimitiveScreening { shell: usize },
 }
 
 /// The upstream AO corresponding to a RustiQ AO and its multiplicative scale.
@@ -122,6 +124,23 @@ pub(crate) fn adapt_basis(
     shell_cutoff: Option<PositiveFiniteF64>,
     token: CancellationToken<'_>,
 ) -> Result<AdaptedBasis, DirectSetupError> {
+    adapt_basis_impl(basis, shell_cutoff, false, token)
+}
+
+/// Auxiliary shells occur only paired with the unit shell in DF integrals.
+pub(crate) fn adapt_auxiliary_basis(
+    basis: &Basis,
+    token: CancellationToken<'_>,
+) -> Result<AdaptedBasis, DirectSetupError> {
+    adapt_basis_impl(basis, None, true, token)
+}
+
+fn adapt_basis_impl(
+    basis: &Basis,
+    shell_cutoff: Option<PositiveFiniteF64>,
+    auxiliary: bool,
+    token: CancellationToken<'_>,
+) -> Result<AdaptedBasis, DirectSetupError> {
     let mut shells = Vec::with_capacity(basis.shells.len());
     let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
     let mut aos = Vec::with_capacity(basis.nbasis());
@@ -165,6 +184,13 @@ pub(crate) fn adapt_basis(
             if !effective.is_finite() || (effective == 0.0 && converted.coefficients()[p] != 0.0) {
                 return Err(DirectSetupError::InvalidPrimitives { shell });
             }
+            // DF pairs each auxiliary primitive with an unnormalized unit
+            // primitive at the same center, so its pair prefactor is |c|.
+            // Reject any omission rather than applying a four-center bound
+            // for auxiliary-auxiliary products that DF never evaluates.
+            if auxiliary && effective != 0.0 && effective.abs() < ENGINE_PRIMITIVE_CUTOFF {
+                return Err(DirectSetupError::UnsupportedAuxiliaryPrimitiveScreening { shell });
+            }
             effective_coeffs.push(effective);
         }
         let start = aos.len();
@@ -189,8 +215,11 @@ pub(crate) fn adapt_basis(
         effective_coefficients.push(effective_coeffs);
     }
 
-    let primitive_error =
-        primitive_screening_error(&shells, &effective_coefficients, &aos, shell_cutoff, token)?;
+    let primitive_error = if auxiliary {
+        0.0
+    } else {
+        primitive_screening_error(&shells, &effective_coefficients, &aos, shell_cutoff, token)?
+    };
     Ok(AdaptedBasis {
         basis: integral::Basis::new(shells),
         aos,

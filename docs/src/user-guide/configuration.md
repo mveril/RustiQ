@@ -83,6 +83,12 @@ the `schwarz_threshold` setting, which density fitting does not use. SCF
 convergence measures convergence of the fitted calculation. The auxiliary basis also affects the difference
 from the corresponding four-center HF energy.
 
+For integral-engine primitive screening, each auxiliary function is paired
+with a constant unit function in the two- and three-center integrals. RustiQ
+checks these actual pairs and rejects a basis if the engine would discard a
+nonzero auxiliary primitive. The separate orbital-pair screening check still
+applies to the orbital basis.
+
 The integral memory limit admits the fitted factors and estimated
 construction workspace. Each SCF iteration contracts the factors
 without building the four-center AO ERI tensor. Density fitting does

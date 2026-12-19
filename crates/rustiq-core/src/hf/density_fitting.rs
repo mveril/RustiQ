@@ -7,7 +7,7 @@ use super::{numerical_error::NumericalError, spin::SpinMatrices};
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::{CancellationToken, Cancelled},
-    integral_adapter::{adapt_basis, AdaptedBasis, Ao, DirectSetupError},
+    integral_adapter::{adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, DirectSetupError},
 };
 
 pub(crate) const METRIC_RELATIVE_CUTOFF: f64 = 1e-10;
@@ -57,14 +57,12 @@ impl DensityFittedFockBuilder {
         if required > u128::from(budget).min(isize::MAX as u128) {
             return Err(DensityFittingError::MemoryBudget { required, budget });
         }
-        let adapt = |basis| {
-            adapt_basis(basis, None, token).map_err(|error| match error {
-                DirectSetupError::Cancelled(cancelled) => DensityFittingError::Cancelled(cancelled),
-                other => DensityFittingError::Basis(Box::new(other)),
-            })
+        let adapt_error = |error| match error {
+            DirectSetupError::Cancelled(cancelled) => DensityFittingError::Cancelled(cancelled),
+            other => DensityFittingError::Basis(Box::new(other)),
         };
-        let main = adapt(basis)?;
-        let aux = adapt(auxiliary)?;
+        let main = adapt_basis(basis, None, token).map_err(adapt_error)?;
+        let aux = adapt_auxiliary_basis(auxiliary, token).map_err(adapt_error)?;
         let whitening = metric_whitening(&aux, token)?;
         let factors = build_factors(&main, &aux, &whitening, token)?;
         Ok(Self { factors })
@@ -258,6 +256,75 @@ mod tests {
         eri::{index::PairIndex, CompactEri},
         test_utils,
     };
+
+    #[test]
+    fn auxiliary_screening_uses_unit_pairs_not_auxiliary_products() {
+        use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
+        use nalgebra::Point3;
+
+        let shell = |x| {
+            Shell::new(
+                vec![1.693_480_9],
+                vec![Contraction::new(4, true, vec![1.0])],
+                Point3::new(x, 0.0, 0.0),
+            )
+        };
+        // A tight primitive elsewhere increases the global four-center
+        // bound, as in the def2-universal-JKFIT oxygen basis.
+        let tight = Shell::new(
+            vec![1e5],
+            vec![Contraction::new(0, false, vec![1.0])],
+            Point3::origin(),
+        );
+        let auxiliary = Basis::new(vec![shell(0.0), shell(9.6), tight]);
+        let token = CancellationToken::never();
+        assert!(matches!(
+            adapt_basis(&auxiliary, None, token),
+            Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+        ));
+        let adapted = adapt_auxiliary_basis(&auxiliary, token).unwrap();
+        assert!(metric_whitening(&adapted, token).is_ok());
+    }
+
+    #[test]
+    fn auxiliary_screening_rejects_omitted_unit_pairs() {
+        use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
+        use nalgebra::Point3;
+
+        let shell = Shell::new(
+            vec![1.0, 0.5],
+            vec![Contraction::new(0, false, vec![1.0, 1e-40])],
+            Point3::origin(),
+        );
+        let auxiliary = Basis::new(vec![shell]);
+        assert!(matches!(
+            adapt_auxiliary_basis(&auxiliary, CancellationToken::never()),
+            Err(DirectSetupError::UnsupportedAuxiliaryPrimitiveScreening { .. })
+        ));
+    }
+
+    #[test]
+    fn david_303_def2_jkfit_auxiliary_basis_is_accepted() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let geometry = crate::molecules::Geometry::from_file(
+            std::fs::File::open(root.join("../../samples/david-303/molecule.xyz")).unwrap(),
+        )
+        .unwrap();
+        let mut molecule = crate::molecules::Molecule::new_unchecked(
+            geometry,
+            crate::molecules::Units::Angstrom,
+            0,
+            std::num::NonZeroU8::MIN,
+        );
+        molecule.convert_to(crate::molecules::Units::Bohr);
+        let file = crate::basis::BasisFile::from_reader(
+            std::fs::File::open(root.join("tests/data/def2-universal-jkfit-hco.json")).unwrap(),
+        )
+        .unwrap();
+        let auxiliary = Basis::try_load(&file, molecule.geometry()).unwrap();
+        assert_eq!(auxiliary.nbasis(), 1392);
+        assert!(adapt_auxiliary_basis(&auxiliary, CancellationToken::never()).is_ok());
+    }
 
     #[test]
     fn exact_product_is_recovered_with_redundant_auxiliary_functions() {
