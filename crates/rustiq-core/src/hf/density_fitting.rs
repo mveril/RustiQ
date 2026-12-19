@@ -1,13 +1,16 @@
 //! Coulomb metric density fitting for the Coulomb and exchange operators.
 
 use nalgebra::{linalg::SymmetricEigen, DMatrix};
+use rayon::prelude::*;
 use thiserror::Error;
 
 use super::{numerical_error::NumericalError, spin::SpinMatrices};
 use crate::{
     basis::gaussian::basis::Basis,
     cancellation::{CancellationToken, Cancelled},
-    integral_adapter::{adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, DirectSetupError},
+    integral_adapter::{
+        adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, DirectSetupError, MAX_WORKERS,
+    },
 };
 
 pub(crate) const METRIC_RELATIVE_CUTOFF: f64 = 1e-10;
@@ -33,6 +36,7 @@ pub enum DensityFittingError {
 /// Each column contains one symmetric AO matrix in RustiQ AO order.
 pub(crate) struct DensityFittedFockBuilder {
     factors: DMatrix<f64>,
+    parallel_worker_limit: usize,
 }
 
 impl DensityFittedFockBuilder {
@@ -65,7 +69,20 @@ impl DensityFittedFockBuilder {
         let aux = adapt_auxiliary_basis(auxiliary, token).map_err(adapt_error)?;
         let whitening = metric_whitening(&aux, token)?;
         let factors = build_factors(&main, &aux, &whitening, token)?;
-        Ok(Self { factors })
+        // Budget every parallel accumulator and intermediate separately.
+        // Two Fock matrices plus one intermediate cover both RHF and UHF.
+        // The original estimate already covers the sequential path.
+        let worker_bytes = n.saturating_pow(2).saturating_mul(24).max(1);
+        let parallel_worker_limit = usize::try_from(
+            ((u128::from(budget).min(isize::MAX as u128) - required) / worker_bytes)
+                .min(MAX_WORKERS as u128),
+        )
+        .unwrap_or(MAX_WORKERS)
+        .max(1);
+        Ok(Self {
+            factors,
+            parallel_worker_limit,
+        })
     }
 
     pub(crate) fn restricted(
@@ -95,25 +112,57 @@ impl DensityFittedFockBuilder {
         exchange_scale: f64,
         token: CancellationToken<'_>,
     ) -> Result<[DMatrix<f64>; N], NumericalError> {
+        // Small matrices do not justify Rayon scheduling or reduction.
+        let workers = if core.nrows() < 32 {
+            1
+        } else {
+            rayon::current_num_threads().min(self.parallel_worker_limit)
+        };
+        self.contract_with_workers(core, densities, exchange_scale, token, workers)
+    }
+
+    fn contract_with_workers<const N: usize>(
+        &self,
+        core: &DMatrix<f64>,
+        densities: [&DMatrix<f64>; N],
+        exchange_scale: f64,
+        token: CancellationToken<'_>,
+        workers: usize,
+    ) -> Result<[DMatrix<f64>; N], NumericalError> {
         token.check()?;
         let n = core.nrows();
+        let workers = workers.min(self.factors.ncols());
         let mut focks = std::array::from_fn(|_| core.clone());
-        let mut intermediate = DMatrix::zeros(n, n);
-        for column in self.factors.column_iter() {
-            token.check()?;
-            let factor = nalgebra::DMatrixView::from_slice(column.as_slice(), n, n);
-            let charge = densities
-                .iter()
-                .map(|density| factor.dot(*density))
-                .sum::<f64>();
-            for (fock, density) in focks.iter_mut().zip(densities) {
-                for (value, coefficient) in fock.iter_mut().zip(factor.iter()) {
-                    *value += charge * coefficient;
+        if workers <= 1 {
+            Self::accumulate(
+                self.factors.as_slice(),
+                &mut focks,
+                densities,
+                exchange_scale,
+                token,
+            )?;
+        } else {
+            let block_size = self.factors.ncols().div_ceil(workers) * self.factors.nrows();
+            let partials: Vec<_> = self
+                .factors
+                .as_slice()
+                .par_chunks(block_size)
+                .map(|block| {
+                    let mut partial = std::array::from_fn(|_| DMatrix::zeros(n, n));
+                    Self::accumulate(block, &mut partial, densities, exchange_scale, token)?;
+                    Ok::<_, NumericalError>(partial)
+                })
+                .collect();
+            // The indexed chunks are collected in factor order. Keep the
+            // reduction independent of which Rayon thread finished first.
+            for partial in partials {
+                token.check()?;
+                for (fock, contribution) in focks.iter_mut().zip(partial?) {
+                    *fock += contribution;
                 }
-                intermediate.gemm(1.0, &factor, density, 0.0);
-                fock.gemm(-exchange_scale, &intermediate, &factor, 1.0);
             }
         }
+        token.check()?;
         for fock in &mut focks {
             if !fock.iter().all(|value| value.is_finite()) {
                 return Err(NumericalError::NonFiniteValues {
@@ -130,6 +179,34 @@ impl DensityFittedFockBuilder {
             }
         }
         Ok(focks)
+    }
+
+    fn accumulate<const N: usize>(
+        factors: &[f64],
+        focks: &mut [DMatrix<f64>; N],
+        densities: [&DMatrix<f64>; N],
+        exchange_scale: f64,
+        token: CancellationToken<'_>,
+    ) -> Result<(), NumericalError> {
+        token.check()?;
+        let n = focks[0].nrows();
+        let mut intermediate = DMatrix::zeros(n, n);
+        for values in factors.chunks_exact(n * n) {
+            token.check()?;
+            let factor = nalgebra::DMatrixView::from_slice(values, n, n);
+            let charge = densities
+                .iter()
+                .map(|density| factor.dot(*density))
+                .sum::<f64>();
+            for (fock, density) in focks.iter_mut().zip(densities) {
+                for (value, coefficient) in fock.iter_mut().zip(factor.iter()) {
+                    *value += charge * coefficient;
+                }
+                intermediate.gemm(1.0, &factor, density, 0.0);
+                fock.gemm(-exchange_scale, &intermediate, &factor, 1.0);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -368,6 +445,57 @@ mod tests {
             DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, source.token()),
             Err(DensityFittingError::Cancelled(_))
         ));
+    }
+
+    #[test]
+    fn parallel_fock_matches_sequential_rhf_and_uhf() {
+        let n = 32;
+        let builder = DensityFittedFockBuilder {
+            factors: DMatrix::from_fn(n * n, 13, |row, col| {
+                let (i, j) = (row / n, row % n);
+                let label = u32::try_from(i.max(j) * n + i.min(j) + 3 * col).unwrap();
+                (f64::from(label) * 0.7).sin() * 0.3
+            }),
+            parallel_worker_limit: 12,
+        };
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let core = DMatrix::from_diagonal_element(n, n, -0.5);
+        let alpha = DMatrix::from_fn(n, n, |i, j| if i == j { 0.4 } else { -0.07 });
+        let beta = DMatrix::from_fn(n, n, |i, j| if i == j { 0.2 } else { 0.03 });
+        let total = &alpha + &beta;
+        let token = CancellationToken::never();
+        pool.install(|| {
+            let [automatic] = builder.contract(&core, [&total], 0.5, token).unwrap();
+            let [four_blocks] = builder
+                .contract_with_workers(&core, [&total], 0.5, token, 4)
+                .unwrap();
+            assert_eq!(automatic, four_blocks);
+            for workers in [2, 4, 12] {
+                let compare = |sequential: DMatrix<f64>, parallel: DMatrix<f64>| {
+                    assert!((sequential - parallel).amax() < 1e-12);
+                };
+                let [rhf_ref] = builder
+                    .contract_with_workers(&core, [&total], 0.5, token, 1)
+                    .unwrap();
+                let [rhf] = builder
+                    .contract_with_workers(&core, [&total], 0.5, token, workers)
+                    .unwrap();
+                compare(rhf_ref, rhf);
+
+                let uhf_ref = builder
+                    .contract_with_workers(&core, [&alpha, &beta], 1.0, token, 1)
+                    .unwrap();
+                let uhf = builder
+                    .contract_with_workers(&core, [&alpha, &beta], 1.0, token, workers)
+                    .unwrap();
+                for (reference, actual) in uhf_ref.into_iter().zip(uhf) {
+                    compare(reference, actual);
+                }
+            }
+        });
     }
 
     #[test]

@@ -91,7 +91,10 @@ applies to the orbital basis.
 
 The integral memory limit admits the fitted factors and estimated
 construction workspace. Each SCF iteration contracts the factors
-without building the four-center AO ERI tensor. Density fitting does
+without building the four-center AO ERI tensor. For larger bases, this
+contraction can distribute factor blocks across Rayon workers. The budget
+also bounds the number of worker-local matrices; it can keep the
+contraction sequential when extra workspace does not fit. Density fitting does
 not use explicitly supplied AO ERIs. MP2 on a fitted reference uses
 conventional four-center integrals evaluated on demand. The AO ERI cache is
 bypassed. [Portable bundles](portable-bundles.md) save the auxiliary basis
