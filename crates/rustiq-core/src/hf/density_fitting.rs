@@ -58,7 +58,8 @@ impl DensityFittedFockBuilder {
             .saturating_add(n.saturating_pow(2).saturating_mul(m).saturating_mul(2))
             .saturating_mul(8)
             .saturating_add(192 << 20);
-        if required > u128::from(budget).min(isize::MAX as u128) {
+        let usable_budget = u128::from(budget).min(isize::MAX as u128);
+        if required > usable_budget {
             return Err(DensityFittingError::MemoryBudget { required, budget });
         }
         let adapt_error = |error| match error {
@@ -68,17 +69,18 @@ impl DensityFittedFockBuilder {
         let main = adapt_basis(basis, None, token).map_err(adapt_error)?;
         let aux = adapt_auxiliary_basis(auxiliary, token).map_err(adapt_error)?;
         let whitening = metric_whitening(&aux, token)?;
-        let factors = build_factors(&main, &aux, &whitening, token)?;
+        let extra_budget = usable_budget - required;
+        let prep_workers = if n < 32 {
+            1
+        } else {
+            preparation_workers(&main, &aux, whitening.ncols(), extra_budget)
+        };
+        let factors = build_factors(&main, &aux, &whitening, prep_workers, token)?;
         // Budget every parallel accumulator and intermediate separately.
         // Two Fock matrices plus one intermediate cover both RHF and UHF.
         // The original estimate already covers the sequential path.
-        let worker_bytes = n.saturating_pow(2).saturating_mul(24).max(1);
-        let parallel_worker_limit = usize::try_from(
-            ((u128::from(budget).min(isize::MAX as u128) - required) / worker_bytes)
-                .min(MAX_WORKERS as u128),
-        )
-        .unwrap_or(MAX_WORKERS)
-        .max(1);
+        let worker_bytes = n.saturating_pow(2).saturating_mul(24);
+        let parallel_worker_limit = worker_limit(extra_budget, worker_bytes);
         Ok(Self {
             factors,
             parallel_worker_limit,
@@ -280,10 +282,40 @@ fn shell_offsets(basis: &integral::Basis) -> Vec<usize> {
         .collect()
 }
 
+fn worker_limit(extra_budget: u128, worker_bytes: u128) -> usize {
+    usize::try_from((extra_budget / worker_bytes.max(1)).min(MAX_WORKERS as u128))
+        .unwrap_or(MAX_WORKERS)
+        .max(1)
+}
+
+fn preparation_workers(
+    main: &AdaptedBasis,
+    aux: &AdaptedBasis,
+    factor_count: usize,
+    extra_budget: u128,
+) -> usize {
+    let largest_shell = |basis: &integral::Basis| {
+        basis
+            .shells()
+            .iter()
+            .map(integral::Shell::n_func)
+            .max()
+            .unwrap_or(1) as u128
+    };
+    let pair_rows = largest_shell(&main.basis).pow(2);
+    // A worker can hold raw three-center integrals, its projected panel, and
+    // one upstream shell block. Include an allowance for upstream scratch.
+    let worker_bytes =
+        8 * pair_rows * (aux.aos.len() as u128 + factor_count as u128 + largest_shell(&aux.basis))
+            + (4 << 20);
+    rayon::current_num_threads().min(worker_limit(extra_budget, worker_bytes))
+}
+
 fn build_factors(
     main: &AdaptedBasis,
     aux: &AdaptedBasis,
     whitening: &DMatrix<f64>,
+    workers: usize,
     token: CancellationToken<'_>,
 ) -> Result<DMatrix<f64>, DensityFittingError> {
     let (main_map, aux_map) = (inverse_map(main), inverse_map(aux));
@@ -291,31 +323,55 @@ fn build_factors(
     let n = main_map.len();
     let mut factors = DMatrix::zeros(n * n, whitening.ncols());
     let shells = main.basis.shells();
-    for (i, si) in shells.iter().enumerate() {
-        for (j, sj) in shells[..=i].iter().enumerate() {
-            let (ni, nj) = (si.n_func(), sj.n_func());
-            let mut integrals = DMatrix::zeros(ni * nj, aux_map.len());
-            for (p, sp) in aux.basis.shells().iter().enumerate() {
-                token.check()?;
-                let block = main.basis.eri_3c_block(&aux.basis, i, j, p);
-                for (pair, row) in block.chunks_exact(sp.n_func()).enumerate() {
-                    let a = main_map[main_offsets[i] + pair / nj];
-                    let b = main_map[main_offsets[j] + pair % nj];
-                    for (local, &value) in row.iter().enumerate() {
-                        let c = aux_map[aux_offsets[p] + local];
-                        integrals[(pair, c.index)] = value * a.scale * b.scale * c.scale;
-                    }
+    let project = |i: usize, j: usize| {
+        token.check()?;
+        let (ni, nj) = (shells[i].n_func(), shells[j].n_func());
+        let mut integrals = DMatrix::zeros(ni * nj, aux_map.len());
+        for (p, sp) in aux.basis.shells().iter().enumerate() {
+            token.check()?;
+            let block = main.basis.eri_3c_block(&aux.basis, i, j, p);
+            for (pair, row) in block.chunks_exact(sp.n_func()).enumerate() {
+                let a = main_map[main_offsets[i] + pair / nj];
+                let b = main_map[main_offsets[j] + pair % nj];
+                for (local, &value) in row.iter().enumerate() {
+                    let c = aux_map[aux_offsets[p] + local];
+                    integrals[(pair, c.index)] = value * a.scale * b.scale * c.scale;
                 }
             }
-            let projected = integrals * whitening;
-            for (pair, row) in projected.row_iter().enumerate() {
-                let a = main_map[main_offsets[i] + pair / nj].index;
-                let b = main_map[main_offsets[j] + pair % nj].index;
-                if i == j && a < b {
-                    continue;
+        }
+        Ok::<_, DensityFittingError>(integrals * whitening)
+    };
+    let mut store = |i: usize, j: usize, projected: &DMatrix<f64>| {
+        token.check()?;
+        let nj = shells[j].n_func();
+        for (pair, row) in projected.row_iter().enumerate() {
+            let a = main_map[main_offsets[i] + pair / nj].index;
+            let b = main_map[main_offsets[j] + pair % nj].index;
+            if i == j && a < b {
+                continue;
+            }
+            factors.row_mut(a + n * b).copy_from(&row);
+            factors.row_mut(b + n * a).copy_from(&row);
+        }
+        Ok::<_, DensityFittingError>(())
+    };
+    for i in 0..shells.len() {
+        if workers == 1 || i == 0 {
+            for j in 0..=i {
+                store(i, j, &project(i, j)?)?;
+            }
+        } else {
+            // Stage at most one panel per admitted worker. Only the caller
+            // writes the symmetric factor rows, in the original pair order.
+            for first in (0..=i).step_by(workers) {
+                let end = (i + 1).min(first + workers);
+                let panels: Vec<_> = (first..end)
+                    .into_par_iter()
+                    .map(|j| project(i, j))
+                    .collect();
+                for (j, panel) in (first..end).zip(panels) {
+                    store(i, j, &panel?)?;
                 }
-                factors.row_mut(a + n * b).copy_from(&row);
-                factors.row_mut(b + n * a).copy_from(&row);
             }
         }
     }
@@ -445,6 +501,29 @@ mod tests {
             DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, source.token()),
             Err(DensityFittingError::Cancelled(_))
         ));
+    }
+
+    #[test]
+    fn parallel_factor_preparation_preserves_the_sequential_factors() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let token = CancellationToken::never();
+        let main = adapt_basis(&basis, None, token).unwrap();
+        let aux = adapt_auxiliary_basis(&basis, token).unwrap();
+        let whitening = metric_whitening(&aux, token).unwrap();
+
+        let sequential = build_factors(&main, &aux, &whitening, 1, token).unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            assert_eq!(preparation_workers(&main, &aux, whitening.ncols(), 0), 1);
+            let workers = preparation_workers(&main, &aux, whitening.ncols(), 64 << 20);
+            assert_eq!(workers, 4);
+            let parallel = build_factors(&main, &aux, &whitening, workers, token).unwrap();
+            assert_eq!(sequential, parallel);
+        });
     }
 
     #[test]

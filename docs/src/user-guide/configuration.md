@@ -90,11 +90,12 @@ nonzero auxiliary primitive. The separate orbital-pair screening check still
 applies to the orbital basis.
 
 The integral memory limit admits the fitted factors and estimated
-construction workspace. Each SCF iteration contracts the factors
-without building the four-center AO ERI tensor. For larger bases, this
-contraction can distribute factor blocks across Rayon workers. The budget
-also bounds the number of worker-local matrices; it can keep the
-contraction sequential when extra workspace does not fit. Density fitting does
+construction workspace. For larger bases, Rayon workers can build
+blocks of the three-center integrals and project them onto the fitting
+factors in parallel. Each SCF iteration contracts those factors without
+building the four-center AO ERI tensor. The budget bounds the extra
+worker-local buffers in both stages and may keep either stage sequential
+when that workspace does not fit. Density fitting does
 not use explicitly supplied AO ERIs. MP2 on a fitted reference uses
 conventional four-center integrals evaluated on demand. The AO ERI cache is
 bypassed. [Portable bundles](portable-bundles.md) save the auxiliary basis
