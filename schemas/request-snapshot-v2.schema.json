@@ -65,6 +65,12 @@
     "atom": {
       "type": "object",
       "additionalProperties": false,
+      "if": {
+        "required": ["eri_strategy"],
+        "properties": {"eri_strategy": {"const": "density-fitting"}}
+      },
+      "then": {"required": ["eri_auxiliary_basis"]},
+      "else": {"not": {"required": ["eri_auxiliary_basis"]}},
       "required": [
         "atomic_number",
         "position"
@@ -276,7 +282,11 @@
         },
         "eri_strategy": {
           "type": "string",
-          "enum": ["auto", "stored", "direct"]
+          "enum": ["auto", "stored", "direct", "density-fitting"]
+        },
+        "eri_auxiliary_basis": {
+          "type": "string",
+          "pattern": "\\S"
         },
         "eri_memory_limit": {
           "oneOf": [

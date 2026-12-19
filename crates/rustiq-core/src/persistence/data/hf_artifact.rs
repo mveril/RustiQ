@@ -99,10 +99,11 @@ struct HfRecord<O = HfOrbitals> {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 enum PersistedIntegralBackend {
     Stored,
     Direct,
+    DensityFitting,
 }
 
 impl From<ResolvedIntegralStrategy> for PersistedIntegralBackend {
@@ -110,6 +111,7 @@ impl From<ResolvedIntegralStrategy> for PersistedIntegralBackend {
         match backend {
             ResolvedIntegralStrategy::Stored => Self::Stored,
             ResolvedIntegralStrategy::Direct => Self::Direct,
+            ResolvedIntegralStrategy::DensityFitting => Self::DensityFitting,
         }
     }
 }
@@ -119,6 +121,7 @@ impl From<PersistedIntegralBackend> for ResolvedIntegralStrategy {
         match backend {
             PersistedIntegralBackend::Stored => Self::Stored,
             PersistedIntegralBackend::Direct => Self::Direct,
+            PersistedIntegralBackend::DensityFitting => Self::DensityFitting,
         }
     }
 }
@@ -279,6 +282,11 @@ impl<C> HfRecord<HfOrbitals<C>> {
                 "HF version {}",
                 r.version
             )));
+        }
+        if context.has_density_fitting()
+            != (r.integral_backend() == ResolvedIntegralStrategy::DensityFitting)
+        {
+            return Err(invalid("HF backend disagrees with density fitting context"));
         }
         if context
             .0

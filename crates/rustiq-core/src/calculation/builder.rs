@@ -47,6 +47,7 @@ use super::{
 pub struct CalculationBuilder<'a> {
     geometry: &'a Geometry,
     basis_file: &'a BasisFile,
+    auxiliary_basis_file: Option<&'a BasisFile>,
     basis_label: Option<String>,
     molecule_config: MoleculeConfig,
     hf: HfConfig,
@@ -61,6 +62,7 @@ impl<'a> CalculationBuilder<'a> {
         Self {
             geometry,
             basis_file,
+            auxiliary_basis_file: None,
             basis_label: None,
             molecule_config: MoleculeConfig::default(),
             hf: HfConfig::default(),
@@ -77,6 +79,12 @@ impl<'a> CalculationBuilder<'a> {
     #[must_use]
     pub fn get_basis_file(&self) -> &BasisFile {
         self.basis_file
+    }
+
+    /// Provide the auxiliary Gaussian basis used by density fitting.
+    pub fn auxiliary_basis_file(&mut self, file: &'a BasisFile) -> &mut Self {
+        self.auxiliary_basis_file = Some(file);
+        self
     }
 
     /// Set a portable requested basis label; the loaded basis remains authoritative.
@@ -232,13 +240,25 @@ impl CalculationBuilder<'_> {
             elapsed: start.elapsed(),
         });
         token.check()?;
+        let auxiliary_basis = if matches!(
+            self.integrals.strategy.value,
+            crate::config::IntegralStrategy::DensityFitting { .. }
+        ) {
+            let file = self
+                .auxiliary_basis_file
+                .ok_or(CalculationError::MissingAuxiliaryBasis)?;
+            Some(Basis::try_load(file, &molecule)?.into())
+        } else {
+            None
+        };
         Ok(PreparedCalculation {
+            auxiliary_basis,
             request,
             molecule,
             basis: basis.into(),
             basis_name: self.basis_file.name().to_owned(),
             hf,
-            integrals: self.integrals,
+            integrals: self.integrals.clone(),
             mp2: self.mp2,
             eri_cache: self.eri_cache.clone(),
             source: super::artifact_reuse::CalculationSource::Configuration,
@@ -271,7 +291,7 @@ impl CalculationBuilder<'_> {
 
 pub(super) fn normalized_integral_config(config: &IntegralConfig) -> IntegralConfig {
     IntegralConfig {
-        strategy: config.strategy.value.into(),
+        strategy: config.strategy.value.clone().into(),
         schwarz_threshold: config.schwarz_threshold.value.into(),
         memory_limit: config.memory_limit.value.into(),
     }

@@ -8,8 +8,10 @@
 )]
 use std::{fs, path::Path};
 
+use rustiq_input::config::IntegralStrategy;
+
 use rustiq_core::{
-    config::{DensityGuessConfig, HfMethod, IntegralStrategy, MemoryLimit},
+    config::{DensityGuessConfig, HfMethod, MemoryLimit},
     molecules::Units,
 };
 
@@ -626,6 +628,48 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         cache_enabled: false,
         integral_strategy: IntegralStrategy::Auto,
     },
+    SampleExpectation {
+        path: "h2/sto-3g/density-fitting.toml",
+        geometry: "../molecule.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: false,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::DensityFitting,
+    },
+    SampleExpectation {
+        path: "oh/sto-3g/density-fitting.toml",
+        geometry: "../oh.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 2,
+        max_iterations: 100,
+        convergence_threshold: 1e-9,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::DensityFitting,
+    },
 ];
 
 #[rstest::rstest]
@@ -658,6 +702,8 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
 #[case::benzene_sto_3g(25)]
 #[case::david_302(27)]
 #[case::david_303(28)]
+#[case::h2_density_fitting(29)]
+#[case::oh_density_fitting(30)]
 fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize) {
     let expected = SAMPLE_EXPECTATIONS[case];
     let file = expected.path;
@@ -732,8 +778,11 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
             .into_inner(),
         1e-12
     );
-    let strategy = parsed.integral_config.strategy.value;
-    assert_eq!(strategy, expected.integral_strategy);
+    let integrals = &parsed.runfile.integrals;
+    assert_eq!(integrals.strategy, expected.integral_strategy);
+    if expected.integral_strategy == IntegralStrategy::DensityFitting {
+        assert_eq!(integrals.auxiliary_basis.as_deref(), Some("6-31g"));
+    }
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);
 }
 

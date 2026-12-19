@@ -115,7 +115,7 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     let sufficient = MemoryLimit::Fixed(bytesize::ByteSize::b(48));
     for strategy in [IntegralStrategy::Auto, IntegralStrategy::Stored] {
         let mut integrals = IntegralConfig::default();
-        integrals.strategy = strategy.into();
+        integrals.strategy = strategy.clone().into();
         let original = CalculationBuilder::new(&geometry, &basis)
             .with_integrals(integrals)
             .prepare()

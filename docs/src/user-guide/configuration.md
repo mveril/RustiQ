@@ -53,15 +53,56 @@ and `memory_limit`; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
-`[integrals].strategy` accepts `"auto"` (the default), `"stored"`, or `"direct"`.
+`[integrals].strategy` accepts `"auto"` (the default), `"stored"`, `"direct"`, or
+`"density-fitting"`.
 The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
 The CLI always enables it, including with `--no-default-features`. The core
 crate has no default features. When Direct HF is available, `"auto"`
 prefers stored AO ERIs and selects Direct HF when the stored backend's
 memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose `"direct"` to avoid building an AO ERI tensor
-even when it would fit. MP2 follows the resolved HF strategy. With Direct HF
-it generates shell integrals on demand, while with Stored HF it reads the
-retained AO ERIs.
+even when it would fit. With Direct HF, MP2 generates shell integrals
+on demand. With Stored HF, MP2 reads the retained AO ERIs.
+
+Choose `"density-fitting"` to fit both the Coulomb and exchange terms
+in RHF or UHF. Set `auxiliary_basis` in the same section to the name of
+a Gaussian basis in the basis store. Choose a JK fitting basis suitable
+for the orbital basis and elements. This strategy is available in the
+CLI and in core builds with the `direct-scf` feature.
+
+```toml
+[integrals]
+strategy = "density-fitting"
+auxiliary_basis = "def2-universal-jkfit"
+```
+
+Density fitting represents products of orbital basis functions in an
+auxiliary basis using the Coulomb interaction as the metric. RustiQ
+discards metric eigenvalues at or below `1e-10` times the largest metric
+eigenvalue. This cutoff is independent of the orbital overlap cutoff and
+the `schwarz_threshold` setting, which density fitting does not use. SCF
+convergence measures convergence of the fitted calculation. The auxiliary basis also affects the difference
+from the corresponding four-center HF energy.
+
+The integral memory limit admits the fitted factors and estimated
+construction workspace. Each SCF iteration contracts the factors
+without building the four-center AO ERI tensor. Density fitting does
+not use explicitly supplied AO ERIs. MP2 on a fitted reference uses
+conventional four-center integrals evaluated on demand. The AO ERI cache is
+bypassed. [Portable bundles](portable-bundles.md) save the auxiliary basis
+and rebuild the factors when rerunning HF.
+
+The automated samples in `samples/h2/sto-3g/density-fitting.toml` and
+`samples/oh/sto-3g/density-fitting.toml` cover RHF for H₂ and UHF for OH.
+They use STO-3G and a small 6-31G auxiliary basis for verification.
+Both total HF energies and MP2 correlation energies are compared with
+PySCF using identical basis data and a tolerance of `1e-8` hartree. The tests
+install the basis fixtures in a temporary store. To reproduce the comparisons from the repository root,
+run `cargo test --test json_output_cli density_fitted`. Regenerate the
+reference energies with
+`uv run --locked python tools/reference/density_fitting.py`.
+
+To run the sample files directly with the CLI, make `sto-3g` and `6-31g`
+available in the [basis store](basis-sets.md) first.
 
 Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms

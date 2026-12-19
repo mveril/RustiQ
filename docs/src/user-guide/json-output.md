@@ -118,3 +118,7 @@ full-precision H₂ output in
 The checked-in reference tests compare JSON values against PySCF 2.15.0 for
 selected systems; see [scientific scope](../scientific-scope.md#reference-comparisons).
 For terminology used in result fields, see the [glossary](../glossary.md).
+
+For density fitted HF, the `hf` object includes
+`integral_backend: "density-fitting"` and `auxiliary_basis`, the name of
+the basis used for fitting.

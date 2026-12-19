@@ -101,7 +101,12 @@ impl ArtifactSession {
         &self,
         prepared: PreparedCalculation,
     ) -> miette::Result<(PreparedCalculation, Option<ArtifactReport>)> {
-        if !self.active {
+        if !self.active
+            || matches!(
+                prepared.request().integrals().strategy.value,
+                rustiq_core::config::IntegralStrategy::DensityFitting { .. }
+            )
+        {
             return Ok((prepared, None));
         }
         let mut data = RustiQData::from_calculation(&prepared).into_diagnostic()?;

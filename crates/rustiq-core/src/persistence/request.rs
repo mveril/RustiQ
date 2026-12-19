@@ -69,6 +69,8 @@ struct RequestedHf {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     eri_strategy: Option<RequestedIntegralStrategy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_auxiliary_basis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     eri_memory_limit: Option<RequestedMemory>,
     diis: bool,
     diis_size: u64,
@@ -76,11 +78,12 @@ struct RequestedHf {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 enum RequestedIntegralStrategy {
     Auto,
     Stored,
     Direct,
+    DensityFitting,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -153,6 +156,15 @@ impl RequestSnapshot {
                     crate::config::IntegralStrategy::Direct => {
                         Some(RequestedIntegralStrategy::Direct)
                     }
+                    crate::config::IntegralStrategy::DensityFitting { .. } => {
+                        Some(RequestedIntegralStrategy::DensityFitting)
+                    }
+                },
+                eri_auxiliary_basis: match &request.integrals().strategy.value {
+                    crate::config::IntegralStrategy::DensityFitting { auxiliary_basis } => {
+                        Some(auxiliary_basis.clone())
+                    }
+                    _ => None,
                 },
                 eri_memory_limit: match request.integrals().memory_limit.value {
                     MemoryLimit::Auto => None,
@@ -200,6 +212,16 @@ impl RequestSnapshot {
     pub(crate) fn to_request(&self) -> Result<CalculationRequest, PortableError> {
         if self.format != "rustiq-request" || !REQUEST_VERSIONS.contains(&self.version) {
             return Err(PortableError::UnsupportedVersion);
+        }
+        if self.version == 1
+            && (matches!(
+                self.hf.eri_strategy,
+                Some(RequestedIntegralStrategy::DensityFitting)
+            ) || self.hf.eri_auxiliary_basis.is_some())
+        {
+            return Err(PortableError::InvalidRequest(
+                "density fitting requires request V2".into(),
+            ));
         }
         if self.version == 1
             && (matches!(
@@ -281,14 +303,24 @@ impl RequestSnapshot {
             basis_name: self.basis.clone(),
             hf,
             integrals: IntegralConfig {
-                strategy: match self.hf.eri_strategy {
-                    None | Some(RequestedIntegralStrategy::Auto) => {
+                strategy: match (self.hf.eri_strategy, &self.hf.eri_auxiliary_basis) {
+                    (Some(RequestedIntegralStrategy::DensityFitting), Some(auxiliary_basis))
+                        if !auxiliary_basis.trim().is_empty() =>
+                    {
+                        crate::config::IntegralStrategy::DensityFitting {
+                            auxiliary_basis: auxiliary_basis.clone(),
+                        }
+                    }
+                    (Some(RequestedIntegralStrategy::DensityFitting), None) | (_, Some(_)) => {
+                        return Err(invalid());
+                    }
+                    (None | Some(RequestedIntegralStrategy::Auto), None) => {
                         crate::config::IntegralStrategy::Auto
                     }
-                    Some(RequestedIntegralStrategy::Stored) => {
+                    (Some(RequestedIntegralStrategy::Stored), None) => {
                         crate::config::IntegralStrategy::Stored
                     }
-                    Some(RequestedIntegralStrategy::Direct) => {
+                    (Some(RequestedIntegralStrategy::Direct), None) => {
                         crate::config::IntegralStrategy::Direct
                     }
                 }
@@ -388,6 +420,33 @@ mod tests {
             request.integrals().strategy.value,
             crate::config::IntegralStrategy::Auto
         );
+    }
+
+    #[test]
+    fn density_fitting_request_round_trips_with_an_explicit_auxiliary_basis() {
+        let mut value = golden();
+        value["version"] = json!(2);
+        value["hf"]["eri_strategy"] = json!("density-fitting");
+        let from_json = |value| {
+            serde_json::from_value::<RequestSnapshot>(value)
+                .unwrap()
+                .to_request()
+        };
+        assert!(from_json(value.clone()).is_err());
+        value["hf"]["eri_auxiliary_basis"] = json!("6-31g");
+        let request = from_json(value.clone()).unwrap();
+        assert_eq!(
+            request.integrals().strategy.value,
+            crate::config::IntegralStrategy::DensityFitting {
+                auxiliary_basis: "6-31g".into(),
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value,
+        );
+        value["version"] = json!(1);
+        assert!(from_json(value).is_err());
     }
 
     #[test]

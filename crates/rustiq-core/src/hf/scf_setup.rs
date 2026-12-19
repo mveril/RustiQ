@@ -88,7 +88,8 @@ pub(crate) fn prepare_scf_setup<'a>(
                 .expect("default ERI Schwarz threshold is valid"),
         ),
         crate::config::MemoryLimit::Auto,
-        IntegralStrategy::Auto,
+        &IntegralStrategy::Auto,
+        None,
         None,
         None,
         progress,
@@ -105,6 +106,7 @@ pub(crate) fn prepare_scf_setup<'a>(
 pub(crate) fn prepare_configured_scf_setup<'a>(
     molecule: &'a Molecule,
     basis: &'a Basis,
+    auxiliary_basis: Option<&Basis>,
     required_occupied_orbitals: usize,
     orthogonalization: &OrthogonalizationConfig,
     integrals: &IntegralConfig,
@@ -125,7 +127,8 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
             .into_inner(),
         integrals.schwarz_threshold.value,
         integrals.memory_limit.value,
-        integrals.strategy.value,
+        &integrals.strategy.value,
+        auxiliary_basis,
         eri_cache,
         supplied_eri,
         progress,
@@ -146,7 +149,8 @@ fn prepare_scf_setup_with_thresholds<'a>(
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_memory_limit: crate::config::MemoryLimit,
-    strategy: IntegralStrategy,
+    strategy: &IntegralStrategy,
+    auxiliary_basis: Option<&Basis>,
     eri_cache: Option<&EriCache>,
     supplied_eri: Option<CompactEri>,
     mut progress: impl FnMut(ScfSetupStep),
@@ -183,8 +187,11 @@ fn prepare_scf_setup_with_thresholds<'a>(
     token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
     let (fock_backend, eri_cache_event) = if let Some(eri) = supplied_eri {
-        if strategy == IntegralStrategy::Direct {
+        if *strategy == IntegralStrategy::Direct {
             return Err(NumericalError::DirectWithSuppliedEri.into());
+        }
+        if matches!(strategy, IntegralStrategy::DensityFitting { .. }) {
+            return Err(NumericalError::DensityFittingWithSuppliedEri.into());
         }
         let basis_functions = basis.nbasis();
         let expected = CompactEri::checked_storage_len(basis_functions)
@@ -203,7 +210,12 @@ fn prepare_scf_setup_with_thresholds<'a>(
             .expect("HF without supplied ERIs resolves its budget")
             .as_u64();
         let direct = || prepare_direct_backend(basis, eri_schwarz_threshold, limit, token);
-        if strategy == IntegralStrategy::Direct {
+        if matches!(strategy, IntegralStrategy::DensityFitting { .. }) {
+            (
+                prepare_density_fitting_backend(basis, auxiliary_basis, limit, token)?,
+                None,
+            )
+        } else if *strategy == IntegralStrategy::Direct {
             (direct()?, None)
         } else {
             match StoredEriPlan::admit(basis, limit) {
@@ -215,7 +227,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
                 Err(
                     EriError::MemoryBudgetExceeded { .. }
                     | EriError::StoredBackendMemoryBudgetExceeded { .. },
-                ) if cfg!(feature = "direct-scf") && strategy == IntegralStrategy::Auto => {
+                ) if cfg!(feature = "direct-scf") && *strategy == IntegralStrategy::Auto => {
                     (direct()?, None)
                 }
                 Err(error) => return Err(error.into()),
@@ -243,6 +255,32 @@ fn prepare_scf_setup_with_thresholds<'a>(
             timings,
         },
     })
+}
+
+fn prepare_density_fitting_backend(
+    basis: &Basis,
+    auxiliary_basis: Option<&Basis>,
+    budget: u64,
+    token: CancellationToken<'_>,
+) -> Result<super::fock::FockBackend, NumericalError> {
+    #[cfg(feature = "direct-scf")]
+    {
+        let auxiliary = auxiliary_basis.ok_or(NumericalError::MissingAuxiliaryBasis)?;
+        let builder =
+            super::density_fitting::DensityFittedFockBuilder::new(basis, auxiliary, budget, token)
+                .map_err(|error| match error {
+                    super::density_fitting::DensityFittingError::Cancelled(cancelled) => {
+                        NumericalError::Cancelled(cancelled)
+                    }
+                    other => NumericalError::DensityFittingSetup(Box::new(other)),
+                })?;
+        Ok(super::fock::FockBackend::DensityFitting(Box::new(builder)))
+    }
+    #[cfg(not(feature = "direct-scf"))]
+    {
+        let _ = (basis, auxiliary_basis, budget, token);
+        Err(NumericalError::DensityFittingUnavailable)
+    }
 }
 
 fn prepare_direct_backend(
@@ -396,7 +434,8 @@ mod direct_selection_tests {
                 1e-8,
                 None,
                 MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
-                strategy,
+                &strategy,
+                None,
                 None,
                 supplied,
                 |_| {},
@@ -438,7 +477,8 @@ mod direct_selection_tests {
                     1e-8,
                     threshold,
                     MemoryLimit::Auto,
-                    IntegralStrategy::Stored,
+                    &IntegralStrategy::Stored,
+                    None,
                     Some(&cache),
                     None,
                     |_| {},
@@ -505,7 +545,8 @@ mod direct_selection_tests {
                 1e-8,
                 cutoff,
                 MemoryLimit::Auto,
-                IntegralStrategy::Stored,
+                &IntegralStrategy::Stored,
+                None,
                 None,
                 None,
                 |_| {},
@@ -582,7 +623,8 @@ mod direct_selection_tests {
                 1e-8,
                 cutoff,
                 memory_limit,
-                strategy,
+                &strategy,
+                None,
                 None,
                 None,
                 |_| {},

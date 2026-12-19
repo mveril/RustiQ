@@ -130,7 +130,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
             HfMethodDescriptor(
                 method,
                 backend,
-                (backend == crate::config::ResolvedIntegralStrategy::Direct).then_some(basis),
+                (backend != crate::config::ResolvedIntegralStrategy::Stored).then_some(basis),
             ),
             HfCalculationResult {
                 persistence_identity,
@@ -233,6 +233,8 @@ impl<R: HfReference> HfSolution<R, Converged> {
         token.check()?;
         #[cfg(feature = "direct-scf")]
         if let Some(basis) = &self.0.method_descriptor().2 {
+            // For a fitted HF reference, only the orbitals and their energies
+            // come from the fit. MP2 transforms conventional orbital-basis ERIs.
             let source = mp2::direct::ShellIntegrals::new(basis, budget, token)?;
             return evaluate(mp2::Source::Direct(&source));
         }

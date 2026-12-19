@@ -16,6 +16,8 @@ pub(crate) enum FockBackend {
     Stored(CompactEri),
     #[cfg(feature = "direct-scf")]
     Direct(Box<super::direct::DirectFockBuilder>),
+    #[cfg(feature = "direct-scf")]
+    DensityFitting(Box<super::density_fitting::DensityFittedFockBuilder>),
     #[cfg(test)]
     Test(TestFock),
 }
@@ -26,6 +28,8 @@ impl FockBackend {
             Self::Stored(_) => ResolvedIntegralStrategy::Stored,
             #[cfg(feature = "direct-scf")]
             Self::Direct(_) => ResolvedIntegralStrategy::Direct,
+            #[cfg(feature = "direct-scf")]
+            Self::DensityFitting(_) => ResolvedIntegralStrategy::DensityFitting,
             // Test doubles substitute for the direct execution path.
             #[cfg(test)]
             Self::Test(_) => ResolvedIntegralStrategy::Direct,
@@ -41,6 +45,8 @@ impl FockBackend {
             Self::Stored(eri) => Some(eri),
             #[cfg(feature = "direct-scf")]
             Self::Direct(_) => None,
+            #[cfg(feature = "direct-scf")]
+            Self::DensityFitting(_) => None,
             #[cfg(test)]
             Self::Test(_) => None,
         }
@@ -55,6 +61,8 @@ impl FockBackend {
             Self::Stored(eri) => Some(eri),
             #[cfg(feature = "direct-scf")]
             Self::Direct(_) => None,
+            #[cfg(feature = "direct-scf")]
+            Self::DensityFitting(_) => None,
             #[cfg(test)]
             Self::Test(_) => None,
         }
@@ -79,6 +87,8 @@ impl FockBackend {
             },
             #[cfg(feature = "direct-scf")]
             Self::Direct(builder) => builder.restricted(core, density, token),
+            #[cfg(feature = "direct-scf")]
+            Self::DensityFitting(builder) => builder.restricted(core, density, token),
             #[cfg(test)]
             Self::Test(builder) => {
                 token.check()?;
@@ -106,6 +116,8 @@ impl FockBackend {
             },
             #[cfg(feature = "direct-scf")]
             Self::Direct(builder) => builder.spin_resolved(core, density, token),
+            #[cfg(feature = "direct-scf")]
+            Self::DensityFitting(builder) => builder.spin_resolved(core, density, token),
             #[cfg(test)]
             Self::Test(builder) => {
                 token.check()?;

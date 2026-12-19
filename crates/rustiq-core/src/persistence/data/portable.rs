@@ -97,11 +97,16 @@ impl RustiQData {
             reference,
             CALCULATION_PATH,
             MAX_CALCULATION_BYTES,
-            &[1],
+            &[1, 2],
         )?;
         let snapshot: Snapshot = source
             .read_json(RelativePath::new(CALCULATION_PATH), MAX_CALCULATION_BYTES)
             .map_err(|error| PortableError::InvalidCalculation(error.to_string()))?;
+        if snapshot.version() != reference.version {
+            return Err(PortableError::InvalidCalculation(
+                "calculation version does not match the manifest reference".into(),
+            ));
+        }
         snapshot.validate()?;
         let reference = data
             .manifest
@@ -153,7 +158,8 @@ impl RustiQData {
                 return Err(ArtifactError::IntegrityMismatch(artifact.path.to_string()).into());
             }
             if let ArtifactAttributes::AoEri(attributes) = &artifact.attributes {
-                if name != AO_ERI_ARTIFACT
+                if snapshot.version() == 2
+                    || name != AO_ERI_ARTIFACT
                     || artifact.path.as_str() != AO_ERI_PATH
                     || attributes.basis_functions != snapshot.basis_functions()
                     || (attributes.computation_version != snapshot.computation_version()
@@ -286,6 +292,12 @@ impl RustiQData {
     /// Requested HF/MP2 methods do not participate in deterministic integral identity.
     #[must_use]
     pub fn eri_is_compatible(&self, calculation: &PreparedCalculation) -> bool {
+        if matches!(
+            calculation.integral_config().strategy.value,
+            crate::config::IntegralStrategy::DensityFitting { .. }
+        ) {
+            return false;
+        }
         let Some(artifact) = self.manifest.artifacts.get(AO_ERI_ARTIFACT) else {
             return false;
         };

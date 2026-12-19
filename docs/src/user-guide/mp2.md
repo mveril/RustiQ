@@ -17,6 +17,13 @@ For a fresh calculation, RustiQ solves HF before evaluating MP2. It can also
 [run MP2 from a saved converged reference](portable-bundles.md#run-mp2-from-saved-hartreefock).
 MP2 supports both RHF and UHF references and requires HF convergence.
 
+With a density fitted HF reference, MP2 uses the resulting canonical
+orbitals and orbital energies with conventional four-center integrals.
+It evaluates those integrals on demand with the same shell transformation
+as Direct HF. The denominators use the fitted HF orbital energies. The
+correlation correction includes double excitations and the reported total
+adds it to the density fitted HF energy.
+
 The checked-in H₂ input requests RHF-MP2 with no frozen orbitals:
 
 ```toml

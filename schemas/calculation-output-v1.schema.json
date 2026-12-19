@@ -41,6 +41,8 @@
         "method": { "enum": ["RHF", "UHF"] },
         "converged": { "type": "boolean" },
         "iterations": { "type": "integer", "minimum": 0 },
+        "integral_backend": { "const": "density-fitting" },
+        "auxiliary_basis": { "type": "string", "minLength": 1 },
         "electronic_energy": { "type": "number" },
         "nuclear_repulsion_energy": { "type": "number" },
         "total_energy": { "type": "number" },

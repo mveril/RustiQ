@@ -4,7 +4,7 @@ use super::{validated::PositiveFiniteF64, Located, MemoryLimit};
 pub const DEFAULT_ERI_SCHWARZ_THRESHOLD: f64 = 1e-12;
 
 /// Requested strategy for evaluating electron-repulsion integrals.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum IntegralStrategy {
     /// Prefer stored ERIs when the backend fits the budget, then try Direct HF
@@ -15,6 +15,11 @@ pub enum IntegralStrategy {
     Stored,
     /// Evaluate contractions directly without storing the AO ERI tensor.
     Direct,
+    /// Approximate Coulomb and exchange using an explicit auxiliary basis.
+    DensityFitting {
+        /// Label of the auxiliary basis supplied during preparation.
+        auxiliary_basis: String,
+    },
 }
 
 /// Concrete backend used to evaluate electron-repulsion integrals.
@@ -27,30 +32,23 @@ pub enum ResolvedIntegralStrategy {
     Stored,
     /// Direct contraction without materializing the AO ERI tensor.
     Direct,
+    /// Density fitted Coulomb and exchange.
+    DensityFitting,
 }
 
-impl From<ResolvedIntegralStrategy> for IntegralStrategy {
-    fn from(backend: ResolvedIntegralStrategy) -> Self {
-        match backend {
-            ResolvedIntegralStrategy::Stored => Self::Stored,
-            ResolvedIntegralStrategy::Direct => Self::Direct,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct IntegralConfig {
     /// Requested AO electron-repulsion integral strategy.
     pub strategy: Located<IntegralStrategy>,
     /// Schwarz screening cutoff for ERIs. Larger values discard more small
     /// integrals, reducing ERI computation time at the cost of accuracy;
-    /// `None` disables screening.
+    /// `None` disables screening. Density fitting does not use this cutoff.
     pub schwarz_threshold: Located<Option<PositiveFiniteF64>>,
     /// Budget for integral backend admission. Native stored ERIs and artifact
     /// loads check the packed payload size. Fresh experimental stored ERIs
     /// also budget for estimated workspace, and Direct HF uses a workspace
-    /// estimate.
+    /// estimate. Density fitting estimates factor storage and construction workspace.
     pub memory_limit: Located<MemoryLimit>,
 }
 
@@ -65,22 +63,5 @@ impl Default for IntegralConfig {
             .into(),
             memory_limit: MemoryLimit::Auto.into(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn concrete_backends_convert_to_explicit_strategies() {
-        assert_eq!(
-            IntegralStrategy::from(ResolvedIntegralStrategy::Stored),
-            IntegralStrategy::Stored
-        );
-        assert_eq!(
-            IntegralStrategy::from(ResolvedIntegralStrategy::Direct),
-            IntegralStrategy::Direct
-        );
     }
 }

@@ -4,6 +4,8 @@
 
 pub(crate) mod core;
 mod damping;
+#[cfg(feature = "direct-scf")]
+pub(crate) mod density_fitting;
 pub(crate) mod density_guess;
 pub(crate) mod diis;
 #[cfg(feature = "direct-scf")]

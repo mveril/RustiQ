@@ -38,6 +38,15 @@ impl From<&CalculationSummary> for CalculationOutput {
             result.converged,
             result.mp2.as_ref(),
         );
+        if result.integral_backend == rustiq_core::config::ResolvedIntegralStrategy::DensityFitting
+        {
+            output.calculation.hf.integral_backend = Some("density-fitting");
+            output
+                .calculation
+                .hf
+                .auxiliary_basis
+                .clone_from(&result.auxiliary_basis);
+        }
         output.artifacts.clone_from(&result.artifacts);
         output
     }
@@ -131,6 +140,10 @@ pub(crate) struct HfResultOutput {
     #[serde(serialize_with = "serialize_hf_method")]
     pub method: ResolvedHfMethod,
     pub converged: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_backend: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auxiliary_basis: Option<String>,
     pub iterations: usize,
     pub electronic_energy: f64,
     pub nuclear_repulsion_energy: f64,
@@ -263,6 +276,8 @@ impl From<(ResolvedHfMethod, &ScfResult, bool)> for HfResultOutput {
         Self {
             method,
             converged,
+            integral_backend: None,
+            auxiliary_basis: None,
             iterations: result.iterations,
             electronic_energy: result.electronic_energy,
             nuclear_repulsion_energy: result.nuclear_repulsion_energy,

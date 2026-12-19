@@ -16,6 +16,8 @@ contracts remain in their authoritative references.
 | MP2                       | Second-order Møller–Plesset perturbation theory: a correlation correction built from an HF reference.                                                                                                                |
 | Multiplicity              | `2S + 1` for spin quantum number S. Singlet and doublet mean multiplicities one and two. Charge and multiplicity specify the intended molecular state.                                                               |
 | Spin contamination        | Deviation of UHF's spin expectation value from the value for the intended pure spin state.                                                                                                                           |
+| Density fitting | Approximates orbital products with an auxiliary basis. Also called resolution of the identity (RI). |
+| Auxiliary basis | Gaussian functions used to fit orbital products in the Coulomb metric. |
 | ERI                       | Electron-repulsion integral: a contribution describing the Coulomb interaction between electrons in the chosen basis.                                                                                                |
 | AO ERI                    | Atomic-orbital electron-repulsion integral. RustiQ's optional local cache stores these deterministic integrals, not HF or MP2 results.                                                                                |
 | Orthogonalization         | Construction of an orthonormal orbital space from overlapping basis functions. Near-dependent directions may be removed.                                                                                             |

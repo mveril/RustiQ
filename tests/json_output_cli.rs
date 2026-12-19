@@ -497,3 +497,61 @@ fn normal_output_remains_human_readable() {
     let stdout = String::from_utf8(output.stdout).expect("UTF-8 report");
     assert!(stdout.contains("Total Energy (including nuclear repulsion): -1.116759 Hartree"));
 }
+
+#[test]
+fn density_fitted_hf_matches_pyscf() {
+    let output = run_command("samples/h2/sto-3g/density-fitting.toml", Some("json"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        result["calculation"]["hf"]["integral_backend"],
+        "density-fitting"
+    );
+    assert_eq!(result["calculation"]["hf"]["converged"], true);
+    assert_eq!(result["calculation"]["hf"]["auxiliary_basis"], "6-31g");
+    // PySCF 2.14 RHF/STO-3G with a 6-31G fitting basis at 0.74 angstrom.
+    assert_abs_diff_eq!(
+        result["calculation"]["hf"]["total_energy"]
+            .as_f64()
+            .unwrap(),
+        -1.121_281_212_938_173,
+        epsilon = 1e-8
+    );
+    assert_abs_diff_eq!(
+        result["calculation"]["mp2"]["correlation_energy"]
+            .as_f64()
+            .unwrap(),
+        -0.013_048_995_930_098,
+        epsilon = 1e-8
+    );
+}
+
+#[test]
+fn density_fitted_open_shell_hf_matches_pyscf() {
+    let output = run_command("samples/oh/sto-3g/density-fitting.toml", Some("json"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // PySCF 2.14 UHF/STO-3G with a 6-31G fitting basis at 0.970 angstrom.
+    assert_abs_diff_eq!(
+        result["calculation"]["hf"]["total_energy"]
+            .as_f64()
+            .unwrap(),
+        -74.461_882_277_471_39,
+        epsilon = 1e-8
+    );
+    assert_abs_diff_eq!(
+        result["calculation"]["mp2"]["correlation_energy"]
+            .as_f64()
+            .unwrap(),
+        -0.016_507_593_311_827,
+        epsilon = 1e-8
+    );
+}

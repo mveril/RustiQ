@@ -3,12 +3,13 @@ use serde::{Deserialize, Serialize};
 
 /// Requested strategy for AO electron-repulsion integrals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum IntegralStrategy {
     #[default]
     Auto,
     Stored,
     Direct,
+    DensityFitting,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -16,6 +17,8 @@ pub enum IntegralStrategy {
 pub struct IntegralConfig {
     #[serde(default)]
     pub strategy: IntegralStrategy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auxiliary_basis: Option<String>,
     #[serde(serialize_with = "serialize_finite")]
     pub schwarz_threshold: f64,
     #[serde(default, deserialize_with = "deserialize_memory_limit")]

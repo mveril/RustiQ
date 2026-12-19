@@ -500,7 +500,8 @@ impl RunCommand {
                 .map_err(Report::new)
                 .map_err(CalculationExecutionError::recoverable)?
         };
-        let output = collector.finish();
+        let mut output = collector.finish();
+        output.set_auxiliary_basis(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
@@ -708,12 +709,33 @@ impl RunCommand {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
+        let auxiliary_basis_file = match &parsed.integral_config.strategy.value {
+            rustiq_core::config::IntegralStrategy::DensityFitting { auxiliary_basis } => Some(
+                self.resolve_basis(auxiliary_basis, None)
+                    .map_err(CalculationExecutionError::recoverable)?,
+            ),
+            _ => None,
+        };
+        if !json_output {
+            if let Some(auxiliary_basis_file) = &auxiliary_basis_file {
+                writeln!(
+                    cli::color::stdout(),
+                    "Density fitting auxiliary basis: {}",
+                    cli::color::value(auxiliary_basis_file.name()),
+                )
+                .map_err(ReportWriteError)
+                .map_err(CalculationExecutionError::fatal)?;
+            }
+        }
         let show_scf = true;
-        let calculation = CalculationBuilder::new(&geom, &basis_file)
+        let mut calculation = CalculationBuilder::new(&geom, &basis_file)
             .with_basis_label(&run.basis.name)
             .with_molecule_config(parsed.molecule_config)
             .with_integrals(parsed.integral_config)
             .with_mp2(parsed.mp2_config);
+        if let Some(auxiliary_basis_file) = &auxiliary_basis_file {
+            calculation.auxiliary_basis_file(auxiliary_basis_file);
+        }
         let calculation = if run.cache.enabled {
             let cache_root = self
                 .cache_dir
@@ -810,6 +832,9 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
+        output
+            .auxiliary_basis
+            .clone_from(&run.integrals.auxiliary_basis);
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;

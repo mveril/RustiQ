@@ -37,6 +37,7 @@ pub struct PreparedCalculation {
     pub(super) basis_name: String,
     pub(super) hf: (HfConfig, ResolvedHfMethod),
     pub(super) integrals: IntegralConfig,
+    pub(super) auxiliary_basis: Option<std::sync::Arc<Basis>>,
     pub(super) mp2: Option<Mp2Config>,
     pub(super) eri_cache: Option<EriCache>,
     pub(super) source: CalculationSource,
@@ -66,7 +67,10 @@ impl PreparedCalculation {
             NonZeroU8::new(context.multiplicity()).expect("validated multiplicity is nonzero"),
         )
         .expect("validated portable context has a valid molecular state");
-        let basis = Basis::from_calculation_context(context);
+        let (basis, auxiliary_basis) = match context.density_fitting_bases() {
+            Some((basis, auxiliary)) => (basis, Some(auxiliary.into())),
+            None => (Basis::from_calculation_context(context), None),
+        };
 
         let diis_size = context
             .diis_size()
@@ -97,7 +101,7 @@ impl PreparedCalculation {
             },
         };
         let integrals = IntegralConfig {
-            strategy: request.integrals().strategy,
+            strategy: request.integrals().strategy.clone(),
             memory_limit: request.integrals().memory_limit,
             schwarz_threshold: context
                 .eri_schwarz_threshold()
@@ -116,6 +120,7 @@ impl PreparedCalculation {
             basis: basis.into(),
             hf: (hf, context.hf_method()),
             integrals,
+            auxiliary_basis,
             eri_cache: None,
             source: CalculationSource::Configuration,
         }
@@ -164,6 +169,10 @@ impl PreparedCalculation {
     #[must_use]
     pub fn get_basis(&self) -> &Basis {
         &self.basis
+    }
+
+    pub(crate) fn get_auxiliary_basis(&self) -> Option<&Basis> {
+        self.auxiliary_basis.as_deref()
     }
 
     #[must_use]
@@ -282,11 +291,15 @@ impl PreparedCalculation {
             config,
         });
         token.check().map_err(CalculationError::from)?;
-        let mut integrals = *integrals;
+        let mut integrals = integrals.clone();
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
-            (None, _) if integrals.strategy.value == IntegralStrategy::Direct => None,
-            (None, CalculationSource::Portable(reuse)) => {
+            (None, CalculationSource::Portable(reuse))
+                if matches!(
+                    integrals.strategy.value,
+                    IntegralStrategy::Stored | IntegralStrategy::Auto
+                ) =>
+            {
                 let budget = integrals.memory_limit.value.resolve().map_err(|error| {
                     CalculationError::HfSetup {
                         method: *method,
@@ -317,7 +330,7 @@ impl PreparedCalculation {
                     Err(error) => return Err(CalculationError::from(error).into()),
                 }
             }
-            (None, CalculationSource::Configuration) => None,
+            (None, _) => None,
         };
         token.check().map_err(CalculationError::from)?;
         let mut report_eri =
@@ -327,6 +340,7 @@ impl PreparedCalculation {
         let mut calculation = HfCalculation::new_with_progress_and_cache(
             &self.molecule,
             &self.basis,
+            self.auxiliary_basis.as_deref(),
             config,
             &integrals,
             if eri.is_some() {

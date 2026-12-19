@@ -1,0 +1,15 @@
+[basis]
+name = "sto-3g"
+
+[molecule]
+geometry = "../molecule.xyz"
+
+[method.hf.guess]
+type = "CoreHamiltonian"
+
+[method.mp2]
+frozen_orbitals = 0
+
+[integrals]
+strategy = "density-fitting"
+auxiliary_basis = "6-31g"

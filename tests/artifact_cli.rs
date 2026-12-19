@@ -1784,6 +1784,11 @@ fn post_scf_split_run_matches_full_mp2_calculation() {
             assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "stored");
         }
         assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "direct");
+        assert_post_scf_split_run_matches_full_mp2_calculation(
+            method,
+            reference,
+            "density-fitting",
+        );
     }
 }
 
@@ -1810,8 +1815,20 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
         )
         .unwrap();
     }
+    if strategy == "density-fitting" {
+        fs::write(
+            root.join("data/rustiq/basis_sets/6-31g.json"),
+            include_bytes!("data/reference/RustiQ/basis_sets/6-31g.json"),
+        )
+        .unwrap();
+    }
+    let auxiliary = if strategy == "density-fitting" {
+        "auxiliary_basis = '6-31g'\n"
+    } else {
+        ""
+    };
     let hf_config = format!(
-        "{base_config}\n[integrals]\nstrategy = '{strategy}'\n[method.hf]\nmethod = '{method}'\n"
+        "{base_config}\n[integrals]\nstrategy = '{strategy}'\n{auxiliary}[method.hf]\nmethod = '{method}'\n"
     );
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
 
@@ -1827,6 +1844,9 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     fs::remove_file(runfile).unwrap();
     fs::remove_file(root.join("molecule.xyz")).unwrap();
     fs::remove_dir_all(root.join("data")).unwrap();
+    if strategy == "density-fitting" {
+        assert_density_fitted_archive_rerun(root, &hf);
+    }
     let source = fs::read(root.join("hf.rustiq")).unwrap();
     let output = post_scf(root, "hf.rustiq", &["--artifact", "resumed.rustiq"]);
     assert_eq!(fs::read(root.join("hf.rustiq")).unwrap(), source);
@@ -1878,6 +1898,24 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     assert_eq!(full_hf.iterations(), resumed_hf.iterations());
     assert_eq!(full_hf.convergence(), resumed_hf.convergence());
     assert_eq!(full_hf.spin(), resumed_hf.spin());
+}
+
+fn assert_density_fitted_archive_rerun(root: &Path, hf: &Value) {
+    let data = RustiQData::open(root.join("hf.rustiq")).unwrap();
+    assert!(data.get::<AoEriArtifact>().unwrap().is_none());
+    let verified = command(root, &["artifact", "verify", "hf.rustiq"]);
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    let rerun = success(root, &["run", "hf.rustiq", "--format", "json"]);
+    assert_eq!(rerun["calculation"]["hf"]["auxiliary_basis"], "6-31g");
+    approx::assert_abs_diff_eq!(
+        rerun["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
+        hf["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
+        epsilon = 1e-12
+    );
 }
 
 #[test]
