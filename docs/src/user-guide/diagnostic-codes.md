@@ -10,6 +10,12 @@ name and the directory you ran the command from. For
 `rustiq::basis::missing_offline`, follow the
 [steps for making the basis available locally](basis-sets.md).
 
+A diagnostic saying RustiQ could not determine available memory for a
+percentage budget means the affected stage could not plan its workspace.
+Set that stage's `memory_limit` to a fixed size such as `"512 MiB"`, or use
+`"auto"` to allow the automatic fallback. See the
+[memory policy](configuration.md) for what each stage's budget covers.
+
 ## Check the exit code
 
 The exit code is a number your shell receives when RustiQ finishes. It tells

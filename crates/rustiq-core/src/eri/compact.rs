@@ -56,7 +56,7 @@ impl CompactEri {
         if Arc::get_mut(&mut self.storage).is_none() {
             let len = self.storage.len();
             let required = (len * std::mem::size_of::<f64>()) as u64;
-            let budget = limit.resolve().as_u64();
+            let budget = limit.resolve()?.as_u64();
             if required > budget {
                 return Err(super::EriError::MemoryBudgetExceeded {
                     required,
@@ -128,7 +128,7 @@ impl CompactEri {
         size: usize,
         limit: crate::config::MemoryLimit,
     ) -> Result<Self, super::EriError> {
-        let len = super::check_eri_budget(size, limit.resolve().as_u64())?;
+        let len = super::check_eri_budget(size, limit.resolve()?.as_u64())?;
         Self::try_initialize_storage(len, |slots| {
             for slot in slots.iter_mut() {
                 slot.write(0.0);

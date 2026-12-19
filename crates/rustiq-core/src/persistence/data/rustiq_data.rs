@@ -206,7 +206,11 @@ impl RustiQData {
         &self,
         limit: crate::config::MemoryLimit,
     ) -> Result<CompactEri, ArtifactError> {
-        let bytes = limit.resolve().as_u64();
+        let bytes = limit
+            .resolve()
+            .map_err(crate::eri::EriError::from)
+            .map_err(crate::persistence::NpyError::EriMemoryLimit)?
+            .as_u64();
         let mut eri =
             self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)?;
         if let ArtifactAttributes::AoEri(attributes) =
@@ -348,14 +352,15 @@ impl RustiQData {
         }
 
         if let Some(request) = &self.request {
+            let snapshot = super::super::request::RequestSnapshot::from_request(request)
+                .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?;
             let metadata = destination.write_json(
                 RelativePath::new(super::super::request::REQUEST_PATH),
-                &super::super::request::RequestSnapshot::from_request(request)
-                    .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?,
+                &snapshot,
             )?;
             manifest.request = Some(super::super::manifest::SnapshotManifest {
                 path: super::super::request::REQUEST_PATH.into(),
-                version: 1,
+                version: snapshot.version(),
                 size: metadata.size,
                 digest: metadata.digest,
             });

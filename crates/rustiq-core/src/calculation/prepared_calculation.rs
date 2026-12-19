@@ -1,6 +1,7 @@
 use super::{
     AnyHfSolution, CalculationError, CalculationEvent, CalculationExecution,
     CalculationExecutionError, CalculationResult, ExecutionContext, HfCalculation, HfOutcome,
+    HfSetupError,
 };
 use crate::eri::{CompactEri, EriError};
 use crate::hf::scf_result::ScfOutcome;
@@ -286,10 +287,17 @@ impl PreparedCalculation {
             (Some(eri), _) => Some(eri),
             (None, _) if integrals.strategy.value == IntegralStrategy::Direct => None,
             (None, CalculationSource::Portable(reuse)) => {
-                let budget = MemoryLimit::Fixed(integrals.memory_limit.value.resolve());
-                integrals.memory_limit.value = budget;
-                match reuse.resolve::<AoEriArtifact>(self, |source| {
-                    source.read_eri_with_memory_limit(budget).map(Some)
+                let budget = integrals.memory_limit.value.resolve().map_err(|error| {
+                    CalculationError::HfSetup {
+                        method: *method,
+                        error: HfSetupError::ElectronRepulsion(error.into()),
+                        span: integrals.memory_limit.span,
+                    }
+                })?;
+                let fixed_limit = MemoryLimit::Fixed(budget);
+                integrals.memory_limit.value = fixed_limit;
+                match reuse.resolve::<AoEriArtifact>(self, |data| {
+                    data.read_eri_with_memory_limit(fixed_limit).map(Some)
                 }) {
                     Ok((eri, decision)) => {
                         events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
@@ -446,13 +454,166 @@ impl CalculationExecution for PreparedCalculation {
     }
 }
 
+#[cfg(test)]
+mod percentage_budget_tests {
+    use super::*;
+    use crate::{
+        calculation::CalculationBuilder,
+        config::{MemoryDiscoveryError, MemoryPercentage},
+        mp2::Mp2Error,
+        resources::{TestMemory, TEST_AVAILABLE_MEMORY},
+        test_utils::{load_minimal_basis_file, load_sample_geometry_in_bohr},
+    };
+
+    #[cfg(feature = "experimental-stored-integral")]
+    #[test]
+    fn percentage_budget_admits_direct_but_not_stored_workspace() {
+        let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = load_minimal_basis_file();
+        let percentage = MemoryLimit::Percentage(MemoryPercentage::new(50).unwrap());
+        let prepare = |strategy: IntegralStrategy| {
+            CalculationBuilder::new(&geometry, &basis)
+                .with_integrals(IntegralConfig {
+                    strategy: strategy.into(),
+                    memory_limit: percentage.into(),
+                    ..IntegralConfig::default()
+                })
+                .prepare()
+                .unwrap()
+        };
+        let stored = prepare(IntegralStrategy::Stored);
+        let payload = CompactEri::checked_storage_len(stored.basis.nbasis()).unwrap() as u64
+            * std::mem::size_of::<f64>() as u64;
+        let Err(EriError::StoredBackendMemoryBudgetExceeded { required, .. }) =
+            crate::eri::StoredEriPlan::admit(&stored.basis, payload)
+        else {
+            panic!("the packed payload alone must not admit experimental Stored");
+        };
+        // One byte short of Stored's minimum, but enough for Direct's workspace.
+        let budget = u64::try_from(required).unwrap() - 1;
+        assert!(budget >= payload);
+        let auto = prepare(IntegralStrategy::Auto);
+        let available = budget.checked_mul(2).unwrap();
+        let (stored_result, auto_result) = TEST_AVAILABLE_MEMORY.with(|memory| {
+            let previous = memory.replace(TestMemory::Available(available));
+            let results = (stored.run_hf(), auto.run_hf());
+            memory.set(previous);
+            results
+        });
+
+        let assert_workspace_error = |result: Result<HfOutcome, CalculationExecutionError>| {
+            let Err(error) = result else {
+                panic!("Stored must reject a budget below its workspace requirement");
+            };
+            assert!(matches!(
+                error.cause(),
+                CalculationError::HfSetup {
+                    error: HfSetupError::ElectronRepulsion(
+                        EriError::StoredBackendMemoryBudgetExceeded {
+                            required: actual_required,
+                            payload: actual_payload,
+                            limit,
+                        },
+                    ),
+                    ..
+                } if *actual_required == required && *actual_payload == payload && *limit == budget
+            ));
+        };
+        assert_workspace_error(stored_result);
+
+        #[cfg(feature = "direct-scf")]
+        {
+            let hf = auto_result.unwrap().into_converged().unwrap();
+            assert!(hf.ao_eri().is_none());
+        }
+        #[cfg(not(feature = "direct-scf"))]
+        assert_workspace_error(auto_result);
+    }
+
+    #[test]
+    fn percentage_budgets_are_used_by_hf_and_mp2() {
+        let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = load_minimal_basis_file();
+        let percentage = MemoryLimit::Percentage(MemoryPercentage::new(50).unwrap());
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(IntegralConfig {
+                strategy: IntegralStrategy::Stored.into(),
+                memory_limit: percentage.into(),
+                ..IntegralConfig::default()
+            })
+            .prepare()
+            .unwrap();
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Unavailable);
+        let Err(error) = prepared.run_hf() else {
+            panic!("HF must report failed percentage discovery");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::ElectronRepulsion(EriError::MemoryDiscovery(
+                    MemoryDiscoveryError { percentage: 50 }
+                )),
+                ..
+            }
+        ));
+
+        let required = CompactEri::checked_storage_len(prepared.basis.nbasis()).unwrap() as u64
+            * std::mem::size_of::<f64>() as u64;
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(required * 2 - 1));
+        let Err(error) = prepared.run_hf() else {
+            panic!("HF must enforce the resolved byte budget");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::ElectronRepulsion(EriError::MemoryBudgetExceeded { limit, .. }),
+                ..
+            } if *limit == required - 1
+        ));
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(8 * 1024 * 1024 * 1024));
+        let hf = prepared.run_hf().unwrap().into_converged().unwrap();
+        let hf = hf.as_restricted().unwrap();
+        let mp2 = Mp2Config {
+            memory_limit: percentage.into(),
+            ..Mp2Config::default()
+        };
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Unavailable);
+        let error = hf.mp2(mp2).unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            CalculationError::Mp2 {
+                error: Mp2Error::MemoryDiscovery(MemoryDiscoveryError { percentage: 50 }),
+                ..
+            }
+        ));
+        assert!(error.hf().is_some());
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(2));
+        let error = hf.mp2(mp2).unwrap_err();
+        let CalculationError::Mp2 {
+            error:
+                Mp2Error::InsufficientMemory {
+                    required,
+                    budget: 1,
+                },
+            ..
+        } = error.cause()
+        else {
+            panic!("MP2 must enforce the resolved byte budget: {error}");
+        };
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(required * 2));
+        assert!(hf.mp2(mp2).is_ok());
+        TEST_AVAILABLE_MEMORY.set(TestMemory::System);
+    }
+}
+
 #[cfg(all(test, feature = "direct-scf"))]
 mod tests {
     use super::*;
     use crate::{
-        basis::BasisFile,
-        calculation::{CalculationBuilder, HfSetupError},
-        hf::numerical_error::NumericalError,
+        basis::BasisFile, calculation::CalculationBuilder, hf::numerical_error::NumericalError,
     };
 
     #[test]

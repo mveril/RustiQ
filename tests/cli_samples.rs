@@ -543,6 +543,44 @@ fn test_cli_h2_sample_runs_mp2_when_requested() {
 }
 
 #[test]
+fn cli_percentage_budgets_preserve_h2_energies() {
+    let directory = tempfile::tempdir().unwrap();
+    prepare_basis_store(directory.path());
+    fs::write(
+        directory.path().join("molecule.xyz"),
+        include_str!("../samples/h2/molecule.xyz"),
+    )
+    .unwrap();
+    let path = directory.path().join("calculation.toml");
+    let run = |budget| {
+        let input = include_str!("../samples/h2/sto-3g/mp2_calculation.toml")
+            .replace("../molecule.xyz", "molecule.xyz");
+        fs::write(
+            &path,
+            format!("{input}memory_limit = '{budget}'\n[integrals]\nmemory_limit = '{budget}'\n"),
+        )
+        .unwrap();
+        let output = run_rustiq_with_data_home(
+            &["run", path.to_str().unwrap(), "--format", "json"],
+            directory.path(),
+        );
+        assert_success(&output);
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let fixed = run("512 MiB");
+    let percentage = run("75%");
+    assert_eq!(
+        fixed["calculation"]["hf"]["total_energy"],
+        percentage["calculation"]["hf"]["total_energy"]
+    );
+    assert!(percentage["calculation"]["mp2"].is_object());
+    assert_eq!(
+        fixed["calculation"]["mp2"],
+        percentage["calculation"]["mp2"]
+    );
+}
+
+#[test]
 fn test_cli_h2_mp2_fails_when_hf_does_not_converge() {
     let temp_root = temp_root("cli-sample-mp2-unconverged");
     prepare_basis_store(&temp_root);

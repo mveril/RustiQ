@@ -275,21 +275,27 @@ impl HfSolution<Restricted, Converged> {
         token: crate::cancellation::CancellationToken<'_>,
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let orbitals = self.as_scf();
-        let budget = config.memory_limit.value.resolve().as_u64();
-        let correlation = self.with_mp2_source(budget, token, |source| {
-            mp2::rhf_energy(
-                Mp2SpinInput {
-                    mo_coefficients: orbitals.mo_coefficients(),
-                    orbital_energies: orbitals.orbital_energies(),
-                    occupied_orbitals: *orbitals.occupations(),
-                    frozen_orbitals: config.frozen_orbitals.value,
-                },
-                source,
-                budget,
-                report,
-                token,
-            )
-        });
+        let correlation = token
+            .check()
+            .map_err(mp2::Mp2Error::from)
+            .and_then(|()| config.memory_limit.value.resolve().map_err(Into::into))
+            .and_then(|budget| {
+                let budget = budget.as_u64();
+                self.with_mp2_source(budget, token, |source| {
+                    mp2::rhf_energy(
+                        Mp2SpinInput {
+                            mo_coefficients: orbitals.mo_coefficients(),
+                            orbital_energies: orbitals.orbital_energies(),
+                            occupied_orbitals: *orbitals.occupations(),
+                            frozen_orbitals: config.frozen_orbitals.value,
+                        },
+                        source,
+                        budget,
+                        report,
+                        token,
+                    )
+                })
+            });
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,
@@ -337,25 +343,31 @@ impl HfSolution<Unrestricted, Converged> {
             occupied_orbitals: occupied,
             frozen_orbitals: config.frozen_orbitals.value,
         };
-        let budget = config.memory_limit.value.resolve().as_u64();
-        let correlation = self.with_mp2_source(budget, token, |source| {
-            mp2::uhf_correlation_energy_with_memory_cancellable(
-                spin(
-                    &orbitals.mo_coefficients().alpha,
-                    &orbitals.orbital_energies().alpha,
-                    orbitals.occupations().alpha,
-                ),
-                spin(
-                    &orbitals.mo_coefficients().beta,
-                    &orbitals.orbital_energies().beta,
-                    orbitals.occupations().beta,
-                ),
-                source,
-                budget,
-                report,
-                token,
-            )
-        });
+        let correlation = token
+            .check()
+            .map_err(mp2::Mp2Error::from)
+            .and_then(|()| config.memory_limit.value.resolve().map_err(Into::into))
+            .and_then(|budget| {
+                let budget = budget.as_u64();
+                self.with_mp2_source(budget, token, |source| {
+                    mp2::uhf_correlation_energy_with_memory_cancellable(
+                        spin(
+                            &orbitals.mo_coefficients().alpha,
+                            &orbitals.orbital_energies().alpha,
+                            orbitals.occupations().alpha,
+                        ),
+                        spin(
+                            &orbitals.mo_coefficients().beta,
+                            &orbitals.orbital_energies().beta,
+                            orbitals.occupations().beta,
+                        ),
+                        source,
+                        budget,
+                        report,
+                        token,
+                    )
+                })
+            });
         finish_mp2(
             self.summary().scf.electronic_energy,
             config,
@@ -424,6 +436,7 @@ fn finish_mp2(
                 mp2::Mp2Error::InvalidFrozenOrbitalCount { .. } => config.frozen_orbitals.span,
                 mp2::Mp2Error::InvalidMemoryLimit
                 | mp2::Mp2Error::InsufficientMemory { .. }
+                | mp2::Mp2Error::MemoryDiscovery(_)
                 | mp2::Mp2Error::SizeOverflow => config.memory_limit.span,
                 _ => None,
             };

@@ -46,7 +46,9 @@ All batch entries are validated before execution. The CLI executes them in
 order and continues after individual runtime errors. Scientific configuration
 converted from Nickel expressions has no fabricated byte spans.
 
-Memory limits use the existing Rust byte-size parser, shared by TOML and Serde.
+The shared `memory-limit.ncl` contract checks percentage syntax and its
+1–100 range for both integrals and MP2. Rust applies the same checks when
+deserializing and parses fixed byte sizes.
 Source spans are attached separately after fallible conversion to core types.
 An omitted HF section produces fully resolved HF defaults without source spans.
 

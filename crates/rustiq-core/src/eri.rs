@@ -195,6 +195,9 @@ pub enum EriError {
     ExperimentalSetup { reason: String },
     #[error("integral 0.4.3 stored ERI {index} is non-finite")]
     ExperimentalNonFinite { index: usize },
+    /// The available memory needed to resolve a percentage budget is unknown.
+    #[error(transparent)]
+    MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
     #[error(transparent)]
     Cancelled(#[from] crate::cancellation::Cancelled),
     #[error(
@@ -248,7 +251,7 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     electron_repulsion_ints_cancellable(
         basis,
         schwarz_threshold,
-        crate::config::MemoryLimit::Auto.resolve(),
+        crate::resources::automatic_memory_limit(),
         CancellationToken::default(),
         None,
     )
@@ -270,6 +273,7 @@ pub(crate) fn electron_repulsion_ints_cancellable(
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StoredEriPlan {
     len: usize,
+    pub(crate) limit: u64,
     #[cfg(feature = "experimental-stored-integral")]
     workers: usize,
 }
@@ -297,6 +301,7 @@ impl StoredEriPlan {
         };
         Ok(Self {
             len,
+            limit,
             #[cfg(feature = "experimental-stored-integral")]
             workers,
         })
@@ -468,7 +473,7 @@ pub fn electron_repulsion_ints_timed_with_observer(
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
-    check_eri_budget(n, crate::config::MemoryLimit::Auto.resolve().as_u64())?;
+    check_eri_budget(n, crate::resources::automatic_memory_limit().as_u64())?;
 
     let pair_expansions_start = Instant::now();
     let pair_expansions = build_pair_expansions(basis, &token)?;
@@ -1210,7 +1215,7 @@ mod tests {
         let screened_eri = electron_repulsion_ints_cancellable(
             &basis,
             threshold,
-            crate::config::MemoryLimit::Auto.resolve(),
+            crate::resources::automatic_memory_limit(),
             CancellationToken::never(),
             Some(&mut |event| progress.push(event)),
         )

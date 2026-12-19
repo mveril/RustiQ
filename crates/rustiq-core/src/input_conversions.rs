@@ -69,11 +69,7 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
             .memory_limit
             .validate()
             .map_err(|error| invalid("integrals.memory_limit", error))?;
-        config.memory_limit = match value.memory_limit {
-            rustiq_input::MemoryLimit::Auto => crate::config::MemoryLimit::Auto,
-            rustiq_input::MemoryLimit::Fixed(size) => crate::config::MemoryLimit::Fixed(size),
-        }
-        .into();
+        config.memory_limit = import_memory_limit(value.memory_limit).into();
         Ok(config)
     }
 }
@@ -276,10 +272,29 @@ impl TryFrom<rustiq_input::MemoryLimit> for crate::config::MemoryLimit {
         limit
             .validate()
             .map_err(|error| invalid("mp2.memory_limit", error))?;
-        Ok(match limit {
-            rustiq_input::MemoryLimit::Auto => Self::Auto,
-            rustiq_input::MemoryLimit::Fixed(size) => Self::Fixed(size),
-        })
+        Ok(import_memory_limit(limit))
+    }
+}
+
+fn import_memory_limit(limit: rustiq_input::MemoryLimit) -> crate::config::MemoryLimit {
+    use crate::config::{MemoryLimit, MemoryPercentage};
+    match limit {
+        rustiq_input::MemoryLimit::Auto => MemoryLimit::Auto,
+        rustiq_input::MemoryLimit::Fixed(size) => MemoryLimit::Fixed(size),
+        rustiq_input::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(
+            MemoryPercentage::new(percentage.get()).expect("validated input percentage"),
+        ),
+    }
+}
+
+fn export_memory_limit(limit: crate::config::MemoryLimit) -> rustiq_input::MemoryLimit {
+    use rustiq_input::{MemoryLimit, MemoryPercentage};
+    match limit {
+        crate::config::MemoryLimit::Auto => MemoryLimit::Auto,
+        crate::config::MemoryLimit::Fixed(size) => MemoryLimit::Fixed(size),
+        crate::config::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(
+            MemoryPercentage::new(percentage.get()).expect("validated core percentage"),
+        ),
     }
 }
 
@@ -287,10 +302,7 @@ impl TryFrom<crate::config::MemoryLimit> for rustiq_input::MemoryLimit {
     type Error = ConversionError;
 
     fn try_from(limit: crate::config::MemoryLimit) -> Result<Self, Self::Error> {
-        let limit = match limit {
-            crate::config::MemoryLimit::Auto => Self::Auto,
-            crate::config::MemoryLimit::Fixed(size) => Self::Fixed(size),
-        };
+        let limit = export_memory_limit(limit);
         limit
             .validate()
             .map_err(|error| invalid("mp2.memory_limit", error))?;
@@ -384,10 +396,7 @@ impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
                 .schwarz_threshold
                 .value
                 .map_or(0.0, crate::config::PositiveFiniteF64::into_inner),
-            memory_limit: match value.memory_limit.value {
-                crate::config::MemoryLimit::Auto => rustiq_input::MemoryLimit::Auto,
-                crate::config::MemoryLimit::Fixed(size) => rustiq_input::MemoryLimit::Fixed(size),
-            },
+            memory_limit: export_memory_limit(value.memory_limit.value),
         }
     }
 }

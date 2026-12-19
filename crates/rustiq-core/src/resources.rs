@@ -13,23 +13,70 @@ use crate::config::MemoryLimit;
 
 const FALLBACK_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 
-/// Resolve a memory policy before allocating resource buffers.
-pub(crate) fn resolve_memory_limit(limit: MemoryLimit) -> ByteSize {
+/// Available memory could not be determined for a percentage budget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("could not determine available memory for a {percentage}% memory limit. Set a fixed byte limit or use \"auto\"")]
+pub struct MemoryDiscoveryError {
+    /// Requested integer percentage.
+    pub percentage: u8,
+}
+
+pub(crate) fn resolve_memory_limit(limit: MemoryLimit) -> Result<ByteSize, MemoryDiscoveryError> {
+    resolve_with(limit, available_memory)
+}
+
+fn resolve_with(
+    limit: MemoryLimit,
+    discover: impl FnOnce() -> Option<u64>,
+) -> Result<ByteSize, MemoryDiscoveryError> {
     match limit {
-        MemoryLimit::Auto => automatic_memory_limit(),
-        MemoryLimit::Fixed(value) => value,
+        MemoryLimit::Auto => Ok(from_available_memory(discover())),
+        MemoryLimit::Fixed(value) => Ok(value),
+        MemoryLimit::Percentage(percentage) => {
+            let percentage = percentage.get();
+            let available = discover().ok_or(MemoryDiscoveryError { percentage })?;
+            let percentage = u64::from(percentage);
+            // Split the quotient and remainder so multiplication cannot overflow.
+            let bytes = (available / 100) * percentage + (available % 100) * percentage / 100;
+            Ok(ByteSize::b(bytes.min(isize::MAX as u64)))
+        }
     }
 }
 
-fn automatic_memory_limit() -> ByteSize {
+pub(crate) fn automatic_memory_limit() -> ByteSize {
     from_available_memory(available_memory())
 }
 
+#[cfg(test)]
+#[derive(Clone, Copy)]
+pub(crate) enum TestMemory {
+    System,
+    Unavailable,
+    Available(u64),
+}
+
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static TEST_AVAILABLE_MEMORY: std::cell::Cell<TestMemory> = const {
+        std::cell::Cell::new(TestMemory::System)
+    };
+}
+
 fn available_memory() -> Option<u64> {
+    #[cfg(test)]
+    match TEST_AVAILABLE_MEMORY.get() {
+        TestMemory::System => {}
+        TestMemory::Unavailable => return None,
+        TestMemory::Available(bytes) => return Some(bytes),
+    }
     let mut system = System::new_with_specifics(
         RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
     )
     .ok()?;
+    // A successful System construction can still leave RAM counters unset.
+    if system.total_memory() == 0 {
+        return None;
+    }
     let host_available = system.available_memory();
 
     let cgroup_available = get_current_pid().ok().and_then(|pid| {
@@ -44,7 +91,11 @@ fn available_memory() -> Option<u64> {
             .map(|limits| limits.free_memory)
     });
 
-    Some(cgroup_available.map_or(host_available, |available| host_available.min(available)))
+    Some(effective_available_memory(host_available, cgroup_available))
+}
+
+fn effective_available_memory(host: u64, cgroup: Option<u64>) -> u64 {
+    cgroup.map_or(host, |available| host.min(available))
 }
 
 fn from_available_memory(available: Option<u64>) -> ByteSize {
@@ -70,9 +121,50 @@ mod tests {
     }
 
     #[test]
+    fn percentages_use_effective_availability_and_round_down() {
+        use crate::config::MemoryPercentage;
+
+        let percentage = |value| MemoryLimit::Percentage(MemoryPercentage::new(value).unwrap());
+        for (host, cgroup, percent, expected) in [
+            (20 << 30, None, 75, 15 << 30),
+            (40 << 30, Some(20 << 30), 75, 15 << 30),
+            (20 << 30, Some(40 << 30), 75, 15 << 30),
+            (20 << 30, Some(0), 75, 0),
+            (1, None, 75, 0),
+            (3, None, 75, 2),
+            (u64::MAX, None, 100, isize::MAX as u64),
+            (u64::MAX, None, 1, (u64::MAX / 100).min(isize::MAX as u64)),
+        ] {
+            let discover = || Some(effective_available_memory(host, cgroup));
+            assert_eq!(
+                resolve_with(percentage(percent), discover)
+                    .unwrap()
+                    .as_u64(),
+                expected
+            );
+            assert_eq!(
+                resolve_with(percentage(50), discover),
+                resolve_with(MemoryLimit::Auto, discover)
+            );
+        }
+        assert_eq!(
+            resolve_with(percentage(75), || None),
+            Err(MemoryDiscoveryError { percentage: 75 })
+        );
+        assert_eq!(
+            resolve_with(MemoryLimit::Auto, || None).unwrap().as_u64(),
+            FALLBACK_MEMORY_LIMIT
+        );
+    }
+
+    #[test]
     fn fixed_memory_limit_is_preserved_exactly() {
         assert_eq!(
-            resolve_memory_limit(MemoryLimit::Fixed(ByteSize::b(513))).as_u64(),
+            resolve_with(MemoryLimit::Fixed(ByteSize::b(513)), || panic!(
+                "fixed budget must skip discovery"
+            ))
+            .unwrap()
+            .as_u64(),
             513
         );
     }

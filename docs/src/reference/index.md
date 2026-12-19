@@ -55,8 +55,11 @@ It tries Nickel only when TOML has a syntax error. Valid TOML with invalid
 configuration produces TOML diagnostics. Use the named parsers to select
 a format, provide an import origin, or obtain TOML source locations. If
 both syntaxes accept the text, TOML takes precedence.
-`str::parse::<MemoryLimit>()` accepts the same byte sizes and `auto` setting as runfiles. `MemoryLimit` implements `Display`
-with an exact byte size and can be constructed from a checked `ByteSize`.
+`str::parse::<MemoryLimit>()` accepts the same byte sizes, whole percentages,
+and `auto` setting as runfiles. `Display` writes the canonical policy, such as
+`512 MiB`, `75%`, or `auto`. The core's `MemoryLimit::resolve` returns the byte
+budget as a `Result`. An explicit percentage can return a
+`MemoryDiscoveryError` when available memory is unknown.
 
 A `Input<Validated>` supports iteration by value and shared reference.
 Call `into_editable()` to obtain a `Input<Editable>` supporting mutable

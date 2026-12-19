@@ -22,7 +22,7 @@ pub(crate) fn build(
     let setup = crate::bench_stage::Stage::new("integral_0.4.3_stored_adapter_v1_setup");
     token.check()?;
     let n = basis.nbasis();
-    let StoredEriPlan { len, workers } = memory;
+    let StoredEriPlan { len, workers, .. } = memory;
     let adapted = adapt_basis(basis, cutoff, token).map_err(|error| match error {
         DirectSetupError::Cancelled(cancelled) => EriError::Cancelled(cancelled),
         other => EriError::ExperimentalSetup {

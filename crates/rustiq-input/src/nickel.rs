@@ -138,8 +138,10 @@ fn evaluate_input_with_context(
 ) -> Result<Input, Vec<ConfigurationError>> {
     // Inline the maintained schema so evaluation does not depend on an
     // installed Nickel CLI or runtime paths to package sources.
-    let schema = include_str!("nickel/calculation.ncl")
-        .replace("import \"mp2.ncl\"", include_str!("nickel/mp2.ncl"));
+    let schema = with_memory_limit_contract(
+        &include_str!("nickel/calculation.ncl")
+            .replace("import \"mp2.ncl\"", include_str!("nickel/mp2.ncl")),
+    );
     let rebuild = include_str!("nickel/rebuild-data.ncl");
     let resolve = include_str!("nickel/resolve.ncl")
         .replace("import \"calculation.ncl\"", &format!("({schema})"));
@@ -200,7 +202,7 @@ pub fn parse_post_scf_toml(
     let (mut context, locations) = toml_context(name, toml)
         .map_err(|errors| configuration_report(name, toml, None, errors))?;
     let rebuild = include_str!("nickel/rebuild-data.ncl");
-    let mp2 = include_str!("nickel/mp2.ncl");
+    let mp2 = with_memory_limit_contract(include_str!("nickel/mp2.ncl"));
     let source = format!(
         "(({rebuild}) Input) | {{ method | {{ mp2 | {mp2} | optional }} | default = {{}} }}"
     );
@@ -465,6 +467,13 @@ fn non_finite_item_value(
         }
         _ => None,
     }
+}
+
+fn with_memory_limit_contract(schema: &str) -> String {
+    schema.replace(
+        "import \"memory-limit.ncl\"",
+        include_str!("nickel/memory-limit.ncl"),
+    )
 }
 
 #[cfg(test)]

@@ -157,7 +157,9 @@ MP2 transforms integrals from the atomic-orbital basis into molecular-orbital
 blocks. RustiQ processes these blocks to avoid storing the full transformed
 four-index tensor at once. `memory_limit` configures the estimated additional
 workspace used for these transformations. `"auto"` selects a budget based on
-available memory; explicit byte sizes such as `"500 MB"` can also be set.
+available memory. You can also use a byte size such as `"500 MB"` or a whole
+percentage such as `"75%"`. The [memory policy](configuration.md) is resolved
+when MP2 begins, using the memory available at that point.
 
 This workspace budget is **not a limit on total process memory**. It excludes
 already resident HF data and atomic-orbital integrals, allocator overhead, and

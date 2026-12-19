@@ -178,7 +178,8 @@ include RHF/UHF MP2, frozen orbitals, and different workspace budgets.
 On Linux, the process's cgroup free-memory limit caps the host value when
 available. If memory information is unavailable, the fallback is 512 MiB.
 Explicit sizes such as `"500 MB"` (decimal units) and `"1.5 GiB"` (binary units)
-are accepted. The budget covers additional matrix payloads for the blocked
+are accepted. An explicit integer percentage such as `"75%"` uses the same
+availability measurement and requires successful discovery. The budget covers additional matrix payloads for the blocked
 transformation from atomic to molecular orbitals, including panels and
 coefficient copies. The transformation stages the left virtual coefficient
 transpose once per spin sector and borrows contiguous right occupied and virtual

@@ -202,3 +202,27 @@ fn molecular_configuration_to_input() -> Result<(), Box<dyn std::error::Error>> 
     assert!(config.to_input(PathBuf::new()).is_err());
     Ok(())
 }
+
+#[test]
+fn percentage_memory_limits_survive_core_conversion() {
+    use rustiq_core::{config::MemoryPercentage, input::config as frontend};
+    let input = parse_toml(
+        "input.toml",
+        "[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '75%'\n[method.mp2]\nmemory_limit = '25%'",
+    )
+    .unwrap();
+    let record = input.single_calculation().unwrap();
+    let input_mp2 = record.method.mp2.as_ref().unwrap();
+    let integrals = IntegralConfig::try_from(&record.integrals).unwrap();
+    let mp2 = Mp2Config::try_from(input_mp2).unwrap();
+    assert_eq!(
+        integrals.memory_limit.value,
+        MemoryLimit::Percentage(MemoryPercentage::new(75).unwrap())
+    );
+    assert_eq!(
+        mp2.memory_limit.value,
+        MemoryLimit::Percentage(MemoryPercentage::new(25).unwrap())
+    );
+    assert_eq!(frontend::IntegralConfig::from(&integrals), record.integrals);
+    assert_eq!(&frontend::Mp2Config::try_from(&mp2).unwrap(), input_mp2);
+}

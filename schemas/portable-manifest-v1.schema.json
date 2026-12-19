@@ -212,7 +212,7 @@
           "$ref": "#/$defs/identity"
         },
         "request": {
-          "$ref": "#/$defs/snapshot"
+          "$ref": "#/$defs/requestSnapshot"
         },
         "calculation": {
           "$ref": "#/$defs/snapshot"
@@ -222,6 +222,35 @@
           "additionalProperties": {
             "$ref": "#/$defs/artifact"
           }
+        }
+      }
+    },
+    "requestSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "version",
+        "size",
+        "digest"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
         }
       }
     }

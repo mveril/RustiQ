@@ -866,6 +866,33 @@ mod tests {
     use rstest::rstest;
 
     #[test]
+    fn memory_discovery_failure_keeps_its_actionable_message_and_span() {
+        use rustiq_core::{
+            calculation::{CalculationError, Mp2Error},
+            config::MemoryDiscoveryError,
+        };
+        let source = "[method.mp2]\nmemory_limit = '75%'\n";
+        let span = (source.find("'75%'").unwrap(), "'75%'".len()).into();
+        let error = CalculationError::Mp2 {
+            error: Mp2Error::MemoryDiscovery(MemoryDiscoveryError { percentage: 75 }),
+            span: Some(span),
+        };
+        let report = with_input_source(error, "input.toml", source);
+        let mut rendered = String::new();
+        miette::GraphicalReportHandler::new_themed(miette::GraphicalTheme::none())
+            .render_report(&mut rendered, report.as_ref())
+            .unwrap();
+        for message in [
+            "75% memory limit",
+            "Set a fixed byte limit",
+            "MP2 memory limit",
+            "input.toml",
+        ] {
+            assert!(rendered.contains(message), "{rendered}");
+        }
+    }
+
+    #[test]
     fn test_parse_runfile_reports_toml_span() {
         let result = parse_runfile("calculation.toml".to_string(), "hf = \"not a table\"");
 
