@@ -543,10 +543,10 @@ mod tests {
     #[test]
     fn david_303_def2_jkfit_auxiliary_basis_is_accepted() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let geometry = crate::molecules::Geometry::from_file(
-            std::fs::File::open(root.join("../../samples/david-303/molecule.xyz")).unwrap(),
-        )
-        .unwrap();
+        let geometry_path = root.join("../../samples/chorismic-acid/def2-tzvp/molecule.xyz");
+        let geometry =
+            crate::molecules::Geometry::from_file(std::fs::File::open(geometry_path).unwrap())
+                .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
             geometry,
             crate::molecules::Units::Angstrom,

@@ -8,7 +8,7 @@
 )]
 use std::{fs, path::Path};
 
-use rustiq_input::config::IntegralStrategy;
+use rustiq_input::config::{IntegralRepresentation, IntegralStrategy};
 
 use rustiq_core::{
     config::{DensityGuessConfig, HfMethod, MemoryLimit},
@@ -593,7 +593,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
-        path: "david-302/calculation.toml",
+        path: "chorismic-acid/cc-pvdz/calculation.toml",
         geometry: "molecule.xyz",
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
@@ -608,10 +608,10 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
-        integral_strategy: IntegralStrategy::Direct,
+        integral_strategy: IntegralStrategy::Stored,
     },
     SampleExpectation {
-        path: "david-303/calculation.toml",
+        path: "chorismic-acid/def2-tzvp/calculation.toml",
         geometry: "molecule.xyz",
         basis: "def2-tzvp",
         hf_method: HfMethod::Auto,
@@ -626,7 +626,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
-        integral_strategy: IntegralStrategy::Auto,
+        integral_strategy: IntegralStrategy::Stored,
     },
     SampleExpectation {
         path: "h2/sto-3g/density-fitting.toml",
@@ -780,9 +780,19 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
     );
     let integrals = &parsed.runfile.integrals;
     assert_eq!(integrals.strategy, expected.integral_strategy);
-    if expected.path.ends_with("/density-fitting.toml") {
-        assert_eq!(integrals.auxiliary_basis.as_deref(), Some("6-31g"));
-    }
+    let auxiliary_basis = match expected.path {
+        "chorismic-acid/cc-pvdz/calculation.toml" => Some("cc-pvdz-jkfit"),
+        "chorismic-acid/def2-tzvp/calculation.toml" => Some("def2-universal-jkfit"),
+        path if path.ends_with("/density-fitting.toml") => Some("6-31g"),
+        _ => None,
+    };
+    let representation = if auxiliary_basis.is_some() {
+        IntegralRepresentation::DensityFitting
+    } else {
+        IntegralRepresentation::Conventional
+    };
+    assert_eq!(integrals.representation, representation);
+    assert_eq!(integrals.auxiliary_basis.as_deref(), auxiliary_basis);
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);
 }
 

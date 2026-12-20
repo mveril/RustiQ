@@ -9,10 +9,21 @@ export LC_ALL=C
 time_command=${GNU_TIME:-time}
 "$time_command" --version > "$output/time-version.txt"
 build_dir=${CARGO_TARGET_DIR:-target}
-sample=samples/david-302
+sample=samples/chorismic-acid/cc-pvdz
 cp "$sample/molecule.xyz" "$output/molecule.xyz"
-awk '{ print } /^\[integrals\]$/ { print "memory_limit = \"8 GiB\"" }' \
-    "$sample/calculation.toml" > "$output/direct.toml"
+# Keep these comparisons conventional even though the public sample uses DF-JK.
+awk '
+    /^\[integrals\]$/ { in_integrals = 1; next }
+    /^\[/ { in_integrals = 0 }
+    !in_integrals { print }
+    END {
+        print "[integrals]"
+        print "representation = \"conventional\""
+        print "strategy = \"direct\""
+        print "schwarz_threshold = 1e-12"
+        print "memory_limit = \"8 GiB\""
+    }
+' "$sample/calculation.toml" > "$output/direct.toml"
 sed 's/^strategy = "direct"/strategy = "stored"/' "$output/direct.toml" > "$output/stored.toml"
 {
     git rev-parse HEAD

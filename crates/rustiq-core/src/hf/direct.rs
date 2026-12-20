@@ -592,10 +592,10 @@ mod tests {
     #[test]
     fn david_302_cc_pvdz_direct_setup_accepts_geometry() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let geometry = crate::molecules::Geometry::from_file(
-            std::fs::File::open(root.join("samples/david-302/molecule.xyz")).unwrap(),
-        )
-        .unwrap();
+        let geometry_path = root.join("samples/chorismic-acid/cc-pvdz/molecule.xyz");
+        let geometry =
+            crate::molecules::Geometry::from_file(std::fs::File::open(geometry_path).unwrap())
+                .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
             geometry,
             crate::molecules::Units::Angstrom,

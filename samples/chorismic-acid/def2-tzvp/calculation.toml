@@ -23,4 +23,7 @@ max_history = 6
 linear_dependency_threshold = 1e-8
 
 [integrals]
+representation = "density-fitting"
+strategy = "stored"
+auxiliary_basis = "def2-universal-jkfit"
 schwarz_threshold = 1e-12
