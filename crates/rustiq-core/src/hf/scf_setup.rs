@@ -88,7 +88,7 @@ pub(crate) fn prepare_scf_setup<'a>(
                 .expect("default ERI Schwarz threshold is valid"),
         ),
         crate::config::MemoryLimit::Auto,
-        &IntegralStrategy::Auto,
+        IntegralStrategy::Auto,
         &crate::config::IntegralRepresentation::Conventional,
         None,
         None,
@@ -128,7 +128,7 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
             .into_inner(),
         integrals.schwarz_threshold.value,
         integrals.memory_limit.value,
-        &integrals.strategy.value,
+        integrals.strategy.value,
         &integrals.representation.value,
         auxiliary_basis,
         eri_cache,
@@ -152,7 +152,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_memory_limit: crate::config::MemoryLimit,
-    strategy: &IntegralStrategy,
+    strategy: IntegralStrategy,
     representation: &crate::config::IntegralRepresentation,
     auxiliary_basis: Option<&Basis>,
     eri_cache: Option<&EriCache>,
@@ -169,7 +169,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
         representation,
         crate::config::IntegralRepresentation::DensityFitting { .. }
     );
-    if *strategy == IntegralStrategy::Direct && density_fitting {
+    if strategy == IntegralStrategy::Direct && density_fitting {
         return Err(NumericalError::DirectDensityFittingUnsupported.into());
     }
     let resolved_limit = supplied_eri
@@ -198,7 +198,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
     token.check().map_err(NumericalError::from)?;
     let step_start = Instant::now();
     let (fock_backend, eri_cache_event) = if let Some(eri) = supplied_eri {
-        if *strategy == IntegralStrategy::Direct {
+        if strategy == IntegralStrategy::Direct {
             return Err(NumericalError::DirectWithSuppliedEri.into());
         }
         if density_fitting {
@@ -223,10 +223,16 @@ fn prepare_scf_setup_with_thresholds<'a>(
         let direct = || prepare_direct_backend(basis, eri_schwarz_threshold, limit, token);
         if density_fitting {
             (
-                prepare_density_fitting_backend(basis, auxiliary_basis, limit, token)?,
+                prepare_density_fitting_backend(
+                    basis,
+                    auxiliary_basis,
+                    limit,
+                    token,
+                    eri_progress,
+                )?,
                 None,
             )
-        } else if *strategy == IntegralStrategy::Direct {
+        } else if strategy == IntegralStrategy::Direct {
             (direct()?, None)
         } else {
             match StoredEriPlan::admit(basis, limit) {
@@ -238,7 +244,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
                 Err(
                     EriError::MemoryBudgetExceeded { .. }
                     | EriError::StoredBackendMemoryBudgetExceeded { .. },
-                ) if cfg!(feature = "direct-scf") && *strategy == IntegralStrategy::Auto => {
+                ) if cfg!(feature = "direct-scf") && strategy == IntegralStrategy::Auto => {
                     (direct()?, None)
                 }
                 Err(error) => return Err(error.into()),
@@ -273,23 +279,25 @@ fn prepare_density_fitting_backend(
     auxiliary_basis: Option<&Basis>,
     budget: u64,
     token: CancellationToken<'_>,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
 ) -> Result<super::fock::FockBackend, NumericalError> {
     #[cfg(feature = "density-fitting")]
     {
         let auxiliary = auxiliary_basis.ok_or(NumericalError::MissingAuxiliaryBasis)?;
-        let builder =
-            super::density_fitting::DensityFittedFockBuilder::new(basis, auxiliary, budget, token)
-                .map_err(|error| match error {
-                    super::density_fitting::DensityFittingError::Cancelled(cancelled) => {
-                        NumericalError::Cancelled(cancelled)
-                    }
-                    other => NumericalError::DensityFittingSetup(Box::new(other)),
-                })?;
+        let builder = super::density_fitting::DensityFittedFockBuilder::new(
+            basis, auxiliary, budget, token, progress,
+        )
+        .map_err(|error| match error {
+            super::density_fitting::DensityFittingError::Cancelled(cancelled) => {
+                NumericalError::Cancelled(cancelled)
+            }
+            other => NumericalError::DensityFittingSetup(Box::new(other)),
+        })?;
         Ok(super::fock::FockBackend::DensityFitting(Box::new(builder)))
     }
     #[cfg(not(feature = "density-fitting"))]
     {
-        let _ = (basis, auxiliary_basis, budget, token);
+        let _ = (basis, auxiliary_basis, budget, token, progress);
         Err(NumericalError::DensityFittingUnavailable)
     }
 }
@@ -448,7 +456,7 @@ mod direct_selection_tests {
                 1e-8,
                 None,
                 MemoryLimit::Fixed(bytesize::ByteSize::b(budget)),
-                &strategy,
+                strategy,
                 &representation,
                 Some(&basis),
                 None,
@@ -469,14 +477,10 @@ mod direct_selection_tests {
         source.cancel();
         for strategy in [IntegralStrategy::Auto, IntegralStrategy::Stored] {
             assert!(matches!(
-                prepare(strategy.clone(), 1, source.token()),
+                prepare(strategy, 1, source.token()),
                 Err(ScfPreparationError::Numerical(NumericalError::Cancelled(_)))
             ));
-            let result = prepare(
-                strategy.clone(),
-                1024 * 1024 * 1024,
-                CancellationToken::never(),
-            );
+            let result = prepare(strategy, 1024 * 1024 * 1024, CancellationToken::never());
             if cfg!(feature = "density-fitting") {
                 assert_eq!(
                     result.unwrap().parts.fock_backend.integral_backend(),
@@ -514,7 +518,7 @@ mod direct_selection_tests {
                 1e-8,
                 None,
                 MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
-                &strategy,
+                strategy,
                 &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,
@@ -558,7 +562,7 @@ mod direct_selection_tests {
                     1e-8,
                     threshold,
                     MemoryLimit::Auto,
-                    &IntegralStrategy::Stored,
+                    IntegralStrategy::Stored,
                     &crate::config::IntegralRepresentation::Conventional,
                     None,
                     Some(&cache),
@@ -627,7 +631,7 @@ mod direct_selection_tests {
                 1e-8,
                 cutoff,
                 MemoryLimit::Auto,
-                &IntegralStrategy::Stored,
+                IntegralStrategy::Stored,
                 &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,
@@ -706,7 +710,7 @@ mod direct_selection_tests {
                 1e-8,
                 cutoff,
                 memory_limit,
-                &strategy,
+                strategy,
                 &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,

@@ -7,7 +7,9 @@ use thiserror::Error;
 use super::{numerical_error::NumericalError, spin::SpinMatrices};
 use crate::{
     basis::gaussian::basis::Basis,
+    calculation::EriProgress,
     cancellation::{CancellationToken, Cancelled},
+    eri::with_eri_progress,
     integral_adapter::{
         adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, DirectSetupError, MAX_WORKERS,
     },
@@ -45,6 +47,7 @@ impl DensityFittedFockBuilder {
         auxiliary: &Basis,
         budget: u64,
         token: CancellationToken<'_>,
+        progress: Option<&mut dyn FnMut(EriProgress)>,
     ) -> Result<Self, DensityFittingError> {
         token.check()?;
         let n = basis.nbasis();
@@ -69,13 +72,17 @@ impl DensityFittedFockBuilder {
         };
         let main = adapt_basis(basis, None, token).map_err(adapt_error)?;
         let aux = adapt_auxiliary_basis(auxiliary, token).map_err(adapt_error)?;
-        let whitening = metric_whitening(&aux, token)?;
-        let prep_workers = if n < 32 {
-            1
-        } else {
-            rayon::current_num_threads().min(plan.preparation.workers(usable_budget))
-        };
-        let factors = build_factors(&main, &aux, &whitening, prep_workers, token)?;
+        let shells = main.basis.shells().len();
+        let total = shells * (shells + 1) / 2;
+        let factors = with_eri_progress(total, progress, |advance| {
+            let whitening = metric_whitening(&aux, token)?;
+            let prep_workers = if n < 32 {
+                1
+            } else {
+                rayon::current_num_threads().min(plan.preparation.workers(usable_budget))
+            };
+            build_factors(&main, &aux, &whitening, prep_workers, token, advance)
+        })?;
         let parallel_worker_limit = plan.contraction.workers(usable_budget);
         Ok(Self {
             factors,
@@ -213,8 +220,7 @@ fn metric_whitening(
     token: CancellationToken<'_>,
 ) -> Result<DMatrix<f64>, DensityFittingError> {
     let n = aux.aos.len();
-    let raw = aux.basis.eri_2c();
-    token.check()?;
+    let raw = cancellable_metric(&aux.basis, token, || {})?;
     let metric = DMatrix::from_fn(n, n, |i, j| {
         let (p, q) = (aux.aos[i], aux.aos[j]);
         raw[p.index * n + q.index] * p.scale * q.scale
@@ -247,6 +253,42 @@ fn metric_whitening(
         let (index, scale) = columns[col];
         eig.eigenvectors[(row, index)] * scale
     }))
+}
+
+fn cancellable_metric(
+    basis: &integral::Basis,
+    token: CancellationToken<'_>,
+    mut after_block: impl FnMut(),
+) -> Result<Vec<f64>, DensityFittingError> {
+    let shells = basis.shells();
+    let offsets = shell_offsets(basis);
+    let n = basis.nao();
+    let mut result = vec![0.0; n * n];
+    for (p, shell_p) in shells.iter().enumerate() {
+        for (q, shell_q) in shells.iter().enumerate().take(p + 1) {
+            token.check()?;
+            let np = shell_p.n_func();
+            let nq = shell_q.n_func();
+            let block_basis = if p == q {
+                integral::Basis::new(vec![shell_p.clone()])
+            } else {
+                integral::Basis::new(vec![shell_p.clone(), shell_q.clone()])
+            };
+            let block = block_basis.eri_2c();
+            let block_n = if p == q { np } else { np + nq };
+            let q_offset = if p == q { 0 } else { np };
+            for a in 0..np {
+                for b in 0..nq {
+                    let value = block[a * block_n + q_offset + b];
+                    result[(offsets[p] + a) * n + offsets[q] + b] = value;
+                    result[(offsets[q] + b) * n + offsets[p] + a] = value;
+                }
+            }
+            after_block();
+        }
+    }
+    token.check()?;
+    Ok(result)
 }
 
 fn inverse_map(basis: &AdaptedBasis) -> Vec<Ao> {
@@ -352,6 +394,7 @@ fn build_factors(
     whitening: &DMatrix<f64>,
     workers: usize,
     token: CancellationToken<'_>,
+    mut progress: Option<&mut dyn FnMut(usize)>,
 ) -> Result<DMatrix<f64>, DensityFittingError> {
     let (main_map, aux_map) = (inverse_map(main), inverse_map(aux));
     let (main_offsets, aux_offsets) = (shell_offsets(&main.basis), shell_offsets(&aux.basis));
@@ -376,6 +419,7 @@ fn build_factors(
         }
         Ok::<_, DensityFittingError>(integrals * whitening)
     };
+    let mut completed = 0;
     let mut store = |i: usize, j: usize, projected: &DMatrix<f64>| {
         token.check()?;
         let nj = shells[j].n_func();
@@ -387,6 +431,10 @@ fn build_factors(
             }
             factors.row_mut(a + n * b).copy_from(&row);
             factors.row_mut(b + n * a).copy_from(&row);
+        }
+        if let Some(report) = &mut progress {
+            completed += 1;
+            report(completed);
         }
         Ok::<_, DensityFittingError>(())
     };
@@ -424,6 +472,27 @@ mod tests {
         eri::{index::PairIndex, CompactEri},
         test_utils,
     };
+
+    #[test]
+    fn metric_blocks_match_engine_and_observe_cancellation() {
+        let basis = integral::Basis::new(vec![
+            integral::Shell::new(0, [0.0, 0.0, 0.0], vec![1.0], vec![1.0]).unwrap(),
+            integral::Shell::new_spherical(2, [1.0, 0.0, 0.0], vec![0.7], vec![1.0]).unwrap(),
+        ]);
+        let expected = basis.eri_2c();
+        let actual = cancellable_metric(&basis, CancellationToken::never(), || {}).unwrap();
+        for (a, b) in actual.iter().zip(expected) {
+            assert!((a - b).abs() < 1e-12);
+        }
+        let source = crate::cancellation::CancellationTokenSource::new();
+        let mut blocks = 0;
+        let result = cancellable_metric(&basis, source.token(), || {
+            blocks += 1;
+            source.cancel();
+        });
+        assert!(matches!(result, Err(DensityFittingError::Cancelled(_))));
+        assert_eq!(blocks, 1);
+    }
 
     #[test]
     fn auxiliary_screening_uses_unit_pairs_not_auxiliary_products() {
@@ -509,13 +578,26 @@ mod tests {
         let orbital = Basis::new(vec![shell(0.5)]);
         // The product of two exponent-0.5 primitives has exponent 1.0.
         let auxiliary = Basis::new(vec![shell(1.0), shell(1.0)]);
+        let mut events = Vec::new();
         let builder = DensityFittedFockBuilder::new(
             &orbital,
             &auxiliary,
             u64::MAX,
             CancellationToken::never(),
+            Some(&mut |event| events.push(event)),
         )
         .unwrap();
+        assert_eq!(
+            events,
+            [
+                EriProgress::Started { total: 1 },
+                EriProgress::Advanced {
+                    completed: 1,
+                    total: 1
+                },
+                EriProgress::Finished { total: 1 },
+            ]
+        );
         assert_eq!(builder.factors.ncols(), 1);
         let eri = builder.factors[(0, 0)].powi(2);
         let expected = (2.0 / std::f64::consts::PI).sqrt();
@@ -527,13 +609,13 @@ mod tests {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
         assert!(matches!(
-            DensityFittedFockBuilder::new(&basis, &basis, 1, CancellationToken::never()),
+            DensityFittedFockBuilder::new(&basis, &basis, 1, CancellationToken::never(), None),
             Err(DensityFittingError::MemoryBudget { budget: 1, .. })
         ));
         let source = crate::cancellation::CancellationTokenSource::new();
         source.cancel();
         assert!(matches!(
-            DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, source.token()),
+            DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, source.token(), None),
             Err(DensityFittingError::Cancelled(_))
         ));
     }
@@ -562,7 +644,7 @@ mod tests {
         let aux = adapt_auxiliary_basis(&basis, token).unwrap();
         let whitening = metric_whitening(&aux, token).unwrap();
 
-        let sequential = build_factors(&main, &aux, &whitening, 1, token).unwrap();
+        let sequential = build_factors(&main, &aux, &whitening, 1, token, None).unwrap();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(4)
             .build()
@@ -573,7 +655,7 @@ mod tests {
             let workers = rayon::current_num_threads()
                 .min(plan.preparation.workers(plan.required() + (64 << 20)));
             assert_eq!(workers, 4);
-            let parallel = build_factors(&main, &aux, &whitening, workers, token).unwrap();
+            let parallel = build_factors(&main, &aux, &whitening, workers, token, None).unwrap();
             assert_eq!(sequential, parallel);
         });
     }
@@ -673,7 +755,8 @@ mod tests {
         });
         let zero = DMatrix::zeros(n, n);
         let token = CancellationToken::never();
-        let builder = DensityFittedFockBuilder::new(&orbital, &auxiliary, u64::MAX, token).unwrap();
+        let builder =
+            DensityFittedFockBuilder::new(&orbital, &auxiliary, u64::MAX, token, None).unwrap();
         // UHF with an empty beta density gives F_beta = J and F_alpha = J - K.
         let [alpha, j] = builder
             .contract_with_workers(&zero, [&density, &zero], 1., token, 3)
@@ -702,7 +785,8 @@ mod tests {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
         let token = CancellationToken::never();
-        let mut builder = DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, token).unwrap();
+        let mut builder =
+            DensityFittedFockBuilder::new(&basis, &basis, u64::MAX, token, None).unwrap();
         let mut values = Vec::new();
         for p in 0..3 {
             let (i, j) = PairIndex(p).indices();

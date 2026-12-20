@@ -102,7 +102,7 @@ impl PreparedCalculation {
         };
         let integrals = IntegralConfig {
             representation: request.integrals().representation.clone(),
-            strategy: request.integrals().strategy.clone(),
+            strategy: request.integrals().strategy,
             memory_limit: request.integrals().memory_limit,
             schwarz_threshold: context
                 .eri_schwarz_threshold()

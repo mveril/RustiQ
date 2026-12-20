@@ -4,7 +4,7 @@ use super::{validated::PositiveFiniteF64, Located, MemoryLimit};
 pub const DEFAULT_ERI_SCHWARZ_THRESHOLD: f64 = 1e-12;
 
 /// Requested strategy for evaluating electron-repulsion integrals.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum IntegralStrategy {
     /// Prefer stored ERIs when the backend fits the budget, then try Direct HF

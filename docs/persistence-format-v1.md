@@ -356,7 +356,20 @@ Current readers open existing V1 requests, including development snapshots
 with the integral strategy or fixed AO ERI budget fields, but a percentage
 requires request V2. A reader that supports only V1 rejects the V2 request
 reference when opening the bundle, even if the numerical payloads are unchanged.
-The resolved calculation and source references remain V1.
+Conventional calculations use the V1 resolved calculation reference; density
+fitting uses `calculation-snapshot-v2.schema.json` and the V2 resolved
+calculation reference. Source references remain V1. A fitting request uses
+both `eri_representation: "density-fitting"` and a nonblank
+`eri_auxiliary_basis`; its strategy, when present, is `auto` or `stored`.
+
+The V2 resolved calculation record adds the required `density_fitting` object
+after `ao_eri_computation_version`. It records version 1, the relative metric
+cutoff `1e-10`, the auxiliary basis label, and the orbital and auxiliary shell
+arrays. Each shell records its center, angular momentum, `pure` flag, primitive
+exponents, and contraction coefficients. The stored orbital shells retain the
+grouping needed to reconstruct the integral engine representation; the
+effective normalized AO components in `basis` remain the orbital identity.
+The fitting factors and conventional AO ERIs are not stored in a DF bundle.
 
 The request preserves ordered atoms in the requested `bohr`/`angstrom` units,
 charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf` method,
@@ -868,6 +881,13 @@ Producer, source paths, presentation, resource budgets, and downstream MP2
 settings are excluded. It identifies compatible inputs, not a unique SCF
 stationary point or a promise of bitwise reproducibility across platforms.
 
+For a density-fitted context, the HF identity instead uses the prefix
+`rustiq-converged-hf-context-v2` followed by a zero byte and the compact JSON
+serialization of the V2 resolved calculation record with `mp2` set to null.
+Its declaration order is the V1 order above followed by `density_fitting`;
+the nested fitting object and shells use the field order described above.
+Thus the identity includes the auxiliary basis and its fitting parameters.
+
 Solutions produced by `PreparedCalculation` retain this identity through typed
 and generic solution conversions. If their context cannot be represented by the
 portable V1 contract, conversion to an HF artifact returns an error. The public
@@ -929,8 +949,10 @@ RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
 
 The representation `rustiq-converged-hf-orbitals-v2` uses the same path,
 orbital payloads, identity, and validation rules as V1. Its JSON `version` is
-`2` and it adds the required `integral_backend` field, either `stored` or
-`direct`, recording the backend actually used during HF. The representation
+`2` and it adds the required `integral_backend` field: `stored`, `direct`, or
+`density-fitting`, recording the backend actually used during HF. A
+density-fitting context and `density-fitting` backend must occur
+together. The representation
 and JSON version must agree. V1 records have no backend field because they
 predate direct HF; they restore with the stored backend regardless of whether a
 separate AO ERI artifact is present. Creating an artifact from a restored

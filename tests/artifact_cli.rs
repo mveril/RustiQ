@@ -15,6 +15,34 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[test]
+fn request_v2_schema_enforces_density_fitting_fields() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/request-snapshot-v2.schema.json")).unwrap();
+    let hf_schema = json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": schema["$defs"],
+        "$ref": "#/$defs/hf"
+    });
+    let validator = jsonschema::validator_for(&hf_schema).unwrap();
+    let mut hf = json!({
+        "method": "auto", "max_iterations": 100,
+        "convergence_threshold": 1e-8, "linear_dependency_threshold": 1e-8,
+        "guess": {"kind": "core_hamiltonian"}, "diis": true, "diis_size": 6
+    });
+    assert!(validator.is_valid(&hf));
+    hf["eri_representation"] = json!("density-fitting");
+    assert!(!validator.is_valid(&hf));
+    hf["eri_auxiliary_basis"] = json!("cc-pvdz-jkfit");
+    assert!(validator.is_valid(&hf));
+    hf["eri_strategy"] = json!("direct");
+    assert!(!validator.is_valid(&hf));
+    hf["eri_strategy"] = json!("stored");
+    assert!(validator.is_valid(&hf));
+    hf.as_object_mut().unwrap().remove("eri_representation");
+    assert!(!validator.is_valid(&hf));
+}
+
 fn fixture() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

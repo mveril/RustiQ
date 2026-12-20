@@ -25,6 +25,17 @@ use rustiq_core::{
     molecules::{Atom, Geometry, Units},
 };
 
+#[test]
+fn integral_strategy_remains_copy_for_embedding_callers() {
+    fn assert_copy<T: Copy>() {}
+    assert_copy::<rustiq_core::config::IntegralStrategy>();
+    let config = IntegralConfig::default();
+    let borrowed = &config;
+    let strategy = borrowed.strategy.value;
+    let reused = strategy;
+    assert_eq!(strategy, reused);
+}
+
 /// These defaults are established scientific/input conventions, not placeholders
 /// added to make non-exhaustive configuration types constructible.
 #[test]

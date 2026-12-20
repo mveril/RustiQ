@@ -30,7 +30,7 @@ impl CalculationSummary {
         &mut self,
         request: &rustiq_core::calculation::CalculationRequest,
     ) {
-        self.requested_integral_strategy = request.integrals().strategy.value.clone();
+        self.requested_integral_strategy = request.integrals().strategy.value;
         if let rustiq_core::config::IntegralRepresentation::DensityFitting { auxiliary_basis } =
             &request.integrals().representation.value
         {

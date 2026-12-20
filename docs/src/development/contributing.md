@@ -95,9 +95,9 @@ and are scheduled for removal in `0.1.0-beta.4`.
 
 When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
 observer receives `CalculationEvent::EriProgress` on the calling thread. The
-first event gives the total number of unique logical ERI entries. Intermediate
-updates count processed entries, including entries resolved to zero by screening,
-independently of their physical storage. The last event is `Finished` on success
+first event gives the total work count. Conventional builds count unique
+logical ERI entries, including entries resolved to zero by screening. Density
+fitting counts orbital shell pairs as their fitting factors are built. The last event is `Finished` on success
 or `Interrupted` on error. Reused ERIs produce no progress events.
 Detailed progress reporting is enabled by default when an observer is installed
 and disabled by default otherwise. Call `.with_progress(false)` before or after

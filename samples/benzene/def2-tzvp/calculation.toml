@@ -1,0 +1,28 @@
+[molecule]
+geometry = "../benzene.xyz"
+units = "Angstrom"
+charge = 0
+multiplicity = 1
+
+[basis]
+name = "def2-tzvp"
+
+[method.hf]
+method = "Rhf"
+max_iterations = 100
+convergence_threshold = 1e-8
+
+[method.hf.guess]
+type = "CoreHamiltonian"
+
+[method.hf.diis]
+enabled = true
+max_history = 6
+
+[method.hf.orthogonalization]
+linear_dependency_threshold = 1e-8
+
+[integrals]
+strategy = "direct"
+schwarz_threshold = 1e-12
+memory_limit = "8 GiB"

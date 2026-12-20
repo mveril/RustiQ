@@ -332,11 +332,18 @@ pub(crate) fn build_stored_eri(
             }
         }
     };
+    with_eri_progress(total, progress, build)
+}
+
+pub(crate) fn with_eri_progress<T, E>(
+    total: usize,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+    build: impl FnOnce(Option<&mut dyn FnMut(usize)>) -> Result<T, E>,
+) -> Result<T, E> {
     let Some(report) = progress else {
         return build(None);
     };
 
-    token.check()?;
     report(EriProgress::Started { total });
     let result = build(Some(&mut |completed| {
         report(EriProgress::Advanced { completed, total });

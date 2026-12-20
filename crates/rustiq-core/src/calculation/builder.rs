@@ -303,7 +303,7 @@ impl CalculationBuilder<'_> {
 pub(super) fn normalized_integral_config(config: &IntegralConfig) -> IntegralConfig {
     IntegralConfig {
         representation: config.representation.value.clone().into(),
-        strategy: config.strategy.value.clone().into(),
+        strategy: config.strategy.value.into(),
         schwarz_threshold: config.schwarz_threshold.value.into(),
         memory_limit: config.memory_limit.value.into(),
     }
