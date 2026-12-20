@@ -38,7 +38,9 @@ fn integral_strategy_remains_copy_for_embedding_callers() {
 
 #[test]
 fn resolved_integral_backends_convert_to_explicit_strategies() {
-    use rustiq_core::config::{IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy};
+    use rustiq_core::config::{
+        IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy,
+    };
 
     let stored: IntegralStrategy = ResolvedIntegralStrategy::Stored.into();
     assert_eq!(stored, IntegralStrategy::Stored);
