@@ -36,6 +36,22 @@ fn integral_strategy_remains_copy_for_embedding_callers() {
     assert_eq!(strategy, reused);
 }
 
+#[test]
+fn resolved_integral_backends_convert_to_explicit_strategies() {
+    use rustiq_core::config::{IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy};
+
+    let stored: IntegralStrategy = ResolvedIntegralStrategy::Stored.into();
+    assert_eq!(stored, IntegralStrategy::Stored);
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralStrategy::Direct),
+        IntegralStrategy::Direct,
+    );
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralBackend::StoredDensityFitting),
+        IntegralStrategy::Stored,
+    );
+}
+
 /// These defaults are established scientific/input conventions, not placeholders
 /// added to make non-exhaustive configuration types constructible.
 #[test]

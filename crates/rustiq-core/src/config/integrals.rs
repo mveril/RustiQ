@@ -11,7 +11,7 @@ pub enum IntegralStrategy {
     /// if available.
     #[default]
     Auto,
-    /// Materialize and reuse the AO electron-repulsion integrals.
+    /// Materialize and reuse conventional AO integrals or density-fitting factors.
     Stored,
     /// Evaluate contractions directly without storing the AO ERI tensor.
     Direct,
@@ -47,6 +47,18 @@ pub enum ResolvedIntegralBackend {
 
 /// Previous name for the resolved integral backend.
 pub type ResolvedIntegralStrategy = ResolvedIntegralBackend;
+
+impl From<ResolvedIntegralBackend> for IntegralStrategy {
+    /// Return the storage strategy, independently of the integral representation.
+    fn from(backend: ResolvedIntegralBackend) -> Self {
+        match backend {
+            ResolvedIntegralBackend::Stored | ResolvedIntegralBackend::StoredDensityFitting => {
+                Self::Stored
+            }
+            ResolvedIntegralBackend::Direct => Self::Direct,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 #[non_exhaustive]
