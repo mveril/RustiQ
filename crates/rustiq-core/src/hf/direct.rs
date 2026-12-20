@@ -4,7 +4,7 @@
 //! density-independent Schwarz bound. It can retain AO integrals that the
 //! stored backend would discard with its individual AO-pair bounds.
 
-pub(crate) use crate::integral_adapter::DirectSetupError;
+pub(crate) use crate::integral_adapter::IntegralAdapterError;
 use crate::integral_adapter::{adapt_basis, admitted_workers, Ao};
 use integral::{DirectBuffers, DirectContractor, DirectWorkspace};
 use nalgebra::DMatrix;
@@ -119,7 +119,7 @@ impl DirectFockBuilder {
         basis: &Basis,
         shell_cutoff: Option<PositiveFiniteF64>,
         token: CancellationToken<'_>,
-    ) -> Result<Self, DirectSetupError> {
+    ) -> Result<Self, IntegralAdapterError> {
         Self::with_budget(basis, shell_cutoff, u64::MAX, token)
     }
 
@@ -128,7 +128,7 @@ impl DirectFockBuilder {
         shell_cutoff: Option<PositiveFiniteF64>,
         budget: u64,
         token: CancellationToken<'_>,
-    ) -> Result<Self, DirectSetupError> {
+    ) -> Result<Self, IntegralAdapterError> {
         token.check()?;
         let workers = admitted_workers(basis, budget)?;
         let adapted = adapt_basis(basis, shell_cutoff, token)?;
@@ -497,7 +497,7 @@ mod tests {
         let basis = Basis::new(vec![shell(7, true, Point3::origin(), vec![0.8], vec![1.0])]);
         assert!(matches!(
             DirectFockBuilder::new(&basis, None, CancellationToken::never()),
-            Err(DirectSetupError::UnsupportedAngularMomentum { shell: 0, l: 7 })
+            Err(IntegralAdapterError::UnsupportedAngularMomentum { shell: 0, l: 7 })
         ));
     }
 
@@ -520,7 +520,7 @@ mod tests {
             }
             assert!(matches!(
                 DirectFockBuilder::new(&basis, None, CancellationToken::never()),
-                Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+                Err(IntegralAdapterError::UnsupportedPrimitiveScreening { .. })
             ));
         }
     }
@@ -563,7 +563,7 @@ mod tests {
         let cutoff = PositiveFiniteF64::try_new(1e-80).unwrap();
         assert!(matches!(
             DirectFockBuilder::new(&basis, Some(cutoff), CancellationToken::never()),
-            Err(DirectSetupError::UnsupportedPrimitiveScreening {
+            Err(IntegralAdapterError::UnsupportedPrimitiveScreening {
                 first: 1,
                 second: 0
             })
@@ -585,7 +585,7 @@ mod tests {
         }
         assert!(matches!(
             DirectFockBuilder::new(&basis, None, CancellationToken::never()),
-            Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+            Err(IntegralAdapterError::UnsupportedPrimitiveScreening { .. })
         ));
     }
 
@@ -785,7 +785,7 @@ mod tests {
         source.cancel();
         assert!(matches!(
             DirectFockBuilder::new(&basis, None, source.token()),
-            Err(DirectSetupError::Cancelled(_))
+            Err(IntegralAdapterError::Cancelled(_))
         ));
         let p = DMatrix::identity(1, 1);
         assert!(matches!(

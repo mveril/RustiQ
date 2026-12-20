@@ -5,7 +5,7 @@ use super::Mp2Error;
 use crate::{
     basis::Basis,
     cancellation::{CancellationCheck, CancellationToken},
-    integral_adapter::{adapt_basis, primitive_screening_error, Ao, DirectSetupError, MAX_L},
+    integral_adapter::{adapt_basis, primitive_screening_error, Ao, IntegralAdapterError, MAX_L},
 };
 
 pub(crate) struct ShellIntegrals {
@@ -81,7 +81,7 @@ impl ShellIntegrals {
         basis: &Basis,
         workspace: u64,
         token: CancellationToken<'_>,
-    ) -> Result<Self, DirectSetupError> {
+    ) -> Result<Self, IntegralAdapterError> {
         let mut shells = Vec::new();
         let mut locations = Vec::new();
         let mut effective = Vec::new();
@@ -93,7 +93,7 @@ impl ShellIntegrals {
                 let [x, y, z] = component.angular_momentum.map(usize::from).into();
                 let l = x + y + z;
                 if l > usize::from(MAX_L) {
-                    return Err(DirectSetupError::UnsupportedAngularMomentum {
+                    return Err(IntegralAdapterError::UnsupportedAngularMomentum {
                         shell,
                         l: u8::try_from(l).unwrap_or(u8::MAX),
                     });
@@ -110,7 +110,7 @@ impl ShellIntegrals {
                     exponents,
                     coefficients,
                 )
-                .map_err(|_| DirectSetupError::InvalidPrimitives { shell })?;
+                .map_err(|_| IntegralAdapterError::InvalidPrimitives { shell })?;
                 let reconstructed: Vec<_> = (0..converted.n_prim())
                     .map(|p| converted.primitive_coeff(p))
                     .collect();
@@ -122,7 +122,7 @@ impl ShellIntegrals {
                             || (actual - p.coefficient).abs() > 1e-14 * p.coefficient.abs()
                     })
                 {
-                    return Err(DirectSetupError::InvalidPrimitives { shell });
+                    return Err(IntegralAdapterError::InvalidPrimitives { shell });
                 }
                 let mut mapping = vec![(ao, 0.0); converted.n_func()];
                 mapping[cart_index([x, y, z])] = (ao, 1.0);
@@ -194,9 +194,9 @@ impl ShellIntegrals {
     }
 }
 
-fn setup_error(error: DirectSetupError) -> Mp2Error {
+fn setup_error(error: IntegralAdapterError) -> Mp2Error {
     match error {
-        DirectSetupError::Cancelled(error) => error.into(),
+        IntegralAdapterError::Cancelled(error) => error.into(),
         error => Mp2Error::DirectSetup(error.to_string()),
     }
 }

@@ -11,7 +11,7 @@ use crate::{
     cancellation::{CancellationToken, Cancelled},
     eri::with_eri_progress,
     integral_adapter::{
-        adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, DirectSetupError, MAX_WORKERS,
+        adapt_auxiliary_basis, adapt_basis, AdaptedBasis, Ao, IntegralAdapterError, MAX_WORKERS,
     },
 };
 
@@ -50,24 +50,9 @@ impl DensityFittedFockBuilder {
         progress: Option<&mut dyn FnMut(EriProgress)>,
     ) -> Result<Self, DensityFittingError> {
         token.check()?;
-        let n = basis.nbasis();
-        let m = auxiliary.nbasis();
-        let largest_shell = |basis: &Basis| {
-            basis
-                .shells
-                .iter()
-                .map(crate::basis::gaussian::shell::Shell::size)
-                .max()
-                .unwrap_or(1)
-        };
-        let plan = MemoryPlan::new(n, m, largest_shell(basis), largest_shell(auxiliary));
-        let usable_budget = u128::from(budget).min(isize::MAX as u128);
-        let required = plan.required();
-        if required > usable_budget {
-            return Err(DensityFittingError::MemoryBudget { required, budget });
-        }
+        let plan = DensityFittingPlan::admit(basis, auxiliary, budget)?;
         let adapt_error = |error| match error {
-            DirectSetupError::Cancelled(cancelled) => DensityFittingError::Cancelled(cancelled),
+            IntegralAdapterError::Cancelled(cancelled) => DensityFittingError::Cancelled(cancelled),
             other => DensityFittingError::Basis(Box::new(other)),
         };
         let main = adapt_basis(basis, None, token).map_err(adapt_error)?;
@@ -76,17 +61,16 @@ impl DensityFittedFockBuilder {
         let total = shells * (shells + 1) / 2;
         let factors = with_eri_progress(total, progress, |advance| {
             let whitening = metric_whitening(&aux, token)?;
-            let prep_workers = if n < 32 {
+            let workers = if plan.preparation_worker_limit == 1 {
                 1
             } else {
-                rayon::current_num_threads().min(plan.preparation.workers(usable_budget))
+                rayon::current_num_threads().min(plan.preparation_worker_limit)
             };
-            build_factors(&main, &aux, &whitening, prep_workers, token, advance)
+            build_factors(&main, &aux, &whitening, workers, token, advance)
         })?;
-        let parallel_worker_limit = plan.contraction.workers(usable_budget);
         Ok(Self {
             factors,
-            parallel_worker_limit,
+            parallel_worker_limit: plan.contraction_worker_limit,
         })
     }
 
@@ -340,6 +324,41 @@ impl WorkerPhase {
     }
 }
 
+/// Allocation-free admission result for preparing and contracting fitting factors.
+struct DensityFittingPlan {
+    preparation_worker_limit: usize,
+    contraction_worker_limit: usize,
+}
+
+impl DensityFittingPlan {
+    fn admit(basis: &Basis, auxiliary: &Basis, budget: u64) -> Result<Self, DensityFittingError> {
+        let n = basis.nbasis();
+        let m = auxiliary.nbasis();
+        let largest_shell = |basis: &Basis| {
+            basis
+                .shells
+                .iter()
+                .map(crate::basis::gaussian::shell::Shell::size)
+                .max()
+                .unwrap_or(1)
+        };
+        let plan = MemoryPlan::new(n, m, largest_shell(basis), largest_shell(auxiliary));
+        let usable_budget = u128::from(budget).min(isize::MAX as u128);
+        let required = plan.required();
+        if required > usable_budget {
+            return Err(DensityFittingError::MemoryBudget { required, budget });
+        }
+        Ok(Self {
+            preparation_worker_limit: if n < 32 {
+                1
+            } else {
+                plan.preparation.workers(usable_budget)
+            },
+            contraction_worker_limit: plan.contraction.workers(usable_budget),
+        })
+    }
+}
+
 struct MemoryPlan {
     metric: u128,
     preparation: WorkerPhase,
@@ -517,7 +536,7 @@ mod tests {
         let token = CancellationToken::never();
         assert!(matches!(
             adapt_basis(&auxiliary, None, token),
-            Err(DirectSetupError::UnsupportedPrimitiveScreening { .. })
+            Err(IntegralAdapterError::UnsupportedPrimitiveScreening { .. })
         ));
         let adapted = adapt_auxiliary_basis(&auxiliary, token).unwrap();
         assert!(metric_whitening(&adapted, token).is_ok());
@@ -536,7 +555,7 @@ mod tests {
         let auxiliary = Basis::new(vec![shell]);
         assert!(matches!(
             adapt_auxiliary_basis(&auxiliary, CancellationToken::never()),
-            Err(DirectSetupError::UnsupportedAuxiliaryPrimitiveScreening { .. })
+            Err(IntegralAdapterError::UnsupportedAuxiliaryPrimitiveScreening { .. })
         ));
     }
 
