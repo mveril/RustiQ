@@ -61,13 +61,17 @@ and errors go to stderr. For
 campaign examples and exit codes, see
 [Run MP2 from saved Hartree–Fock](portable-bundles.md#run-mp2-from-saved-hartreefock).
 
-Results include `schema_version`, which lets consuming software select the
-matching contract. The single-calculation contract is
-[`calculation-output-v1.schema.json`](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json);
-batch output uses
-[`batch-output-v1.schema.json`](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json).
-These versioned schemas are authoritative; this guide does not repeat their
-field definitions. See also the [reference index](../reference/index.md).
+Results include `schema_version`. Conventional calculations still emit the
+[calculation V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json);
+density-fitted calculations emit
+[calculation V2](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json)
+with the additional integral metadata.
+A batch with only V1 results uses the
+[batch V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json).
+A batch containing a V2 result uses
+[batch V2](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json);
+its individual results retain their own versions.
+Use the version on each result to choose its schema. The linked schemas are authoritative.
 
 When `run` uses `--reuse` or `--artifact`, calculation results add an optional
 `artifacts` field describing AO ERI selection and its origin. For example, a
@@ -112,14 +116,14 @@ sequences in redirected output.
 Energies are in Hartree. JSON preserves full floating-point values for
 comparison and downstream processing, while terminal tables round energies
 for readability. Do not compare a rounded terminal value against a tight
-numerical tolerance. Existing JSON CLI tests validate both schemas and
+numerical tolerance. The JSON CLI tests validate versioned outputs and
 full-precision H₂ output in
 [`tests/json_output_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs).
 The checked-in reference tests compare JSON values against PySCF 2.15.0 for
 selected systems; see [scientific scope](../scientific-scope.md#reference-comparisons).
 For terminology used in result fields, see the [glossary](../glossary.md).
 
-The `hf` object reports the requested `requested_integral_representation` and
+In V2, the `hf` object reports the requested `requested_integral_representation` and
 `requested_integral_strategy`, and the resolved `integral_representation` and
 `integral_strategy`. For density fitted HF it also includes
 `integral_backend: "density-fitting"` and `auxiliary_basis`, the name of

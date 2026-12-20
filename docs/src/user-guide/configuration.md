@@ -91,8 +91,10 @@ checks these actual pairs and rejects a basis if the engine would discard a
 nonzero auxiliary primitive. The separate orbital-pair screening check still
 applies to the orbital basis.
 
-The integral memory limit admits the fitted factors and estimated
-construction workspace. For larger bases, Rayon workers can build
+The integral memory limit is checked against separate estimates for the
+Coulomb metric, factor construction, and SCF contraction. The latter two
+include one full factor tensor and their respective worker-local workspaces.
+The estimate is not a process-wide memory cap. For larger bases, Rayon workers can build
 blocks of the three-center integrals and project them onto the fitting
 factors in parallel. Each SCF iteration contracts those factors without
 building the four-center AO ERI tensor. The budget bounds the extra
@@ -112,6 +114,12 @@ install the basis fixtures in a temporary store. To reproduce the comparisons fr
 run `cargo test --test json_output_cli density_fitted`. Regenerate the
 reference energies with
 `uv run --locked python tools/reference/density_fitting.py`.
+
+A separate seven-orbital test with spherical d functions compares the J and K
+matrices element by element with PySCF (absolute tolerance `1e-10`). Regenerate
+that fixture with
+`uv run --locked python tools/reference/density_fitting.py --polarized-jk`.
+
 
 To run the sample files directly with the CLI, make `sto-3g` and `6-31g`
 available in the [basis store](basis-sets.md) first.

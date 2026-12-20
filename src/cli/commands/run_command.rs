@@ -834,9 +834,7 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
-        output
-            .auxiliary_basis
-            .clone_from(&run.integrals.auxiliary_basis);
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;

@@ -47,18 +47,19 @@ impl DensityFittedFockBuilder {
         token: CancellationToken<'_>,
     ) -> Result<Self, DensityFittingError> {
         token.check()?;
-        let n = basis.nbasis() as u128;
-        let m = auxiliary.nbasis() as u128;
-        // Allow for the factor tensor, metric and eigensolver temporaries,
-        // per-shell staging, SCF matrix scratch, and upstream engine workspaces.
-        let required = n
-            .saturating_pow(2)
-            .saturating_mul(m.saturating_add(32))
-            .saturating_add(m.saturating_pow(2).saturating_mul(8))
-            .saturating_add(n.saturating_pow(2).saturating_mul(m).saturating_mul(2))
-            .saturating_mul(8)
-            .saturating_add(192 << 20);
+        let n = basis.nbasis();
+        let m = auxiliary.nbasis();
+        let largest_shell = |basis: &Basis| {
+            basis
+                .shells
+                .iter()
+                .map(crate::basis::gaussian::shell::Shell::size)
+                .max()
+                .unwrap_or(1)
+        };
+        let plan = MemoryPlan::new(n, m, largest_shell(basis), largest_shell(auxiliary));
         let usable_budget = u128::from(budget).min(isize::MAX as u128);
+        let required = plan.required();
         if required > usable_budget {
             return Err(DensityFittingError::MemoryBudget { required, budget });
         }
@@ -69,18 +70,13 @@ impl DensityFittedFockBuilder {
         let main = adapt_basis(basis, None, token).map_err(adapt_error)?;
         let aux = adapt_auxiliary_basis(auxiliary, token).map_err(adapt_error)?;
         let whitening = metric_whitening(&aux, token)?;
-        let extra_budget = usable_budget - required;
         let prep_workers = if n < 32 {
             1
         } else {
-            preparation_workers(&main, &aux, whitening.ncols(), extra_budget)
+            rayon::current_num_threads().min(plan.preparation.workers(usable_budget))
         };
         let factors = build_factors(&main, &aux, &whitening, prep_workers, token)?;
-        // Budget every parallel accumulator and intermediate separately.
-        // Two Fock matrices plus one intermediate cover both RHF and UHF.
-        // The original estimate already covers the sequential path.
-        let worker_bytes = n.saturating_pow(2).saturating_mul(24);
-        let parallel_worker_limit = worker_limit(extra_budget, worker_bytes);
+        let parallel_worker_limit = plan.contraction.workers(usable_budget);
         Ok(Self {
             factors,
             parallel_worker_limit,
@@ -282,33 +278,72 @@ fn shell_offsets(basis: &integral::Basis) -> Vec<usize> {
         .collect()
 }
 
-fn worker_limit(extra_budget: u128, worker_bytes: u128) -> usize {
-    usize::try_from((extra_budget / worker_bytes.max(1)).min(MAX_WORKERS as u128))
-        .unwrap_or(MAX_WORKERS)
-        .max(1)
+struct WorkerPhase {
+    shared: u128,
+    per_worker: u128,
 }
 
-fn preparation_workers(
-    main: &AdaptedBasis,
-    aux: &AdaptedBasis,
-    factor_count: usize,
-    extra_budget: u128,
-) -> usize {
-    let largest_shell = |basis: &integral::Basis| {
-        basis
-            .shells()
-            .iter()
-            .map(integral::Shell::n_func)
-            .max()
-            .unwrap_or(1) as u128
-    };
-    let pair_rows = largest_shell(&main.basis).pow(2);
-    // A worker can hold raw three-center integrals, its projected panel, and
-    // one upstream shell block. Include an allowance for upstream scratch.
-    let worker_bytes =
-        8 * pair_rows * (aux.aos.len() as u128 + factor_count as u128 + largest_shell(&aux.basis))
-            + (4 << 20);
-    rayon::current_num_threads().min(worker_limit(extra_budget, worker_bytes))
+impl WorkerPhase {
+    fn required(&self) -> u128 {
+        self.shared.saturating_add(self.per_worker)
+    }
+
+    fn workers(&self, budget: u128) -> usize {
+        debug_assert!(budget >= self.required());
+        usize::try_from(
+            (budget.saturating_sub(self.shared) / self.per_worker.max(1))
+                .clamp(1, MAX_WORKERS as u128),
+        )
+        .unwrap_or(MAX_WORKERS)
+    }
+}
+
+struct MemoryPlan {
+    metric: u128,
+    preparation: WorkerPhase,
+    contraction: WorkerPhase,
+}
+
+impl MemoryPlan {
+    fn new(n: usize, m: usize, orbital_shell: usize, auxiliary_shell: usize) -> Self {
+        let n2 = (n as u128).saturating_pow(2);
+        let m = m as u128;
+        let m2 = m.saturating_pow(2);
+        let factors = 8u128.saturating_mul(n2).saturating_mul(m);
+        // Allow for small SCF allocations, shell metadata and upstream scratch.
+        let margin = 192u128 << 20;
+        // The Coulomb metric/eigensolver, panel projection, and Fock contraction
+        // peak at different times. Admit each separately. Use the full
+        // auxiliary rank before the metric is available.
+        Self {
+            metric: margin.saturating_add(m2.saturating_mul(64)),
+            preparation: WorkerPhase {
+                shared: margin
+                    .saturating_add(factors)
+                    .saturating_add(m2.saturating_mul(8)),
+                // One raw panel, one projected panel, one upstream shell block,
+                // plus an allowance for the evaluator and matrix-multiply scratch.
+                per_worker: (orbital_shell as u128)
+                    .saturating_pow(2)
+                    .saturating_mul(8)
+                    .saturating_mul(m.saturating_mul(2).saturating_add(auxiliary_shell as u128))
+                    .saturating_add(4 << 20),
+            },
+            contraction: WorkerPhase {
+                shared: margin
+                    .saturating_add(factors)
+                    .saturating_add(n2.saturating_mul(32 * 8)),
+                // Two UHF accumulators and one exchange intermediate.
+                per_worker: n2.saturating_mul(24),
+            },
+        }
+    }
+
+    fn required(&self) -> u128 {
+        self.metric
+            .max(self.preparation.required())
+            .max(self.contraction.required())
+    }
 }
 
 fn build_factors(
@@ -504,6 +539,21 @@ mod tests {
     }
 
     #[test]
+    fn memory_plan_admits_one_tensor_and_only_affordable_workers() {
+        let plan = MemoryPlan::new(556, 1392, 21, 21);
+        assert!(plan.required() < 4 << 30);
+        assert!(plan.required() > 3 << 30);
+        for phase in [&plan.preparation, &plan.contraction] {
+            let budget = phase.required();
+            assert_eq!(phase.workers(budget), 1);
+            let budget = budget + 2 * phase.per_worker;
+            assert_eq!(phase.workers(budget), 3);
+            assert_eq!(phase.workers(budget - 1), 2);
+            assert_eq!(phase.workers(u128::MAX), MAX_WORKERS);
+        }
+    }
+
+    #[test]
     fn parallel_factor_preparation_preserves_the_sequential_factors() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -518,8 +568,10 @@ mod tests {
             .build()
             .unwrap();
         pool.install(|| {
-            assert_eq!(preparation_workers(&main, &aux, whitening.ncols(), 0), 1);
-            let workers = preparation_workers(&main, &aux, whitening.ncols(), 64 << 20);
+            let plan = MemoryPlan::new(2, 2, 1, 1);
+            assert_eq!(plan.preparation.workers(plan.preparation.required()), 1);
+            let workers = rayon::current_num_threads()
+                .min(plan.preparation.workers(plan.required() + (64 << 20)));
             assert_eq!(workers, 4);
             let parallel = build_factors(&main, &aux, &whitening, workers, token).unwrap();
             assert_eq!(sequential, parallel);
@@ -575,6 +627,74 @@ mod tests {
                 }
             }
         });
+    }
+
+    #[test]
+    fn polarized_coulomb_and_exchange_matrices_match_pyscf() {
+        use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
+        use nalgebra::Point3;
+
+        #[derive(serde::Deserialize)]
+        struct Reference {
+            j: [[f64; 7]; 7],
+            k: [[f64; 7]; 7],
+        }
+
+        let center = Point3::new(0.6, -0.3, 1.1);
+        let shell = |position, l, exponent| {
+            Shell::new(
+                vec![exponent],
+                vec![Contraction::new(l, true, vec![1.0])],
+                position,
+            )
+        };
+        let orbital = Basis::new(vec![
+            shell(Point3::origin(), 0, 0.8),
+            shell(Point3::origin(), 2, 0.55),
+            shell(center, 0, 0.45),
+        ]);
+        let auxiliary = Basis::new(vec![
+            shell(Point3::origin(), 0, 0.3),
+            shell(Point3::origin(), 0, 1.4),
+            shell(Point3::origin(), 1, 0.65),
+            shell(Point3::origin(), 2, 0.7),
+            shell(center, 0, 0.5),
+            shell(center, 1, 0.75),
+        ]);
+        let n = 7;
+        let weights = [3., -2., 1., 4., -5., 6., 2.].map(|w| w / 16.);
+        let density = DMatrix::from_fn(n, n, |i, j| {
+            weights[i] * weights[j]
+                + if i == j {
+                    f64::from(u32::try_from(i + 1).unwrap()) / 32.
+                } else {
+                    0.
+                }
+        });
+        let zero = DMatrix::zeros(n, n);
+        let token = CancellationToken::never();
+        let builder = DensityFittedFockBuilder::new(&orbital, &auxiliary, u64::MAX, token).unwrap();
+        // UHF with an empty beta density gives F_beta = J and F_alpha = J - K.
+        let [alpha, j] = builder
+            .contract_with_workers(&zero, [&density, &zero], 1., token, 3)
+            .unwrap();
+        let k = &j - alpha;
+        let reference: Reference = serde_json::from_str(include_str!(
+            "../../tests/data/density-fitting-polarized-jk.json"
+        ))
+        .unwrap();
+        for (label, matrix, expected) in [("J", j, reference.j), ("K", k, reference.k)] {
+            for i in 0..n {
+                for j in 0..n {
+                    let actual = matrix[(i, j)];
+                    assert!(
+                        (actual - expected[i][j]).abs() < 1e-10,
+                        "{label}[{i},{j}]: expected {}, got {actual}",
+                        expected[i][j]
+                    );
+                }
+            }
+        }
     }
 
     #[test]

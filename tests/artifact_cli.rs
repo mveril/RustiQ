@@ -61,8 +61,12 @@ fn calculate(root: &Path, args: &[&str]) -> Value {
     let mut all = vec!["run", "run.toml", "--format", "json"];
     all.extend_from_slice(args);
     let result = success(root, &all);
-    let schema: Value =
-        serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
+    let schema = if result["schema_version"] == 2 {
+        include_str!("../schemas/calculation-output-v2.schema.json")
+    } else {
+        include_str!("../schemas/calculation-output-v1.schema.json")
+    };
+    let schema: Value = serde_json::from_str(schema).unwrap();
     jsonschema::validator_for(&schema)
         .unwrap()
         .validate(&result)
@@ -1910,6 +1914,13 @@ fn assert_density_fitted_archive_rerun(root: &Path, hf: &Value) {
     );
     let rerun = success(root, &["run", "hf.rustiq", "--format", "json"]);
     assert_eq!(rerun["calculation"]["hf"]["auxiliary_basis"], "6-31g");
+    for result in [hf, &rerun] {
+        assert_eq!(result["schema_version"], 2);
+        assert_eq!(
+            result["calculation"]["hf"]["requested_integral_strategy"],
+            "stored"
+        );
+    }
     approx::assert_abs_diff_eq!(
         rerun["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
         hf["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
