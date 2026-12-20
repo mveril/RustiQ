@@ -12,7 +12,9 @@ pub enum NumericalError {
     MissingAuxiliaryBasis,
     #[error("density fitting cannot use explicitly supplied AO ERIs")]
     DensityFittingWithSuppliedEri,
-    #[cfg(feature = "direct-scf")]
+    #[error("direct density fitting is unsupported")]
+    DirectDensityFittingUnsupported,
+    #[cfg(feature = "density-fitting")]
     #[error("density fitting setup failed")]
     DensityFittingSetup(#[source] Box<super::density_fitting::DensityFittingError>),
     #[error("direct HF is unavailable in this build")]

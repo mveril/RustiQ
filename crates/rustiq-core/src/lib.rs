@@ -117,7 +117,11 @@ pub mod config;
 pub(crate) mod eri;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod hf;
-#[cfg(any(feature = "direct-scf", feature = "experimental-stored-integral"))]
+#[cfg(any(
+    feature = "direct-scf",
+    feature = "density-fitting",
+    feature = "experimental-stored-integral"
+))]
 mod integral_adapter;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod math_utils;

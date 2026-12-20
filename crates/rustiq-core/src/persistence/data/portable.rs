@@ -293,8 +293,8 @@ impl RustiQData {
     #[must_use]
     pub fn eri_is_compatible(&self, calculation: &PreparedCalculation) -> bool {
         if matches!(
-            calculation.integral_config().strategy.value,
-            crate::config::IntegralStrategy::DensityFitting { .. }
+            calculation.integral_config().representation.value,
+            crate::config::IntegralRepresentation::DensityFitting { .. }
         ) {
             return false;
         }

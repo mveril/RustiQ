@@ -18,10 +18,10 @@ use crate::{
 
 // Increment the version if reconstruction changes the fitted operator.
 const DENSITY_FITTING_VERSION: u32 = 1;
-#[cfg(feature = "direct-scf")]
+#[cfg(feature = "density-fitting")]
 use crate::hf::density_fitting::METRIC_RELATIVE_CUTOFF as DENSITY_FITTING_METRIC_CUTOFF;
 // Recognize and validate the wire format even when fitting is unavailable.
-#[cfg(not(feature = "direct-scf"))]
+#[cfg(not(feature = "density-fitting"))]
 const DENSITY_FITTING_METRIC_CUTOFF: f64 = 1e-10;
 
 pub(crate) const CALCULATION_PATH: &str = "calculation.json";
@@ -481,8 +481,8 @@ impl Snapshot {
         calculation: &PreparedCalculation,
     ) -> Result<Self, PortableError> {
         let integral_config = calculation.integral_config();
-        let density_fitting = match &integral_config.strategy.value {
-            crate::config::IntegralStrategy::DensityFitting { auxiliary_basis } => {
+        let density_fitting = match &integral_config.representation.value {
+            crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
                 let auxiliary = calculation.get_auxiliary_basis().ok_or_else(|| {
                     PortableError::InvalidCalculation("missing auxiliary basis".into())
                 })?;
@@ -645,12 +645,15 @@ impl Snapshot {
     ) -> Result<(), PortableError> {
         let invalid =
             || PortableError::InvalidRequest("request disagrees with resolved calculation".into());
-        match (&request.integrals().strategy.value, &self.density_fitting) {
+        match (
+            &request.integrals().representation.value,
+            &self.density_fitting,
+        ) {
             (
-                crate::config::IntegralStrategy::DensityFitting { auxiliary_basis },
+                crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis },
                 Some(settings),
             ) if auxiliary_basis == &settings.auxiliary_basis => {}
-            (crate::config::IntegralStrategy::DensityFitting { .. }, _) | (_, Some(_)) => {
+            (crate::config::IntegralRepresentation::DensityFitting { .. }, _) | (_, Some(_)) => {
                 return Err(invalid());
             }
             (_, None) => {}

@@ -58,15 +58,12 @@ fn from_json(json: serde_json::Value) -> ConvergedHf {
 
 #[test]
 fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
-    use crate::config::ResolvedIntegralStrategy;
+    use crate::config::ResolvedIntegralBackend;
 
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         for retain_eri in [false, true] {
             let (_, solution, mut data) = fixture(method, false);
-            assert_eq!(
-                solution.integral_backend(),
-                ResolvedIntegralStrategy::Stored
-            );
+            assert_eq!(solution.integral_backend(), ResolvedIntegralBackend::Stored);
             let mut legacy = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
             legacy["version"] = serde_json::json!(1);
             legacy.as_object_mut().unwrap().remove("integral_backend");
@@ -81,10 +78,7 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
             let data = RustiQData::open(path).unwrap();
             let artifact = data.get::<ConvergedHfArtifact>().unwrap().unwrap();
             assert_eq!(artifact.version(), 1);
-            assert_eq!(
-                artifact.integral_backend(),
-                ResolvedIntegralStrategy::Stored
-            );
+            assert_eq!(artifact.integral_backend(), ResolvedIntegralBackend::Stored);
             if cfg!(feature = "experimental-stored-integral") && retain_eri {
                 assert!(matches!(
                     data.restore::<AnyHfSolution>(),
@@ -93,17 +87,11 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
                 continue;
             }
             let restored = data.restore::<AnyHfSolution>().unwrap();
-            assert_eq!(
-                restored.integral_backend(),
-                ResolvedIntegralStrategy::Stored
-            );
+            assert_eq!(restored.integral_backend(), ResolvedIntegralBackend::Stored);
             assert_eq!(restored.ao_eri().is_some(), retain_eri);
             let upgraded = ConvergedHf::from_solution(&restored).unwrap();
             assert_eq!(upgraded.version(), 2);
-            assert_eq!(
-                upgraded.integral_backend(),
-                ResolvedIntegralStrategy::Stored
-            );
+            assert_eq!(upgraded.integral_backend(), ResolvedIntegralBackend::Stored);
         }
     }
 }
@@ -130,7 +118,7 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     use crate::{
         calculation::{CalculationError, CalculationExecution},
         config::{
-            IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config, ResolvedIntegralStrategy,
+            IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config, ResolvedIntegralBackend,
         },
         mp2::Mp2Error,
     };
@@ -153,7 +141,7 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
         let combined_energy = result.mp2.unwrap().correlation_energy;
         let hf = result.hf.into_converged().unwrap();
         approx::assert_abs_diff_eq!(combined_energy, mp2_energy(&hf), epsilon = 1e-12);
-        assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Direct);
+        assert_eq!(hf.integral_backend(), ResolvedIntegralBackend::Direct);
         assert!(hf.ao_eri().is_none());
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&hf).unwrap())
@@ -180,13 +168,10 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
                 .unwrap()
                 .unwrap()
                 .integral_backend(),
-            ResolvedIntegralStrategy::Direct
+            ResolvedIntegralBackend::Direct
         );
         let restored = data.restore::<AnyHfSolution>().unwrap();
-        assert_eq!(
-            restored.integral_backend(),
-            ResolvedIntegralStrategy::Direct
-        );
+        assert_eq!(restored.integral_backend(), ResolvedIntegralBackend::Direct);
         assert!(restored.ao_eri().is_none());
         let energy = mp2_energy(&restored);
         approx::assert_abs_diff_eq!(energy, mp2_energy(&hf), epsilon = 1e-12);
@@ -219,7 +204,7 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
                 .restore::<AnyHfSolution>()
                 .unwrap()
                 .integral_backend(),
-            ResolvedIntegralStrategy::Direct
+            ResolvedIntegralBackend::Direct
         );
     }
 }
@@ -826,7 +811,7 @@ fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     assert!(restored.ao_eri().is_none());
     assert_eq!(
         restored.integral_backend(),
-        crate::config::ResolvedIntegralStrategy::Stored
+        crate::config::ResolvedIntegralBackend::Stored
     );
     let rhf = restored.as_restricted().unwrap();
     assert_eq!(rhf.mo_coefficients().nrows(), 2);

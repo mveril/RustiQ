@@ -437,7 +437,7 @@ impl<'a> ScfCalculation<'a> {
     }
 
     /// Reports the actual integral backend independently of retained data.
-    pub(crate) fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+    pub(crate) fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
         self.fock_backend.integral_backend()
     }
 

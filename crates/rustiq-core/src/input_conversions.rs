@@ -45,16 +45,18 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
     type Error = ConversionError;
 
     fn try_from(value: &InputIntegralConfig) -> Result<Self, Self::Error> {
-        use rustiq_input::config::IntegralStrategy as InputStrategy;
+        use rustiq_input::config::{
+            IntegralRepresentation as InputRepresentation, IntegralStrategy as InputStrategy,
+        };
 
         let mut config = rustiq_core::config::IntegralConfig::default();
-        config.strategy = match (value.strategy, &value.auxiliary_basis) {
-            (InputStrategy::DensityFitting, Some(name)) if !name.trim().is_empty() => {
-                crate::config::IntegralStrategy::DensityFitting {
+        config.representation = match (value.representation, &value.auxiliary_basis) {
+            (InputRepresentation::DensityFitting, Some(name)) if !name.trim().is_empty() => {
+                crate::config::IntegralRepresentation::DensityFitting {
                     auxiliary_basis: name.clone(),
                 }
             }
-            (InputStrategy::DensityFitting, _) => {
+            (InputRepresentation::DensityFitting, _) => {
                 return Err(invalid(
                     "integrals.auxiliary_basis",
                     "density fitting requires an auxiliary basis name",
@@ -63,12 +65,26 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
             (_, Some(_)) => {
                 return Err(invalid(
                     "integrals.auxiliary_basis",
-                    "requires the density-fitting integral strategy",
+                    "requires the density-fitting integral representation",
                 ));
             }
-            (InputStrategy::Auto, None) => crate::config::IntegralStrategy::Auto,
-            (InputStrategy::Stored, None) => crate::config::IntegralStrategy::Stored,
-            (InputStrategy::Direct, None) => crate::config::IntegralStrategy::Direct,
+            (InputRepresentation::Conventional, None) => {
+                crate::config::IntegralRepresentation::Conventional
+            }
+        }
+        .into();
+        if value.representation == InputRepresentation::DensityFitting
+            && value.strategy == InputStrategy::Direct
+        {
+            return Err(invalid(
+                "integrals.strategy",
+                "direct density fitting is unsupported",
+            ));
+        }
+        config.strategy = match value.strategy {
+            InputStrategy::Auto => crate::config::IntegralStrategy::Auto,
+            InputStrategy::Stored => crate::config::IntegralStrategy::Stored,
+            InputStrategy::Direct => crate::config::IntegralStrategy::Direct,
         }
         .into();
         config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
@@ -406,12 +422,17 @@ impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
                 crate::config::IntegralStrategy::Direct => {
                     rustiq_input::config::IntegralStrategy::Direct
                 }
-                crate::config::IntegralStrategy::DensityFitting { .. } => {
-                    rustiq_input::config::IntegralStrategy::DensityFitting
+            },
+            representation: match value.representation.value {
+                crate::config::IntegralRepresentation::Conventional => {
+                    rustiq_input::config::IntegralRepresentation::Conventional
+                }
+                crate::config::IntegralRepresentation::DensityFitting { .. } => {
+                    rustiq_input::config::IntegralRepresentation::DensityFitting
                 }
             },
-            auxiliary_basis: match &value.strategy.value {
-                crate::config::IntegralStrategy::DensityFitting { auxiliary_basis } => {
+            auxiliary_basis: match &value.representation.value {
+                crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
                     Some(auxiliary_basis.clone())
                 }
                 _ => None,

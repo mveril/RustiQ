@@ -67,7 +67,8 @@ pub use hf::{
     ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod,
 };
 pub use integrals::{
-    IntegralConfig, IntegralStrategy, ResolvedIntegralStrategy, DEFAULT_ERI_SCHWARZ_THRESHOLD,
+    IntegralConfig, IntegralRepresentation, IntegralStrategy, ResolvedIntegralBackend,
+    ResolvedIntegralStrategy, DEFAULT_ERI_SCHWARZ_THRESHOLD,
 };
 
 /// MP2 options shared by restricted and unrestricted calculations.

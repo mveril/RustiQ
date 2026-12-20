@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use rustiq_core::{
     calculation::{Mp2Result, OrthogonalizationInfo, ScfResult, SpinDiagnostics},
-    config::ResolvedHfMethod,
+    config::{IntegralStrategy, ResolvedHfMethod, ResolvedIntegralBackend},
 };
 
 use crate::cli::{
@@ -38,15 +38,27 @@ impl From<&CalculationSummary> for CalculationOutput {
             result.converged,
             result.mp2.as_ref(),
         );
-        if result.integral_backend == rustiq_core::config::ResolvedIntegralStrategy::DensityFitting
-        {
-            output.calculation.hf.integral_backend = Some("density-fitting");
-            output
-                .calculation
-                .hf
-                .auxiliary_basis
-                .clone_from(&result.auxiliary_basis);
-        }
+        let hf = &mut output.calculation.hf;
+        let (representation, strategy, backend) = match result.integral_backend {
+            ResolvedIntegralBackend::Stored => ("conventional", "stored", "stored"),
+            ResolvedIntegralBackend::Direct => ("conventional", "direct", "direct"),
+            ResolvedIntegralBackend::StoredDensityFitting => {
+                ("density-fitting", "stored", "density-fitting")
+            }
+            _ => unreachable!("all core integral backends are supported"),
+        };
+        let requested_strategy = match result.requested_integral_strategy {
+            IntegralStrategy::Auto => "auto",
+            IntegralStrategy::Stored => "stored",
+            IntegralStrategy::Direct => "direct",
+            _ => unreachable!("all core integral strategies are supported"),
+        };
+        hf.integral_backend = Some(backend);
+        hf.integral_representation = Some(representation);
+        hf.integral_strategy = Some(strategy);
+        hf.requested_integral_representation = Some(representation);
+        hf.requested_integral_strategy = Some(requested_strategy);
+        hf.auxiliary_basis.clone_from(&result.auxiliary_basis);
         output.artifacts.clone_from(&result.artifacts);
         output
     }
@@ -140,6 +152,14 @@ pub(crate) struct HfResultOutput {
     #[serde(serialize_with = "serialize_hf_method")]
     pub method: ResolvedHfMethod,
     pub converged: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_representation: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_strategy: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_integral_representation: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_integral_strategy: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integral_backend: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -276,6 +296,10 @@ impl From<(ResolvedHfMethod, &ScfResult, bool)> for HfResultOutput {
         Self {
             method,
             converged,
+            integral_representation: None,
+            integral_strategy: None,
+            requested_integral_representation: None,
+            requested_integral_strategy: None,
             integral_backend: None,
             auxiliary_basis: None,
             iterations: result.iterations,
@@ -379,12 +403,17 @@ mod tests {
                 .unwrap();
             assert_eq!(result.hf.is_converged(), max_iterations > 1);
             let hf = result.hf.summary();
-            let expected = CalculationOutput::new(
+            let mut expected = CalculationOutput::new(
                 hf.method,
                 &hf.scf,
                 result.hf.is_converged(),
                 result.mp2.as_ref(),
             );
+            expected.calculation.hf.integral_backend = Some("stored");
+            expected.calculation.hf.integral_representation = Some("conventional");
+            expected.calculation.hf.integral_strategy = Some("stored");
+            expected.calculation.hf.requested_integral_representation = Some("conventional");
+            expected.calculation.hf.requested_integral_strategy = Some("auto");
             assert_eq!(
                 serde_json::to_value(CalculationOutput::from(&collector.finish())).unwrap(),
                 serde_json::to_value(expected).unwrap(),

@@ -647,7 +647,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
-        integral_strategy: IntegralStrategy::DensityFitting,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "oh/sto-3g/density-fitting.toml",
@@ -668,7 +668,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
-        integral_strategy: IntegralStrategy::DensityFitting,
+        integral_strategy: IntegralStrategy::Auto,
     },
 ];
 
@@ -780,7 +780,7 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
     );
     let integrals = &parsed.runfile.integrals;
     assert_eq!(integrals.strategy, expected.integral_strategy);
-    if expected.integral_strategy == IntegralStrategy::DensityFitting {
+    if expected.path.ends_with("/density-fitting.toml") {
         assert_eq!(integrals.auxiliary_basis.as_deref(), Some("6-31g"));
     }
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);

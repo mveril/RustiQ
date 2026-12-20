@@ -11,5 +11,5 @@ type = "CoreHamiltonian"
 frozen_orbitals = 0
 
 [integrals]
-strategy = "density-fitting"
+representation = "density-fitting"
 auxiliary_basis = "6-31g"

@@ -101,6 +101,7 @@ impl PreparedCalculation {
             },
         };
         let integrals = IntegralConfig {
+            representation: request.integrals().representation.clone(),
             strategy: request.integrals().strategy.clone(),
             memory_limit: request.integrals().memory_limit,
             schwarz_threshold: context
@@ -294,12 +295,7 @@ impl PreparedCalculation {
         let mut integrals = integrals.clone();
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
-            (None, CalculationSource::Portable(reuse))
-                if matches!(
-                    integrals.strategy.value,
-                    IntegralStrategy::Stored | IntegralStrategy::Auto
-                ) =>
-            {
+            (None, CalculationSource::Portable(reuse)) if integrals.allows_stored_ao_eri() => {
                 let budget = integrals.memory_limit.value.resolve().map_err(|error| {
                     CalculationError::HfSetup {
                         method: *method,
@@ -697,6 +693,41 @@ mod tests {
                     budget: 1,
                     ..
                 }),
+                ..
+            }
+        ));
+    }
+}
+
+#[cfg(all(test, feature = "density-fitting", not(feature = "direct-scf")))]
+mod fitting_without_direct_tests {
+    use super::*;
+    use crate::{config::IntegralRepresentation, test_utils};
+
+    #[test]
+    fn fitted_hf_succeeds_and_mp2_reports_missing_direct_capability() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_minimal_basis_file();
+        let mut builder = super::super::CalculationBuilder::new(&geometry, &basis).with_integrals(
+            IntegralConfig {
+                representation: IntegralRepresentation::DensityFitting {
+                    auxiliary_basis: "sto-3g".into(),
+                }
+                .into(),
+                ..IntegralConfig::default()
+            },
+        );
+        builder.auxiliary_basis_file(&basis);
+        let prepared = builder.prepare().unwrap();
+        let outcome = prepared.run_hf().unwrap().into_converged().unwrap();
+        let super::super::AnyHfSolution::Restricted(hf) = outcome else {
+            panic!("expected RHF for H2");
+        };
+        let error = hf.mp2(Mp2Config::default()).unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            CalculationError::Mp2 {
+                error: crate::mp2::Mp2Error::DirectRequiredAfterDensityFitting,
                 ..
             }
         ));

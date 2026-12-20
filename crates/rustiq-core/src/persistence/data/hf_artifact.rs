@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::{artifact::private, Artifact, RustiQData, HF_ARTIFACT};
 use crate::{
     calculation::{AnyHfSolution, PreparedCalculation},
-    config::{ResolvedHfMethod, ResolvedIntegralStrategy},
+    config::{ResolvedHfMethod, ResolvedIntegralBackend},
     persistence::{ArtifactError, Sha256Digest},
 };
 
@@ -106,22 +106,22 @@ enum PersistedIntegralBackend {
     DensityFitting,
 }
 
-impl From<ResolvedIntegralStrategy> for PersistedIntegralBackend {
-    fn from(backend: ResolvedIntegralStrategy) -> Self {
+impl From<ResolvedIntegralBackend> for PersistedIntegralBackend {
+    fn from(backend: ResolvedIntegralBackend) -> Self {
         match backend {
-            ResolvedIntegralStrategy::Stored => Self::Stored,
-            ResolvedIntegralStrategy::Direct => Self::Direct,
-            ResolvedIntegralStrategy::DensityFitting => Self::DensityFitting,
+            ResolvedIntegralBackend::Stored => Self::Stored,
+            ResolvedIntegralBackend::Direct => Self::Direct,
+            ResolvedIntegralBackend::StoredDensityFitting => Self::DensityFitting,
         }
     }
 }
 
-impl From<PersistedIntegralBackend> for ResolvedIntegralStrategy {
+impl From<PersistedIntegralBackend> for ResolvedIntegralBackend {
     fn from(backend: PersistedIntegralBackend) -> Self {
         match backend {
             PersistedIntegralBackend::Stored => Self::Stored,
             PersistedIntegralBackend::Direct => Self::Direct,
-            PersistedIntegralBackend::DensityFitting => Self::DensityFitting,
+            PersistedIntegralBackend::DensityFitting => Self::StoredDensityFitting,
         }
     }
 }
@@ -197,7 +197,7 @@ impl ConvergedHf {
     }
     /// Actual HF backend. V1 artifacts predate direct HF and used stored integrals.
     #[must_use]
-    pub fn integral_backend(&self) -> ResolvedIntegralStrategy {
+    pub fn integral_backend(&self) -> ResolvedIntegralBackend {
         self.0.integral_backend()
     }
     #[must_use]
@@ -284,7 +284,7 @@ impl<C> HfRecord<HfOrbitals<C>> {
             )));
         }
         if context.has_density_fitting()
-            != (r.integral_backend() == ResolvedIntegralStrategy::DensityFitting)
+            != (r.integral_backend() == ResolvedIntegralBackend::StoredDensityFitting)
         {
             return Err(invalid("HF backend disagrees with density fitting context"));
         }
@@ -591,9 +591,9 @@ type StoredHfRecord = HfRecord<HfOrbitals<StoredChannel>>;
 
 impl<O> HfRecord<O> {
     // Validated V1 records omit the field; V2 records must provide it.
-    fn integral_backend(&self) -> ResolvedIntegralStrategy {
+    fn integral_backend(&self) -> ResolvedIntegralBackend {
         self.integral_backend
-            .map_or(ResolvedIntegralStrategy::Stored, Into::into)
+            .map_or(ResolvedIntegralBackend::Stored, Into::into)
     }
 
     fn with_orbitals<P>(&self, orbitals: P) -> HfRecord<P> {

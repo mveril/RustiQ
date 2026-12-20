@@ -89,6 +89,7 @@ pub(crate) fn prepare_scf_setup<'a>(
         ),
         crate::config::MemoryLimit::Auto,
         &IntegralStrategy::Auto,
+        &crate::config::IntegralRepresentation::Conventional,
         None,
         None,
         None,
@@ -128,6 +129,7 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
         integrals.schwarz_threshold.value,
         integrals.memory_limit.value,
         &integrals.strategy.value,
+        &integrals.representation.value,
         auxiliary_basis,
         eri_cache,
         supplied_eri,
@@ -140,7 +142,8 @@ pub(crate) fn prepare_configured_scf_setup<'a>(
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
+    clippy::too_many_lines,
+    reason = "Keep integral setup, timing, and progress reporting in one sequence"
 )]
 fn prepare_scf_setup_with_thresholds<'a>(
     molecule: &'a Molecule,
@@ -150,6 +153,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
     eri_schwarz_threshold: Option<PositiveFiniteF64>,
     eri_memory_limit: crate::config::MemoryLimit,
     strategy: &IntegralStrategy,
+    representation: &crate::config::IntegralRepresentation,
     auxiliary_basis: Option<&Basis>,
     eri_cache: Option<&EriCache>,
     supplied_eri: Option<CompactEri>,
@@ -161,6 +165,13 @@ fn prepare_scf_setup_with_thresholds<'a>(
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
     token.check().map_err(NumericalError::from)?;
+    let density_fitting = matches!(
+        representation,
+        crate::config::IntegralRepresentation::DensityFitting { .. }
+    );
+    if *strategy == IntegralStrategy::Direct && density_fitting {
+        return Err(NumericalError::DirectDensityFittingUnsupported.into());
+    }
     let resolved_limit = supplied_eri
         .is_none()
         .then(|| eri_memory_limit.resolve())
@@ -190,7 +201,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
         if *strategy == IntegralStrategy::Direct {
             return Err(NumericalError::DirectWithSuppliedEri.into());
         }
-        if matches!(strategy, IntegralStrategy::DensityFitting { .. }) {
+        if density_fitting {
             return Err(NumericalError::DensityFittingWithSuppliedEri.into());
         }
         let basis_functions = basis.nbasis();
@@ -210,7 +221,7 @@ fn prepare_scf_setup_with_thresholds<'a>(
             .expect("HF without supplied ERIs resolves its budget")
             .as_u64();
         let direct = || prepare_direct_backend(basis, eri_schwarz_threshold, limit, token);
-        if matches!(strategy, IntegralStrategy::DensityFitting { .. }) {
+        if density_fitting {
             (
                 prepare_density_fitting_backend(basis, auxiliary_basis, limit, token)?,
                 None,
@@ -263,7 +274,7 @@ fn prepare_density_fitting_backend(
     budget: u64,
     token: CancellationToken<'_>,
 ) -> Result<super::fock::FockBackend, NumericalError> {
-    #[cfg(feature = "direct-scf")]
+    #[cfg(feature = "density-fitting")]
     {
         let auxiliary = auxiliary_basis.ok_or(NumericalError::MissingAuxiliaryBasis)?;
         let builder =
@@ -276,7 +287,7 @@ fn prepare_density_fitting_backend(
                 })?;
         Ok(super::fock::FockBackend::DensityFitting(Box::new(builder)))
     }
-    #[cfg(not(feature = "direct-scf"))]
+    #[cfg(not(feature = "density-fitting"))]
     {
         let _ = (basis, auxiliary_basis, budget, token);
         Err(NumericalError::DensityFittingUnavailable)
@@ -420,6 +431,75 @@ mod direct_selection_tests {
     use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
 
     #[test]
+    fn density_fitting_strategy_resolution_preserves_representation() {
+        use crate::config::{IntegralRepresentation, ResolvedIntegralBackend};
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_sto3g_basis(&geometry);
+        let molecule =
+            Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
+        let representation = IntegralRepresentation::DensityFitting {
+            auxiliary_basis: "sto-3g".into(),
+        };
+        let prepare = |strategy, budget, token| {
+            prepare_scf_setup_with_thresholds(
+                &molecule,
+                &basis,
+                1,
+                1e-8,
+                None,
+                MemoryLimit::Fixed(bytesize::ByteSize::b(budget)),
+                &strategy,
+                &representation,
+                Some(&basis),
+                None,
+                None,
+                |_| {},
+                |_| {},
+                None,
+                token,
+            )
+        };
+        assert!(matches!(
+            prepare(IntegralStrategy::Direct, 1, CancellationToken::never()),
+            Err(ScfPreparationError::Numerical(
+                NumericalError::DirectDensityFittingUnsupported
+            ))
+        ));
+        let source = crate::cancellation::CancellationTokenSource::new();
+        source.cancel();
+        for strategy in [IntegralStrategy::Auto, IntegralStrategy::Stored] {
+            assert!(matches!(
+                prepare(strategy.clone(), 1, source.token()),
+                Err(ScfPreparationError::Numerical(NumericalError::Cancelled(_)))
+            ));
+            let result = prepare(
+                strategy.clone(),
+                1024 * 1024 * 1024,
+                CancellationToken::never(),
+            );
+            if cfg!(feature = "density-fitting") {
+                assert_eq!(
+                    result.unwrap().parts.fock_backend.integral_backend(),
+                    ResolvedIntegralBackend::StoredDensityFitting,
+                );
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(ScfPreparationError::Numerical(
+                        NumericalError::DensityFittingUnavailable
+                    ))
+                ));
+            }
+            #[cfg(feature = "density-fitting")]
+            assert!(matches!(
+                prepare(strategy, 1, CancellationToken::never()),
+                Err(ScfPreparationError::Numerical(NumericalError::DensityFittingSetup(error)))
+                    if matches!(*error, super::super::density_fitting::DensityFittingError::MemoryBudget {budget: 1, ..})
+            ));
+        }
+    }
+
+    #[test]
     fn supplied_integrals_take_precedence_over_stored_admission() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -435,6 +515,7 @@ mod direct_selection_tests {
                 None,
                 MemoryLimit::Fixed(bytesize::ByteSize::b(1)),
                 &strategy,
+                &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,
                 supplied,
@@ -478,6 +559,7 @@ mod direct_selection_tests {
                     threshold,
                     MemoryLimit::Auto,
                     &IntegralStrategy::Stored,
+                    &crate::config::IntegralRepresentation::Conventional,
                     None,
                     Some(&cache),
                     None,
@@ -546,6 +628,7 @@ mod direct_selection_tests {
                 cutoff,
                 MemoryLimit::Auto,
                 &IntegralStrategy::Stored,
+                &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,
                 None,
@@ -624,6 +707,7 @@ mod direct_selection_tests {
                 cutoff,
                 memory_limit,
                 &strategy,
+                &crate::config::IntegralRepresentation::Conventional,
                 None,
                 None,
                 None,

@@ -97,7 +97,7 @@ mod request;
 use crate::basis::{Basis, BasisError};
 use crate::cancellation::CancellationToken;
 pub use crate::eri::EriError;
-#[cfg(feature = "direct-scf")]
+#[cfg(feature = "density-fitting")]
 pub use crate::hf::density_fitting::DensityFittingError;
 use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
 pub use crate::mp2::Mp2Sector;
@@ -144,6 +144,14 @@ use crate::{
 pub enum CalculationError {
     #[error("density fitting requires an auxiliary basis file")]
     MissingAuxiliaryBasis,
+    #[error("density fitting requires a nonempty auxiliary basis name")]
+    InvalidAuxiliaryBasisName,
+    #[error("direct density fitting is unsupported")]
+    #[diagnostic(code(rustiq::calculation::integral_strategy))]
+    UnsupportedIntegralStrategy {
+        #[label("requested integral strategy")]
+        span: Option<SourceSpan>,
+    },
     /// A cooperative cancellation request was acknowledged.
     #[error(transparent)]
     #[diagnostic(code(rustiq::calculation::cancelled))]

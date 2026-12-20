@@ -243,7 +243,9 @@ reports a batch, like a multi-entry Nickel study. This is a fresh calculation:
 RustiQ restores the resolved scientific inputs and reuses compatible AO ERIs
 when present; otherwise it recomputes them. A corrupt compatible AO ERI payload
 causes an execution error. It then runs HF again and MP2 again when requested.
-For density fitted HF, the V2 calculation snapshot contains the resolved
+For density fitted HF, the V2 request records the representation, requested
+strategy, and auxiliary basis name. The converged HF artifact identifies the
+backend used. The V2 calculation snapshot contains the resolved
 auxiliary basis, the fitting algorithm version, and the metric cutoff. A fresh rerun rebuilds the fitting factors in memory.
 The bundle stores converged HF orbitals when available and contains no
 RI factors or AO ERI payload for that calculation.

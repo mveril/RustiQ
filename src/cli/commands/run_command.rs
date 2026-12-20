@@ -501,7 +501,7 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
-        output.set_auxiliary_basis(prepared.request());
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
@@ -709,11 +709,13 @@ impl RunCommand {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
-        let auxiliary_basis_file = match &parsed.integral_config.strategy.value {
-            rustiq_core::config::IntegralStrategy::DensityFitting { auxiliary_basis } => Some(
-                self.resolve_basis(auxiliary_basis, None)
-                    .map_err(CalculationExecutionError::recoverable)?,
-            ),
+        let auxiliary_basis_file = match &parsed.integral_config.representation.value {
+            rustiq_core::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
+                Some(
+                    self.resolve_basis(auxiliary_basis, parsed.auxiliary_basis_span)
+                        .map_err(CalculationExecutionError::recoverable)?,
+                )
+            }
             _ => None,
         };
         if !json_output {

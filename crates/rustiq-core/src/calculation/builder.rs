@@ -222,6 +222,20 @@ impl CalculationBuilder<'_> {
     ) -> Result<PreparedCalculation, CalculationError> {
         let (token, events) = context.split();
         token.check()?;
+        let density_fitting = match &self.integrals.representation.value {
+            crate::config::IntegralRepresentation::Conventional => false,
+            crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
+                if self.integrals.strategy.value == crate::config::IntegralStrategy::Direct {
+                    return Err(CalculationError::UnsupportedIntegralStrategy {
+                        span: self.integrals.strategy.span,
+                    });
+                }
+                if auxiliary_basis.trim().is_empty() {
+                    return Err(CalculationError::InvalidAuxiliaryBasisName);
+                }
+                true
+            }
+        };
         let request = self.normalized_request();
         let mut requested_geometry = self.geometry.clone();
         requested_geometry.comment.clear();
@@ -240,10 +254,7 @@ impl CalculationBuilder<'_> {
             elapsed: start.elapsed(),
         });
         token.check()?;
-        let auxiliary_basis = if matches!(
-            self.integrals.strategy.value,
-            crate::config::IntegralStrategy::DensityFitting { .. }
-        ) {
+        let auxiliary_basis = if density_fitting {
             let file = self
                 .auxiliary_basis_file
                 .ok_or(CalculationError::MissingAuxiliaryBasis)?;
@@ -291,6 +302,7 @@ impl CalculationBuilder<'_> {
 
 pub(super) fn normalized_integral_config(config: &IntegralConfig) -> IntegralConfig {
     IntegralConfig {
+        representation: config.representation.value.clone().into(),
         strategy: config.strategy.value.clone().into(),
         schwarz_threshold: config.schwarz_threshold.value.into(),
         memory_limit: config.memory_limit.value.into(),

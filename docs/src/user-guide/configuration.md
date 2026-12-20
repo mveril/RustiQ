@@ -53,8 +53,7 @@ and `memory_limit`; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
-`[integrals].strategy` accepts `"auto"` (the default), `"stored"`, `"direct"`, or
-`"density-fitting"`.
+`[integrals].strategy` accepts `"auto"` (the default), `"stored"` or `"direct"`. The default representation is `"conventional"`.
 The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
 The CLI always enables it, including with `--no-default-features`. The core
 crate has no default features. When Direct HF is available, `"auto"`
@@ -63,15 +62,18 @@ memory requirement exceeds the budget. The Direct HF estimate must also fit. Cho
 even when it would fit. With Direct HF, MP2 generates shell integrals
 on demand. With Stored HF, MP2 reads the retained AO ERIs.
 
-Choose `"density-fitting"` to fit both the Coulomb and exchange terms
+Set `representation = "density-fitting"` to fit both the Coulomb and exchange terms
 in RHF or UHF. Set `auxiliary_basis` in the same section to the name of
 a Gaussian basis in the basis store. Choose a JK fitting basis suitable
-for the orbital basis and elements. This strategy is available in the
-CLI and in core builds with the `direct-scf` feature.
+for the orbital basis and elements. The CLI enables density fitting. Core builds can enable it independently
+with the `density-fitting` feature. Both `"auto"` and `"stored"` select
+stored fitting factors, and `"direct"` is unsupported. Conventional
+calculations reject an explicit auxiliary basis.
 
 ```toml
 [integrals]
-strategy = "density-fitting"
+representation = "density-fitting"
+strategy = "stored"
 auxiliary_basis = "def2-universal-jkfit"
 ```
 

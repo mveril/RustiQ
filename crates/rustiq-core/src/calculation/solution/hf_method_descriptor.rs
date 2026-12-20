@@ -10,7 +10,7 @@ use crate::{
 #[derive(Debug)]
 pub struct HfMethodDescriptor<R: HfReference>(
     pub(super) R::Method,
-    pub(super) crate::config::ResolvedIntegralStrategy,
+    pub(super) crate::config::ResolvedIntegralBackend,
     pub(super) Option<std::sync::Arc<crate::basis::Basis>>,
 );
 
@@ -31,7 +31,7 @@ impl<R: HfReference> HfMethodDescriptor<R> {
 
     /// Actual integral backend used for HF.
     #[must_use]
-    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
         self.1
     }
 }

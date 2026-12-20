@@ -9,6 +9,14 @@ pub enum IntegralStrategy {
     Auto,
     Stored,
     Direct,
+}
+
+/// Requested representation for AO electron-repulsion integrals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum IntegralRepresentation {
+    #[default]
+    Conventional,
     DensityFitting,
 }
 
@@ -17,6 +25,8 @@ pub enum IntegralStrategy {
 pub struct IntegralConfig {
     #[serde(default)]
     pub strategy: IntegralStrategy,
+    #[serde(default)]
+    pub representation: IntegralRepresentation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auxiliary_basis: Option<String>,
     #[serde(serialize_with = "serialize_finite")]

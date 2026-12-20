@@ -82,7 +82,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
 
     /// Actual backend used for HF, independent of retained AO ERIs.
     #[must_use]
-    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
         self.0.method_descriptor().integral_backend()
     }
 
@@ -116,7 +116,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
     pub(crate) fn new(
         (method, backend, basis): (
             R::Method,
-            crate::config::ResolvedIntegralStrategy,
+            crate::config::ResolvedIntegralBackend,
             std::sync::Arc<crate::basis::Basis>,
         ),
         persistence_identity: Option<crate::persistence::Sha256Digest>,
@@ -130,7 +130,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
             HfMethodDescriptor(
                 method,
                 backend,
-                (backend != crate::config::ResolvedIntegralStrategy::Stored).then_some(basis),
+                (backend != crate::config::ResolvedIntegralBackend::Stored).then_some(basis),
             ),
             HfCalculationResult {
                 persistence_identity,
@@ -240,7 +240,11 @@ impl<R: HfReference> HfSolution<R, Converged> {
         }
         #[cfg(not(feature = "direct-scf"))]
         let _ = (budget, &self.0.method_descriptor().2);
-        if self.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored {
+        #[cfg(not(feature = "direct-scf"))]
+        if self.integral_backend() == crate::config::ResolvedIntegralBackend::StoredDensityFitting {
+            return Err(mp2::Mp2Error::DirectRequiredAfterDensityFitting);
+        }
+        if self.integral_backend() == crate::config::ResolvedIntegralBackend::Stored {
             if let Some(eri) = self.ao_eri() {
                 return evaluate(mp2::Source::Stored(eri));
             }

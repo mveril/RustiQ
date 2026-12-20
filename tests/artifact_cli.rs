@@ -1822,14 +1822,13 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
         )
         .unwrap();
     }
-    let auxiliary = if strategy == "density-fitting" {
-        "auxiliary_basis = '6-31g'\n"
+    let integrals = if strategy == "density-fitting" {
+        "representation = 'density-fitting'\nstrategy = 'stored'\nauxiliary_basis = '6-31g'".into()
     } else {
-        ""
+        format!("strategy = '{strategy}'")
     };
-    let hf_config = format!(
-        "{base_config}\n[integrals]\nstrategy = '{strategy}'\n{auxiliary}[method.hf]\nmethod = '{method}'\n"
-    );
+    let hf_config =
+        format!("{base_config}\n[integrals]\n{integrals}\n[method.hf]\nmethod = '{method}'\n");
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
 
     fs::write(&runfile, format!("{hf_config}\n{mp2_config}")).unwrap();

@@ -512,6 +512,11 @@ fn density_fitted_hf_matches_pyscf() {
         "density-fitting"
     );
     assert_eq!(result["calculation"]["hf"]["converged"], true);
+    let hf = &result["calculation"]["hf"];
+    assert_eq!(hf["requested_integral_representation"], "density-fitting");
+    assert_eq!(hf["requested_integral_strategy"], "auto");
+    assert_eq!(hf["integral_representation"], "density-fitting");
+    assert_eq!(hf["integral_strategy"], "stored");
     assert_eq!(result["calculation"]["hf"]["auxiliary_basis"], "6-31g");
     // PySCF 2.14 RHF/STO-3G with a 6-31G fitting basis at 0.74 angstrom.
     assert_abs_diff_eq!(

@@ -23,7 +23,7 @@ pub use diis::DiisConfig;
 pub use error::ConversionError;
 pub use guess::{Distribution, Guess};
 pub use hf::{HfConfig, HfMethod};
-pub use integral::{IntegralConfig, IntegralStrategy};
+pub use integral::{IntegralConfig, IntegralRepresentation, IntegralStrategy};
 pub use method::MethodConfig;
 pub use molecule::{validate_geometry_path, MoleculeConfig, Units};
 pub use mp2::Mp2Config;
