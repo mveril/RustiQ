@@ -80,6 +80,12 @@ and unseeded random sampling and conversion from parsed inputs to core
 configuration. The input suite exercises parsing, validation, serialization,
 and source locations.
 
+The WebAssembly job summary compares the native test inventory with the tests
+that ran under Node.js, using the same features. It lists missing and ignored
+unit and integration cases separately (doctests are not compared). A gap is
+informational: it may be a platform restriction or a test not yet registered
+for WebAssembly.
+
 When porting a native test, use `cfg_attr` to select `wasm_bindgen_test` on
 `wasm32-unknown-unknown` and `test` elsewhere. Keep registered tests enabled
 by default. Use a target-specific exclusion only when the test depends on
