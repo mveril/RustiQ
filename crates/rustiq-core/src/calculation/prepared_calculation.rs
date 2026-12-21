@@ -720,7 +720,11 @@ mod fitting_without_direct_tests {
     use super::*;
     use crate::{basis::DensityFittingBasis, test_utils};
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "SCF execution uses std::time::Instant (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn fitted_hf_succeeds_and_mp2_reports_missing_direct_capability() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_minimal_basis_file();

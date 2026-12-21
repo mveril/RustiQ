@@ -111,7 +111,7 @@ Run the same check from the repository root with Node.js 20 or newer on
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
-cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
+cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 ```
 
 Cargo uses `wasm-bindgen-test-runner` for this target. The runner's

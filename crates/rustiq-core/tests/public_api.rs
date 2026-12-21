@@ -25,7 +25,7 @@ use rustiq_core::{
     molecules::{Atom, Geometry, Units},
 };
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn integral_strategy_remains_copy_for_embedding_callers() {
     fn assert_copy<T: Copy>() {}
     assert_copy::<rustiq_core::config::IntegralStrategy>();
@@ -36,7 +36,7 @@ fn integral_strategy_remains_copy_for_embedding_callers() {
     assert_eq!(strategy, reused);
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn resolved_integral_backends_convert_to_explicit_strategies() {
     use rustiq_core::config::{
         IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy,
@@ -524,7 +524,11 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     assert!(!observer.events.contains(&"calculation_complete"));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation preparation uses std::time::Instant (#332)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_selects_density_fitting_with_its_auxiliary_file() {
     use rustiq_core::{
         basis::DensityFittingBasis,
@@ -564,7 +568,11 @@ fn builder_selects_density_fitting_with_its_auxiliary_file() {
     assert!(conventional.prepare().is_ok());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation preparation uses std::time::Instant (#332)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn clearing_density_fitting_keeps_other_integral_settings() {
     use rustiq_core::{
         basis::DensityFittingBasis,
@@ -603,7 +611,11 @@ fn clearing_density_fitting_keeps_other_integral_settings() {
     assert_eq!(current.schwarz_threshold, settings.schwarz_threshold);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation preparation uses std::time::Instant (#332)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
     use rustiq_core::basis::{BasisError, DensityFittingBasis};
 

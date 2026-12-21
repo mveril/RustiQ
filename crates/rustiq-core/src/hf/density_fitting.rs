@@ -492,7 +492,7 @@ mod tests {
         test_utils,
     };
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn metric_blocks_match_engine_and_observe_cancellation() {
         let basis = integral::Basis::new(vec![
             integral::Shell::new(0, [0.0, 0.0, 0.0], vec![1.0], vec![1.0]).unwrap(),
@@ -513,7 +513,7 @@ mod tests {
         assert_eq!(blocks, 1);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn auxiliary_screening_uses_unit_pairs_not_auxiliary_products() {
         use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
         use nalgebra::Point3;
@@ -542,7 +542,7 @@ mod tests {
         assert!(metric_whitening(&adapted, token).is_ok());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn auxiliary_screening_rejects_omitted_unit_pairs() {
         use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
         use nalgebra::Point3;
@@ -559,13 +559,13 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn david_303_def2_jkfit_auxiliary_basis_is_accepted() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let geometry_path = root.join("../../samples/chorismic-acid/def2-tzvp/molecule.xyz");
-        let geometry =
-            crate::molecules::Geometry::from_file(std::fs::File::open(geometry_path).unwrap())
-                .unwrap();
+        let geometry = crate::molecules::Geometry::from_source(
+            "samples/chorismic-acid/def2-tzvp/molecule.xyz",
+            include_str!("../../tests/data/samples/chorismic-acid/def2-tzvp/molecule.xyz"),
+        )
+        .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
             geometry,
             crate::molecules::Units::Angstrom,
@@ -574,7 +574,7 @@ mod tests {
         );
         molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
-            std::fs::File::open(root.join("tests/data/def2-universal-jkfit-hco.json")).unwrap(),
+            &include_bytes!("../../tests/data/def2-universal-jkfit-hco.json")[..],
         )
         .unwrap();
         let auxiliary = Basis::try_load(&file, molecule.geometry()).unwrap();
@@ -582,7 +582,7 @@ mod tests {
         assert!(adapt_auxiliary_basis(&auxiliary, CancellationToken::never()).is_ok());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn exact_product_is_recovered_with_redundant_auxiliary_functions() {
         use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
         use nalgebra::Point3;
@@ -623,7 +623,7 @@ mod tests {
         assert!((eri - expected).abs() < 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn fitting_checks_budget_and_cancellation_before_building_integrals() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -639,7 +639,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn memory_plan_admits_one_tensor_and_only_affordable_workers() {
         let plan = MemoryPlan::new(556, 1392, 21, 21);
         assert!(plan.required() < 4 << 30);
@@ -654,7 +654,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires a native Rayon thread pool (#339)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn parallel_factor_preparation_preserves_the_sequential_factors() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -679,7 +683,11 @@ mod tests {
         });
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires a native Rayon thread pool (#339)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn parallel_fock_matches_sequential_rhf_and_uhf() {
         let n = 32;
         let builder = DensityFittedFockBuilder {
@@ -730,7 +738,7 @@ mod tests {
         });
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn polarized_coulomb_and_exchange_matrices_match_pyscf() {
         use crate::basis::gaussian::{contraction::Contraction, shell::Shell};
         use nalgebra::Point3;
@@ -799,7 +807,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn contractions_match_explicit_fitted_integrals() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);

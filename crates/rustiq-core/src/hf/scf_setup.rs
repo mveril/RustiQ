@@ -454,7 +454,11 @@ mod direct_selection_tests {
     use super::*;
     use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "SCF setup uses std::time::Instant (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn density_fitting_strategy_resolution_preserves_representation() {
         use crate::config::ResolvedIntegralBackend;
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");

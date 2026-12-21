@@ -589,17 +589,13 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn david_302_cc_pvdz_direct_setup_accepts_geometry() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let geometry_path = root.join("samples/chorismic-acid/cc-pvdz/molecule.xyz");
-        let geometry =
-            crate::molecules::Geometry::from_file(std::fs::File::open(geometry_path).unwrap())
-                .unwrap();
+        let geometry = crate::molecules::Geometry::from_source(
+            "samples/chorismic-acid/cc-pvdz/molecule.xyz",
+            include_str!("../../tests/data/samples/chorismic-acid/cc-pvdz/molecule.xyz"),
+        )
+        .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
             geometry,
             crate::molecules::Units::Angstrom,
@@ -608,8 +604,7 @@ mod tests {
         );
         molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
-            std::fs::File::open(root.join("tests/data/reference/RustiQ/basis_sets/cc-pvdz.json"))
-                .unwrap(),
+            &include_bytes!("../../tests/data/samples/chorismic-acid/cc-pvdz/cc-pvdz.json")[..],
         )
         .unwrap();
         let basis = Basis::try_load(&file, molecule.geometry()).unwrap();

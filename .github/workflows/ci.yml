@@ -39,7 +39,7 @@ jobs:
     name: WebAssembly (Node.js)
     runs-on: ubuntu-latest
     env:
-      CORE_INPUT_TEST_FEATURES: direct-scf,experimental-stored-integral,input
+      CORE_INPUT_TEST_FEATURES: density-fitting,direct-scf,experimental-stored-integral,input
 
     steps:
       - name: Checkout

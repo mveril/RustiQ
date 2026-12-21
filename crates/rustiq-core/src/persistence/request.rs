@@ -436,7 +436,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn density_fitting_request_round_trips_with_an_explicit_auxiliary_basis() {
         let mut value = golden();
         value["version"] = json!(2);
