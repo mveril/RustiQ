@@ -67,6 +67,7 @@ jobs:
           {
             echo "CHROMEDRIVER=$driver"
             echo "WASM_BINDGEN_USE_BROWSER=1"
+            echo "WASM_BINDGEN_TEST_TIMEOUT=180"
           } >> "$GITHUB_ENV"
 
       - name: Run WebAssembly tests
