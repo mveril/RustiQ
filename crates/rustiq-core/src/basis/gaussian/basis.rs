@@ -1043,7 +1043,7 @@ mod tests {
     use proptest::prelude::*;
     use std::collections::{HashMap, HashSet};
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Orders are bounded by twice the supported angular momentum"
@@ -1108,7 +1108,11 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn generated_contractions_have_unit_overlap(
             l in 0u8..=15,
             spherical in any::<bool>(),
@@ -1138,7 +1142,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_basis_new() {
         let alpha = vec![0.5];
         let contr = vec![Contraction::new(0, false, vec![1.0])];
@@ -1152,7 +1156,7 @@ mod tests {
         assert_eq!(basis.angular_momenta[0], Vector3::zeros());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cartesian_orbital_types_are_normalized() {
         for l in 0..=15 {
             let shell = Shell::new(
@@ -1173,7 +1177,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spherical_d_components_preserve_legacy_order_and_coefficients() {
         let expected = vec![
             vec![(Vector3::new(1, 1, 0), 1.0)],
@@ -1192,7 +1196,7 @@ mod tests {
         assert_eq!(generate_angular_components(2, true), expected);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn repeated_spherical_shells_reuse_identical_angular_expansions() {
         for l in 3..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
             let shell = Shell::new(
@@ -1207,7 +1211,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spherical_expansions_do_not_depend_on_shell_order_or_radial_data() {
         let make_shell = |l, exponents, coefficients, center| {
             Shell::new(
@@ -1237,7 +1241,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Parallel integral path not yet qualified (#336)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn legacy_spherical_d_eri_identity_is_preserved() {
         let geometry = Geometry::from_source("he.xyz", "1\nHelium\nHe 0 0 0\n").unwrap();
         let shell = Shell::new(
@@ -1284,7 +1289,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spherical_solid_harmonics_have_zero_laplacian() {
         use std::collections::BTreeMap;
         for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
@@ -1322,7 +1327,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spherical_contractions_are_orthonormal_through_l10() {
         for l in 0..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
             for scale in [0.2, 1.0, 5.0] {
@@ -1353,7 +1358,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spherical_orbital_types_are_normalized() {
         for l in 0..=10 {
             let shell = Shell::new(
@@ -1374,7 +1379,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn contracted_orbitals_with_nonzero_angular_momentum_are_normalized() {
         for (l, pure) in [(0, false), (1, false), (2, false), (2, true)] {
             let shell = Shell::new(
@@ -1396,7 +1401,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn signed_cartesian_contractions_are_normalized_through_l15() {
         for l in 0..=15 {
             let basis = Basis::new(vec![Shell::new(
@@ -1410,7 +1415,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn single_primitives_have_unit_integral_overlap() {
         for l in 0..=10 {
             let shell = Shell::new(
@@ -1431,7 +1436,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_degenerate_contraction_with_context() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let shell = &mut basis_file.elements.get_mut(&1).unwrap().electron_shells[0];
@@ -1448,7 +1454,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unrepresentable_primitive_normalization() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let shell = &mut basis_file.elements.get_mut(&1).unwrap().electron_shells[0];
@@ -1466,7 +1473,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn s_primitive_normalization_avoids_intermediate_overflow() {
         let norm = gaussian_norm_const(5.0e307, 0, 0, 0);
 
@@ -1474,7 +1481,7 @@ mod tests {
         assert_abs_diff_eq!(norm, 4.237_772_081_237_576e230, epsilon = 1e218);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_overlap_1d_simple() {
         let la = 0;
         let lb = 0;
@@ -1490,7 +1497,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_kinetic_1d_simple() {
         let exp_a = 0.5;
         let exp_b = 0.5;
@@ -1511,7 +1518,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_basis_hydrogen_minimal() {
         let basis_file = test_utils::load_minimal_basis_file();
         let element = Element::list()[0];
@@ -1534,7 +1542,7 @@ mod tests {
         assert!(kinetic[(0, 0)] > 0.0, "Kinetic(0,0) devrait être positif");
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_load_hydrogen_shell_with_multiple_same_angular_momentum_contractions() {
         let basis_file = BasisFile {
             auxiliaries: Auxiliaries::default(),
@@ -1599,7 +1607,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_ecp_data() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         basis_file.elements.get_mut(&1).unwrap().ecp_electrons = 2;
@@ -1613,7 +1622,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn mixed_basis_only_rejects_elements_that_use_ecps() {
         let basis_file =
             BasisFile::from_reader(include_bytes!("../../../tests/data/mixed-ecp.json").as_slice())
@@ -1638,7 +1647,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unsupported_function_type() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         basis_file.function_types = HashSet::from([FunctionType::Sto]);
@@ -1655,7 +1665,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unsupported_spherical_angular_momentum() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let shell = &mut basis_file.elements.get_mut(&1).unwrap().electron_shells[0];
@@ -1672,7 +1683,8 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_ignores_unsupported_shells_for_unused_elements() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let mut other_basis_file = test_utils::load_minimal_basis_file();
@@ -1684,7 +1696,8 @@ mod tests {
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_ignores_function_types_declared_for_unused_elements() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         let mut unused_element = test_utils::load_minimal_basis_file()
@@ -1698,7 +1711,8 @@ mod tests {
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_primitive_count_mismatch() {
         let mut basis_file = test_utils::load_minimal_basis_file();
         basis_file.elements.get_mut(&1).unwrap().electron_shells[0].coefficients[0].pop();
@@ -1712,7 +1726,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_spherical_d_shell_uses_five_transformed_functions() {
         let shell = Shell::new(
             vec![0.8],
@@ -1746,7 +1760,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Parallel integral path not yet qualified (#336)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_overlap_matrix_symmetry() {
         let alpha = vec![0.5];
         let contr = vec![Contraction::new(0, false, vec![1.0])];

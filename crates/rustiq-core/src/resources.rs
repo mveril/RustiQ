@@ -107,7 +107,7 @@ fn from_available_memory(available: Option<u64>) -> ByteSize {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn automatic_memory_uses_half_available_bytes_and_safe_fallback() {
         for (input, expected) in [
             (Some(4 * 1024 * 1024), 2 * 1024 * 1024),
@@ -120,7 +120,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentages_use_effective_availability_and_round_down() {
         use crate::config::MemoryPercentage;
 
@@ -157,7 +157,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn fixed_memory_limit_is_preserved_exactly() {
         assert_eq!(
             resolve_with(MemoryLimit::Fixed(ByteSize::b(513)), || panic!(

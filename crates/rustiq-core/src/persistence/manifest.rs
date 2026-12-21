@@ -198,7 +198,7 @@ mod tests {
         SCIENTIFIC_IDENTITY_VERSION,
     };
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn manifest_v1_json_matches_golden_shape() {
         let mut artifacts = BTreeMap::new();
         artifacts.insert(
@@ -268,7 +268,11 @@ mod tests {
     }
 
     proptest! {
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn unknown_manifest_kind_round_trips(value in "[A-Za-z0-9_-]{1,64}") {
             prop_assume!(value != "integral-cache");
 
@@ -280,7 +284,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unknown_artifact_attributes_are_preserved() {
         let json = r#"{
             "format": "rustiq-persistence",
@@ -327,7 +331,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn malformed_known_attributes_are_rejected() {
         let json = r#"{
             "format": "rustiq-persistence",
@@ -355,7 +359,7 @@ mod tests {
         assert!(serde_json::from_str::<Manifest>(json).is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn manifest_rejects_invalid_digest_strings() {
         let json = r#"{
             "format": "rustiq-persistence",
@@ -374,7 +378,7 @@ mod tests {
 mod wire_tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn ao_dimension_wire_is_u64_with_checked_host_conversion() {
         let encoded = format!(
             r#"{{"basis_functions":{},"computation_version":1}}"#,

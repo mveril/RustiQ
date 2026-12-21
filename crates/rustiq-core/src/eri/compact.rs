@@ -452,7 +452,11 @@ impl IndexMut<(usize, usize, usize, usize)> for CompactEriMut<'_> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn allocation_failure_is_recoverable() {
         let result = super::CompactEri::try_initialize_storage(usize::MAX, |_| Ok::<_, ()>(()));
         assert!(matches!(result, Err(super::StorageInitError::Allocation)));
@@ -467,7 +471,8 @@ mod tests {
             Err(crate::eri::EriError::MemoryBudgetExceeded { .. })
         ));
     }
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_from_a_parallel_batch_discards_partial_storage() {
         let token = crate::cancellation::CancellationTokenSource::new();
         let pool = rayon::ThreadPoolBuilder::new()
@@ -491,7 +496,8 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn observed_parallel_fill_reports_ordered_counts_and_preserves_storage() {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
@@ -529,7 +535,8 @@ mod tests {
         });
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_from_external_progress_discards_partial_storage() {
         let caller = std::thread::current().id();
         let source = crate::cancellation::CancellationTokenSource::new();
@@ -568,7 +575,7 @@ mod tests {
     use ndarray::Array4;
     use proptest::prelude::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Persistence and copy-on-write tests require exact preservation of stored values"
@@ -621,7 +628,7 @@ mod tests {
         assert_eq!(cloned[(0, 0, 0, 0)], 2.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compact_eri_allocates_unique_quartets() {
         let basis_functions = 4;
         let pair_count = basis_functions * (basis_functions + 1) / 2;
@@ -633,7 +640,7 @@ mod tests {
         assert_eq!(eri.storage.len(), unique_quartets);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_storage_len_matches_pair_of_pairs_triangular_count() {
         for basis_functions in 0..=256 {
             let pair_count = basis_functions * (basis_functions + 1) / 2;
@@ -643,13 +650,13 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn checked_storage_len_rejects_overflowing_basis_function_counts() {
         assert_eq!(CompactEri::checked_storage_len(usize::MAX), None);
         assert_eq!(CompactEri::checked_storage_len(4), Some(55));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compact_index_decoding_round_trips() {
         for basis_functions in 0..=64 {
             for compact_index in 0..CompactEri::storage_len(basis_functions) {
@@ -670,7 +677,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Symmetry and storage indexing must retrieve the exact stored fixture values"
@@ -695,7 +702,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Symmetry and storage indexing must retrieve the exact stored fixture values"
@@ -752,7 +759,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
@@ -782,7 +793,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compact_eri_from_exact_size_iterator_rejects_invalid_length() {
         let error = CompactEri::from_ordered_values_iter(2, [0.5, 1.5].into_iter()).unwrap_err();
 
@@ -796,7 +807,11 @@ mod tests {
     }
 
     proptest! {
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn test_compact_eri_from_ordered_values_par_iter_rejects_invalid_lengths(
             basis_functions in 0usize..=8,
             values in prop::collection::vec(any::<f64>(), 0..300),
@@ -818,7 +833,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_storage_handles_empty_and_singleton_tensors() {
         let empty =
             CompactEri::from_ordered_values_par_iter(0, rayon::iter::empty::<f64>()).unwrap();
@@ -829,7 +848,11 @@ mod tests {
         assert_eq!(singleton.ordered_values(), &[2.75]);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_in_place_storage_initialization_miri() {
         let expected = [0.25, 1.25, 2.25, 3.25, 4.25, 5.25];
         let eri = CompactEri::from_ordered_values_iter(2, expected.into_iter()).unwrap();
@@ -837,7 +860,8 @@ mod tests {
         assert_eq!(eri.ordered_values(), expected);
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_storage_does_not_complete_after_iterator_panic() {
         let result = std::panic::catch_unwind(|| {
             CompactEri::from_ordered_values_par_iter(
@@ -852,7 +876,7 @@ mod tests {
         assert!(result.is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compact_eri_zero_size_has_no_storage() {
         let eri = CompactEri::try_zeroed(0, crate::config::MemoryLimit::Auto).unwrap();
 

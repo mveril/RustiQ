@@ -465,7 +465,7 @@ mod clone_tests {
 
     struct NonCloneState;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn solutions_are_cloneable_without_cloning_the_state_marker() {
         fn assert_clone<T: Clone>() {}
 

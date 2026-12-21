@@ -64,11 +64,10 @@ impl RandomConfig {
     }
 }
 
-#[cfg(all(test, target_arch = "wasm32", target_os = "unknown"))]
-mod wasm_tests {
+#[cfg(test)]
+mod tests {
     use super::*;
     use distribution_config::UniformDistributionConfig;
-    use wasm_bindgen_test::wasm_bindgen_test;
 
     fn uniform_config() -> RandomConfig {
         RandomConfig::new(DistributionConfig::Uniform {
@@ -79,7 +78,7 @@ mod wasm_tests {
         })
     }
 
-    #[wasm_bindgen_test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn seeded_samples_are_reproducible() {
         let mut config = uniform_config();
         config.seed = Some(42);
@@ -89,7 +88,7 @@ mod wasm_tests {
         assert_eq!(samples, sample());
     }
 
-    #[wasm_bindgen_test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unseeded_sampling_uses_host_entropy() {
         let samples: Vec<_> = uniform_config().sample_iter().unwrap().take(16).collect();
         assert_eq!(samples.len(), 16);

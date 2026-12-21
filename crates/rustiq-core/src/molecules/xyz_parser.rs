@@ -322,7 +322,7 @@ fn coordinate_name(coordinate_index: usize) -> &'static str {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_reports_multiple_atom_line_errors() {
         let xyz_data = "\
 3
@@ -342,7 +342,7 @@ He 0.0 0.0
         assert!(rendered.contains("geometry contains 3 atom line error(s)"));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_reports_atom_count_span() {
         let xyz_data = "\
 two
@@ -358,7 +358,7 @@ H 0.0 0.0 0.0
         assert_eq!((span.offset(), span.len()), (0, "two".len()));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn oversized_xyz_atom_count_returns_error() {
         let source = format!("{}\n\n", usize::MAX);
 
@@ -377,7 +377,7 @@ H 0.0 0.0 0.0
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_reports_precise_atom_line_spans() {
         let xyz_data = "\
 4
@@ -412,7 +412,7 @@ Li 0.0 0.0
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_reports_multiple_errors_on_same_atom_line() {
         let xyz_data = "\
 1
@@ -441,7 +441,7 @@ Xx nope 0.0 bad
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_rejects_non_finite_coordinates() {
         let xyz_data = "\
 2

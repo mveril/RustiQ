@@ -196,7 +196,11 @@ mod tests {
         test_utils::load_sto3g_basis(&geometry)
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn screens_individual_ao_pair_products() {
         let basis = hydrogen_basis();
         let token = CancellationToken::never();
@@ -208,7 +212,11 @@ mod tests {
         assert!(full[(1, 0, 1, 0)] > 0.1);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn observes_cancellation_during_build() {
         let basis = hydrogen_basis();
         let source = CancellationTokenSource::new();

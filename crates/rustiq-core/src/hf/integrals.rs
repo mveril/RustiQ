@@ -129,7 +129,11 @@ mod tests {
         test_utils::{load_sample_geometry_in_bohr, load_sto3g_basis},
     };
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn memory_budget_applies_before_cache_and_computation() {
         let molecule = Molecule::try_new(
             load_sample_geometry_in_bohr("samples/h2/molecule.xyz"),
@@ -153,7 +157,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cache_reuse_preserves_ao_eri_values() {
         let molecule = Molecule::try_new(
             load_sample_geometry_in_bohr("samples/h2/molecule.xyz"),

@@ -5,7 +5,7 @@ fn run_mp2<S: Mp2Calculation>(solution: &S) -> Result<Mp2Result, CalculationExec
     solution.mp2(Mp2Config::default())
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn explicit_import_exposes_infallible_zero_sized_token() {
     let token = NeverCancellationToken::new();
     let checked: Result<(), std::convert::Infallible> = token.check();
@@ -13,7 +13,7 @@ fn explicit_import_exposes_infallible_zero_sized_token() {
     assert_eq!(std::mem::size_of_val(&token), 0);
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prelude_supports_cancellation() {
     assert_eq!(CancellationToken::never().check(), Ok(()));
     assert_eq!(CancellationToken::default().check(), Ok(()));
@@ -27,7 +27,11 @@ fn prelude_supports_cancellation() {
     assert_eq!(reference.check(), Err(Cancelled));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prelude_supports_builder_and_prepared_execution() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();

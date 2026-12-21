@@ -162,12 +162,12 @@ mod tests {
         h / 3.0 * (integrand(0.0) + interior + integrand(1.0))
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_sqrt_i() {
         assert_abs_diff_eq!(SQRT_PI, PI.sqrt(), epsilon = 1e-14);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_boys_function() {
         // Reference values from reliable sources or verified calculations.
         let test_cases = [
@@ -189,7 +189,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
@@ -217,7 +217,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cached_boys_function_matches_independent_reference() {
         let x_values = [
             0.0, 1e-12, 1e-9, 1e-6, 1e-4, 1e-3, 0.01, 0.1, 0.2, 0.5, 1.0, 1.25, 1.5, 2.0, 3.0, 5.0,
@@ -244,7 +244,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cached_boys_matches_quadrature_across_series_boundary() {
         for max_order in [1, 4, 12, 24, 32] {
             for x in [
@@ -263,7 +263,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cached_boys_top_order_matches_high_precision_boundary_values() {
         // References: alternating integral Taylor expansion summed with 100-digit
         // decimal arithmetic, independently of the production positive-term series.
@@ -285,7 +285,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cached_boys_positive_series_supports_high_orders() {
         for max_order in [64, 128, 255] {
             for x in [1e-12, 0.5, 2.0, 10.0, 20.0] {
@@ -305,7 +305,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn small_x_regressions_match_high_precision_values() {
         assert_abs_diff_eq!(
             boys_function(1, 1e-4),

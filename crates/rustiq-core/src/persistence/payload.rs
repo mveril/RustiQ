@@ -293,7 +293,11 @@ mod tests {
     use nalgebra::{DMatrix, DVector};
     use proptest::strategy::Strategy;
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn orbital_check_bounds_the_npy_header() {
         use super::super::{NpyError, StorageError};
 
@@ -324,7 +328,11 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn check_rejects_nonfinite_orbitals_with_valid_integrity() {
         let directory = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(directory.path());
@@ -340,7 +348,11 @@ mod tests {
     }
 
     proptest::proptest! {
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn matrices_interoperate_between_binary_writers_and_readers(
             case in (0usize..7, 0usize..7).prop_flat_map(|(rows, columns)| {
                 proptest::collection::vec(-1.0e6_f64..1.0e6, rows * columns)
@@ -373,7 +385,11 @@ mod tests {
             }
         }
 
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn slices_interoperate_with_dynamic_nalgebra_vectors(
             values in proptest::collection::vec(-1.0e6_f64..1.0e6, 0..33),
         ) {
@@ -397,7 +413,11 @@ mod tests {
             }
         }
 
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn slices_interoperate_with_static_nalgebra_vectors(
             values in proptest::array::uniform3(-1.0e6_f64..1.0e6),
         ) {
@@ -419,7 +439,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rust_array_npy_stream_loads_as_static_and_dynamic_nalgebra_vectors() {
         use nalgebra::{RowDVector, RowVector3, Vector3};
         use std::io::Cursor;
@@ -444,7 +464,7 @@ mod tests {
         assert_eq!(dynamic_row.shape(), (1, 3));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn binary_interop_between_existing_rust_array_and_nalgebra_conversions() {
         use nalgebra::{RowDVector, RowVector3, Vector3};
         use std::io::Cursor;
@@ -501,7 +521,7 @@ mod tests {
         assert_eq!(values, array);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn binary_stream_interoperability_between_slice_and_nalgebra_contracts() {
         use nalgebra::{RowDVector, RowVector3, SMatrix, SVector, Vector3};
         use std::io::Cursor;
@@ -597,7 +617,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn vector_payload_accepts_slice_owners_without_copying() {
         fn roundtrip<T: std::ops::Deref<Target = [f64]>>(values: T) {
             let directory = tempfile::tempdir().unwrap();
@@ -615,7 +639,11 @@ mod tests {
         roundtrip(std::sync::Arc::<[f64]>::from([1., 2., 3.]));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spin_npy_payloads_roundtrip_and_check_integrity() {
         let dir = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(dir.path());
@@ -638,7 +666,11 @@ mod tests {
         assert_eq!(json, serde_json::json!({"alpha": 1, "beta": 2}));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spin_matrix_payloads_roundtrip_through_alpha_beta_paths() {
         let dir = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(dir.path());
@@ -673,7 +705,11 @@ mod tests {
         assert_eq!(source.beta(), restored.beta());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn matrix_views_preserve_c_and_fortran_order() {
         let dir = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(dir.path());
@@ -705,7 +741,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn explicit_vector_slice_writer_emits_one_dimensional_shape() {
         let dir = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(dir.path());
@@ -723,7 +763,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn matrix_shape_is_checked_before_loading_and_paths_are_fixed() {
         let dir = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(dir.path());

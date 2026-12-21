@@ -476,7 +476,11 @@ mod percentage_budget_tests {
     };
 
     #[cfg(feature = "experimental-stored-integral")]
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Preparation uses native resources or timing (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentage_budget_admits_direct_but_not_stored_workspace() {
         let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = load_minimal_basis_file();
@@ -540,7 +544,11 @@ mod percentage_budget_tests {
         assert_workspace_error(auto_result);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Preparation uses native resources or timing (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentage_budgets_are_used_by_hf_and_mp2() {
         let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = load_minimal_basis_file();
@@ -626,7 +634,11 @@ mod tests {
         basis::BasisFile, calculation::CalculationBuilder, hf::numerical_error::NumericalError,
     };
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Preparation uses native resources or timing (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn auto_with_mp2_checks_direct_hf_budget() {
         let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
         let basis = BasisFile::from_reader(
@@ -661,7 +673,11 @@ mod tests {
         assert!(error.hf().is_none());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Preparation uses native resources or timing (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn auto_checks_portable_eri_payload_before_backend_admission() {
         let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
         let basis = BasisFile::from_reader(

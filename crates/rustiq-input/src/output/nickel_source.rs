@@ -90,11 +90,7 @@ mod tests {
     use super::render;
     use crate::{config::Units, parse_nickel};
 
-    #[cfg_attr(
-        all(target_arch = "wasm32", target_os = "unknown"),
-        wasm_bindgen_test::wasm_bindgen_test
-    )]
-    #[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn data_literals_escape_fields_and_strings() {
         let key = "a\t\n\r\"\\%{oops}雪\0";
         let value = "Bohr";

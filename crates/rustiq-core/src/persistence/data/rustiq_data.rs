@@ -484,7 +484,11 @@ fn paths_conflict(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn read_eri_obeys_explicit_payload_budget() {
         use crate::config::MemoryLimit;
         let mut data = new_data();
@@ -522,7 +526,11 @@ mod tests {
         )
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn budget_rejection_precedes_access_to_the_payload() {
         let root = tempfile::tempdir().unwrap();
         let entry = root.path().join("entry");
@@ -547,7 +555,11 @@ mod tests {
         assert!(restored.read_eri().is_err());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn every_read_checks_storage_and_returns_an_owned_value() {
         let root = tempfile::tempdir().unwrap();
         let entry = root.path().join("entry");
@@ -580,7 +592,11 @@ mod tests {
         assert_eq!(first.len(), 6);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn set_stages_immediately_and_cleans_up_on_replacement_and_drop() {
         let mut data = new_data();
         data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
@@ -614,7 +630,11 @@ mod tests {
         assert!(!second.exists());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn clones_share_payload_lifetimes_but_replace_independently() {
         let mut data = new_data();
         data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
@@ -637,7 +657,11 @@ mod tests {
         assert!(!original_path.exists());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn staging_io_failure_keeps_the_previous_payload() {
         let mut data = new_data();
         data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
@@ -667,7 +691,11 @@ mod tests {
         assert_eq!(data.read_eri().unwrap().len(), 6);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unloaded_unknown_artifact_is_copied_without_decoding() {
         let root = tempfile::tempdir().unwrap();
         let first = root.path().join("first");
@@ -738,7 +766,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn artifact_paths_are_portable_and_relative() {
         assert!(validate_artifact_path(RelativePath::new("arrays/integrals/ao-eri.npy")).is_ok());
 
@@ -761,7 +789,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_corrupt_payload_and_conflicting_paths() {
         let root = tempfile::tempdir().unwrap();
         let first = root.path().join("first");

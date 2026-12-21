@@ -56,7 +56,7 @@ fn resolved_integral_backends_convert_to_explicit_strategies() {
 
 /// These defaults are established scientific/input conventions, not placeholders
 /// added to make non-exhaustive configuration types constructible.
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_configuration_defaults_preserve_existing_scientific_conventions() {
     let hf = HfConfig::default();
     assert!(matches!(hf.method.value, HfMethod::Auto));
@@ -126,7 +126,11 @@ fn geometry() -> Geometry {
     )
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_propagates_mp2_memory_budget_and_reports_plan() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let geometry = geometry();
@@ -216,7 +220,11 @@ impl WorkflowObserver {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Exact comparisons verify fixture values or intentionally unchanged state, not numerical convergence"
@@ -314,7 +322,11 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_config() {
     let geometry = geometry();
     let file = basis_file();
@@ -368,7 +380,11 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     let geometry = geometry();
     let file = basis_file();
@@ -426,7 +442,7 @@ fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -456,7 +472,11 @@ fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     assert!(observer.events.contains(&"hf_complete"));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_never_runs_mp2_after_unconverged_hf() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -586,7 +606,11 @@ fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
     ));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_retains_typed_method_and_basis_errors() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -619,7 +643,7 @@ fn builder_retains_typed_method_and_basis_errors() {
     ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn located_values_support_owned_extraction_with_or_without_provenance() {
     let plain = Located::from(String::from("direct Rust input"));
     assert!(plain.span.is_none());
@@ -647,7 +671,11 @@ fn labels(error: &impl Diagnostic) -> Vec<SourceSpan> {
         .collect()
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     let geometry = geometry();
     let file = basis_file();
@@ -717,7 +745,11 @@ fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_api_rejects_mp2_after_unconverged_hf() {
     let geometry = geometry();
     let file = basis_file();
@@ -745,7 +777,11 @@ fn public_api_rejects_mp2_after_unconverged_hf() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn scientific_method_errors_preserve_optional_frontend_spans() {
     let mut molecule_config = MoleculeConfig::default();
     molecule_config.charge = 1.into();
@@ -766,7 +802,7 @@ fn scientific_method_errors_preserve_optional_frontend_spans() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn molecular_state_errors_can_label_both_related_values() {
     let mut config = MoleculeConfig::default();
     config.charge = Located {
@@ -783,7 +819,11 @@ fn molecular_state_errors_can_label_both_related_values() {
     assert!(error.source_code().is_none());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn setup_errors_retain_threshold_and_guess_locations() {
     let geometry = geometry();
     let file = basis_file();
@@ -835,7 +875,11 @@ fn setup_errors_retain_threshold_and_guess_locations() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     let geometry = geometry();
     let file = basis_file();
@@ -880,7 +924,11 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration parsing and default restoration must preserve the literal values exactly"
@@ -927,7 +975,8 @@ fn configured_eri_threshold_reaches_scf_integrals() {
     );
 }
 
-#[test]
+#[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -1001,7 +1050,11 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
     assert_eq!(boundaries, expected_boundaries.repeat(expected_runs));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn disabling_detailed_progress_preserves_regular_calculation_events() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -1025,7 +1078,11 @@ fn disabling_detailed_progress_preserves_regular_calculation_events() {
     assert!(setup_seen && iteration_seen && completion_seen);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancelling_from_eri_progress_ends_the_event_stream() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();

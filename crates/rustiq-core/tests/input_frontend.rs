@@ -5,11 +5,7 @@ use rustiq_core::{
     input::parse_toml,
 };
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify converted scientific values"
@@ -36,11 +32,7 @@ fn convert_resolved_options_as_a_consumer() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "The test asserts the converted budget"
@@ -63,11 +55,7 @@ fn integral_memory_limit_is_parsed_and_converted() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify scientific round-trip semantics"
@@ -92,11 +80,7 @@ fn edited_scientific_configuration_can_be_exported() -> Result<(), Box<dyn std::
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify scientific conversion failures"
@@ -147,11 +131,7 @@ fn edited_values_still_have_to_satisfy_scientific_invariants(
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify builder configuration and atomic conversion failure"
@@ -194,20 +174,35 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
     record.method.hf.guess = rustiq_core::input::config::Guess::Zero;
     builder.input(&record.validate()?)?;
     assert!(builder.get_mp2().is_none());
-    // Preparation uses std::time::Instant, which is unavailable on this target.
-    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    {
-        let prepared = builder.prepare()?;
-        assert_eq!(prepared.request().basis_name(), "sto-3g");
-    }
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
+#[cfg_attr(target_family = "wasm", ignore = "Preparation requires std::time::Instant")]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+#[allow(
+    clippy::panic_in_result_fn,
+    reason = "Assertions verify preparation of the converted builder"
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+fn prepare_frontend_record() -> Result<(), Box<dyn std::error::Error>> {
+    use rustiq_core::{
+        basis::BasisFile, calculation::CalculationBuilder, input::config::CalculationConfig,
+        molecules::Geometry,
+    };
+
+    let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])?;
+    let mut record = "[basis]\nname = 'sto-3g'\n"
+        .parse::<CalculationConfig>()?
+        .into_editable();
+    record.method.hf.guess = rustiq_core::input::config::Guess::Zero;
+    let prepared = CalculationBuilder::new(&geometry, &basis)
+        .with_input(&record.validate()?)?
+        .prepare()?;
+    assert_eq!(prepared.request().basis_name(), "sto-3g");
+    Ok(())
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify molecular input conversion and path validation"
@@ -231,11 +226,7 @@ fn molecular_configuration_to_input() -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-#[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
-    wasm_bindgen_test::wasm_bindgen_test
-)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn percentage_memory_limits_survive_core_conversion() {
     use rustiq_core::{config::MemoryPercentage, input::config as frontend};
     let input = parse_toml(

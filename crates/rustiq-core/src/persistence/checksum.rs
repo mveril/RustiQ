@@ -170,7 +170,7 @@ impl<R: Read> Read for DigestReader<R> {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn sha256_matches_published_vector() {
         assert_eq!(
             sha256(b"abc").to_hex(),
@@ -178,14 +178,14 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn corrupted_payload_does_not_verify() {
         let expected = sha256(b"scientific payload");
         assert!(verify_sha256(b"scientific payload", expected));
         assert!(!verify_sha256(b"scientific payloae", expected));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn digest_conversions_preserve_bytes() {
         let bytes = [42; 32];
         let digest = Sha256Digest::from(bytes);
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(Sha256Digest::from(output).as_ref(), expected.as_slice());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn digest_string_round_trip_is_strict() {
         let digest = sha256(b"round trip");
         assert_eq!(digest.to_string().parse::<Sha256Digest>().unwrap(), digest);
@@ -210,7 +210,7 @@ mod tests {
             .is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn digest_serde_round_trip_uses_prefixed_string() {
         let digest = Sha256Digest::from([0xab; 32]);
         let json = serde_json::to_string(&digest).unwrap();

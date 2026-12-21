@@ -65,7 +65,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn checked_indices_reject_overflow_and_preserve_layout() {
         assert_eq!(PairIndex::checked_new(usize::MAX, 0), None);
         assert_eq!(EriIndex::checked_new(usize::MAX, 0, 0, 0), None);
@@ -80,7 +80,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn pair_index_avoids_intermediate_multiplication_overflow() {
         if usize::BITS >= 64 {
             let index = usize::try_from(1_u64 << 32).unwrap();
@@ -91,7 +91,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_pair_index_matches_triangular_layout() {
         let mut expected = 0;
         for i in 0..5 {
@@ -104,7 +104,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_index_matches_pair_of_pairs_triangular_layout() {
         let pair_count = 10;
         let mut expected = 0;
@@ -128,7 +128,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_index_covers_unique_quartets_without_gaps() {
         let basis_functions = 5;
         let pair_count = basis_functions * (basis_functions + 1) / 2;
@@ -151,7 +151,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Index fixture exceeds 32-bit addressability")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_pair_index_decodes_large_indices_exactly() {
         let first = 100_000_000;
         let second = 42_424_242;

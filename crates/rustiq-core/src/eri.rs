@@ -953,7 +953,7 @@ impl CoulombAuxiliaryCache {
 
 #[cfg(test)]
 mod tests {
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn screened_count_matches_quadratic_predicate() {
         for threshold in [0.0, 0.25, 0.5, 1.0, 2.0] {
             for input in [vec![], vec![0.0], vec![1.0, 0.5, 0.0, 1.0, 0.25]] {
@@ -970,7 +970,7 @@ mod tests {
             }
         }
     }
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn checked_storage_length_rejects_overflow() {
         assert_eq!(super::checked_eri_storage_len(4).unwrap(), 55);
         assert!(matches!(
@@ -985,7 +985,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn dense_payload_budget_is_checked_before_allocation() {
         assert!(super::check_eri_budget(2, 48).is_ok());
         assert!(matches!(
@@ -1013,7 +1013,7 @@ mod tests {
     use approx::assert_abs_diff_eq;
     use nalgebra::point;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_rejects_materially_negative_self_integral() {
         let raw = -1e-4;
 
@@ -1027,14 +1027,14 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_clamps_negative_roundoff_to_zero() {
         let raw = -ERI_SELF_INTEGRAL_NEGATIVE_TOLERANCE / 2.0;
 
         assert_eq!(schwarz_bound_from_self_integral(0, raw), Ok(0.0));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_uses_non_negative_self_integral() {
         assert_eq!(schwarz_bound_from_self_integral(0, 0.25), Ok(0.5));
     }
@@ -1069,7 +1069,7 @@ mod tests {
     }
 
     /// Test ERI calculation for two s functions at the same center.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compute_eri_s_same_center() {
         let alpha_p = 0.5;
         let alpha_q = 0.5;
@@ -1093,7 +1093,7 @@ mod tests {
     }
 
     /// Test ERI calculation for s functions with different centers.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compute_eri_s_different_centers() {
         // Exponents
         let alpha_p = 0.5;
@@ -1116,7 +1116,8 @@ mod tests {
     }
 
     /// Test ERI calculation for the H2 hydrogen molecule.
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
@@ -1134,7 +1135,8 @@ mod tests {
         assert_abs_diff_eq!(eri, expected_eri, epsilon = 1e-6);
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule_self_integral() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
@@ -1155,7 +1157,8 @@ mod tests {
     }
 
     #[cfg(not(feature = "experimental-stored-integral"))]
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_tensor_matches_sequential_pair_calculation() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
@@ -1191,7 +1194,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "The test distinguishes exact screened zeros or verifies that screening changes the computed result"
@@ -1206,7 +1210,8 @@ mod tests {
         assert_eq!(eri_tensor[(0, 1, 0, 1)], 0.0);
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "The test distinguishes exact screened zeros or verifies that screening changes the computed result"
@@ -1237,7 +1242,8 @@ mod tests {
     }
 
     /// Test the symmetry of ERI matrices.
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_symmetry() {
         let geom = create_h2_geometry();
         let basis_file = test_utils::load_minimal_basis_file();

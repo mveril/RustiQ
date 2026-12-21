@@ -144,7 +144,11 @@ mod tests {
         threshold(DEFAULT_ERI_SCHWARZ_THRESHOLD)
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_is_deterministic() {
         let (geometry, basis) = input();
         let identity = ao_eri_identity(&geometry, &basis, default_threshold());
@@ -154,7 +158,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_changes_with_geometry() {
         let (mut geometry, basis) = input();
         let original = ao_eri_identity(&geometry, &basis, default_threshold());
@@ -165,7 +173,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_changes_with_effective_basis() {
         let (geometry, mut basis) = input();
         let original = ao_eri_identity(&geometry, &basis, default_threshold());
@@ -176,7 +188,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_changes_with_screening_settings() {
         let (geometry, basis) = input();
         let default = ao_eri_identity(&geometry, &basis, default_threshold());
@@ -187,7 +203,11 @@ mod tests {
         assert_ne!(default, ao_eri_identity(&geometry, &basis, None));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_changes_with_eri_computation_version() {
         let (geometry, basis) = input();
         let current = ao_eri_identity_with_computation_version(
@@ -205,7 +225,11 @@ mod tests {
         assert_ne!(current, next);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn identity_canonicalizes_signed_zero() {
         let (mut geometry, basis) = input();
         geometry.atoms[0].position.x = -0.0;

@@ -200,7 +200,7 @@ mod tests {
         fingerprint
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn vocabulary_contains_every_element_and_only_unique_nouns() {
         let nouns: std::collections::BTreeSet<_> = NOUNS.iter().copied().collect();
         assert_eq!(nouns.len(), NOUNS.len());
@@ -215,7 +215,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn existing_names_survive_vocabulary_changes_and_listing_is_read_only() {
         let root = tempfile::tempdir().unwrap();
         let fingerprint = entry(root.path(), 'a');
@@ -237,7 +241,11 @@ mod tests {
         assert!(mappings(root.path()).unwrap().is_empty());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn collisions_are_not_overwritten_and_exhaustion_is_bounded() {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir(root.path().join("names")).unwrap();
@@ -268,7 +276,8 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn concurrent_producers_accept_the_same_winner() {
         let root = tempfile::tempdir().unwrap();
         let fingerprint = entry(root.path(), 'a');
@@ -291,7 +300,11 @@ mod tests {
         assert_eq!(mappings(root.path()).unwrap().len(), 1);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn multiple_aliases_resolve_and_are_cleaned_with_the_fingerprint() {
         let root = tempfile::tempdir().unwrap();
         let fingerprint = entry(root.path(), 'a');
@@ -312,29 +325,39 @@ mod tests {
         assert!(mappings(root.path()).unwrap().is_empty());
     }
 
-    #[cfg(unix)]
-    #[test]
+    #[cfg(any(unix, target_family = "wasm"))]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires Unix filesystem semantics")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn read_only_names_directory_does_not_prevent_listing() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
-        entry(root.path(), 'a');
-        let directory = root.path().join("names");
-        fs::create_dir(&directory).unwrap();
-        let permissions = fs::metadata(&directory).unwrap().permissions();
-        fs::set_permissions(&directory, fs::Permissions::from_mode(0o555)).unwrap();
-        let cache = EriCache::new(root.path());
-        let assignment = cache.assign_missing_names();
-        let entries = cache.entries();
-        fs::set_permissions(directory, permissions).unwrap();
-        let entries = entries.unwrap();
-        assert_eq!(entries.len(), 1);
-        // Privileged test runners may still be able to write through mode 0555.
-        if assignment.is_err() {
-            assert!(entries[0].name.is_none());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let root = tempfile::tempdir().unwrap();
+            entry(root.path(), 'a');
+            let directory = root.path().join("names");
+            fs::create_dir(&directory).unwrap();
+            let permissions = fs::metadata(&directory).unwrap().permissions();
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o555)).unwrap();
+            let cache = EriCache::new(root.path());
+            let assignment = cache.assign_missing_names();
+            let entries = cache.entries();
+            fs::set_permissions(directory, permissions).unwrap();
+            let entries = entries.unwrap();
+            assert_eq!(entries.len(), 1);
+            // Privileged test runners may still be able to write through mode 0555.
+            if assignment.is_err() {
+                assert!(entries[0].name.is_none());
+            }
         }
+        #[cfg(target_family = "wasm")]
+        unreachable!("Unix filesystem semantics are unavailable on WebAssembly");
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn invalid_aliases_and_orphans_are_safe() {
         let root = tempfile::tempdir().unwrap();
         let fingerprint = entry(root.path(), 'a');
@@ -357,7 +380,11 @@ mod tests {
         assert!(directory.join("bad-target").exists());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn malformed_names_do_not_prevent_fingerprint_removal_or_remove_all() {
         let root = tempfile::tempdir().unwrap();
         let first = entry(root.path(), 'a');
@@ -371,31 +398,37 @@ mod tests {
         assert!(!root.path().join("eri").join(second).exists());
     }
 
-    #[cfg(unix)]
-    #[test]
+    #[cfg(any(unix, target_family = "wasm"))]
+    #[cfg_attr(target_family = "wasm", ignore = "Requires Unix filesystem semantics")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unix_links_are_relative_and_unsafe_targets_are_never_followed() {
-        use std::os::unix::fs::symlink;
-        let root = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let fingerprint = entry(root.path(), 'a');
-        let cache = EriCache::new(root.path());
-        cache.assign_missing_names().unwrap();
-        let name = cache.entries().unwrap()[0].name.clone().unwrap();
-        assert_eq!(
-            fs::read_link(root.path().join("names").join(name)).unwrap(),
-            Path::new("../eri").join(&fingerprint)
-        );
-        symlink(outside.path(), root.path().join("names/unsafe-target")).unwrap();
-        assert!(cache.resolve_name("unsafe-target").unwrap().is_none());
-        cache.remove_all().unwrap();
-        assert!(outside.path().is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let root = tempfile::tempdir().unwrap();
+            let outside = tempfile::tempdir().unwrap();
+            let fingerprint = entry(root.path(), 'a');
+            let cache = EriCache::new(root.path());
+            cache.assign_missing_names().unwrap();
+            let name = cache.entries().unwrap()[0].name.clone().unwrap();
+            assert_eq!(
+                fs::read_link(root.path().join("names").join(name)).unwrap(),
+                Path::new("../eri").join(&fingerprint)
+            );
+            symlink(outside.path(), root.path().join("names/unsafe-target")).unwrap();
+            assert!(cache.resolve_name("unsafe-target").unwrap().is_none());
+            cache.remove_all().unwrap();
+            assert!(outside.path().is_dir());
 
-        let linked_root = tempfile::tempdir().unwrap();
-        entry(linked_root.path(), 'b');
-        symlink(outside.path(), linked_root.path().join("names")).unwrap();
-        let cache = EriCache::new(linked_root.path());
-        assert!(cache.assign_missing_names().is_err());
-        assert!(cache.entries().unwrap()[0].name.is_none());
-        assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+            let linked_root = tempfile::tempdir().unwrap();
+            entry(linked_root.path(), 'b');
+            symlink(outside.path(), linked_root.path().join("names")).unwrap();
+            let cache = EriCache::new(linked_root.path());
+            assert!(cache.assign_missing_names().is_err());
+            assert!(cache.entries().unwrap()[0].name.is_none());
+            assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+        }
+        #[cfg(target_family = "wasm")]
+        unreachable!("Unix filesystem semantics are unavailable on WebAssembly");
     }
 }

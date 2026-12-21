@@ -1055,7 +1055,11 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        #[test]
+        #[cfg_attr(
+            target_family = "wasm",
+            ignore = "Property runner portability not yet qualified (#336)"
+        )]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn json_round_trip_preserves_binary64_scientific_identity(
             coordinate in any::<f64>().prop_filter("finite coordinate", |v| v.is_finite()),
             exponent in any::<f64>().prop_filter("positive finite exponent", |v| v.is_finite() && *v > 0.0),
@@ -1106,7 +1110,7 @@ mod v1_contract_tests {
         .unwrap()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn hf_method_resolution_is_frozen_for_v1() {
         let closed_shell = molecule(&["H", "H"], 1);
         let open_shell = molecule(&["H"], 2);
@@ -1134,7 +1138,7 @@ mod v1_contract_tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn resolved_random_seed_is_required_by_v1() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/calculation-snapshot-v1.schema.json"
@@ -1173,7 +1177,7 @@ mod v1_contract_tests {
         assert!(serde_json::from_value::<Snapshot>(value).is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn conversion_comparison_is_bounded_in_binary64_steps() {
         for requested in [0.74, -0.74, 1e-200, -1e-200, 1e200] {
             let expected = requested / V1_BOHR_IN_ANGSTROM;
@@ -1200,7 +1204,7 @@ mod v1_contract_tests {
         assert!(!coordinate_matches_v1(0.74, f64::INFINITY, Units::Angstrom));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn resolved_counts_use_u64_wire_and_checked_host_values() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/calculation-snapshot-v1.schema.json"

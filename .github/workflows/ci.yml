@@ -55,20 +55,7 @@ jobs:
         run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
 
       - name: Run WebAssembly tests
-        shell: bash
-        run: |
-          set -o pipefail
-          cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features "$CORE_INPUT_TEST_FEATURES" --target wasm32-unknown-unknown 2>&1 | tee "$RUNNER_TEMP/wasm-tests.log"
-
-      - name: List equivalent native tests
-        shell: bash
-        run: |
-          set -o pipefail
-          cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features "$CORE_INPUT_TEST_FEATURES" --lib --tests -- --list 2>&1 | tee "$RUNNER_TEMP/native-tests.log"
-
-      - name: Summarize native and WebAssembly test coverage
-        run: |
-          python3 tools/wasm_test_coverage.py "$RUNNER_TEMP/native-tests.log" "$RUNNER_TEMP/wasm-tests.log" >> "$GITHUB_STEP_SUMMARY"
+        run: cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features "$CORE_INPUT_TEST_FEATURES" --target wasm32-unknown-unknown
 
   cargo:
     name: Cargo without Nix (${{ matrix.os }})
@@ -171,7 +158,7 @@ jobs:
           uv run --locked --python ${{ matrix.python-version }} python --version
           uv run --locked --python ${{ matrix.python-version }} ruff --version
           uv run --locked --python ${{ matrix.python-version }} pytest --version
-          uv run --locked --python ${{ matrix.python-version }} pytest tools/test_book_links.py tools/test_publish_docs.py tools/test_release_smoke.py tools/test_prepare_release.py tools/test_wasm_test_coverage.py tools/benchmarks tools/reference -m "not requires_rust" -k "not reads_rust"
+          uv run --locked --python ${{ matrix.python-version }} pytest tools/test_book_links.py tools/test_publish_docs.py tools/test_release_smoke.py tools/test_prepare_release.py tools/benchmarks tools/reference -m "not requires_rust" -k "not reads_rust"
 
       - name: Test Rust and NumPy persistence interoperability on Windows
         if: matrix.os == 'windows-latest' && matrix.python-version == '3.12'

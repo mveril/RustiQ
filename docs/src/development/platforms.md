@@ -74,22 +74,36 @@ platforms for the Rust application.
 ## WebAssembly tests
 
 CI builds the core and input test suites for `wasm32-unknown-unknown` with all
-features except `online` and `bench`. Node.js runs all registered
-`wasm-bindgen-test` tests by default. Core coverage currently includes seeded
-and unseeded random sampling and conversion from parsed inputs to core
-configuration. The input suite exercises parsing, validation, serialization,
-and source locations.
+features except `online` and `bench`. Node.js runs all registered unit and integration tests using
+`wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
+and are explicitly ignored with a reason; the runner reports them alongside
+the executed tests. No separate native test inventory is required.
 
-The WebAssembly job summary compares the native test inventory with the tests
-that ran under Node.js, using the same features. It lists missing and ignored
-unit and integration cases separately (doctests are not compared). A gap is
-informational: it may be a platform restriction or a test not yet registered
-for WebAssembly.
+Use the same test attribute for both native and WebAssembly builds:
 
-When porting a native test, use `cfg_attr` to select `wasm_bindgen_test` on
-`wasm32-unknown-unknown` and `test` elsewhere. Keep registered tests enabled
-by default. Use a target-specific exclusion only when the test depends on
-behavior unavailable on that target, and document the reason alongside it.
+```rust,ignore
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn portable_test() {
+    assert_eq!(2 + 2, 4);
+}
+```
+
+Keep tests enabled by default. When platform behavior is unavailable or a
+workflow has not yet been qualified, document the reason with a conditional
+ignore before the test attribute:
+
+```rust,ignore
+#[cfg_attr(target_family = "wasm", ignore = "Requires native filesystem")]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn native_filesystem_test() {
+    // Native filesystem assertions.
+}
+```
+
+For parameterized tests, apply the test attribute to the generated cases via
+`rstest` or `proptest`. Remove the conditional ignore when the corresponding
+functionality works on WebAssembly. Feature-gated tests only appear when their
+features are enabled; doctests are outside the WebAssembly runner.
 
 Run the same check from the repository root with Node.js 20 or newer on
 `PATH`:

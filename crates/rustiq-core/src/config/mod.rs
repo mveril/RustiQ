@@ -120,7 +120,7 @@ impl Default for Mp2Config {
 mod memory_tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn mp2_memory_defaults_to_auto() {
         assert_eq!(Mp2Config::default().memory_limit.value, MemoryLimit::Auto);
     }
