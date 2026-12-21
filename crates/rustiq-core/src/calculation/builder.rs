@@ -196,6 +196,16 @@ impl<'a> CalculationBuilder<'a> {
         self
     }
 
+    /// Return to conventional integrals and detach the auxiliary basis.
+    ///
+    /// The integral strategy, memory limit, and screening threshold are unchanged.
+    /// This does not affect a previously prepared calculation.
+    pub fn clear_density_fitting(&mut self) -> &mut Self {
+        self.integrals.representation = IntegralRepresentation::Conventional.into();
+        self.auxiliary_basis_file = None;
+        self
+    }
+
     /// Configure MP2, or pass `None` to disable it.
     pub fn mp2(&mut self, config: impl Into<Option<Mp2Config>>) -> &mut Self {
         self.mp2 = config.into();

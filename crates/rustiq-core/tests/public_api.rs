@@ -523,6 +523,45 @@ fn builder_selects_density_fitting_with_its_auxiliary_file() {
 }
 
 #[test]
+fn clearing_density_fitting_keeps_other_integral_settings() {
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{IntegralRepresentation, IntegralStrategy, MemoryLimit},
+    };
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let auxiliary = DensityFittingBasis::for_jk(&file).unwrap();
+    let mut settings = IntegralConfig::default();
+    settings.strategy = IntegralStrategy::Stored.into();
+    settings.memory_limit = MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
+    settings.schwarz_threshold = Some(PositiveFiniteF64::try_new(1e-10).unwrap()).into();
+
+    let mut builder = CalculationBuilder::new(&geometry, &file)
+        .with_integrals(settings.clone())
+        .with_density_fitting(auxiliary);
+    let fitted = builder.prepare().unwrap();
+    let conventional = builder
+        .clear_density_fitting()
+        .clear_density_fitting()
+        .prepare()
+        .unwrap();
+
+    assert!(matches!(
+        fitted.integral_config().representation.value,
+        IntegralRepresentation::DensityFitting(_)
+    ));
+    assert_eq!(
+        conventional.integral_config().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    let current = builder.get_integrals();
+    assert_eq!(current.strategy, settings.strategy);
+    assert_eq!(current.memory_limit, settings.memory_limit);
+    assert_eq!(current.schwarz_threshold, settings.schwarz_threshold);
+}
+
+#[test]
 fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
     use rustiq_core::basis::{BasisError, DensityFittingBasis};
 

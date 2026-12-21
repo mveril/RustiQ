@@ -92,7 +92,9 @@ fitting first loads the auxiliary `BasisFile`, then validates it with
 no fitting role). Pass the result to `CalculationBuilder::with_density_fitting`.
 The canonical identifier comes from the file, and preparation checks it
 against the molecule. Apply the runfile and other integral settings first:
-replacing them clears any previously attached auxiliary file. Exports also detect
+replacing them clears any previously attached auxiliary file. Use
+`clear_density_fitting()` to return to conventional integrals while keeping
+the current strategy, memory limit, and screening threshold. Exports also detect
 changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable
