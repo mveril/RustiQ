@@ -33,7 +33,7 @@ fn sha256(bytes: &[u8]) -> String {
     reason = "Keep the parameterized scientific fixture comparison and standard integral indices together"
 )]
 #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
-#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+#[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn export_integral_validation(
     #[case] name: &str,
     #[case] geometry: &str,

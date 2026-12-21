@@ -870,7 +870,7 @@ mod tests {
     #[case(false)]
     #[case(true)]
     #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
-    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn damping_reference_uhf_uphill_step_ends_on_a_consistent_mixture(#[case] extrapolate: bool) {
         let (molecule, basis, coefficients) = test_utils::stretched_h2_rotated_orbitals();
         let mut uhf = UhfCalculation::new(
@@ -1280,7 +1280,7 @@ mod tests {
     #[case(4.0, true, -0.935_842_328_314)]
     #[case(6.0, true, -0.933_227_347_051_676)]
     #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
-    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn test_stretched_h2_uhf_breaks_spin_symmetry_and_lowers_energy(
         #[case] distance: f64,
         #[case] diis_enabled: bool,

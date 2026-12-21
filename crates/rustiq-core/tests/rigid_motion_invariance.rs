@@ -251,7 +251,7 @@ fn property_config() -> ProptestConfig {
 #[case::rotation(Just(Vector3::zeros()), rotations::default())]
 #[case::combined(translations::default(), rotations::default())]
 #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
-#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+#[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn scalar_observables_are_rigid_motion_invariant(
     basis: &BasisFile,
     references: &[ReferenceCase; 2],
@@ -273,7 +273,7 @@ fn scalar_observables_are_rigid_motion_invariant(
 #[case::y_180_degrees(Rotation3::from_axis_angle(&Vector3::y_axis(), PI))]
 #[case::z_180_degrees(Rotation3::from_axis_angle(&Vector3::z_axis(), PI))]
 #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
-#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+#[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn scalar_observables_are_cardinal_rotation_invariant(
     basis: &BasisFile,
     references: &[ReferenceCase; 2],
