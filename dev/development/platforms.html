@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-caac164e.js";
+            window.path_to_searchindex_js = "../searchindex-fdad20ce.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -252,6 +252,40 @@ Rust/NumPy persistence interoperability with Python 3.12.</li>
 also runs all native flake checks on the three declared Nix systems. These
 checks validate known configurations; they do not limit the possible
 platforms for the Rust application.</p>
+<h2 id="webassembly-tests"><a class="header" href="#webassembly-tests">WebAssembly tests</a></h2>
+<p>CI builds the core and input test suites for <code>wasm32-unknown-unknown</code> with all
+features except <code>online</code> and <code>bench</code>. Node.js runs all registered unit and integration tests using
+<code>wasm-bindgen-test</code>. Tests that cannot run on WebAssembly remain registered
+and are explicitly ignored with a reason; the runner reports them alongside
+the executed tests. No separate native test inventory is required.</p>
+<p>Use the same test attribute for both native and WebAssembly builds:</p>
+<pre><code class="language-rust ignore">#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn portable_test() {
+    assert_eq!(2 + 2, 4);
+}</code></pre>
+<p>Keep tests enabled by default. When platform behavior is unavailable or a
+workflow has not yet been qualified, document the reason with a conditional
+ignore before the test attribute:</p>
+<pre><code class="language-rust ignore">#[cfg_attr(target_family = "wasm", ignore = "Requires native filesystem")]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn native_filesystem_test() {
+    // Native filesystem assertions.
+}</code></pre>
+<p>For parameterized tests, apply the test attribute to the generated cases via
+<code>rstest</code> or <code>proptest</code>. Remove the conditional ignore when the corresponding
+functionality works on WebAssembly. Feature-gated tests only appear when their
+features are enabled; doctests are outside the WebAssembly runner.</p>
+<p>Run the same check from the repository root with Node.js 20 or newer on
+<code>PATH</code>:</p>
+<pre><code class="language-sh">rustup target add wasm32-unknown-unknown
+cargo install --locked --version 0.2.130 wasm-bindgen-cli
+cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
+</code></pre>
+<p>Cargo uses <code>wasm-bindgen-test-runner</code> for this target. The runner’s
+<code>wasm-bindgen</code> version must match the one in <code>Cargo.lock</code>.
+The core tests explicitly request <code>getrandom</code>’s <code>wasm_js</code> backend as a
+target-specific development dependency, following the <a href="https://rust-random.github.io/book/crate-platforms.html">Rand platform
+guidance</a>.</p>
 
                     </main>
 
