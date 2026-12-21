@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1703215b.js";
+            window.path_to_searchindex_js = "searchindex-caac164e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -1625,15 +1625,66 @@ See the <a href="#authoritative-references">authoritative Nickel input contracts
 and <code>memory_limit</code>; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.</p>
-<p><code>[integrals].strategy</code> accepts <code>"auto"</code> (the default), <code>"stored"</code>, or <code>"direct"</code>.
+<p><code>[integrals].strategy</code> accepts <code>"auto"</code> (the default), <code>"stored"</code> or <code>"direct"</code>. The default representation is <code>"conventional"</code>.
 The core crate’s <code>direct-scf</code> feature enables Direct HF and direct MP2.
 The CLI always enables it, including with <code>--no-default-features</code>. The core
 crate has no default features. When Direct HF is available, <code>"auto"</code>
 prefers stored AO ERIs and selects Direct HF when the stored backend’s
 memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose <code>"direct"</code> to avoid building an AO ERI tensor
-even when it would fit. MP2 follows the resolved HF strategy. With Direct HF
-it generates shell integrals on demand, while with Stored HF it reads the
-retained AO ERIs.</p>
+even when it would fit. With Direct HF, MP2 generates shell integrals
+on demand. With Stored HF, MP2 reads the retained AO ERIs.</p>
+<p>Set <code>representation = "density-fitting"</code> to fit both the Coulomb and exchange terms
+in RHF or UHF. Set <code>auxiliary_basis</code> in the same section to the name of
+a Gaussian basis in the basis store. Choose a JK fitting basis suitable
+for the orbital basis and elements. The CLI enables density fitting. Core builds can enable it independently
+with the <code>density-fitting</code> feature. Both <code>"auto"</code> and <code>"stored"</code> select
+stored fitting factors, and <code>"direct"</code> is unsupported. Conventional
+calculations reject an explicit auxiliary basis.</p>
+<pre><code class="language-toml">[integrals]
+representation = "density-fitting"
+strategy = "stored"
+auxiliary_basis = "def2-universal-jkfit"
+</code></pre>
+<p>Density fitting represents products of orbital basis functions in an
+auxiliary basis using the Coulomb interaction as the metric. RustiQ
+discards metric eigenvalues at or below <code>1e-10</code> times the largest metric
+eigenvalue. This cutoff is independent of the orbital overlap cutoff and
+the <code>schwarz_threshold</code> setting, which density fitting does not use. SCF
+convergence measures convergence of the fitted calculation. The auxiliary basis also affects the difference
+from the corresponding four-center HF energy.</p>
+<p>For integral-engine primitive screening, each auxiliary function is paired
+with a constant unit function in the two- and three-center integrals. RustiQ
+checks these actual pairs and rejects a basis if the engine would discard a
+nonzero auxiliary primitive. The separate orbital-pair screening check still
+applies to the orbital basis.</p>
+<p>The integral memory limit is checked against separate estimates for the
+Coulomb metric, factor construction, and SCF contraction. The latter two
+include one full factor tensor and their respective worker-local workspaces.
+The estimate is not a process-wide memory cap. For larger bases, Rayon workers can build
+blocks of the three-center integrals and project them onto the fitting
+factors in parallel. Each SCF iteration contracts those factors without
+building the four-center AO ERI tensor. The budget bounds the extra
+worker-local buffers in both stages and may keep either stage sequential
+when that workspace does not fit. Density fitting does
+not use explicitly supplied AO ERIs. MP2 on a fitted reference uses
+conventional four-center integrals evaluated on demand. The AO ERI cache is
+bypassed. <a href="#portable-calculation-bundles">Portable bundles</a> save the auxiliary basis
+and rebuild the factors when rerunning HF.</p>
+<p>The automated samples in <code>samples/h2/sto-3g/density-fitting.toml</code> and
+<code>samples/oh/sto-3g/density-fitting.toml</code> cover RHF for H₂ and UHF for OH.
+They use STO-3G and a small 6-31G auxiliary basis for verification.
+Both total HF energies and MP2 correlation energies are compared with
+PySCF using identical basis data and a tolerance of <code>1e-8</code> hartree. The tests
+install the basis fixtures in a temporary store. To reproduce the comparisons from the repository root,
+run <code>cargo test --test json_output_cli density_fitted</code>. Regenerate the
+reference energies with
+<code>uv run --locked python tools/reference/density_fitting.py</code>.</p>
+<p>A separate seven-orbital test with spherical d functions compares the J and K
+matrices element by element with PySCF (absolute tolerance <code>1e-10</code>). Regenerate
+that fixture with
+<code>uv run --locked python tools/reference/density_fitting.py --polarized-jk</code>.</p>
+<p>To run the sample files directly with the CLI, make <code>sto-3g</code> and <code>6-31g</code>
+available in the <a href="#gaussian-basis-sets">basis store</a> first.</p>
 <p>Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
 a conservative bound for an entire shell quartet and can retain more terms
 at the same cutoff. The cutoff bounds omitted individual integrals up to
@@ -1953,6 +2004,12 @@ correlation correction using molecular orbitals from a converged HF reference.
 For a fresh calculation, RustiQ solves HF before evaluating MP2. It can also
 <a href="#run-mp2-from-saved-hartreefock">run MP2 from a saved converged reference</a>.
 MP2 supports both RHF and UHF references and requires HF convergence.</p>
+<p>With a density fitted HF reference, MP2 uses the resulting canonical
+orbitals and orbital energies with conventional four-center integrals.
+It evaluates those integrals on demand with the same shell transformation
+as Direct HF. The denominators use the fitted HF orbital energies. The
+correlation correction includes double excitations and the reported total
+adds it to the density fitted HF energy.</p>
 <p>The checked-in H₂ input requests RHF-MP2 with no frozen orbitals:</p>
 <pre><code class="language-toml">[basis]
 name = "sto-3g"
@@ -2304,6 +2361,10 @@ calculation input. If the message says the file was not found, check the file
 name and the directory you ran the command from. For
 <code>rustiq::basis::missing_offline</code>, follow the
 <a href="#gaussian-basis-sets">steps for making the basis available locally</a>.</p>
+<p><code>rustiq::basis::density_fitting_role_incompatible</code> means the supplied
+auxiliary basis declares a role incompatible with Coulomb and exchange
+(JK) fitting. Select a JK-fitting basis, not a basis declared for MP2
+correlation (<code>rifit</code>) or Coulomb-only fitting (<code>jfit</code>).</p>
 <p>A diagnostic saying RustiQ could not determine available memory for a
 percentage budget means the affected stage could not plan its workspace.
 Set that stage’s <code>memory_limit</code> to a fixed size such as <code>"512 MiB"</code>, or use
@@ -2576,13 +2637,17 @@ succeeded, skipped and failed pairs. Pretty Post-HF JSON is unstyled. Warnings
 and errors go to stderr. For
 campaign examples and exit codes, see
 <a href="#run-mp2-from-saved-hartreefock">Run MP2 from saved Hartree–Fock</a>.</p>
-<p>Results include <code>schema_version</code>, which lets consuming software select the
-matching contract. The single-calculation contract is
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json"><code>calculation-output-v1.schema.json</code></a>;
-batch output uses
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json"><code>batch-output-v1.schema.json</code></a>.
-These versioned schemas are authoritative; this guide does not repeat their
-field definitions. See also the <a href="#authoritative-references">reference index</a>.</p>
+<p>Results include <code>schema_version</code>. Conventional calculations still emit the
+<a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json">calculation V1 schema</a>;
+density-fitted calculations emit
+<a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json">calculation V2</a>
+with the additional integral metadata.
+A batch with only V1 results uses the
+<a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch V1 schema</a>.
+A batch containing a V2 result uses
+<a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json">batch V2</a>;
+its individual results retain their own versions.
+Use the version on each result to choose its schema. The linked schemas are authoritative.</p>
 <p>When <code>run</code> uses <code>--reuse</code> or <code>--artifact</code>, calculation results add an optional
 <code>artifacts</code> field describing AO ERI selection and its origin. For example, a
 bundle hit appears as:</p>
@@ -2616,12 +2681,17 @@ sequences in redirected output.</p>
 <p>Energies are in Hartree. JSON preserves full floating-point values for
 comparison and downstream processing, while terminal tables round energies
 for readability. Do not compare a rounded terminal value against a tight
-numerical tolerance. Existing JSON CLI tests validate both schemas and
+numerical tolerance. The JSON CLI tests validate versioned outputs and
 full-precision H₂ output in
 <a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
 The checked-in reference tests compare JSON values against PySCF 2.15.0 for
 selected systems; see <a href="#reference-comparisons">scientific scope</a>.
 For terminology used in result fields, see the <a href="#glossary">glossary</a>.</p>
+<p>In V2, the <code>hf</code> object reports the requested <code>requested_integral_representation</code> and
+<code>requested_integral_strategy</code>, and the resolved <code>integral_representation</code> and
+<code>integral_strategy</code>. For density fitted HF it also includes
+<code>integral_backend: "density-fitting"</code> and <code>auxiliary_basis</code>, the name of
+the basis used for fitting.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="portable-calculation-bundles"><a class="header" href="#portable-calculation-bundles">Portable calculation bundles</a></h1>
 <p>The <a href="#water--run-mp2-from-saved-rhf-orbitals-1">water tutorial</a> saves and verifies an HF reference for MP2. The <a href="#hydroxyl-radical--inspect-an-unrestricted-solution-1">hydroxyl</a> and <a href="#benzene--export-molecular-orbitals-1">benzene</a> tutorials export orbitals from a bundle.</p>
@@ -2784,9 +2854,10 @@ entry, or repeat <code>--method METHOD</code> to select several configured metho
 available. MP2 is currently the only supported method. The configuration
 contains only Post-HF method tables. Geometry, basis and HF settings come
 from the bundle, so the original geometry and basis files are unnecessary.</p>
-<p>Each calculation uses one restored converged reference and its stored AO ERIs
-for the requested methods. Restoration can rebuild one-electron quantities.
-It does not run SCF or reconstruct AO ERIs. An unfinished SCF calculation
+<p>Each calculation uses one restored converged reference for the requested
+methods. MP2 reads the saved AO ERIs for stored HF. For direct or density
+fitted HF, MP2 computes conventional four-center shell integrals on demand.
+Restoration can rebuild one-electron quantities without running SCF. An unfinished SCF calculation
 cannot be restarted this way. A plain <code>rustiq run h2.rustiq</code> starts a fresh
 SCF run using the archived inputs.</p>
 <p>When a calculation and method pair lacks a usable reference or prerequisite, RustiQ warns on stderr
@@ -2826,8 +2897,14 @@ reports a batch, like a multi-entry Nickel study. This is a fresh calculation:
 RustiQ restores the resolved scientific inputs and reuses compatible AO ERIs
 when present; otherwise it recomputes them. A corrupt compatible AO ERI payload
 causes an execution error. It then runs HF again and MP2 again when requested.
-It does not restore orbitals,
-density matrices, DIIS history, or prior results, so this command does not
+For density fitted HF, the V2 request records the representation, requested
+strategy, and auxiliary basis name. The converged HF artifact identifies the
+backend used. The V2 calculation snapshot contains the resolved
+auxiliary basis, the fitting algorithm version, and the metric cutoff. A fresh rerun rebuilds the fitting factors in memory.
+The bundle stores converged HF orbitals when available and contains no
+RI factors or AO ERI payload for that calculation.</p>
+<p>The rerun starts with fresh orbitals,
+density matrices, and DIIS history, so this command does not
 resume an SCF trajectory. A saved random seed is restored as an input; it does
 not guarantee bitwise-identical results across software versions or platforms.</p>
 <p>To use different settings, supply a TOML or Nickel input and use <code>--reuse</code>
@@ -2980,8 +3057,8 @@ checks do not independently establish physical validity or orbital orthonormalit
 <code>hf_is_compatible</code> checks context compatibility without verifying the payload.
 A calculation entry with converged HF orbitals can be restored for inspection
 without an AO ERI artifact. With the optional integral engine enabled, MP2 on
-a direct HF reference uses the resolved basis from the bundle to generate
-shell integrals. A stored HF reference still requires compatible AO ERIs in
+a direct or density fitted HF reference uses the resolved orbital basis from
+the bundle to generate conventional shell integrals. A stored HF reference still requires compatible AO ERIs in
 the same entry. Missing stored integrals produce <code>Mp2Error::MissingAoEri</code>.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
@@ -3080,8 +3157,8 @@ data, and a caller that connects restoration to executor selection. SCF
 iteration takes place upstream of <code>ScfSolution</code>, the generic output model.
 The CLI uses the same session and handles method selection, reporting and bundle
 publication.</p>
-<p>Restoration validates the HF artifact, its context, and the compatible AO ERI
-payload. Missing, unsupported, incompatible, or corrupt required artifacts are
+<p>Restoration validates the HF artifact and its context. It also checks the
+compatible AO ERI payload when present for stored HF. Missing, unsupported, incompatible, or corrupt required artifacts are
 errors; requesting RHF from a UHF entry, or vice versa, also returns an error.
 It does not run SCF or compute missing ERIs. It rebuilds the density from the
 occupied orbitals and recomputes the kinetic and nuclear-attraction integrals
@@ -3216,6 +3293,11 @@ numerically validated. Geometry inspection and coordinate transformations are
 available; these operations do not optimize the geometry’s energy.
 See the <a href="#glossary">glossary</a> for terminology and the
 <a href="#existing-calculation-workflows">workflow notes</a> for preserved usage guidance.</p>
+<p>Density fitting is available for RHF and UHF. It approximates both the
+Coulomb and exchange contributions to the Fock matrix using a user supplied
+auxiliary basis. The choice of auxiliary basis affects the energy even
+when SCF converges. See <a href="#toml-calculation-configuration">integral configuration</a>
+for the metric cutoff and supported workflows.</p>
 <h2 id="reference-comparisons"><a class="header" href="#reference-comparisons">Reference comparisons</a></h2>
 <p>The book’s <a href="#first-h₂-calculation">first H₂ calculation</a>
 provides a reproducible entry point to independent PySCF comparisons with
@@ -3314,6 +3396,8 @@ contracts remain in their authoritative references.</p>
 <tr><td>MP2</td><td>Second-order Møller–Plesset perturbation theory: a correlation correction built from an HF reference.</td></tr>
 <tr><td>Multiplicity</td><td><code>2S + 1</code> for spin quantum number S. Singlet and doublet mean multiplicities one and two. Charge and multiplicity specify the intended molecular state.</td></tr>
 <tr><td>Spin contamination</td><td>Deviation of UHF’s spin expectation value from the value for the intended pure spin state.</td></tr>
+<tr><td>Density fitting</td><td>Approximates orbital products with an auxiliary basis. Also called resolution of the identity (RI).</td></tr>
+<tr><td>Auxiliary basis</td><td>Gaussian functions used to fit orbital products in the Coulomb metric.</td></tr>
 <tr><td>ERI</td><td>Electron-repulsion integral: a contribution describing the Coulomb interaction between electrons in the chosen basis.</td></tr>
 <tr><td>AO ERI</td><td>Atomic-orbital electron-repulsion integral. RustiQ’s optional local cache stores these deterministic integrals, not HF or MP2 results.</td></tr>
 <tr><td>Orthogonalization</td><td>Construction of an orthonormal orbital space from overlapping basis functions. Near-dependent directions may be removed.</td></tr>
@@ -3605,9 +3689,10 @@ read-only and provides its resolved basis and inputs. Archive reruns do not use
 the local ERI cache or basis-download settings. Text output shows SCF progress;
 JSON output suppresses progress and writes only the result document.</p>
 <p>For a fresh build of atomic-orbital electron repulsion integrals (AO ERIs),
-an interactive standard error stream shows the percentage and number of unique
-logical entries processed. Entries resolved by Schwarz screening count toward
-completion. The display ends at 100% on success and clears on interruption.
+an interactive standard error stream shows the percentage and count of
+processed work. For conventional integrals, the count tracks unique logical
+entries, including those resolved by Schwarz screening. For density fitting,
+it tracks orbital shell pairs as their fitting factors are built. The display ends at 100% on success and clears on interruption.
 Cache hits, portable bundle reuse, JSON mode, and non-interactive standard error
 omit the live display. Redirecting standard output alone leaves the progress bar
 visible when standard error is still attached to a terminal.</p>
@@ -3662,7 +3747,9 @@ In JSON output, the interrupted entry has status <code>error</code> and diagnost
 <code>rustiq::calculation::cancelled</code>; entries not started are omitted.
 Press Ctrl+C again to exit immediately with status <code>130</code> and skip cleanup.
 An individual matrix operation or cache/archive I/O can finish before the next
-checkpoint, so the first interrupt does not guarantee an immediate exit.</p>
+checkpoint, so the first interrupt does not guarantee an immediate exit.
+During density-fitting metric construction, cancellation is checked between
+auxiliary shell-pair blocks; an individual block may finish first.</p>
 <p>See <a href="#error-messages-and-exit-codes">Error messages and exit codes</a> for
 troubleshooting steps and the diagnostic code catalog.</p>
 <p>Exit codes follow the Unix convention: nonzero means the command did not fully
@@ -3788,7 +3875,7 @@ cross-field validation remain defined by the linked Nickel contract.</p>
 <tr><td><code>[basis]</code></td><td><code>name</code></td></tr>
 <tr><td><code>[method.hf]</code></td><td><code>method</code> (<code>Auto</code>, <code>Rhf</code>, <code>Uhf</code>), <code>max_iterations</code>, <code>convergence_threshold</code>, <code>guess</code>, <code>diis.enabled</code>, <code>diis.max_history</code>, <code>orthogonalization.linear_dependency_threshold</code></td></tr>
 <tr><td><code>[method.mp2]</code></td><td><code>frozen_orbitals</code>, <code>memory_limit</code></td></tr>
-<tr><td><code>[integrals]</code></td><td><code>strategy</code>, <code>schwarz_threshold</code>, <code>memory_limit</code> for integral backend admission</td></tr>
+<tr><td><code>[integrals]</code></td><td><code>representation</code>, <code>strategy</code>, <code>auxiliary_basis</code>, <code>schwarz_threshold</code>, <code>memory_limit</code> for integral backend admission</td></tr>
 <tr><td><code>[cache]</code></td><td><code>enabled</code> for the disposable local AO ERI cache</td></tr>
 </tbody>
 </table>
@@ -4127,7 +4214,9 @@ the portable ZIP/ZIP64 <code>.rustiq</code> contract.</p>
 </li>
 <li>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json">Calculation JSON schema</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch JSON schema</a>.</p>
+and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch JSON schema</a> (V1).
+See also <a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json">calculation V2</a>
+and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json">batch V2</a>.</p>
 </li>
 <li>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF campaign JSON schema</a>.</p>
@@ -4205,7 +4294,16 @@ RustiQ retains the existing span type while issue <a href="https://github.com/mv
 <code>Editable</code> state permits mutation or Serde deserialization. Call
 <code>validate()</code> on an editable value to obtain a validated snapshot without
 consuming the draft. Only validated inputs support checked runfile exports
-and the scientific builder’s <code>with_input</code> method. Exports also detect
+and the scientific builder’s <code>with_input</code> method. A Rust caller using density
+fitting first loads the auxiliary <code>BasisFile</code>, then validates it with
+<code>DensityFittingBasis::from_file</code> (infer from a declared role) or
+<code>DensityFittingBasis::for_jk</code> (explicit JK, including custom files with
+no fitting role). Pass the result to <code>CalculationBuilder::with_density_fitting</code>.
+The canonical identifier comes from the file, and preparation checks it
+against the molecule. Apply the runfile and other integral settings first:
+replacing them clears any previously attached auxiliary file. Use
+<code>clear_density_fitting()</code> to return to conventional integrals while keeping
+the current strategy, memory limit, and screening threshold. Exports also detect
 changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable
@@ -5484,9 +5582,9 @@ All three legacy observer entry points are deprecated since <code>0.1.0-beta.3</
 and are scheduled for removal in <code>0.1.0-beta.4</code>.</p>
 <p>When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
 observer receives <code>CalculationEvent::EriProgress</code> on the calling thread. The
-first event gives the total number of unique logical ERI entries. Intermediate
-updates count processed entries, including entries resolved to zero by screening,
-independently of their physical storage. The last event is <code>Finished</code> on success
+first event gives the total work count. Conventional builds count unique
+logical ERI entries, including entries resolved to zero by screening. Density
+fitting counts orbital shell pairs as their fitting factors are built. The last event is <code>Finished</code> on success
 or <code>Interrupted</code> on error. Reused ERIs produce no progress events.
 Detailed progress reporting is enabled by default when an observer is installed
 and disabled by default otherwise. Call <code>.with_progress(false)</code> before or after

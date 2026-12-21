@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1703215b.js";
+            window.path_to_searchindex_js = "../searchindex-caac164e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -191,6 +191,10 @@ calculation input. If the message says the file was not found, check the file
 name and the directory you ran the command from. For
 <code>rustiq::basis::missing_offline</code>, follow the
 <a href="basis-sets.html">steps for making the basis available locally</a>.</p>
+<p><code>rustiq::basis::density_fitting_role_incompatible</code> means the supplied
+auxiliary basis declares a role incompatible with Coulomb and exchange
+(JK) fitting. Select a JK-fitting basis, not a basis declared for MP2
+correlation (<code>rifit</code>) or Coulomb-only fitting (<code>jfit</code>).</p>
 <p>A diagnostic saying RustiQ could not determine available memory for a
 percentage budget means the affected stage could not plan its workspace.
 Set that stage’s <code>memory_limit</code> to a fixed size such as <code>"512 MiB"</code>, or use

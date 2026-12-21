@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1703215b.js";
+            window.path_to_searchindex_js = "../searchindex-caac164e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -204,7 +204,9 @@ the portable ZIP/ZIP64 <code>.rustiq</code> contract.</p>
 </li>
 <li>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json">Calculation JSON schema</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch JSON schema</a>.</p>
+and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch JSON schema</a> (V1).
+See also <a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json">calculation V2</a>
+and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json">batch V2</a>.</p>
 </li>
 <li>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF campaign JSON schema</a>.</p>
@@ -282,7 +284,16 @@ RustiQ retains the existing span type while issue <a href="https://github.com/mv
 <code>Editable</code> state permits mutation or Serde deserialization. Call
 <code>validate()</code> on an editable value to obtain a validated snapshot without
 consuming the draft. Only validated inputs support checked runfile exports
-and the scientific builder’s <code>with_input</code> method. Exports also detect
+and the scientific builder’s <code>with_input</code> method. A Rust caller using density
+fitting first loads the auxiliary <code>BasisFile</code>, then validates it with
+<code>DensityFittingBasis::from_file</code> (infer from a declared role) or
+<code>DensityFittingBasis::for_jk</code> (explicit JK, including custom files with
+no fitting role). Pass the result to <code>CalculationBuilder::with_density_fitting</code>.
+The canonical identifier comes from the file, and preparation checks it
+against the molecule. Apply the runfile and other integral settings first:
+replacing them clears any previously attached auxiliary file. Use
+<code>clear_density_fitting()</code> to return to conventional integrals while keeping
+the current strategy, memory limit, and screening threshold. Exports also detect
 changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable

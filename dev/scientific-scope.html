@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1703215b.js";
+            window.path_to_searchindex_js = "searchindex-caac164e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -217,6 +217,11 @@ numerically validated. Geometry inspection and coordinate transformations are
 available; these operations do not optimize the geometry’s energy.
 See the <a href="glossary.html">glossary</a> for terminology and the
 <a href="reference/existing-workflows.html">workflow notes</a> for preserved usage guidance.</p>
+<p>Density fitting is available for RHF and UHF. It approximates both the
+Coulomb and exchange contributions to the Fock matrix using a user supplied
+auxiliary basis. The choice of auxiliary basis affects the energy even
+when SCF converges. See <a href="user-guide/configuration.html">integral configuration</a>
+for the metric cutoff and supported workflows.</p>
 <h2 id="reference-comparisons"><a class="header" href="#reference-comparisons">Reference comparisons</a></h2>
 <p>The book’s <a href="getting-started/first-calculation.html">first H₂ calculation</a>
 provides a reproducible entry point to independent PySCF comparisons with
