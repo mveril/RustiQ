@@ -709,21 +709,28 @@ impl RunCommand {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
-        let auxiliary_basis_file = match &parsed.integral_config.representation.value {
-            rustiq_core::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
-                Some(
-                    self.resolve_basis(auxiliary_basis, parsed.auxiliary_basis_span)
-                        .map_err(CalculationExecutionError::recoverable)?,
-                )
+        let representation = &parsed.integral_config.representation;
+        let density_fitting = match &representation.value {
+            rustiq_core::config::IntegralRepresentation::DensityFitting(config) => {
+                let file = self
+                    .resolve_basis(&config.auxiliary_basis, parsed.auxiliary_basis_span)
+                    .map_err(CalculationExecutionError::recoverable)?;
+                Some((
+                    rustiq_core::config::Located {
+                        value: config.clone(),
+                        span: representation.span,
+                    },
+                    file,
+                ))
             }
             _ => None,
         };
         if !json_output {
-            if let Some(auxiliary_basis_file) = &auxiliary_basis_file {
+            if let Some((_, file)) = &density_fitting {
                 writeln!(
                     cli::color::stdout(),
                     "Density fitting auxiliary basis: {}",
-                    cli::color::value(auxiliary_basis_file.name()),
+                    cli::color::value(file.name()),
                 )
                 .map_err(ReportWriteError)
                 .map_err(CalculationExecutionError::fatal)?;
@@ -735,8 +742,8 @@ impl RunCommand {
             .with_molecule_config(parsed.molecule_config)
             .with_integrals(parsed.integral_config)
             .with_mp2(parsed.mp2_config);
-        if let Some(auxiliary_basis_file) = &auxiliary_basis_file {
-            calculation.auxiliary_basis_file(auxiliary_basis_file);
+        if let Some((config, ref file)) = density_fitting {
+            calculation.density_fitting(config, file);
         }
         let calculation = if run.cache.enabled {
             let cache_root = self

@@ -483,31 +483,40 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
 }
 
 #[test]
-fn builder_requires_an_auxiliary_file_only_for_density_fitting() {
-    use rustiq_core::config::IntegralRepresentation;
+fn builder_selects_density_fitting_with_its_auxiliary_file() {
+    use rustiq_core::config::{DensityFittingConfig, IntegralRepresentation};
 
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    let mut builder = CalculationBuilder::new(&geometry, &file);
+    let builder = CalculationBuilder::new(&geometry, &file);
     assert!(builder.prepare().is_ok());
 
+    let config = DensityFittingConfig::new("sto-3g");
     let mut fitting = IntegralConfig::default();
-    fitting.representation = IntegralRepresentation::DensityFitting {
-        auxiliary_basis: "sto-3g".into(),
-    }
-    .into();
+    fitting.representation = IntegralRepresentation::DensityFitting(config.clone()).into();
     let missing = builder.clone().with_integrals(fitting.clone());
     assert!(matches!(
         missing.prepare(),
         Err(CalculationError::MissingAuxiliaryBasis)
     ));
 
-    builder.auxiliary_basis_file(&file);
+    let fitted = builder.with_density_fitting(config, &file);
+    assert_eq!(
+        fitted.get_integrals().representation,
+        fitting.representation
+    );
+    assert!(fitted.prepare().is_ok());
+    // Replacing a request never reuses a previously attached auxiliary basis.
     assert!(matches!(
-        builder.prepare(),
-        Err(CalculationError::UnexpectedAuxiliaryBasis)
+        fitted.clone().with_integrals(fitting).prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
     ));
-    assert!(builder.with_integrals(fitting).prepare().is_ok());
+    let conventional = fitted.with_integrals(IntegralConfig::default());
+    assert_eq!(
+        conventional.get_integrals().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    assert!(conventional.prepare().is_ok());
 }
 
 #[test]

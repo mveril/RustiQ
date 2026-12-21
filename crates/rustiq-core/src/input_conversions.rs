@@ -52,9 +52,9 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
         let mut config = rustiq_core::config::IntegralConfig::default();
         config.representation = match (value.representation, &value.auxiliary_basis) {
             (InputRepresentation::DensityFitting, Some(name)) if !name.trim().is_empty() => {
-                crate::config::IntegralRepresentation::DensityFitting {
-                    auxiliary_basis: name.clone(),
-                }
+                crate::config::IntegralRepresentation::DensityFitting(
+                    crate::config::DensityFittingConfig::new(name.clone()),
+                )
             }
             (InputRepresentation::DensityFitting, _) => {
                 return Err(invalid(
@@ -427,13 +427,13 @@ impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
                 crate::config::IntegralRepresentation::Conventional => {
                     rustiq_input::config::IntegralRepresentation::Conventional
                 }
-                crate::config::IntegralRepresentation::DensityFitting { .. } => {
+                crate::config::IntegralRepresentation::DensityFitting(_) => {
                     rustiq_input::config::IntegralRepresentation::DensityFitting
                 }
             },
             auxiliary_basis: match &value.representation.value {
-                crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
-                    Some(auxiliary_basis.clone())
+                crate::config::IntegralRepresentation::DensityFitting(config) => {
+                    Some(config.auxiliary_basis.clone())
                 }
                 _ => None,
             },

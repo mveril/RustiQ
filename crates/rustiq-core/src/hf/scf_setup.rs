@@ -155,7 +155,7 @@ fn prepare_scf_setup_with_integrals<'a>(
     if integrals.strategy.value == IntegralStrategy::Direct
         && matches!(
             integrals.representation.value,
-            IntegralRepresentation::DensityFitting { .. }
+            IntegralRepresentation::DensityFitting(_)
         )
     {
         return Err(NumericalError::DirectDensityFittingUnsupported.into());
@@ -245,7 +245,7 @@ fn prepare_fock_backend(
     let strategy = integrals.strategy.value;
     let density_fitting = matches!(
         integrals.representation.value,
-        IntegralRepresentation::DensityFitting { .. }
+        IntegralRepresentation::DensityFitting(_)
     );
     let limit = match source {
         FockIntegralSource::Build { limit } => limit,
@@ -461,9 +461,9 @@ mod direct_selection_tests {
         let basis = test_utils::load_sto3g_basis(&geometry);
         let molecule =
             Molecule::try_new(geometry, Units::Bohr, 0, std::num::NonZeroU8::MIN).unwrap();
-        let representation = IntegralRepresentation::DensityFitting {
-            auxiliary_basis: "sto-3g".into(),
-        };
+        let representation = IntegralRepresentation::DensityFitting(
+            crate::config::DensityFittingConfig::new("sto-3g"),
+        );
         let prepare = |strategy: IntegralStrategy, budget, token| {
             prepare_scf_setup_with_integrals(
                 &molecule,

@@ -482,14 +482,14 @@ impl Snapshot {
     ) -> Result<Self, PortableError> {
         let integral_config = calculation.integral_config();
         let density_fitting = match &integral_config.representation.value {
-            crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
+            crate::config::IntegralRepresentation::DensityFitting(config) => {
                 let auxiliary = calculation.get_auxiliary_basis().ok_or_else(|| {
                     PortableError::InvalidCalculation("missing auxiliary basis".into())
                 })?;
                 Some(DensityFitting {
                     version: DENSITY_FITTING_VERSION,
                     relative_metric_cutoff: DENSITY_FITTING_METRIC_CUTOFF,
-                    auxiliary_basis: auxiliary_basis.clone(),
+                    auxiliary_basis: config.auxiliary_basis.clone(),
                     orbital_shells: GaussianShell::from_basis(calculation.get_basis())?,
                     auxiliary_shells: GaussianShell::from_basis(auxiliary)?,
                 })
@@ -649,11 +649,9 @@ impl Snapshot {
             &request.integrals().representation.value,
             &self.density_fitting,
         ) {
-            (
-                crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis },
-                Some(settings),
-            ) if auxiliary_basis == &settings.auxiliary_basis => {}
-            (crate::config::IntegralRepresentation::DensityFitting { .. }, _) | (_, Some(_)) => {
+            (crate::config::IntegralRepresentation::DensityFitting(config), Some(settings))
+                if config.auxiliary_basis == settings.auxiliary_basis => {}
+            (crate::config::IntegralRepresentation::DensityFitting(_), _) | (_, Some(_)) => {
                 return Err(invalid());
             }
             (_, None) => {}

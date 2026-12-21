@@ -1,8 +1,8 @@
 use crate::{
     basis::{Basis, BasisFile},
     config::{
-        HfConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy, MoleculeConfig,
-        Mp2Config,
+        DensityFittingConfig, HfConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy,
+        Located, MoleculeConfig, Mp2Config,
     },
     molecules::{Geometry, Units},
     persistence::EriCache,
@@ -84,14 +84,6 @@ impl<'a> CalculationBuilder<'a> {
         self.basis_file
     }
 
-    /// Provide the auxiliary Gaussian basis used by density fitting.
-    ///
-    /// Preparation rejects a supplied auxiliary basis for conventional integrals.
-    pub fn auxiliary_basis_file(&mut self, file: &'a BasisFile) -> &mut Self {
-        self.auxiliary_basis_file = Some(file);
-        self
-    }
-
     /// Set a portable requested basis label; the loaded basis remains authoritative.
     pub fn basis_label(&mut self, label: impl Into<String>) -> &mut Self {
         self.basis_label = Some(label.into());
@@ -148,14 +140,57 @@ impl<'a> CalculationBuilder<'a> {
         self
     }
 
+    /// Replace the integral settings and clear any previously attached auxiliary file.
+    ///
+    /// For density fitting, attach the matching file with [`Self::density_fitting`]
+    /// after setting the general options.
     pub fn integrals(&mut self, config: IntegralConfig) -> &mut Self {
         self.integrals = config;
+        self.auxiliary_basis_file = None;
         self
     }
 
     #[must_use]
     pub fn with_integrals(mut self, config: IntegralConfig) -> Self {
         self.integrals(config);
+        self
+    }
+
+    /// Select density fitting and attach the auxiliary basis in one operation.
+    ///
+    /// The integral strategy and memory settings are unchanged. Replacing the
+    /// integral settings with [`Self::integrals`] clears the attached file.
+    pub fn density_fitting(
+        &mut self,
+        config: impl Into<Located<DensityFittingConfig>>,
+        file: &'a BasisFile,
+    ) -> &mut Self {
+        let Located { value, span } = config.into();
+        self.integrals.representation = Located {
+            value: IntegralRepresentation::DensityFitting(value),
+            span,
+        };
+        self.auxiliary_basis_file = Some(file);
+        self
+    }
+
+    /// Consuming counterpart to [`Self::density_fitting`].
+    ///
+    /// There is no standalone auxiliary-basis setter:
+    ///
+    /// ```compile_fail,E0599
+    /// use rustiq_core::{basis::BasisFile, calculation::CalculationBuilder};
+    /// fn attach<'a>(builder: &mut CalculationBuilder<'a>, file: &'a BasisFile) {
+    ///     builder.auxiliary_basis_file(file);
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_density_fitting(
+        mut self,
+        config: impl Into<Located<DensityFittingConfig>>,
+        file: &'a BasisFile,
+    ) -> Self {
+        self.density_fitting(config, file);
         self
     }
 
@@ -235,13 +270,13 @@ impl CalculationBuilder<'_> {
             (IntegralRepresentation::Conventional, Some(_)) => {
                 return Err(CalculationError::UnexpectedAuxiliaryBasis);
             }
-            (IntegralRepresentation::DensityFitting { auxiliary_basis }, file) => {
+            (IntegralRepresentation::DensityFitting(config), file) => {
                 if self.integrals.strategy.value == IntegralStrategy::Direct {
                     return Err(CalculationError::UnsupportedIntegralStrategy {
                         span: self.integrals.strategy.span,
                     });
                 }
-                if auxiliary_basis.trim().is_empty() {
+                if config.auxiliary_basis.trim().is_empty() {
                     return Err(CalculationError::InvalidAuxiliaryBasisName);
                 }
                 Some(file.ok_or(CalculationError::MissingAuxiliaryBasis)?)
@@ -390,7 +425,10 @@ impl CalculationBuilder<'_> {
     /// The requested basis label and scientific options replace the builder's
     /// current settings, including clearing MP2 when it is absent. The caller
     /// remains responsible for supplying the matching geometry and basis and
-    /// choosing a cache policy. The existing cache is not changed.
+    /// choosing a cache policy. The existing cache is not changed. Applying the
+    /// record clears any previously attached auxiliary file. If the record
+    /// requests density fitting, attach its auxiliary basis using
+    /// [`Self::density_fitting`] after this call.
     ///
     /// This accepts only validated frontend records and does not re-evaluate
     /// Nickel. Use [`Self::prepare`] to check compatibility with loaded resources.

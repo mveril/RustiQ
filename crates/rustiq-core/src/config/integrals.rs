@@ -25,10 +25,25 @@ pub enum IntegralRepresentation {
     #[default]
     Conventional,
     /// Approximate Coulomb and exchange using an explicit auxiliary basis.
-    DensityFitting {
-        /// Label of the auxiliary basis supplied during preparation.
-        auxiliary_basis: String,
-    },
+    DensityFitting(DensityFittingConfig),
+}
+
+/// Settings specific to density-fitted electron-repulsion integrals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DensityFittingConfig {
+    /// Label of the auxiliary basis supplied during preparation.
+    pub auxiliary_basis: String,
+}
+
+impl DensityFittingConfig {
+    /// Select the auxiliary basis by its requested label.
+    #[must_use]
+    pub fn new(auxiliary_basis: impl Into<String>) -> Self {
+        Self {
+            auxiliary_basis: auxiliary_basis.into(),
+        }
+    }
 }
 
 /// Supported combinations of integral representation and evaluation strategy.

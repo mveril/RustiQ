@@ -31,10 +31,10 @@ impl CalculationSummary {
         request: &rustiq_core::calculation::CalculationRequest,
     ) {
         self.requested_integral_strategy = request.integrals().strategy.value;
-        if let rustiq_core::config::IntegralRepresentation::DensityFitting { auxiliary_basis } =
+        if let rustiq_core::config::IntegralRepresentation::DensityFitting(config) =
             &request.integrals().representation.value
         {
-            self.auxiliary_basis = Some(auxiliary_basis.clone());
+            self.auxiliary_basis = Some(config.auxiliary_basis.clone());
         }
     }
 

@@ -122,9 +122,9 @@ impl RequestSnapshot {
                 .is_some_and(|mp2| matches!(mp2.memory_limit.value, MemoryLimit::Percentage(_)));
         let (eri_representation, eri_auxiliary_basis) = match &integrals.representation.value {
             crate::config::IntegralRepresentation::Conventional => (None, None),
-            crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => (
+            crate::config::IntegralRepresentation::DensityFitting(config) => (
                 Some(RequestedIntegralRepresentation::DensityFitting),
-                Some(auxiliary_basis.clone()),
+                Some(config.auxiliary_basis.clone()),
             ),
         };
         Ok(Self {
@@ -319,9 +319,9 @@ impl RequestSnapshot {
                             Some(RequestedIntegralStrategy::Direct)
                         ) =>
                     {
-                        crate::config::IntegralRepresentation::DensityFitting {
-                            auxiliary_basis: auxiliary_basis.clone(),
-                        }
+                        crate::config::IntegralRepresentation::DensityFitting(
+                            crate::config::DensityFittingConfig::new(auxiliary_basis.clone()),
+                        )
                     }
                     (None, None) => crate::config::IntegralRepresentation::Conventional,
                     _ => return Err(invalid()),
@@ -451,9 +451,9 @@ mod tests {
         let request = from_json(value.clone()).unwrap();
         assert_eq!(
             request.integrals().representation.value,
-            crate::config::IntegralRepresentation::DensityFitting {
-                auxiliary_basis: "6-31g".into(),
-            }
+            crate::config::IntegralRepresentation::DensityFitting(
+                crate::config::DensityFittingConfig::new("6-31g")
+            )
         );
         assert_eq!(
             serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
