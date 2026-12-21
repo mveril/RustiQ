@@ -276,7 +276,10 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn concurrent_producers_accept_the_same_winner() {
         let root = tempfile::tempdir().unwrap();

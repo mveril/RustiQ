@@ -363,10 +363,6 @@ mod tests {
     }
 
     proptest::proptest! {
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn matrix_roundtrips_for_arbitrary_shapes_and_storage_orders(
             rows in 1usize..7,

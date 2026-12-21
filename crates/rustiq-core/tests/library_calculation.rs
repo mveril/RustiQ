@@ -191,7 +191,10 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     }
 }
 
-#[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellation_at_mp2_plan_retains_completed_hf() {
     use rustiq_core::{

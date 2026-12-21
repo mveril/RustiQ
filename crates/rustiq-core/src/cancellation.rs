@@ -292,7 +292,10 @@ mod tests {
         assert_eq!(token.check(), Err(Cancelled));
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn request_is_visible_across_threads() {
         let token = CancellationTokenSource::new();

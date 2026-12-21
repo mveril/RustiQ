@@ -869,7 +869,10 @@ mod tests {
     #[rstest::rstest]
     #[case(false)]
     #[case(true)]
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native scientific fixtures (#336)"
+    )]
     #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn damping_reference_uhf_uphill_step_ends_on_a_consistent_mixture(#[case] extrapolate: bool) {
         let (molecule, basis, coefficients) = test_utils::stretched_h2_rotated_orbitals();
@@ -1097,7 +1100,10 @@ mod tests {
         (molecule, basis)
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spin_fock_matrices_match_independent_contractions() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
@@ -1279,7 +1285,10 @@ mod tests {
     #[case(4.0, false, -0.935_842_328_314)]
     #[case(4.0, true, -0.935_842_328_314)]
     #[case(6.0, true, -0.933_227_347_051_676)]
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native scientific fixtures (#336)"
+    )]
     #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn test_stretched_h2_uhf_breaks_spin_symmetry_and_lowers_energy(
         #[case] distance: f64,

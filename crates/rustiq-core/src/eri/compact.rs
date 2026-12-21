@@ -471,7 +471,10 @@ mod tests {
             Err(crate::eri::EriError::MemoryBudgetExceeded { .. })
         ));
     }
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_from_a_parallel_batch_discards_partial_storage() {
         let token = crate::cancellation::CancellationTokenSource::new();
@@ -496,7 +499,10 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn observed_parallel_fill_reports_ordered_counts_and_preserves_storage() {
         let pool = rayon::ThreadPoolBuilder::new()
@@ -535,7 +541,10 @@ mod tests {
         });
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_from_external_progress_discards_partial_storage() {
         let caller = std::thread::current().id();
@@ -658,8 +667,13 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compact_index_decoding_round_trips() {
-        for basis_functions in 0..=64 {
-            for compact_index in 0..CompactEri::storage_len(basis_functions) {
+        assert_eq!(CompactEri::storage_len(0), 0);
+        for basis_functions in 1..=64 {
+            // Check each index at the smallest size that contains it; the decoder
+            // itself does not depend on the basis size.
+            let start = CompactEri::storage_len(basis_functions - 1);
+            let end = CompactEri::storage_len(basis_functions);
+            for compact_index in start..end {
                 let (pair_pq, pair_rs) = PairIndex(compact_index).indices();
                 let (mu, nu) = PairIndex(pair_pq).indices();
                 let (lambda, sigma) = PairIndex(pair_rs).indices();
@@ -759,10 +773,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
@@ -807,10 +817,6 @@ mod tests {
     }
 
     proptest! {
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn test_compact_eri_from_ordered_values_par_iter_rejects_invalid_lengths(
             basis_functions in 0usize..=8,
@@ -833,10 +839,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_storage_handles_empty_and_singleton_tensors() {
         let empty =
@@ -848,10 +850,6 @@ mod tests {
         assert_eq!(singleton.ordered_values(), &[2.75]);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_in_place_storage_initialization_miri() {
         let expected = [0.25, 1.25, 2.25, 3.25, 4.25, 5.25];
@@ -860,7 +858,10 @@ mod tests {
         assert_eq!(eri.ordered_values(), expected);
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_storage_does_not_complete_after_iterator_panic() {
         let result = std::panic::catch_unwind(|| {

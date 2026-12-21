@@ -407,10 +407,6 @@ mod tests {
         assert_jk_and_fock_against(basis, None, &eri);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn shell_screening_matches_native_shell_block_reference() {
         let basis = Basis::new(vec![
@@ -463,10 +459,6 @@ mod tests {
         assert_jk_and_fock_against(&basis, Some(cutoff), &eri);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cartesian_polarized_jk_matches_native() {
         let basis = Basis::new(vec![
@@ -477,10 +469,6 @@ mod tests {
         assert_jk_and_fock(&basis);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rotated_spherical_df_jk_matches_native() {
         let rotation = Rotation3::from_euler_angles(0.37, -0.59, 0.81);
@@ -504,10 +492,6 @@ mod tests {
         assert_jk_and_fock(&basis);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_unsupported_angular_momentum_before_plan_construction() {
         let basis = Basis::new(vec![shell(7, true, Point3::origin(), vec![0.8], vec![1.0])]);
@@ -517,10 +501,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_diffuse_p_and_d_shells_in_either_order() {
         let p = shell(1, false, Point3::origin(), vec![1e-13], vec![1.0]);
@@ -545,10 +525,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn accepts_partially_and_fully_screened_far_shell_pairs() {
         let basis = Basis::new(vec![
@@ -594,10 +570,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_partial_screening_when_diffuse_pair_is_significant() {
         let center = Point3::origin();
@@ -667,10 +639,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn accepts_primitives_with_exactly_zero_coefficients() {
         let basis = Basis::new(vec![shell(
@@ -683,7 +651,10 @@ mod tests {
         assert_jk_and_fock(&basis);
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn bounded_workers_match_reference_and_reuse_buffers() {
         let basis = Basis::new(vec![
@@ -742,10 +713,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_restricted_fock_overflow_after_adding_core() {
         let token = CancellationToken::never();
@@ -767,10 +734,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_spin_fock_overflow_when_combining_channels() {
         let token = CancellationToken::never();
@@ -795,10 +758,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_overflow_in_beta_fock_when_alpha_is_finite() {
         let token = CancellationToken::never();
@@ -824,10 +783,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn observes_cancellation_during_setup_and_contraction() {
         let basis = Basis::new(vec![shell(

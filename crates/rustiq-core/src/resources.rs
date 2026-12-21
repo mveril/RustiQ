@@ -126,10 +126,10 @@ mod tests {
 
         let percentage = |value| MemoryLimit::Percentage(MemoryPercentage::new(value).unwrap());
         for (host, cgroup, percent, expected) in [
-            (20 << 30, None, 75, 15 << 30),
-            (40 << 30, Some(20 << 30), 75, 15 << 30),
-            (20 << 30, Some(40 << 30), 75, 15 << 30),
-            (20 << 30, Some(0), 75, 0),
+            (20 << 20, None, 75, 15 << 20),
+            (40 << 20, Some(20 << 20), 75, 15 << 20),
+            (20 << 20, Some(40 << 20), 75, 15 << 20),
+            (20 << 20, Some(0), 75, 0),
             (1, None, 75, 0),
             (3, None, 75, 2),
             (u64::MAX, None, 100, isize::MAX as u64),

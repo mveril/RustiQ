@@ -946,10 +946,6 @@ mod tests {
         Geometry::new("Hydrogen molecule (H2)".to_string(), vec![atom1, atom2])
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_metric_orthogonalized_guess_orbitals() {
         let basis_file = test_utils::load_minimal_basis_file();

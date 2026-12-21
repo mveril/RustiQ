@@ -1108,10 +1108,6 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn generated_contractions_have_unit_overlap(
             l in 0u8..=15,
@@ -1241,7 +1237,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Parallel integral path not yet qualified (#336)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn legacy_spherical_d_eri_identity_is_preserved() {
         let geometry = Geometry::from_source("he.xyz", "1\nHelium\nHe 0 0 0\n").unwrap();
@@ -1436,7 +1431,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_degenerate_contraction_with_context() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1454,7 +1448,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unrepresentable_primitive_normalization() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1518,7 +1511,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_basis_hydrogen_minimal() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1607,7 +1599,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_ecp_data() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1647,7 +1638,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unsupported_function_type() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1665,7 +1655,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_unsupported_spherical_angular_momentum() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1683,7 +1672,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_ignores_unsupported_shells_for_unused_elements() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1696,7 +1684,6 @@ mod tests {
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_ignores_function_types_declared_for_unused_elements() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1711,7 +1698,6 @@ mod tests {
         assert!(Basis::try_load(&basis_file, &hydrogen_geometry()).is_ok());
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native basis fixtures (#334)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_load_rejects_primitive_count_mismatch() {
         let mut basis_file = test_utils::load_minimal_basis_file();
@@ -1760,7 +1746,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Parallel integral path not yet qualified (#336)")]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_overlap_matrix_symmetry() {
         let alpha = vec![0.5];

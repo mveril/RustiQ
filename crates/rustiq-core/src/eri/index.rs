@@ -151,7 +151,10 @@ mod tests {
         }
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Index fixture exceeds 32-bit addressability")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Index fixture exceeds 32-bit addressability"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_pair_index_decodes_large_indices_exactly() {
         let first = 100_000_000;

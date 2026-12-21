@@ -185,11 +185,11 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
     target_family = "wasm",
     ignore = "Calculation or filesystem workflow not yet qualified (#336)"
 )]
-#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"

@@ -32,7 +32,10 @@ fn sha256(bytes: &[u8]) -> String {
     clippy::many_single_char_names,
     reason = "Keep the parameterized scientific fixture comparison and standard integral indices together"
 )]
-#[cfg_attr(target_family = "wasm", ignore = "Requires native scientific fixtures (#336)")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native scientific fixtures (#336)"
+)]
 #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn export_integral_validation(
     #[case] name: &str,

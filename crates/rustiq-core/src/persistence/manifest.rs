@@ -268,10 +268,6 @@ mod tests {
     }
 
     proptest! {
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn unknown_manifest_kind_round_trips(value in "[A-Za-z0-9_-]{1,64}") {
             prop_assume!(value != "integral-cache");

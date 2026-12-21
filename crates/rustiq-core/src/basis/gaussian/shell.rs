@@ -206,10 +206,6 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn generated_coefficient_scales_preserve_normalized_functions(
             l in 0u8..=15,

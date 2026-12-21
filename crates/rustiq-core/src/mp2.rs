@@ -855,7 +855,10 @@ mod tests {
     use crate::{molecules::Molecule, test_utils};
     use approx::assert_abs_diff_eq;
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
@@ -895,7 +898,10 @@ mod tests {
         }
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
@@ -948,10 +954,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_denominator_guard_boundary_and_non_finite_values() {
         for denominator in [0.0, 1e-15, -1e-15, 1e-12, -1e-12] {
@@ -971,10 +973,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_and_opposite_spin_reject_near_zero_denominators() {
         let coefficients = DMatrix::identity(2, 2);
@@ -1000,10 +998,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
@@ -1027,10 +1021,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_same_spin_rejects_near_zero_denominator_for_distinct_orbitals() {
         let mut integrals = DMatrix::zeros(4, 4);
@@ -1045,10 +1035,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_distinguishes_iajb_from_ijab() {
         let mo_coefficients = DMatrix::identity(2, 2);
@@ -1073,10 +1059,6 @@ mod tests {
         assert!(correlation_energy < 0.0);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_is_zero_without_virtual_coupling() {
         let mo_coefficients = DMatrix::identity(2, 2);
@@ -1095,10 +1077,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_accepts_rank_reduced_coefficients() {
         let mo_coefficients = DMatrix::from_row_slice(
@@ -1125,10 +1103,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_empty_beta_sector() {
         let mo_coefficients = DMatrix::identity(2, 2);
@@ -1153,10 +1127,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_mp2_accepts_rank_reduced_coefficients() {
         let mo_coefficients = DMatrix::from_row_slice(
@@ -1189,10 +1159,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_spin_sector_without_virtuals() {
         let mo_coefficients = DMatrix::identity(2, 2);
@@ -1217,10 +1183,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_fully_frozen_spin_sector() {
         let mo_coefficients = DMatrix::identity(3, 3);

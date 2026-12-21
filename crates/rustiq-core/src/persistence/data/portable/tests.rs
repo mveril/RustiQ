@@ -619,7 +619,10 @@ fn compatibility_depends_on_effective_integral_inputs_only() {
     assert!(!data.eri_is_compatible(&prepared));
 }
 
-#[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn publication_never_overwrites_and_concurrent_writer_has_one_winner() {
     let dir = tempfile::tempdir().unwrap();

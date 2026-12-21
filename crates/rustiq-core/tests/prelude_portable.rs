@@ -8,11 +8,11 @@ use rustiq_core::{
     target_family = "wasm",
     ignore = "Calculation or filesystem workflow not yet qualified (#336)"
 )]
-#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn portable_workflow_combines_prelude_with_explicit_storage_imports() {
     let geometry =
         Geometry::from_reader(std::io::Cursor::new("2\nH2 in Bohr\nH 0 0 0\nH 1.4 0 0\n")).unwrap();

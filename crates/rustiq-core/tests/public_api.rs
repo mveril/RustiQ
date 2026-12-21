@@ -442,20 +442,42 @@ fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     }
 }
 
+fn builder_with_mp2_cleared<'a>(
+    geometry: &'a Geometry,
+    file: &'a BasisFile,
+) -> CalculationBuilder<'a> {
+    let mut builder = CalculationBuilder::new(geometry, file);
+    let mut hf = HfConfig::default();
+    hf.method = HfMethod::Uhf.into();
+    let mut molecule = MoleculeConfig::default();
+    molecule.units = Units::Angstrom;
+    builder
+        .hf(hf)
+        .mp2(Mp2Config::default())
+        .clear_mp2()
+        .molecule_config(molecule);
+    builder
+}
+
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    let mut builder = CalculationBuilder::new(&geometry, &file);
-    let mut hf = HfConfig::default();
-    hf.method = HfMethod::Uhf.into();
-    builder.hf(hf).mp2(Mp2Config::default());
-    let mut observer = WorkflowObserver::default();
-    let mut molecule = MoleculeConfig::default();
-    molecule.units = Units::Angstrom;
-    builder.clear_mp2().molecule_config(molecule);
+    let builder = builder_with_mp2_cleared(&geometry, &file);
     assert_eq!(builder.get_hf().method.value, HfMethod::Uhf);
     assert!(builder.get_mp2().is_none());
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Preparation requires std::time::Instant (#332)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn builder_execution_after_clearing_mp2_runs_only_hf() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let builder = builder_with_mp2_cleared(&geometry, &file);
+    let mut observer = WorkflowObserver::default();
     let result = builder
         .execute_with_context(
             ExecutionContext::builder()
@@ -975,7 +997,10 @@ fn configured_eri_threshold_reaches_scf_integrals() {
     );
 }
 
-#[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
     let geometry = geometry();

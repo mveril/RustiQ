@@ -200,10 +200,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn seeded_guesses_preserve_reference_layout_and_alpha_sequence() {
         let (_, basis, h_core) = h2_system();
@@ -324,10 +320,6 @@ mod tests {
             .matrix
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_all_density_guesses_have_expected_shape_and_finite_values() {
         let (molecule, basis, h_core) = h2_system();
@@ -350,10 +342,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_zero_density_guess() {
         let (molecule, basis, h_core) = h2_system();
@@ -367,10 +355,6 @@ mod tests {
         assert_eq!(density, DMatrix::zeros(basis.nbasis(), basis.nbasis()));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_random_density_guess_is_a_valid_symmetric_density() {
         let (molecule, basis, h_core) = h2_system();
@@ -385,10 +369,6 @@ mod tests {
         assert_electron_count(&density, &molecule, &basis);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_random_density_guess_is_symmetric() {
         let (molecule, basis, h_core) = h2_system();
@@ -411,10 +391,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_fock_like_density_guesses_have_electron_count() {
         let (molecule, basis, h_core) = h2_system();
@@ -436,10 +412,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_core_hamiltonian_guess_is_reproducible_with_seed() {
         let (molecule, basis, h_core) = h2_system();
@@ -461,10 +433,6 @@ mod tests {
         assert_electron_count(&first, &molecule, &basis);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_core_hamiltonian_guess_changes_with_seed() {
         let (molecule, basis, h_core) = h2_system();
@@ -483,10 +451,6 @@ mod tests {
         assert_ne!(first, second);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis or geometry fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_one_electron_guess_is_symmetric_and_reproducible() {
         let (molecule, basis, h_core) = h2_system();

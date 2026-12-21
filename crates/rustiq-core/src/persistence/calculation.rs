@@ -1055,10 +1055,6 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn json_round_trip_preserves_binary64_scientific_identity(
             coordinate in any::<f64>().prop_filter("finite coordinate", |v| v.is_finite()),

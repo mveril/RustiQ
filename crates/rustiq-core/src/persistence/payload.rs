@@ -348,10 +348,6 @@ mod tests {
     }
 
     proptest::proptest! {
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn matrices_interoperate_between_binary_writers_and_readers(
             case in (0usize..7, 0usize..7).prop_flat_map(|(rows, columns)| {
@@ -385,10 +381,6 @@ mod tests {
             }
         }
 
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn slices_interoperate_with_dynamic_nalgebra_vectors(
             values in proptest::collection::vec(-1.0e6_f64..1.0e6, 0..33),
@@ -413,10 +405,6 @@ mod tests {
             }
         }
 
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn slices_interoperate_with_static_nalgebra_vectors(
             values in proptest::array::uniform3(-1.0e6_f64..1.0e6),

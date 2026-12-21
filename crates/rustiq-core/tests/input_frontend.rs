@@ -177,7 +177,10 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-#[cfg_attr(target_family = "wasm", ignore = "Preparation requires std::time::Instant")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Preparation requires std::time::Instant"
+)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,

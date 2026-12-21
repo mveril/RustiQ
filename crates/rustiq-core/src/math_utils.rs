@@ -12,10 +12,6 @@ pub(crate) mod f64_const {
         use approx::assert_abs_diff_eq;
         use std::f64::consts::PI;
 
-        #[cfg_attr(
-            target_family = "wasm",
-            ignore = "Property runner portability not yet qualified (#336)"
-        )]
         #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn test_sqrt_pi() {
             assert_abs_diff_eq!(SQRT_PI, PI.sqrt(), epsilon = 1e-14);
@@ -161,7 +157,10 @@ mod tests {
         assert_abs_diff_eq!(hermite_classic(4, 0.0), 12.0, epsilon = 1e-6);
     }
 
-    #[cfg_attr(target_family = "wasm", ignore = "Requires native threads or panic unwinding")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_is_symmetric() {
         #[cfg(debug_assertions)]
