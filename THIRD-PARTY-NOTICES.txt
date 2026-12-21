@@ -1,5 +1,5 @@
-Cargo.lock SHA-256: fd7bbac4ceecbe3c63690c0d8bda0e37dfbfe5a0a16e2c45a7a406bb451f6aa4
-Notice inputs SHA-256: ade3aa225584a642b1b8bd3574c045d677474d2a25927077346f72d36bfeb602
+Cargo.lock SHA-256: bb68da7dd1b445bf6be94148fb2692b104f79256155d4a2382da26c628968950
+Notice inputs SHA-256: 58c5671b40f881536652b58a15c6a79e6534000f299e920e8e72ab566d985a4f
 Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.3.dev/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
@@ -7530,6 +7530,7 @@ Used by:
   lock_api 0.4.14 — https://github.com/Amanieu/parking_lot
   log 0.4.35 — https://github.com/rust-lang/log
   matrixmultiply 0.3.11 — https://github.com/bluss/matrixmultiply/
+  minicov 0.3.8 — https://github.com/Amanieu/minicov
   ndarray 0.17.2 — https://github.com/rust-ndarray/ndarray
   num-bigint 0.4.8 — https://github.com/rust-num/num-bigint
   num-complex 0.4.6 — https://github.com/rust-num/num-complex
@@ -7602,6 +7603,9 @@ Used by:
   wasm-bindgen-macro-support 0.2.130 — https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support
   wasm-bindgen-macro 0.2.130 — https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro
   wasm-bindgen-shared 0.2.130 — https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared
+  wasm-bindgen-test-macro 0.3.80 — https://github.com/wasm-bindgen/wasm-bindgen
+  wasm-bindgen-test-shared 0.2.130 — https://github.com/rustwasm/wasm-bindgen/tree/master/crates/test-shared
+  wasm-bindgen-test 0.3.80 — https://github.com/wasm-bindgen/wasm-bindgen
   wasm-bindgen 0.2.130 — https://github.com/wasm-bindgen/wasm-bindgen
   web-sys 0.3.107 — https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys
   wit-bindgen 0.57.1 — https://github.com/bytecodealliance/wit-bindgen
@@ -39191,6 +39195,17 @@ governing permissions and
 
 limitations under the License.
 
+PACKAGE: minicov 0.3.8
+Declared license: Apache-2.0/MIT
+Repository: https://github.com/Amanieu/minicov
+Authors: Amanieu d'Antras <amanieu@gmail.com>
+
+FILE: LICENSE-APACHE
+Identical text reproduced above: addr2line 0.27.1 / LICENSE-APACHE
+
+FILE: LICENSE-MIT
+Identical text reproduced above: hashbrown 0.14.5 / LICENSE-MIT
+
 PACKAGE: miniz_oxide 0.9.1
 Declared license: MIT OR Zlib OR Apache-2.0
 Repository: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
@@ -50239,6 +50254,39 @@ Identical text reproduced above: backtrace 0.3.77 / LICENSE-MIT
 PACKAGE: wasm-bindgen-shared 0.2.130
 Declared license: MIT OR Apache-2.0
 Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared
+Authors: The wasm-bindgen Developers
+
+FILE: LICENSE-APACHE
+Identical text reproduced above: addr2line 0.27.1 / LICENSE-APACHE
+
+FILE: LICENSE-MIT
+Identical text reproduced above: backtrace 0.3.77 / LICENSE-MIT
+
+PACKAGE: wasm-bindgen-test 0.3.80
+Declared license: MIT OR Apache-2.0
+Repository: https://github.com/wasm-bindgen/wasm-bindgen
+Authors: The wasm-bindgen Developers
+
+FILE: LICENSE-APACHE
+Identical text reproduced above: addr2line 0.27.1 / LICENSE-APACHE
+
+FILE: LICENSE-MIT
+Identical text reproduced above: backtrace 0.3.77 / LICENSE-MIT
+
+PACKAGE: wasm-bindgen-test-macro 0.3.80
+Declared license: MIT OR Apache-2.0
+Repository: https://github.com/wasm-bindgen/wasm-bindgen
+Authors: The wasm-bindgen Developers
+
+FILE: LICENSE-APACHE
+Identical text reproduced above: addr2line 0.27.1 / LICENSE-APACHE
+
+FILE: LICENSE-MIT
+Identical text reproduced above: backtrace 0.3.77 / LICENSE-MIT
+
+PACKAGE: wasm-bindgen-test-shared 0.2.130
+Declared license: MIT OR Apache-2.0
+Repository: https://github.com/rustwasm/wasm-bindgen/tree/master/crates/test-shared
 Authors: The wasm-bindgen Developers
 
 FILE: LICENSE-APACHE
