@@ -64,6 +64,21 @@ let Hf = {
     linear_dependency_threshold | NonNegative | default = 0.00000001,
   } | default = {},
 } in
+let Integrals = std.contract.custom (fun label value =>
+  let checked = std.contract.apply {
+    representation | Choice ["conventional", "density-fitting"] | default = "conventional",
+    strategy | Choice ["auto", "stored", "direct"] | default = "auto",
+    auxiliary_basis | Nullable NonBlank | default = null,
+    schwarz_threshold | NonNegative | default = 0.000000000001,
+    memory_limit | (import "memory-limit.ncl") | default = "auto",
+  } label value in
+  if checked.representation == "density-fitting" && checked.auxiliary_basis == null then
+    'Error { message = "density fitting requires integrals.auxiliary_basis" }
+  else if checked.representation != "density-fitting" && checked.auxiliary_basis != null then
+    'Error { message = "integrals.auxiliary_basis requires the density-fitting representation" }
+  else if checked.representation == "density-fitting" && checked.strategy == "direct" then
+    'Error { message = "integrals.strategy: direct density fitting is unsupported" }
+  else 'Ok checked) in
 {
   molecule | {
     geometry | NonEmpty | default = "./molecule.xyz",
@@ -77,6 +92,6 @@ let Hf = {
     hf | Hf | default = {},
     mp2 | Nullable (import "mp2.ncl") | default = null,
   } | default = {},
-  integrals | { strategy | Choice ["auto", "stored", "direct"] | default = "auto", schwarz_threshold | NonNegative | default = 0.000000000001, memory_limit | (import "memory-limit.ncl") | default = "auto" } | default = {},
+  integrals | Integrals | default = {},
   cache | { enabled | Bool | default = false } | default = {},
 }

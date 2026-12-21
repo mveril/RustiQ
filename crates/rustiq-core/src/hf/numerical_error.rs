@@ -6,6 +6,17 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum NumericalError {
+    #[error("density fitting is unavailable in this build")]
+    DensityFittingUnavailable,
+    #[error("density fitting requires an auxiliary basis")]
+    MissingAuxiliaryBasis,
+    #[error("density fitting cannot use explicitly supplied AO ERIs")]
+    DensityFittingWithSuppliedEri,
+    #[error("direct density fitting is unsupported")]
+    DirectDensityFittingUnsupported,
+    #[cfg(feature = "density-fitting")]
+    #[error("density fitting setup failed")]
+    DensityFittingSetup(#[source] Box<super::density_fitting::DensityFittingError>),
     #[error("direct HF is unavailable in this build")]
     DirectUnavailable,
     #[error("direct HF cannot use explicitly supplied AO ERIs")]

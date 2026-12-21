@@ -45,8 +45,8 @@ pub use crate::{
     },
     cancellation::{CancellationToken, CancellationTokenSource, Cancelled},
     config::{
-        HfConfig, HfMethod, IntegralConfig, IntegralStrategy, Located, MoleculeConfig, Mp2Config,
-        ResolvedIntegralStrategy,
+        HfConfig, HfMethod, IntegralConfig, IntegralRepresentation, IntegralStrategy, Located,
+        MoleculeConfig, Mp2Config, ResolvedIntegralBackend, ResolvedIntegralStrategy,
     },
     molecules::{Atom, Geometry, GeometryParseError, Units},
     persistence::RestoreFromRustiQ,

@@ -45,15 +45,46 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
     type Error = ConversionError;
 
     fn try_from(value: &InputIntegralConfig) -> Result<Self, Self::Error> {
+        use rustiq_input::config::{
+            IntegralRepresentation as InputRepresentation, IntegralStrategy as InputStrategy,
+        };
+
         let mut config = rustiq_core::config::IntegralConfig::default();
+        config.representation = match (value.representation, &value.auxiliary_basis) {
+            (InputRepresentation::DensityFitting, Some(name)) if !name.trim().is_empty() => {
+                crate::config::IntegralRepresentation::DensityFitting(
+                    crate::config::DensityFittingConfig::new(name.clone()),
+                )
+            }
+            (InputRepresentation::DensityFitting, _) => {
+                return Err(invalid(
+                    "integrals.auxiliary_basis",
+                    "density fitting requires an auxiliary basis name",
+                ));
+            }
+            (_, Some(_)) => {
+                return Err(invalid(
+                    "integrals.auxiliary_basis",
+                    "requires the density-fitting integral representation",
+                ));
+            }
+            (InputRepresentation::Conventional, None) => {
+                crate::config::IntegralRepresentation::Conventional
+            }
+        }
+        .into();
+        if value.representation == InputRepresentation::DensityFitting
+            && value.strategy == InputStrategy::Direct
+        {
+            return Err(invalid(
+                "integrals.strategy",
+                "direct density fitting is unsupported",
+            ));
+        }
         config.strategy = match value.strategy {
-            rustiq_input::config::IntegralStrategy::Auto => crate::config::IntegralStrategy::Auto,
-            rustiq_input::config::IntegralStrategy::Stored => {
-                crate::config::IntegralStrategy::Stored
-            }
-            rustiq_input::config::IntegralStrategy::Direct => {
-                crate::config::IntegralStrategy::Direct
-            }
+            InputStrategy::Auto => crate::config::IntegralStrategy::Auto,
+            InputStrategy::Stored => crate::config::IntegralStrategy::Stored,
+            InputStrategy::Direct => crate::config::IntegralStrategy::Direct,
         }
         .into();
         config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
@@ -391,6 +422,20 @@ impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
                 crate::config::IntegralStrategy::Direct => {
                     rustiq_input::config::IntegralStrategy::Direct
                 }
+            },
+            representation: match value.representation.value {
+                crate::config::IntegralRepresentation::Conventional => {
+                    rustiq_input::config::IntegralRepresentation::Conventional
+                }
+                crate::config::IntegralRepresentation::DensityFitting(_) => {
+                    rustiq_input::config::IntegralRepresentation::DensityFitting
+                }
+            },
+            auxiliary_basis: match &value.representation.value {
+                crate::config::IntegralRepresentation::DensityFitting(config) => {
+                    Some(config.auxiliary_basis.clone())
+                }
+                _ => None,
             },
             schwarz_threshold: value
                 .schwarz_threshold

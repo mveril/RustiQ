@@ -14,7 +14,9 @@ These documents remain the sources of truth:
 - [Persistence V1 specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md):
   the portable ZIP/ZIP64 `.rustiq` contract.
 - [Calculation JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json)
-  and [batch JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json).
+  and [batch JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json) (V1).
+  See also [calculation V2](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json)
+  and [batch V2](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json).
 - [Post-HF campaign JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json).
 - [Artifact inspection JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json).
 - [Artifact verification JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json).
@@ -83,7 +85,16 @@ Both record and batch types default to the `Validated` typestate. Only the
 `Editable` state permits mutation or Serde deserialization. Call
 `validate()` on an editable value to obtain a validated snapshot without
 consuming the draft. Only validated inputs support checked runfile exports
-and the scientific builder's `with_input` method. Exports also detect
+and the scientific builder's `with_input` method. A Rust caller using density
+fitting first loads the auxiliary `BasisFile`, then validates it with
+`DensityFittingBasis::from_file` (infer from a declared role) or
+`DensityFittingBasis::for_jk` (explicit JK, including custom files with
+no fitting role). Pass the result to `CalculationBuilder::with_density_fitting`.
+The canonical identifier comes from the file, and preparation checks it
+against the molecule. Apply the runfile and other integral settings first:
+replacing them clears any previously attached auxiliary file. Use
+`clear_density_fitting()` to return to conventional integrals while keeping
+the current strategy, memory limit, and screening threshold. Exports also detect
 changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable

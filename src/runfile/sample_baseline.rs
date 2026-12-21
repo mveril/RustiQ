@@ -8,8 +8,10 @@
 )]
 use std::{fs, path::Path};
 
+use rustiq_input::config::{IntegralRepresentation, IntegralStrategy};
+
 use rustiq_core::{
-    config::{DensityGuessConfig, HfMethod, IntegralStrategy, MemoryLimit},
+    config::{DensityGuessConfig, HfMethod, MemoryLimit},
     molecules::Units,
 };
 
@@ -591,7 +593,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
-        path: "david-302/calculation.toml",
+        path: "chorismic-acid/cc-pvdz/calculation.toml",
         geometry: "molecule.xyz",
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
@@ -606,10 +608,10 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
-        integral_strategy: IntegralStrategy::Direct,
+        integral_strategy: IntegralStrategy::Stored,
     },
     SampleExpectation {
-        path: "david-303/calculation.toml",
+        path: "chorismic-acid/def2-tzvp/calculation.toml",
         geometry: "molecule.xyz",
         basis: "def2-tzvp",
         hf_method: HfMethod::Auto,
@@ -623,6 +625,48 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         },
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Stored,
+    },
+    SampleExpectation {
+        path: "h2/sto-3g/density-fitting.toml",
+        geometry: "../molecule.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: false,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
+        path: "oh/sto-3g/density-fitting.toml",
+        geometry: "../oh.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 2,
+        max_iterations: 100,
+        convergence_threshold: 1e-9,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
         cache_enabled: false,
         integral_strategy: IntegralStrategy::Auto,
     },
@@ -658,6 +702,8 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
 #[case::benzene_sto_3g(25)]
 #[case::david_302(27)]
 #[case::david_303(28)]
+#[case::h2_density_fitting(29)]
+#[case::oh_density_fitting(30)]
 fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize) {
     let expected = SAMPLE_EXPECTATIONS[case];
     let file = expected.path;
@@ -732,8 +778,21 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
             .into_inner(),
         1e-12
     );
-    let strategy = parsed.integral_config.strategy.value;
-    assert_eq!(strategy, expected.integral_strategy);
+    let integrals = &parsed.runfile.integrals;
+    assert_eq!(integrals.strategy, expected.integral_strategy);
+    let auxiliary_basis = match expected.path {
+        "chorismic-acid/cc-pvdz/calculation.toml" => Some("cc-pvdz-jkfit"),
+        "chorismic-acid/def2-tzvp/calculation.toml" => Some("def2-universal-jkfit"),
+        path if path.ends_with("/density-fitting.toml") => Some("6-31g"),
+        _ => None,
+    };
+    let representation = if auxiliary_basis.is_some() {
+        IntegralRepresentation::DensityFitting
+    } else {
+        IntegralRepresentation::Conventional
+    };
+    assert_eq!(integrals.representation, representation);
+    assert_eq!(integrals.auxiliary_basis.as_deref(), auxiliary_basis);
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);
 }
 

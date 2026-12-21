@@ -44,6 +44,7 @@ pub struct BasisFile {
 
     pub(crate) revision_description: String,
 
+    #[serde(default)]
     pub(crate) role: Role,
 
     pub(crate) tags: Vec<TagElement>,
@@ -213,9 +214,12 @@ pub(crate) enum SchemaType {
 }
 
 /// Role that this basis plays in a calculation
-#[derive(Debug, Hash, PartialEq, PartialOrd, Deserialize)]
+#[derive(Debug, Default, Hash, PartialEq, PartialOrd, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Role {
+    #[default]
+    Unspecified,
+
     Admmfit,
 
     Dftjfit,
@@ -233,6 +237,23 @@ pub(crate) enum Role {
     Orbital,
 
     Rifit,
+}
+
+impl Role {
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "unspecified",
+            Self::Admmfit => "admmfit",
+            Self::Dftjfit => "dftjfit",
+            Self::Dftxfit => "dftxfit",
+            Self::Guess => "guess",
+            Self::Jfit => "jfit",
+            Self::Jkfit => "jkfit",
+            Self::Optri => "optri",
+            Self::Orbital => "orbital",
+            Self::Rifit => "rifit",
+        }
+    }
 }
 
 /// Feature tags (for internal use/marking)

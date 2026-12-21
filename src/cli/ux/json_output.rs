@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use rustiq_core::{
     calculation::{Mp2Result, OrthogonalizationInfo, ScfResult, SpinDiagnostics},
-    config::ResolvedHfMethod,
+    config::{IntegralStrategy, ResolvedHfMethod, ResolvedIntegralBackend},
 };
 
 use crate::cli::{
@@ -38,6 +38,21 @@ impl From<&CalculationSummary> for CalculationOutput {
             result.converged,
             result.mp2.as_ref(),
         );
+        if result.integral_backend == ResolvedIntegralBackend::StoredDensityFitting {
+            output.schema_version = 2;
+            let hf = &mut output.calculation.hf;
+            let requested_strategy = match result.requested_integral_strategy {
+                IntegralStrategy::Auto => "auto",
+                IntegralStrategy::Stored => "stored",
+                _ => unreachable!("density fitting supports only auto and stored"),
+            };
+            hf.integral_backend = Some("density-fitting");
+            hf.integral_representation = Some("density-fitting");
+            hf.integral_strategy = Some("stored");
+            hf.requested_integral_representation = Some("density-fitting");
+            hf.requested_integral_strategy = Some(requested_strategy);
+            hf.auxiliary_basis.clone_from(&result.auxiliary_basis);
+        }
         output.artifacts.clone_from(&result.artifacts);
         output
     }
@@ -110,7 +125,7 @@ fn serialize_mp2_method<S: serde::Serializer>(
     serializer.serialize_str(label)
 }
 
-/// Version 1 of `RustiQ`'s stable, machine-readable calculation-output contract.
+/// Versioned machine-readable calculation output.
 #[derive(Debug, Serialize)]
 pub(crate) struct CalculationOutput {
     pub schema_version: u32,
@@ -131,6 +146,18 @@ pub(crate) struct HfResultOutput {
     #[serde(serialize_with = "serialize_hf_method")]
     pub method: ResolvedHfMethod,
     pub converged: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_representation: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_strategy: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_integral_representation: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_integral_strategy: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integral_backend: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auxiliary_basis: Option<String>,
     pub iterations: usize,
     pub electronic_energy: f64,
     pub nuclear_repulsion_energy: f64,
@@ -230,8 +257,18 @@ impl BatchOutput {
                 Ok(BatchEntry { outcome })
             })
             .collect::<serde_json::Result<Vec<_>>>()?;
+        let schema_version = calculations
+            .iter()
+            .filter_map(|entry| match &entry.outcome {
+                BatchOutcome::Success { result } | BatchOutcome::NonConverged { result } => {
+                    Some(result.schema_version)
+                }
+                BatchOutcome::Error { .. } => None,
+            })
+            .max()
+            .unwrap_or(1);
         Ok(Self {
-            schema_version: 1,
+            schema_version,
             kind: "batch",
             calculations,
         })
@@ -263,6 +300,12 @@ impl From<(ResolvedHfMethod, &ScfResult, bool)> for HfResultOutput {
         Self {
             method,
             converged,
+            integral_representation: None,
+            integral_strategy: None,
+            requested_integral_representation: None,
+            requested_integral_strategy: None,
+            integral_backend: None,
+            auxiliary_basis: None,
             iterations: result.iterations,
             electronic_energy: result.electronic_energy,
             nuclear_repulsion_energy: result.nuclear_repulsion_energy,

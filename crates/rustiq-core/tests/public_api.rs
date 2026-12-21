@@ -25,6 +25,35 @@ use rustiq_core::{
     molecules::{Atom, Geometry, Units},
 };
 
+#[test]
+fn integral_strategy_remains_copy_for_embedding_callers() {
+    fn assert_copy<T: Copy>() {}
+    assert_copy::<rustiq_core::config::IntegralStrategy>();
+    let config = IntegralConfig::default();
+    let borrowed = &config;
+    let strategy = borrowed.strategy.value;
+    let reused = strategy;
+    assert_eq!(strategy, reused);
+}
+
+#[test]
+fn resolved_integral_backends_convert_to_explicit_strategies() {
+    use rustiq_core::config::{
+        IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy,
+    };
+
+    let stored: IntegralStrategy = ResolvedIntegralStrategy::Stored.into();
+    assert_eq!(stored, IntegralStrategy::Stored);
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralStrategy::Direct),
+        IntegralStrategy::Direct,
+    );
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralBackend::StoredDensityFitting),
+        IntegralStrategy::Stored,
+    );
+}
+
 /// These defaults are established scientific/input conventions, not placeholders
 /// added to make non-exhaustive configuration types constructible.
 #[test]
@@ -451,6 +480,110 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     assert_eq!(observer.events.last(), Some(&"hf_complete"));
     assert!(!observer.events.contains(&"mp2_complete"));
     assert!(!observer.events.contains(&"calculation_complete"));
+}
+
+#[test]
+fn builder_selects_density_fitting_with_its_auxiliary_file() {
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{DensityFittingConfig, IntegralRepresentation},
+    };
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let builder = CalculationBuilder::new(&geometry, &file);
+    assert!(builder.prepare().is_ok());
+
+    let mut fitting = IntegralConfig::default();
+    fitting.representation =
+        IntegralRepresentation::DensityFitting(DensityFittingConfig::new("sto-3g")).into();
+    let missing = builder.clone().with_integrals(fitting.clone());
+    assert!(matches!(
+        missing.prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
+    ));
+
+    let fitted = builder.with_density_fitting(DensityFittingBasis::for_jk(&file).unwrap());
+    assert_eq!(
+        fitted.get_integrals().representation,
+        fitting.representation
+    );
+    assert!(fitted.prepare().is_ok());
+    // Replacing a request never reuses a previously attached auxiliary basis.
+    assert!(matches!(
+        fitted.clone().with_integrals(fitting).prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
+    ));
+    let conventional = fitted.with_integrals(IntegralConfig::default());
+    assert_eq!(
+        conventional.get_integrals().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    assert!(conventional.prepare().is_ok());
+}
+
+#[test]
+fn clearing_density_fitting_keeps_other_integral_settings() {
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{IntegralRepresentation, IntegralStrategy, MemoryLimit},
+    };
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let auxiliary = DensityFittingBasis::for_jk(&file).unwrap();
+    let mut settings = IntegralConfig::default();
+    settings.strategy = IntegralStrategy::Stored.into();
+    settings.memory_limit = MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
+    settings.schwarz_threshold = Some(PositiveFiniteF64::try_new(1e-10).unwrap()).into();
+
+    let mut builder = CalculationBuilder::new(&geometry, &file)
+        .with_integrals(settings.clone())
+        .with_density_fitting(auxiliary);
+    let fitted = builder.prepare().unwrap();
+    let conventional = builder
+        .clear_density_fitting()
+        .clear_density_fitting()
+        .prepare()
+        .unwrap();
+
+    assert!(matches!(
+        fitted.integral_config().representation.value,
+        IntegralRepresentation::DensityFitting(_)
+    ));
+    assert_eq!(
+        conventional.integral_config().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    let current = builder.get_integrals();
+    assert_eq!(current.strategy, settings.strategy);
+    assert_eq!(current.memory_limit, settings.memory_limit);
+    assert_eq!(current.schwarz_threshold, settings.schwarz_threshold);
+}
+
+#[test]
+fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
+    use rustiq_core::basis::{BasisError, DensityFittingBasis};
+
+    let geometry = geometry();
+    let data = include_bytes!("data/sto-3g.json");
+    let primary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let mut json: serde_json::Value = serde_json::from_slice(data).unwrap();
+    json["role"] = "jkfit".into();
+    json["elements"].as_object_mut().unwrap().remove("1");
+    let data = serde_json::to_vec(&json).unwrap();
+    let auxiliary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let auxiliary = DensityFittingBasis::from_file(&auxiliary).unwrap();
+
+    let result = CalculationBuilder::new(&geometry, &primary)
+        .with_density_fitting(auxiliary)
+        .prepare();
+    assert!(matches!(
+        result,
+        Err(CalculationError::Basis(BasisError::MissingElement {
+            atomic_number: 1
+        }))
+    ));
 }
 
 #[test]

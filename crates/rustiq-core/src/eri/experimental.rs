@@ -8,7 +8,7 @@ use crate::{
     basis::gaussian::basis::Basis,
     cancellation::CancellationToken,
     config::validated::PositiveFiniteF64,
-    integral_adapter::{adapt_basis, DirectSetupError},
+    integral_adapter::{adapt_basis, IntegralAdapterError},
 };
 
 pub(crate) fn build(
@@ -24,7 +24,7 @@ pub(crate) fn build(
     let n = basis.nbasis();
     let StoredEriPlan { len, workers, .. } = memory;
     let adapted = adapt_basis(basis, cutoff, token).map_err(|error| match error {
-        DirectSetupError::Cancelled(cancelled) => EriError::Cancelled(cancelled),
+        IntegralAdapterError::Cancelled(cancelled) => EriError::Cancelled(cancelled),
         other => EriError::ExperimentalSetup {
             reason: other.to_string(),
         },

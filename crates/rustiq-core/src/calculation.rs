@@ -97,6 +97,8 @@ mod request;
 use crate::basis::{Basis, BasisError};
 use crate::cancellation::CancellationToken;
 pub use crate::eri::EriError;
+#[cfg(feature = "density-fitting")]
+pub use crate::hf::density_fitting::DensityFittingError;
 use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
 pub use crate::mp2::Mp2Sector;
 pub use crate::{
@@ -140,6 +142,19 @@ use crate::{
 #[derive(Debug, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum CalculationError {
+    #[error("an auxiliary basis file can only be supplied for density fitting")]
+    #[diagnostic(code(rustiq::calculation::unexpected_auxiliary_basis))]
+    UnexpectedAuxiliaryBasis,
+    #[error("density fitting requires an auxiliary basis file")]
+    MissingAuxiliaryBasis,
+    #[error("density fitting requires a nonempty auxiliary basis name")]
+    InvalidAuxiliaryBasisName,
+    #[error("direct density fitting is unsupported")]
+    #[diagnostic(code(rustiq::calculation::integral_strategy))]
+    UnsupportedIntegralStrategy {
+        #[label("requested integral strategy")]
+        span: Option<SourceSpan>,
+    },
     /// A cooperative cancellation request was acknowledged.
     #[error(transparent)]
     #[diagnostic(code(rustiq::calculation::cancelled))]
@@ -257,6 +272,7 @@ impl<'a> HfCalculation<'a> {
         Self::new_with_progress_and_cache(
             molecule,
             basis,
+            None,
             config,
             integrals,
             eri_cache,
@@ -275,6 +291,7 @@ impl<'a> HfCalculation<'a> {
     pub(crate) fn new_with_progress_and_cache(
         molecule: &'a Molecule,
         basis: &'a Basis,
+        auxiliary_basis: Option<&Basis>,
         config: &HfConfig,
         integrals: &IntegralConfig,
         eri_cache: Option<&'a EriCache>,
@@ -295,6 +312,7 @@ impl<'a> HfCalculation<'a> {
         let prepared = prepare_configured_scf_setup(
             molecule,
             basis,
+            auxiliary_basis,
             required_occupied_orbitals,
             &config.orthogonalization,
             integrals,

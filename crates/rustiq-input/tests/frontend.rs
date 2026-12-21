@@ -609,6 +609,40 @@ fn integral_strategies_round_trip_across_frontends() {
             );
         }
     }
+    let fitted = parse_toml(
+        "fitted.toml",
+        "[basis]\nname = 'sto-3g'\n[integrals]\nrepresentation = 'density-fitting'\nauxiliary_basis = 'def2-universal-jkfit'\n",
+    )
+    .unwrap();
+    assert_eq!(
+        fitted[0].integrals.representation,
+        rustiq_input::config::IntegralRepresentation::DensityFitting
+    );
+    assert_eq!(
+        fitted[0].integrals.auxiliary_basis.as_deref(),
+        Some("def2-universal-jkfit"),
+    );
+    assert_eq!(
+        parse_nickel("fitted.ncl", &fitted.to_nickel().unwrap()).unwrap(),
+        fitted
+    );
+    assert_eq!(
+        parse_toml(
+            "fitted.toml",
+            &fitted.to_toml_with_defaults(Defaults::Omit).unwrap()
+        )
+        .unwrap(),
+        fitted
+    );
+    for integrals in [
+        "representation = 'density-fitting'\n",
+        "representation = 'density-fitting'\nauxiliary_basis = '   '\n",
+        "representation = 'density-fitting'\nstrategy = 'direct'\nauxiliary_basis = '6-31g'\n",
+        "strategy = 'direct'\nauxiliary_basis = '6-31g'\n",
+    ] {
+        let source = format!("[basis]\nname = 'sto-3g'\n[integrals]\n{integrals}");
+        assert!(parse_toml("invalid.toml", &source).is_err());
+    }
     assert!(parse_toml(
         "invalid.toml",
         "[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = 'bad'\n"

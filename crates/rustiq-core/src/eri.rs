@@ -283,11 +283,11 @@ impl StoredEriPlan {
         let len = check_eri_budget(basis.nbasis(), limit)?;
         #[cfg(feature = "experimental-stored-integral")]
         let workers = {
-            use crate::integral_adapter::{admitted_workers, DirectSetupError};
+            use crate::integral_adapter::{admitted_workers, IntegralAdapterError};
             let payload = eri_payload_bytes(len);
             // Reserve the packed payload before assigning workspace to workers.
             admitted_workers(basis, limit - payload).map_err(|error| match error {
-                DirectSetupError::MemoryBudgetExceeded { required, .. } => {
+                IntegralAdapterError::MemoryBudgetExceeded { required, .. } => {
                     EriError::StoredBackendMemoryBudgetExceeded {
                         required: required.saturating_add(u128::from(payload)),
                         payload,
@@ -332,11 +332,18 @@ pub(crate) fn build_stored_eri(
             }
         }
     };
+    with_eri_progress(total, progress, build)
+}
+
+pub(crate) fn with_eri_progress<T, E>(
+    total: usize,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+    build: impl FnOnce(Option<&mut dyn FnMut(usize)>) -> Result<T, E>,
+) -> Result<T, E> {
     let Some(report) = progress else {
         return build(None);
     };
 
-    token.check()?;
     report(EriProgress::Started { total });
     let result = build(Some(&mut |completed| {
         report(EriProgress::Advanced { completed, total });

@@ -24,7 +24,7 @@ const ENGINE_PRIMITIVE_CUTOFF: f64 = 1e-32;
 const PRIMITIVE_ERI_ERROR_LIMIT: f64 = 1e-18;
 
 #[derive(Debug, Error)]
-pub(crate) enum DirectSetupError {
+pub(crate) enum IntegralAdapterError {
     #[error("direct HF requires an estimated {required} bytes for one worker, exceeding the {budget}-byte budget")]
     MemoryBudgetExceeded { required: u128, budget: u64 },
     #[error(transparent)]
@@ -39,6 +39,8 @@ pub(crate) enum DirectSetupError {
         "integral cannot bound the error from integral's fixed primitive-pair cutoff within tolerance for shell pair ({first}, {second})"
     )]
     UnsupportedPrimitiveScreening { first: usize, second: usize },
+    #[error("integral would screen a nonzero auxiliary primitive paired with the unit function in shell {shell}")]
+    UnsupportedAuxiliaryPrimitiveScreening { shell: usize },
 }
 
 /// The upstream AO corresponding to a RustiQ AO and its multiplicative scale.
@@ -121,7 +123,24 @@ pub(crate) fn adapt_basis(
     basis: &Basis,
     shell_cutoff: Option<PositiveFiniteF64>,
     token: CancellationToken<'_>,
-) -> Result<AdaptedBasis, DirectSetupError> {
+) -> Result<AdaptedBasis, IntegralAdapterError> {
+    adapt_basis_impl(basis, shell_cutoff, false, token)
+}
+
+/// Auxiliary shells occur only paired with the unit shell in DF integrals.
+pub(crate) fn adapt_auxiliary_basis(
+    basis: &Basis,
+    token: CancellationToken<'_>,
+) -> Result<AdaptedBasis, IntegralAdapterError> {
+    adapt_basis_impl(basis, None, true, token)
+}
+
+fn adapt_basis_impl(
+    basis: &Basis,
+    shell_cutoff: Option<PositiveFiniteF64>,
+    auxiliary: bool,
+    token: CancellationToken<'_>,
+) -> Result<AdaptedBasis, IntegralAdapterError> {
     let mut shells = Vec::with_capacity(basis.shells.len());
     let mut effective_coefficients = Vec::with_capacity(basis.shells.len());
     let mut aos = Vec::with_capacity(basis.nbasis());
@@ -130,10 +149,10 @@ pub(crate) fn adapt_basis(
         // Basis::try_load splits general and combined sp shells into
         // separate contractions. A portable AO snapshot has no such shells.
         let [contraction] = source.contr.as_slice() else {
-            return Err(DirectSetupError::UnsupportedShell { shell });
+            return Err(IntegralAdapterError::UnsupportedShell { shell });
         };
         if contraction.l > MAX_L {
-            return Err(DirectSetupError::UnsupportedAngularMomentum {
+            return Err(IntegralAdapterError::UnsupportedAngularMomentum {
                 shell,
                 l: contraction.l,
             });
@@ -157,13 +176,20 @@ pub(crate) fn adapt_basis(
             contraction.coeff.as_slice().to_vec(),
             kind,
         )
-        .map_err(|_| DirectSetupError::InvalidPrimitives { shell })?;
+        .map_err(|_| IntegralAdapterError::InvalidPrimitives { shell })?;
 
         let mut effective_coeffs = Vec::with_capacity(converted.n_prim());
         for p in 0..converted.n_prim() {
             let effective = converted.primitive_coeff(p);
             if !effective.is_finite() || (effective == 0.0 && converted.coefficients()[p] != 0.0) {
-                return Err(DirectSetupError::InvalidPrimitives { shell });
+                return Err(IntegralAdapterError::InvalidPrimitives { shell });
+            }
+            // DF pairs each auxiliary primitive with an unnormalized unit
+            // primitive at the same center, so its pair prefactor is |c|.
+            // Reject any omission rather than applying a four-center bound
+            // for auxiliary-auxiliary products that DF never evaluates.
+            if auxiliary && effective != 0.0 && effective.abs() < ENGINE_PRIMITIVE_CUTOFF {
+                return Err(IntegralAdapterError::UnsupportedAuxiliaryPrimitiveScreening { shell });
             }
             effective_coeffs.push(effective);
         }
@@ -189,8 +215,11 @@ pub(crate) fn adapt_basis(
         effective_coefficients.push(effective_coeffs);
     }
 
-    let primitive_error =
-        primitive_screening_error(&shells, &effective_coefficients, &aos, shell_cutoff, token)?;
+    let primitive_error = if auxiliary {
+        0.0
+    } else {
+        primitive_screening_error(&shells, &effective_coefficients, &aos, shell_cutoff, token)?
+    };
     Ok(AdaptedBasis {
         basis: integral::Basis::new(shells),
         aos,
@@ -204,7 +233,7 @@ pub(crate) fn primitive_screening_error(
     mut aos: &[Ao],
     shell_cutoff: Option<PositiveFiniteF64>,
     token: CancellationToken<'_>,
-) -> Result<f64, DirectSetupError> {
+) -> Result<f64, IntegralAdapterError> {
     let primitives = shells
         .iter()
         .zip(effective_coefficients)
@@ -261,7 +290,7 @@ pub(crate) fn primitive_screening_error(
                     let kappa = (-(a.exponent * b.exponent / zeta) * distance2).exp();
                     let prefactor = kappa * (a.coefficient * b.coefficient).abs();
                     if !prefactor.is_finite() {
-                        return Err(DirectSetupError::UnsupportedPrimitiveScreening {
+                        return Err(IntegralAdapterError::UnsupportedPrimitiveScreening {
                             first,
                             second,
                         });
@@ -298,7 +327,7 @@ pub(crate) fn primitive_screening_error(
     });
     if !error.is_finite() || error > limit {
         let (first, second) = largest_omission;
-        return Err(DirectSetupError::UnsupportedPrimitiveScreening { first, second });
+        return Err(IntegralAdapterError::UnsupportedPrimitiveScreening { first, second });
     }
     Ok(error)
 }
@@ -308,7 +337,7 @@ pub(crate) const MAX_WORKERS: usize = 14;
 // Admission estimate for the pinned engine. The caller-owned matrix
 // buffers have exact sizes. Upstream scratch and allocation overhead
 // are covered by conservative allowances rather than allocator quotas.
-pub(crate) fn admitted_workers(basis: &Basis, budget: u64) -> Result<usize, DirectSetupError> {
+pub(crate) fn admitted_workers(basis: &Basis, budget: u64) -> Result<usize, IntegralAdapterError> {
     let n = basis.nbasis() as u128;
     let shells = basis.shells.len() as u128;
     let primitives = basis
@@ -329,7 +358,7 @@ pub(crate) fn admitted_workers(basis: &Basis, budget: u64) -> Result<usize, Dire
         .saturating_add(128 << 20);
     let required = shared.saturating_add(worker);
     if required > u128::from(budget) {
-        return Err(DirectSetupError::MemoryBudgetExceeded { required, budget });
+        return Err(IntegralAdapterError::MemoryBudgetExceeded { required, budget });
     }
     let max_workers = rayon::current_num_threads().min(MAX_WORKERS);
     Ok(((u128::from(budget) - shared) / worker).min(max_workers as u128) as usize)

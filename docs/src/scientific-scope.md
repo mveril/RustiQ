@@ -40,6 +40,12 @@ available; these operations do not optimize the geometry's energy.
 See the [glossary](glossary.md) for terminology and the
 [workflow notes](reference/existing-workflows.md) for preserved usage guidance.
 
+Density fitting is available for RHF and UHF. It approximates both the
+Coulomb and exchange contributions to the Fock matrix using a user supplied
+auxiliary basis. The choice of auxiliary basis affects the energy even
+when SCF converges. See [integral configuration](user-guide/configuration.md)
+for the metric cutoff and supported workflows.
+
 ## Reference comparisons
 
 The book's [first H₂ calculation](getting-started/first-calculation.md)

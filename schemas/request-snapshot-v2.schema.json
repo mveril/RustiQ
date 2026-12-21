@@ -233,6 +233,12 @@
     "hf": {
       "type": "object",
       "additionalProperties": false,
+      "if": {"required": ["eri_representation"]},
+      "then": {
+        "required": ["eri_auxiliary_basis"],
+        "properties": {"eri_strategy": {"enum": ["auto", "stored"]}}
+      },
+      "else": {"not": {"required": ["eri_auxiliary_basis"]}},
       "required": [
         "method",
         "max_iterations",
@@ -277,6 +283,11 @@
         "eri_strategy": {
           "type": "string",
           "enum": ["auto", "stored", "direct"]
+        },
+        "eri_representation": {"const": "density-fitting"},
+        "eri_auxiliary_basis": {
+          "type": "string",
+          "pattern": "\\S"
         },
         "eri_memory_limit": {
           "oneOf": [

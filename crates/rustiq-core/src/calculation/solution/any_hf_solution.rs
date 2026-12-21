@@ -71,7 +71,7 @@ impl<State> AnyHfSolution<State> {
 
     /// Actual integral backend used for HF.
     #[must_use]
-    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralStrategy {
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
         match self {
             Self::Restricted(hf) => hf.integral_backend(),
             Self::Unrestricted(hf) => hf.integral_backend(),

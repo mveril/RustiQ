@@ -25,7 +25,7 @@ use crate::cli::{
 };
 use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
-    basis::{BasisFile, BasisStore},
+    basis::{BasisFile, BasisStore, DensityFittingBasis},
     calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
     molecules::Geometry,
     persistence::{EriCache, RustiQBundle, RustiQData},
@@ -500,7 +500,8 @@ impl RunCommand {
                 .map_err(Report::new)
                 .map_err(CalculationExecutionError::recoverable)?
         };
-        let output = collector.finish();
+        let mut output = collector.finish();
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
@@ -708,12 +709,46 @@ impl RunCommand {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
+        let representation = &parsed.integral_config.representation;
+        let density_fitting = match &representation.value {
+            rustiq_core::config::IntegralRepresentation::DensityFitting(config) => {
+                let file = self
+                    .resolve_basis(&config.auxiliary_basis, parsed.auxiliary_basis_span)
+                    .map_err(CalculationExecutionError::recoverable)?;
+                Some(file)
+            }
+            _ => None,
+        };
+        let auxiliary = density_fitting
+            .as_ref()
+            .map(DensityFittingBasis::for_jk)
+            .transpose()
+            .map_err(Report::new)
+            .map_err(CalculationExecutionError::recoverable)?;
+        if !json_output {
+            if let Some(file) = &density_fitting {
+                writeln!(
+                    cli::color::stdout(),
+                    "Density fitting auxiliary basis: {}",
+                    cli::color::value(file.name()),
+                )
+                .map_err(ReportWriteError)
+                .map_err(CalculationExecutionError::fatal)?;
+            }
+        }
+        let representation_span = representation.span;
         let show_scf = true;
-        let calculation = CalculationBuilder::new(&geom, &basis_file)
+        let mut calculation = CalculationBuilder::new(&geom, &basis_file)
             .with_basis_label(&run.basis.name)
             .with_molecule_config(parsed.molecule_config)
             .with_integrals(parsed.integral_config)
             .with_mp2(parsed.mp2_config);
+        if let Some(value) = auxiliary {
+            calculation.density_fitting(rustiq_core::config::Located {
+                value,
+                span: representation_span,
+            });
+        }
         let calculation = if run.cache.enabled {
             let cache_root = self
                 .cache_dir
@@ -810,6 +845,7 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;

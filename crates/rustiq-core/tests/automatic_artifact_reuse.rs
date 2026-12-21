@@ -106,7 +106,7 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
 fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     use rustiq_core::{
         calculation::{CalculationError, EriError, HfSetupError, NumericalError},
-        config::{IntegralConfig, IntegralStrategy, MemoryLimit, ResolvedIntegralStrategy},
+        config::{IntegralConfig, IntegralStrategy, MemoryLimit, ResolvedIntegralBackend},
         persistence::{ArtifactError, NpyError},
     };
 
@@ -163,7 +163,7 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
             sufficient
         );
         let hf = restored.run_hf().unwrap().into_converged().unwrap();
-        assert_eq!(hf.integral_backend(), ResolvedIntegralStrategy::Stored);
+        assert_eq!(hf.integral_backend(), ResolvedIntegralBackend::Stored);
         assert!(hf.ao_eri().is_some());
     }
 }

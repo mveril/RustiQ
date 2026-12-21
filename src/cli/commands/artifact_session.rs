@@ -101,7 +101,7 @@ impl ArtifactSession {
         &self,
         prepared: PreparedCalculation,
     ) -> miette::Result<(PreparedCalculation, Option<ArtifactReport>)> {
-        if !self.active {
+        if !self.active || !prepared.request().integrals().allows_stored_ao_eri() {
             return Ok((prepared, None));
         }
         let mut data = RustiQData::from_calculation(&prepared).into_diagnostic()?;

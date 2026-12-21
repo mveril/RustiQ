@@ -7,6 +7,9 @@ use super::{artifact_session::ArtifactReport, batch_orchestration::ExecutionResu
 pub(crate) struct CalculationSummary {
     pub hf: HfCalculationResult,
     pub converged: bool,
+    pub requested_integral_strategy: rustiq_core::config::IntegralStrategy,
+    pub auxiliary_basis: Option<String>,
+    pub integral_backend: rustiq_core::config::ResolvedIntegralBackend,
     pub mp2: Option<Mp2Result>,
     pub artifacts: Option<Vec<ArtifactReport>>,
 }
@@ -23,6 +26,18 @@ impl ExecutionResult for CalculationSummary {
 pub(crate) struct NonFiniteResult;
 
 impl CalculationSummary {
+    pub(crate) fn set_integral_request(
+        &mut self,
+        request: &rustiq_core::calculation::CalculationRequest,
+    ) {
+        self.requested_integral_strategy = request.integrals().strategy.value;
+        if let rustiq_core::config::IntegralRepresentation::DensityFitting(config) =
+            &request.integrals().representation.value
+        {
+            self.auxiliary_basis = Some(config.auxiliary_basis.clone());
+        }
+    }
+
     /// Validate numerical summaries independently of the selected output format.
     pub(crate) fn ensure_finite(&self) -> Result<(), NonFiniteResult> {
         let hf = &self.hf.scf;
@@ -69,6 +84,12 @@ impl CalculationSummaryCollector {
             self.result = Some(CalculationSummary {
                 hf: result.hf.summary().clone(),
                 converged: result.hf.is_converged(),
+                requested_integral_strategy: rustiq_core::config::IntegralStrategy::Auto,
+                auxiliary_basis: None,
+                integral_backend: match &result.hf {
+                    rustiq_core::calculation::HfOutcome::Converged(hf) => hf.integral_backend(),
+                    rustiq_core::calculation::HfOutcome::Unconverged(hf) => hf.integral_backend(),
+                },
                 mp2: result.mp2,
                 artifacts: None,
             });

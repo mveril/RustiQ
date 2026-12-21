@@ -43,19 +43,20 @@ pub struct EriCacheEvent {
 
 /// Progress of newly constructed AO ERIs.
 ///
-/// Counts describe unique logical ERI entries processed, including entries
-/// resolved to zero by screening, independently of their physical storage.
+/// Conventional builds count unique logical ERI entries, including entries
+/// resolved to zero by screening. Density fitting counts orbital shell pairs.
 /// A build emits `Started`, optionally one or more strictly increasing
 /// `Advanced` counts, then `Finished` or `Interrupted`. Reused tensors produce
 /// no progress events.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EriProgress {
-    /// Construction started, before the pair expansions and Schwarz bounds.
+    /// Construction started. The total counts logical ERI entries for
+    /// conventional builds or orbital shell pairs for density fitting.
     Started { total: usize },
-    /// A throttled update after processing unique logical entries.
+    /// An update after processing part of the build.
     Advanced { completed: usize, total: usize },
-    /// All unique logical entries were processed, including screened entries.
+    /// Construction completed successfully.
     Finished { total: usize },
     /// Construction returned an error, including cooperative cancellation.
     Interrupted,

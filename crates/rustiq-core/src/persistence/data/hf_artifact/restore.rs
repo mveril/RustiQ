@@ -34,7 +34,7 @@ fn restore_hf(
     let record = std::sync::Arc::try_unwrap(artifact.0).map_err(|_| {
         PortableError::InvalidCalculation("decoded HF record is unexpectedly shared".into())
     })?;
-    let integrals = (record.integral_backend() == crate::config::ResolvedIntegralStrategy::Stored
+    let integrals = (record.integral_backend() == crate::config::ResolvedIntegralBackend::Stored
         && AoEriArtifact::is_present(data))
     .then(|| data.take_compatible_eri(prepared))
     .transpose()?;

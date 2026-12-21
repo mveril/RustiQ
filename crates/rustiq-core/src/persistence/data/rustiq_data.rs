@@ -8,8 +8,8 @@ use relative_path::RelativePath;
 use crate::eri::CompactEri;
 
 use super::super::{
-    validate_storage_path, ArtifactAttributes, ArtifactError, Manifest, ManifestError,
-    ManifestKind, PersistenceReadError, PersistenceWriteError, Producer,
+    validate_storage_path, ArtifactAttributes, ArtifactError, CalculationContext, Manifest,
+    ManifestError, ManifestKind, PersistenceReadError, PersistenceWriteError, Producer,
     ScientificIdentityManifest, Storage, StorageError, AO_ERI_COMPUTATION_VERSION, AO_ERI_PATH,
     COMPACT_ERI_REPRESENTATION, FORMAT_NAME, FORMAT_VERSION, MANIFEST_PATH,
 };
@@ -65,6 +65,16 @@ impl RustiQData {
     /// Returns an error if the artifact cannot be represented by the current metadata or
     /// writing its temporary on-disk payload fails.
     pub fn set<A: Artifact>(&mut self, value: &A::Value) -> Result<(), ArtifactError> {
+        if A::NAME == AO_ERI_ARTIFACT
+            && self
+                .context
+                .as_ref()
+                .is_some_and(CalculationContext::has_density_fitting)
+        {
+            return Err(ArtifactError::InvalidMetadata(
+                "portable density fitting does not store AO ERIs".into(),
+            ));
+        }
         let artifact = ArtifactRef::new::<A>(value);
         artifact.validate(self)?;
         let directory = tempfile::tempdir().map_err(StorageError::from)?;
@@ -345,7 +355,7 @@ impl RustiQData {
             )?;
             manifest.calculation = Some(super::super::manifest::SnapshotManifest {
                 path: super::super::calculation::CALCULATION_PATH.into(),
-                version: 1,
+                version: context.0.version(),
                 size: metadata.size,
                 digest: metadata.digest,
             });

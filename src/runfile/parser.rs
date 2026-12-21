@@ -28,6 +28,7 @@ pub struct ParsedRunFile {
     #[cfg(test)]
     pub runfile: RunFile,
     pub basis_name_span: Option<miette::SourceSpan>,
+    pub auxiliary_basis_span: Option<miette::SourceSpan>,
     pub resolved: Input,
     /// Scientific options with locations in the original input, not the formatted output.
     pub hf_config: Option<rustiq_core::config::HfConfig>,
@@ -73,6 +74,7 @@ pub fn parsed_calculation(
         #[cfg(test)]
         runfile,
         basis_name_span: None,
+        auxiliary_basis_span: None,
         hf_config: Some(hf_config),
         mp2_config,
         molecule_config: rustiq_core::config::MoleculeConfig::from(&calculation.molecule),
@@ -149,6 +151,7 @@ pub fn parse_runfile(
     molecule_config.charge.span = span(&["molecule", "charge"]);
     molecule_config.multiplicity.span = span(&["molecule", "multiplicity"]);
     integral_config.strategy.span = span(&["integrals", "strategy"]);
+    integral_config.representation.span = span(&["integrals", "representation"]);
     integral_config.schwarz_threshold.span = span(&["integrals", "schwarz_threshold"]);
     integral_config.memory_limit.span = span(&["integrals", "memory_limit"]);
 
@@ -157,6 +160,7 @@ pub fn parse_runfile(
         runfile,
         resolved,
         basis_name_span: source_map.span(&["basis", "name"]),
+        auxiliary_basis_span: source_map.span(&["integrals", "auxiliary_basis"]),
         hf_config,
         mp2_config,
         molecule_config,

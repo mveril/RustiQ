@@ -96,6 +96,8 @@ pub enum Mp2Error {
     MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
     #[error("MP2 requires stored AO electron repulsion integrals")]
     MissingAoEri,
+    #[error("MP2 after density-fitted HF requires the direct-scf feature for conventional direct integrals")]
+    DirectRequiredAfterDensityFitting,
     #[error("Direct MP2 integral setup failed: {0}")]
     DirectSetup(String),
     #[error(transparent)]
