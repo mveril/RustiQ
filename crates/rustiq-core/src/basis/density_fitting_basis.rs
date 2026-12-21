@@ -105,7 +105,7 @@ mod tests {
         let file = basis_with_role(Some("jkfit"));
         let auxiliary = DensityFittingBasis::from_file(&file).unwrap();
         assert_eq!(auxiliary.id().as_str(), "sto-3g");
-        assert!(std::ptr::eq(auxiliary.file(), &file));
+        assert!(std::ptr::eq(auxiliary.file(), &raw const file));
     }
 
     #[test]
