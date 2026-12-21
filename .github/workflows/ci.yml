@@ -36,8 +36,12 @@ jobs:
         run: python3 tools/distribution.py check
 
   wasm:
-    name: WebAssembly (Node.js)
+    name: WebAssembly (${{ matrix.browser && 'Chrome headless' || 'Node.js' }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [false, true]
     env:
       CORE_INPUT_TEST_FEATURES: density-fitting,direct-scf,experimental-stored-integral,input
 
@@ -53,6 +57,23 @@ jobs:
 
       - name: Install the WebAssembly test runner
         run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
+
+      - name: Configure Chrome headless
+        if: matrix.browser
+        run: |
+          google-chrome --version
+          driver="${CHROMEWEBDRIVER:?ChromeDriver is missing from the runner image}/chromedriver"
+          "$driver" --version
+          webdriver_config="$RUNNER_TEMP/rustiq-wasm-webdriver.json"
+          # ChromeDriver has a separate script timeout (in milliseconds).
+          printf '%s\n' '{"timeouts":{"script":300000}}' > "$webdriver_config"
+          {
+            echo "CHROMEDRIVER=$driver"
+            echo "WASM_BINDGEN_USE_BROWSER=1"
+            echo "WASM_BINDGEN_TEST_WEBDRIVER_JSON=$webdriver_config"
+            # Allow the runner to receive the driver response and collect results.
+            echo "WASM_BINDGEN_TEST_TIMEOUT=360"
+          } >> "$GITHUB_ENV"
 
       - name: Run WebAssembly tests
         run: cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features "$CORE_INPUT_TEST_FEATURES" --target wasm32-unknown-unknown
