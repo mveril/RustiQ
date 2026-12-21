@@ -100,7 +100,7 @@ mod tests {
         BasisFile::from_reader(json.as_slice()).unwrap()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn infers_jk_and_uses_the_canonical_identifier() {
         let file = basis_with_role(Some("jkfit"));
         let auxiliary = DensityFittingBasis::from_file(&file).unwrap();
@@ -108,7 +108,7 @@ mod tests {
         assert!(std::ptr::eq(auxiliary.file(), &raw const file));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn custom_basis_requires_explicit_jk_when_role_does_not_identify_a_fit() {
         for role in [Some("orbital"), None] {
             let file = basis_with_role(role);
@@ -120,7 +120,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_declared_incompatible_roles_even_when_jk_is_explicit() {
         for role in ["jfit", "rifit", "dftxfit"] {
             let file = basis_with_role(Some(role));

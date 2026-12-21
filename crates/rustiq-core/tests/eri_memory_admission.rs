@@ -23,7 +23,11 @@ fn config(strategy: IntegralStrategy, budget: u64) -> IntegralConfig {
     config
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn stored_admission_boundaries() {
     let (geometry, basis) = h2();
     let run = |strategy, budget| {
@@ -106,7 +110,11 @@ fn stored_admission_boundaries() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn auto_preserves_cancellation_during_stored_build() {
     use rustiq_core::{
         calculation::{CalculationEvent, EriProgress, ExecutionContext},

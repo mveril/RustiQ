@@ -177,7 +177,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn binary_conversion_contract_acceptance_and_error_matrix() {
         use nalgebra::{RowDVector, RowVector1, RowVector3, SMatrix, SVector, Vector3};
         let shapes: &[&[u64]] = &[
@@ -225,7 +225,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn singleton_static_vectors_accept_1d_and_exact_2d_but_matrices_do_not() {
         let one_dimensional = npy(&[1], npyz::Order::C, &[7.]);
         let two_dimensional = npy(&[1, 1], npyz::Order::Fortran, &[7.]);
@@ -275,7 +275,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn svector_one_reads_one_dimensional_payload_and_writes_two_dimensions() {
         let one_dimensional = npy(&[1], npyz::Order::C, &[9.]);
         assert_eq!(
@@ -290,7 +290,7 @@ mod tests {
         assert_eq!(NpyFile::new(output.as_slice()).unwrap().shape(), &[1, 1]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn matrix_one_by_one_requires_2d_and_rejects_numpy_scalar() {
         let matrix = npy(&[1, 1], npyz::Order::Fortran, &[9.]);
         assert_eq!(
@@ -315,7 +315,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn singleton_dynamic_and_static_axes_preserve_orientation_and_order() {
         for (shape, values) in [
             (&[1, 3][..], &[1., 2., 3.][..]),
@@ -363,7 +363,7 @@ mod tests {
     }
 
     proptest::proptest! {
-        #[test]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn matrix_roundtrips_for_arbitrary_shapes_and_storage_orders(
             rows in 1usize..7,
             columns in 1usize..7,
@@ -389,7 +389,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn nalgebra_writer_keeps_singleton_matrix_axes() {
         let mut bytes = Vec::new();
         nalgebra::SVector::<f64, 1>::new(7.)

@@ -279,7 +279,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn driver_converges_scalar_model_with_nonlinear_energy() {
         let mut model = ScalarModel(0.0);
         let mut updates = Vec::new();
@@ -390,7 +390,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn model_failures_keep_their_operation_and_source() {
         for failure in [
             Failure::Initialization,
@@ -424,7 +424,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn invalid_metrics_never_reach_observers_in_either_phase() {
         for accepted in [false, true] {
             for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -467,7 +467,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn finite_energies_can_overflow_the_energy_change_in_either_phase() {
         let high = ScfStep {
             electronic_energy: f64::MAX,
@@ -489,7 +489,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn invalid_density_changes_are_errors_even_at_the_budget_limit() {
         for value in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut model = ScriptedModel::new([STABLE], [value]);
@@ -500,7 +500,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn inconsistent_updates_cannot_report_convergence() {
         let inconsistent = ScfStep {
             density_matches_orbitals: false,
@@ -518,7 +518,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn canonical_verification_at_limit_preserves_final_metrics_and_event_order() {
         let final_state = ScfStep {
             electronic_energy: -0.05,

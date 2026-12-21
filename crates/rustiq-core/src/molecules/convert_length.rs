@@ -28,7 +28,7 @@ where
 mod tests {
     use super::*; // This imports the `convert_length` function and associated types.
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn conversion_preserves_the_2018_codata_factor() {
         let angstrom = convert_length(1.0_f64, Units::Bohr, Units::Angstrom);
         // Preserve the historical f64 result, including its rounding.
@@ -36,7 +36,7 @@ mod tests {
     }
 
     // Test conversion from Bohr to Angstrom
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_conversion_bohr_to_angstrom() {
         let bohr_length = 1.0; // 1 Bohr
         let angstrom_length = convert_length(bohr_length, Units::Bohr, Units::Angstrom);
@@ -48,7 +48,7 @@ mod tests {
     }
 
     // Test conversion from Angstrom to Bohr
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_conversion_angstrom_to_bohr() {
         let angstrom_length = 0.529_177_210_92; // 0.529177 Å
         let bohr_length = convert_length(angstrom_length, Units::Angstrom, Units::Bohr);
@@ -60,7 +60,7 @@ mod tests {
     }
 
     // Test cases where the source and destination units are identical
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Conversion between identical units must preserve the input value exactly"

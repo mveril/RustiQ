@@ -568,7 +568,11 @@ mod tests {
         Some(PositiveFiniteF64::try_new(DEFAULT_ERI_SCHWARZ_THRESHOLD).unwrap())
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn stores_and_loads_a_validated_entry() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -583,7 +587,11 @@ mod tests {
             eri.ordered_values()
         );
     }
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cache_load_propagates_resource_errors() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -601,7 +609,11 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn stored_entry_is_explicitly_an_integral_cache_with_ao_eri() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -616,7 +628,11 @@ mod tests {
         assert!(manifest.artifacts.contains_key(AO_ERI_ARTIFACT));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unknown_kind_is_never_accepted_as_a_cache_hit() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -638,7 +654,11 @@ mod tests {
         assert!(!entries[0].verified);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn corruption_is_a_cache_miss() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -656,7 +676,11 @@ mod tests {
         assert!(cache.load(&molecule, &basis, threshold()).is_none());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn corrupted_entry_is_repaired_when_storing() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -677,7 +701,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn aliases_are_management_metadata_only() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -710,7 +738,11 @@ mod tests {
         assert_eq!(fs::read(entry.join(AO_ERI_PATH)).unwrap(), payload_before);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn entries_mark_corrupted_payload_as_invalid() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -732,7 +764,11 @@ mod tests {
         assert!(!entries[0].verified);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn stale_eri_computation_version_is_invalid_and_not_loaded() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -759,7 +795,11 @@ mod tests {
         assert!(cache.load(&molecule, &basis, threshold()).is_none());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn overflowing_manifest_basis_functions_are_invalid_and_not_loaded() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -785,7 +825,11 @@ mod tests {
         assert!(!entries[0].verified);
         assert!(cache.load(&molecule, &basis, threshold()).is_none());
     }
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn incomplete_temporary_state_is_not_a_hit() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -802,7 +846,11 @@ mod tests {
         assert!(cache.load(&molecule, &basis, threshold()).is_none());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn lists_and_removes_only_the_requested_entry() {
         let temporary = tempfile::tempdir().unwrap();
         let cache = EriCache::new(temporary.path());
@@ -823,7 +871,11 @@ mod tests {
         assert!(cache.entries().unwrap().is_empty());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn removal_rejects_a_non_fingerprint_path() {
         let cache = EriCache::new(tempfile::tempdir().unwrap().path());
         assert_eq!(
@@ -832,7 +884,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn removing_a_missing_invalid_entry_is_race_tolerant() {
         let entry = tempfile::tempdir().unwrap().path().join("missing");
         assert!(remove_invalid_entry(&entry).is_ok());

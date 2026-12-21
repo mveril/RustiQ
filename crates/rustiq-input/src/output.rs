@@ -274,7 +274,7 @@ fn remove_field(item: &mut serde_json::Value, path: &[String]) -> bool {
 mod tests {
     use super::format_floats;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn scientific_notation_preserves_toml_layout_and_non_float_values() {
         let source = r#"# Keep decimal-looking text intact.
 text = "0.00000001"
@@ -311,7 +311,7 @@ threshold = 0.00000001
         assert_eq!(format_floats(source).unwrap(), expected);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn scientific_notation_preserves_float_bits() {
         for number in [
             f64::MIN_POSITIVE,

@@ -89,7 +89,7 @@ mod tests {
     #[derive(Debug, PartialEq, Eq)]
     struct NotClone(&'static str);
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_generate_preserves_spin_order_and_stops_on_error() {
         let mut calls = 0;
         let generated = Spin::<usize>::try_generate(|| {
@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(failed_calls, 1);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn as_ref_borrows_non_copy_non_clone_components_in_order() {
         let values = Spin::new(NotClone("alpha"), NotClone("beta"));
         let borrowed = values.as_ref();
@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(borrowed.beta().0, "beta");
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn into_parts_moves_non_clone_components_in_order() {
         let (alpha, beta) = Spin::new(NotClone("alpha"), NotClone("beta")).into_parts();
 

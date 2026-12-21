@@ -227,7 +227,7 @@ impl From<Infallible> for Cancelled {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_capability_is_const_and_independent_of_request_state() {
         static SOURCE: CancellationTokenSource = CancellationTokenSource::new();
         const NEVER: bool = CancellationToken::never().can_be_cancelled();
@@ -246,7 +246,7 @@ mod tests {
         assert!(!CancellationToken::from(NeverCancellationToken).can_be_cancelled());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn never_token_is_zero_sized_and_infallible() {
         assert_eq!(std::mem::size_of::<NeverCancellationToken>(), 0);
         let result: Result<(), Infallible> = NeverCancellationToken::new().check();
@@ -254,7 +254,7 @@ mod tests {
         assert!(!NeverCancellationToken.is_cancelled());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn tokens_preserve_source_identity_and_never_variants() {
         assert!(matches!(
             CancellationToken::never().kind(),
@@ -283,7 +283,7 @@ mod tests {
         assert_eq!(reference.check(), Err(Cancelled));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn cancellation_is_irreversible_and_idempotent() {
         let token = CancellationTokenSource::default();
         assert_eq!(token.check(), Ok(()));
@@ -292,7 +292,11 @@ mod tests {
         assert_eq!(token.check(), Err(Cancelled));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn request_is_visible_across_threads() {
         let token = CancellationTokenSource::new();
         std::thread::scope(|scope| {

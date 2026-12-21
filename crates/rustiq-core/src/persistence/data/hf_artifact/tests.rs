@@ -56,7 +56,11 @@ fn from_json(json: serde_json::Value) -> ConvergedHf {
     ConvergedHf(Arc::new(serde_json::from_value(json).unwrap()))
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
     use crate::config::ResolvedIntegralBackend;
 
@@ -96,7 +100,11 @@ fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_backend_fields_inconsistent_with_artifact_version() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
@@ -113,7 +121,11 @@ fn rejects_backend_fields_inconsistent_with_artifact_version() {
 }
 
 #[cfg(feature = "direct-scf")]
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     use crate::{
         calculation::{CalculationError, CalculationExecution},
@@ -209,7 +221,11 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rhf_uhf_and_reduced_rank_roundtrip_without_integrals() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         for redundant in [false, true] {
@@ -291,7 +307,11 @@ fn rhf_uhf_and_reduced_rank_roundtrip_without_integrals() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preserves_existing_integrals_and_old_archives() {
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
     let dir = tempfile::tempdir().unwrap();
@@ -315,7 +335,11 @@ fn preserves_existing_integrals_and_old_archives() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
@@ -373,7 +397,11 @@ fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
         .is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_corrupt_truncated_unknown_and_semantically_invalid_payloads() {
     let (_, _, data) = fixture(HfMethod::Rhf, false);
     let dir = tempfile::tempdir().unwrap();
@@ -419,7 +447,11 @@ fn rejects_corrupt_truncated_unknown_and_semantically_invalid_payloads() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn open_shell_occupations_match_solution_and_context() {
     for (charge, multiplicity) in [(1, 2), (0, 3)] {
         let prepared = calculation(HfMethod::Uhf, charge, multiplicity, false);
@@ -466,7 +498,11 @@ fn open_shell_occupations_match_solution_and_context() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
@@ -489,7 +525,11 @@ fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     assert!(serde_json::from_value::<HfRecord>(bad).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn hf_identity_includes_settings_but_excludes_mp2() {
     let (prepared, _, data) = fixture(HfMethod::Rhf, false);
     let context = data.context.as_ref().unwrap();
@@ -519,7 +559,11 @@ fn hf_identity_includes_settings_but_excludes_mp2() {
     assert!(data.hf_is_compatible(&prepared));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn identity_survives_generic_solution_conversions() {
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
     let hf = solution.into_restricted().unwrap();
@@ -531,7 +575,11 @@ fn identity_survives_generic_solution_conversions() {
         .unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn npy_leaves_have_numpy_shapes_and_corruption_is_rejected() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let (_, _, data) = fixture(method, false);
@@ -590,7 +638,11 @@ fn npy_leaves_have_numpy_shapes_and_corruption_is_rejected() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn staged_hf_clones_replace_independently_and_reread_payloads() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let clone = data.clone();
@@ -621,7 +673,11 @@ fn staged_hf_clones_replace_independently_and_reread_payloads() {
     assert_eq!(original.basis_dimension(), replacement.basis_dimension());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn borrowed_hf_publication_does_not_stage_and_can_replace_corrupt_payload() {
     let directory = tempfile::tempdir().unwrap();
     let (prepared, _, data) = fixture(HfMethod::Uhf, false);
@@ -667,7 +723,11 @@ fn borrowed_hf_publication_does_not_stage_and_can_replace_corrupt_payload() {
         .is_some());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn unsupported_npy_representation_label_is_rejected() {
     let (prepared, _, mut data) = fixture(HfMethod::Uhf, false);
     let entry = data
@@ -684,7 +744,11 @@ fn unsupported_npy_representation_label_is_rejected() {
     ));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn typed_orbital_variants_preserve_descriptor_layout() {
     let rhf = serde_json::json!({"reference": "rhf", "shared": 7});
     let uhf = serde_json::json!({"reference": "uhf", "alpha": 7, "beta": 3});
@@ -710,7 +774,11 @@ fn mp2_energy(solution: &AnyHfSolution) -> f64 {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_roundtrip_retains_mp2_and_summary() {
     use crate::{
         calculation::{RhfSolution, UhfSolution},
@@ -803,7 +871,11 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
@@ -851,7 +923,11 @@ fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     assert!(data.restore::<AnyHfSolution>().is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
     use crate::{
         calculation::{CalculationError, ExecutionContext},
@@ -897,7 +973,11 @@ fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     use crate::{calculation::UhfSolution, config::Mp2Config, persistence::RestoreFromRustiQ};
     let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
@@ -967,7 +1047,11 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     assert_eq!(restored.summary().scf.spin, original.summary().scf.spin);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
@@ -1013,7 +1097,11 @@ fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
 }
 
 #[cfg(feature = "direct-scf")]
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
     use crate::config::{IntegralConfig, IntegralStrategy, Mp2Config};
 

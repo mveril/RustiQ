@@ -23,11 +23,15 @@ fn inputs(distance: f64) -> (Geometry, BasisFile) {
     (geometry, basis)
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -102,7 +106,11 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     use rustiq_core::{
         calculation::{CalculationError, EriError, HfSetupError, NumericalError},
@@ -168,11 +176,15 @@ fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
     }
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -240,11 +252,15 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -295,7 +311,11 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
     assert!(result.hf.ao_eri().unwrap()[(0, 0, 0, 0)] > 0.0);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -322,11 +342,15 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
     assert!(!cache_root.exists());
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -379,11 +403,15 @@ fn restored_open_shell_calculation_preserves_requested_units_and_resolved_method
     );
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -427,11 +455,15 @@ fn resolved_spherical_ao_components_are_restored_without_renormalization() {
     );
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn execution_does_not_need_temporary_artifact_storage() {
     const CHILD_ARCHIVE: &str = "RUSTIQ_TEST_READ_ONLY_EXECUTION_ARCHIVE";
     if let Some(path) = std::env::var_os(CHILD_ARCHIVE) {

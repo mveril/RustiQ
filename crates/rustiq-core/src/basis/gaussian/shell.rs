@@ -206,7 +206,7 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
-        #[test]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn generated_coefficient_scales_preserve_normalized_functions(
             l in 0u8..=15,
             log_scale in -300.0f64..300.0,
@@ -229,7 +229,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_contractions_beyond_supported_angular_momentum() {
         for (l, pure) in [
             (super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM + 1, true),
@@ -244,7 +244,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_shell_renorm() {
         let alpha = vec![0.5, 1.0].into();
         let mut contr = vec![Contraction {
@@ -261,7 +261,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn high_angular_momentum_contraction_avoids_normalizer_overflow() {
         let shell = Shell::new(
             vec![1.0e20],
@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(shell.contr[0].coeff[0], 1.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_zero_function_from_opposite_equal_primitives() {
         let error = Shell::try_new(
             vec![0.7, 0.7],
@@ -282,7 +282,7 @@ mod tests {
         assert!(error.is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn coefficient_rescaling_does_not_change_normalized_contraction() {
         let alpha = vec![0.2, 0.9, 3.1];
         let coefficients = [0.6, -0.25, 0.8];
@@ -302,7 +302,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn normalized_overlap_handles_extreme_finite_exponents() {
         for exponent in [f64::from_bits(1), 1.0e-300, 1.0e300, f64::MAX] {
             let shell = Shell::try_new(
@@ -316,7 +316,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn normalization_is_invariant_under_extreme_exponent_scaling() {
         for l in 0..=15 {
             let reference = Shell::try_new(
@@ -337,7 +337,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_non_finite_normalization_inputs() {
         for exponent in [f64::NAN, f64::INFINITY, 0.0, -1.0] {
             assert!(Shell::try_new(
@@ -357,7 +357,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_load_6_31g_hydrogen() {
         let alpha_values = vec![6.362_421_39, 1.168_641_08, 0.380_389_00];
         let coeffs = vec![0.154_328_97, 0.535_328_14, 0.444_634_54];
@@ -376,7 +376,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[should_panic(expected = "Mismatch between alpha.len() and c.coeff.len()")]
     fn test_contraction_with_empty_coefficients() {
         let alpha_values = vec![0.5, 1.0];
@@ -390,7 +390,7 @@ mod tests {
         Shell::renorm(&alpha, &mut contractions);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[should_panic(expected = "The exponent vector is empty")]
     fn test_contraction_with_empty_alpha() {
         let alpha_values = vec![]; // Empty exponents

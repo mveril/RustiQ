@@ -287,7 +287,7 @@ mod tests {
     use super::*;
     use crate::cancellation::{CancellationKind, CancellationTokenSource};
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn default_context_is_non_cancellable_and_explicit_token_is_shared() {
         let mut default = ExecutionContext::default();
         let (token, _) = default.split();
@@ -307,7 +307,7 @@ mod tests {
         assert!(token.check().is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn detailed_progress_defaults_and_explicit_overrides() {
         assert!(!ExecutionContext::default().reports_progress());
         let observer = |_: CalculationEvent<'_>| {};
@@ -337,7 +337,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn contexts_accept_and_forward_never_and_cancellable_tokens() {
         use crate::cancellation::NeverCancellationToken;
         let never = NeverCancellationToken;

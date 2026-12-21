@@ -5,7 +5,11 @@ use rustiq_core::{
     persistence::{AoEriArtifact, ArtifactRef, CompactEri, PortableError, RustiQData},
 };
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -81,7 +85,11 @@ fn public_api_creates_inspects_and_recovers_a_portable_artifact() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -173,11 +181,15 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
         .is_some());
 }
 
-#[test]
 #[cfg_attr(
-    feature = "experimental-stored-integral",
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
     ignore = "requires portable reuse of the native stored ERI backend"
 )]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -250,7 +262,11 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     assert!(!cache_root.exists());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
     use rustiq_core::{
         config::IntegralConfig,
@@ -290,7 +306,11 @@ fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
     assert!(RustiQData::open(path).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn explicit_input_reports_corrupt_and_unsupported_eri() {
     use rustiq_core::persistence::ArtifactError;
     use std::{

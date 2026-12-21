@@ -78,7 +78,7 @@ impl TomlSourceMap {
 mod tests {
     use super::TomlSourceMap;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn maps_explicit_field_locations_and_nickel_contract_messages() {
         let source = "[basis]\nname = \"sto-3g\"\n[method.mp2]\nfrozen_orbitals = \"one\"\n";
         let map = TomlSourceMap::parse(source).unwrap();
@@ -91,7 +91,7 @@ mod tests {
         assert!(span.is_some());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn nested_inline_tables_retain_exact_value_spans() {
         let source = "method = { hf = { max_iterations = 0, diis = { max_history = 8 } } }\n";
         let map = TomlSourceMap::parse(source).unwrap();
@@ -109,7 +109,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn repeated_leaf_names_require_an_exact_path() {
         let source = "method = { hf = { guess = { distribution = 'Normal', mean = 1, seed = 2, min = 3, max = 4, perturbation = { distribution = 'Uniform', mean = 5, seed = 6, min = 7, max = 8 } } } }";
         let map = TomlSourceMap::parse(source).unwrap();
@@ -126,7 +126,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn an_omitted_known_path_never_falls_back_to_another_explicit_field() {
         let map = TomlSourceMap::parse("method = { hf = { guess = { seed = 42 } } }").unwrap();
         let path = "method.hf.guess.perturbation.seed";

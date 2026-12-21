@@ -454,7 +454,11 @@ mod direct_selection_tests {
     use super::*;
     use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "SCF setup uses std::time::Instant (#332)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn density_fitting_strategy_resolution_preserves_representation() {
         use crate::config::ResolvedIntegralBackend;
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -521,7 +525,11 @@ mod direct_selection_tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn supplied_integrals_take_precedence_over_stored_admission() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -562,7 +570,11 @@ mod direct_selection_tests {
         ));
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn configured_screening_and_cache_provenance_are_preserved() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -620,7 +632,11 @@ mod direct_selection_tests {
         assert_ne!(results[0], results[1]);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[cfg(feature = "direct-scf")]
     fn concrete_direct_backend_runs_both_scf_references() {
         use crate::hf::{
@@ -708,7 +724,11 @@ mod direct_selection_tests {
                 > 1e-3
         );
     }
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Scientific runtime or fixture portability pending (#336)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[cfg(feature = "direct-scf")]
     fn hydroxyl_doublet_direct_uhf_matches_stored() {
         use crate::hf::{

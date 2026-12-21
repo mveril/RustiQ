@@ -48,7 +48,7 @@ mod tests {
     use super::*;
     use approx::assert_abs_diff_eq;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn tiny_curvature_needs_no_arbitrary_cutoff() {
         for scale in [1.0, f64::EPSILON, f64::MIN_POSITIVE, f64::from_bits(8)] {
             assert_abs_diff_eq!(optimal_damping_fraction(-scale, scale), 0.5, epsilon = 0.0);
@@ -75,7 +75,7 @@ mod tests {
         assert_abs_diff_eq!(optimal_damping_fraction(2.0, -2.0), 1.0, epsilon = 0.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_nonfinite_slopes_and_curvatures() {
         let zero = DMatrix::zeros(1, 1);
         let one = DMatrix::identity(1, 1);

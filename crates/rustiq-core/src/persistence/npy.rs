@@ -333,7 +333,7 @@ mod tests {
     use crate::eri::index::EriIndex;
     use std::fs::File;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn matching_shapes_checks_rank_and_each_axis_without_reading_values() {
         let mut matrix = Vec::new();
         DMatrix::<f64>::zeros(2, 3).write_npy(&mut matrix).unwrap();
@@ -363,7 +363,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
@@ -397,7 +397,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Changing the NPY memory layout must preserve the stored values exactly"
@@ -427,7 +427,7 @@ mod tests {
         assert_eq!(matrix[(1, 2)], 6.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn dmatrix_trait_writes_fortran_order_and_reads_both_orders() {
         let matrix = DMatrix::from_row_slice(2, 3, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
         let mut bytes = Vec::new();
@@ -475,7 +475,7 @@ mod tests {
         assert_eq!(read_dmatrix(c_bytes.as_slice()).unwrap(), matrix);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn reads_python_numpy_matrix_fixtures_in_c_and_fortran_order() {
         for hex in [
             include_str!(concat!(
@@ -501,7 +501,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_wrong_value_count() {
         let mut bytes = Vec::new();
         let shape = [2];
@@ -519,7 +519,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_wrong_dtype() {
         let mut bytes = Vec::new();
         let shape = [1];
@@ -537,7 +537,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_truncated_payload() {
         let source = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let mut bytes = Vec::new();
@@ -549,7 +549,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn reads_python_numpy_fixture() {
         let hex = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -565,7 +565,7 @@ mod tests {
         assert_eq!(eri.ordered_values(), &[0.5, 1.5, 2.5, 3.5, 4.5, 5.5]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn reads_big_endian_python_numpy_fixture() {
         let hex = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -581,7 +581,7 @@ mod tests {
         assert_eq!(eri.ordered_values(), &[0.5, 1.5, 2.5, 3.5, 4.5, 5.5]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[ignore = "called by the NumPy interoperability test"]
     #[allow(
         clippy::cast_precision_loss,
@@ -609,7 +609,7 @@ mod tests {
 mod vector_shapes {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn generic_matrix_supports_static_and_dynamic_dimensions() {
         let source = nalgebra::Matrix2x3::new(1., 2., 3., 4., 5., 6.);
         let mut bytes = Vec::new();
@@ -637,7 +637,7 @@ mod vector_shapes {
         assert!(nalgebra::RowVector3::try_read_with_shape(bytes.as_slice(), (1, 3)).is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn accepts_vector_axes_but_rejects_matrices_before_decoding() {
         for shape in [&[3][..], &[3, 1], &[1, 3], &[2, 2], &[1, 1, 3], &[4, 1]] {
             for order in [npyz::Order::C, npyz::Order::Fortran] {

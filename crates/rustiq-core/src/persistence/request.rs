@@ -406,7 +406,7 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn eri_strategy_round_trips_and_old_records_default_to_auto() {
         for (text, expected) in [
             ("stored", crate::config::IntegralStrategy::Stored),
@@ -436,7 +436,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn density_fitting_request_round_trips_with_an_explicit_auxiliary_basis() {
         let mut value = golden();
         value["version"] = json!(2);
@@ -463,7 +463,7 @@ mod tests {
         assert!(from_json(value).is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentage_memory_limits_round_trip_as_unresolved_policies() {
         let mut value = golden();
         value["version"] = json!(2);
@@ -503,7 +503,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn eri_memory_limit_round_trips_and_rejects_zero() {
         let mut value = golden();
         value["hf"]["eri_memory_limit"] = json!({"kind": "fixed", "bytes": 513});
@@ -534,14 +534,14 @@ mod tests {
             .is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn element_list_is_ordered_by_atomic_number() {
         for (index, element) in Element::list().iter().enumerate() {
             assert_eq!(element.atomic_number(), u32::try_from(index + 1).unwrap());
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn schema_and_decoder_require_diis_size_even_when_disabled() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/request-snapshot-v1.schema.json"
@@ -569,7 +569,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unsigned_wire_limits_and_checked_domain_conversions() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/request-snapshot-v1.schema.json"

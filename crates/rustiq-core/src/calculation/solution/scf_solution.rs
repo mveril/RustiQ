@@ -142,7 +142,7 @@ mod extensibility_tests {
         type RetainedData = ();
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn alternate_output_needs_no_hf_data_and_clones_without_copying() {
         struct State;
         let output: ScfSolution<AlternateMethod, State> = ScfSolution(

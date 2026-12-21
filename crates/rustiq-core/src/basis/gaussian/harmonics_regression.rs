@@ -89,7 +89,7 @@ fn original_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>
     result
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn higher_spherical_components_match_d324ea4_bit_for_bit() {
     for l in 3..=super::super::MAX_SPHERICAL_ANGULAR_MOMENTUM {
         let expected = original_angular_components(l, true);

@@ -571,7 +571,7 @@ mod tests {
         result
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn staged_coefficients_borrow_untransposed_columns_and_reuse_virtual_transpose() {
         let ca = coefficients(7, 6, 0.3);
         let cb = coefficients(7, 6, 1.2);
@@ -612,7 +612,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn blocked_integrals_match_independent_four_index_contraction() {
         for threads in [1, 4] {
             let pool = rayon::ThreadPoolBuilder::new()
@@ -703,7 +707,11 @@ mod tests {
         value
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn blocked_energies_match_dense_reference_for_every_sector_and_block_size() {
         let n = 7;
         let ca = coefficients(n, 6, 0.3);
@@ -801,7 +809,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn planner_checks_boundaries_and_overflow_without_allocating() {
         let d = Dimensions {
             n: 12,
@@ -830,7 +838,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn denominator_error_in_later_block_is_not_lost() {
         let c = DMatrix::identity(4, 4);
         let e = DVector::from_vec(vec![-2., 0., 0., 1.]);
@@ -861,7 +869,7 @@ mod tests {
         ));
     }
     #[cfg(feature = "direct-scf")]
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn direct_blocks_match_stored_for_spin_sectors_and_frozen_orbitals() {
         let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
         let basis = crate::test_utils::load_sto3g_basis(&geometry);
@@ -939,7 +947,7 @@ mod tests {
         }
     }
     #[cfg(feature = "direct-scf")]
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn direct_transform_honors_cancellation_during_shell_traversal() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct CancelAfter {

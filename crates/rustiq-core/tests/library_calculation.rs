@@ -8,7 +8,11 @@ use rustiq_core::{
 
 // Exercise the same calculation types as an external consumer, without access
 // to crate-private helpers or the optional benchmark interface.
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn library_runs_hf_and_mp2_with_public_types() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -72,7 +76,11 @@ fn library_runs_hf_and_mp2_with_public_types() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
     use rustiq_core::cancellation::{CancellationToken, CancellationTokenSource};
 
@@ -124,7 +132,11 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},
@@ -179,7 +191,11 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellation_at_mp2_plan_retains_completed_hf() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},
@@ -211,7 +227,11 @@ fn cancellation_at_mp2_plan_retains_completed_hf() {
     assert!(error.hf().unwrap().as_converged().is_some());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     deprecated,
     reason = "Verify the legacy observer entry points remain compatible"
@@ -228,7 +248,11 @@ fn legacy_observer_api_still_executes() {
     prepared.execute_with_events(|_| events += 1).unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellation_after_final_stage_does_not_undo_completion() {
     use rustiq_core::{calculation::CalculationEvent, cancellation::CancellationTokenSource};
     let geometry =
@@ -255,7 +279,11 @@ fn cancellation_after_final_stage_does_not_undo_completion() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn supplied_eri_respects_context_cancellation() {
     use rustiq_core::{calculation::CalculationError, cancellation::CancellationTokenSource};
     let geometry =
@@ -288,7 +316,11 @@ fn supplied_eri_respects_context_cancellation() {
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn execution_context_builder_supports_independent_optional_controls() {
     use rustiq_core::{
         calculation::{CalculationEvent, ExecutionContextBuilder},
@@ -329,7 +361,11 @@ fn execution_context_builder_supports_independent_optional_controls() {
     assert_eq!(events, 1);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn standalone_mp2_context_reports_only_mp2_events_and_retains_hf_on_cancel() {
     use rustiq_core::prelude::{
         AnyHfSolution, CalculationEvent, CancellationTokenSource, Mp2Calculation,

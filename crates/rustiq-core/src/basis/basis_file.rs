@@ -268,7 +268,7 @@ mod tests {
     use super::*;
     use std::io::{self, Cursor};
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn mixed_basis_preserves_nested_ecp_coefficients() {
         let basis =
             BasisFile::from_reader(include_bytes!("../../tests/data/mixed-ecp.json").as_slice())
@@ -285,7 +285,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn mixed_basis_rejects_malformed_ecp_coefficients() {
         let fixture = include_str!("../../tests/data/mixed-ecp.json");
         for invalid in ["[[\"not-a-number\"]]", "[\"1.0\"]", "[[1.0]]"] {
@@ -310,7 +310,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_uses_bulk_reads_and_preserves_shell_data() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         let mut reader = CountingReader {
@@ -338,7 +338,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_accepts_short_reads() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         let mut remaining = data.as_slice();
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(BasisFile::from_reader(reader).unwrap().name(), "STO-3G");
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_preserves_reader_errors() {
         let reader = ReaderFn(|_: &mut [u8]| {
             Err(io::Error::new(
@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(error.io_error_kind(), Some(io::ErrorKind::PermissionDenied));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_rejects_truncated_documents_and_trailing_content() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         assert!(BasisFile::from_reader(&data[..data.len() / 2])

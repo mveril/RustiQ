@@ -554,7 +554,12 @@ fn evaluate(expression: &str) -> Result<Input, String> {
     })
 }
 
-#[test]
+#[cfg(test)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "The test enumerates fixtures through the native filesystem"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn nickel_rejects_invalid_contracts() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nickel/invalid");
     for entry in std::fs::read_dir(root).unwrap() {
@@ -569,7 +574,8 @@ fn nickel_rejects_invalid_contracts() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn nickel_defaults_and_batches_are_resolved() {
     let result = evaluate(r#"[{ basis.name = "sto-3g", method.hf.guess = { type = "OneElectron", perturbation = {seed = 42} } }, { basis.name = "6-31g", method.mp2 = {} }]"#).unwrap();
     assert_eq!(result.len(), 2);
@@ -580,7 +586,8 @@ fn nickel_defaults_and_batches_are_resolved() {
     assert!(evaluate("[]").is_err());
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rebuilt_nested_json_preserves_values_and_validation() {
     let valid = r#"[{"basis":{"name":"sto-3g"},"method":{"hf":{"diis":{"enabled":true,"max_history":8},"guess":{"type":"Random","distribution":"Normal","mean":0,"std_dev":1,"seed":42}}}}]"#;
     let input = evaluate(&format!(
@@ -602,7 +609,8 @@ fn rebuilt_nested_json_preserves_values_and_validation() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn production_toml_frontend_accepts_tagged_and_optional_settings() {
     for settings in [
         "",
@@ -620,7 +628,8 @@ fn production_toml_frontend_accepts_tagged_and_optional_settings() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn geometry_paths_accept_relative_and_native_absolute_forms() {
     for path in ["molecule.xyz", "../data/molecule.xyz", "data/molecule.xyz"] {
         let toml = format!("[basis]\nname = 'sto-3g'\n[molecule]\ngeometry = '{path}'\n");
@@ -649,7 +658,8 @@ fn geometry_paths_accept_relative_and_native_absolute_forms() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn nickel_rejects_nested_types_ranges_and_tags() {
     for field in [
         "molecule.geometry = 1",
@@ -676,7 +686,8 @@ fn nickel_rejects_nested_types_ranges_and_tags() {
     }
 }
 
-#[test]
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn native_contract_notes_are_preserved() {
     let mut context = Context::new();
     let error = context.eval(r#"0 | std.contract.custom (fun _ _ => 'Error { message = "invalid setting", notes = ["native contract advice"] })"#, true).unwrap_err();
