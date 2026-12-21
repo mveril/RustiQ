@@ -49,13 +49,22 @@ jobs:
       - name: Check the Python lock
         run: nix develop .#full --command uv lock --check
 
+      - name: Build RustiQ release package for PySCF
+        run: nix build .#default --out-link result-pyscf-rustiq
+
       - name: Check reference energies against PySCF on Linux
         if: runner.os == 'Linux'
-        run: nix develop .#mini-pyscf --command pytest tools/reference
+        run: >-
+          nix develop .#mini-pyscf --command
+          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
+          pytest tools/reference --durations=15
 
       - name: Check representative reference energies against PySCF on macOS
         if: runner.os == 'macOS'
-        run: nix develop .#mini-pyscf --command pytest tools/reference -m "not direct_mp2_exhaustive"
+        run: >-
+          nix develop .#mini-pyscf --command
+          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
+          pytest tools/reference --durations=15 -m "not direct_mp2_exhaustive"
 
       - name: Build all native Nix checks
         run: nix flake check
