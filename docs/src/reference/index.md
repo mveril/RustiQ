@@ -86,10 +86,13 @@ Both record and batch types default to the `Validated` typestate. Only the
 `validate()` on an editable value to obtain a validated snapshot without
 consuming the draft. Only validated inputs support checked runfile exports
 and the scientific builder's `with_input` method. A Rust caller using density
-fitting loads the auxiliary basis file separately and then passes it with its
-`DensityFittingConfig` to `CalculationBuilder::with_density_fitting`. Apply
-the runfile and other integral settings first: replacing them clears any
-previously attached auxiliary file. Exports also detect
+fitting first loads the auxiliary `BasisFile`, then validates it with
+`DensityFittingBasis::from_file` (infer from a declared role) or
+`DensityFittingBasis::for_jk` (explicit JK, including custom files with
+no fitting role). Pass the result to `CalculationBuilder::with_density_fitting`.
+The canonical identifier comes from the file, and preparation checks it
+against the molecule. Apply the runfile and other integral settings first:
+replacing them clears any previously attached auxiliary file. Exports also detect
 changes caused by format limits. Core
 conversions independently check scientific values such as convergence
 thresholds and distribution parameters. Nickel exports write editable

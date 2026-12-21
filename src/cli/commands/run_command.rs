@@ -25,7 +25,7 @@ use crate::cli::{
 };
 use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
-    basis::{BasisFile, BasisStore},
+    basis::{BasisFile, BasisStore, DensityFittingBasis},
     calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
     molecules::Geometry,
     persistence::{EriCache, RustiQBundle, RustiQData},
@@ -715,18 +715,18 @@ impl RunCommand {
                 let file = self
                     .resolve_basis(&config.auxiliary_basis, parsed.auxiliary_basis_span)
                     .map_err(CalculationExecutionError::recoverable)?;
-                Some((
-                    rustiq_core::config::Located {
-                        value: config.clone(),
-                        span: representation.span,
-                    },
-                    file,
-                ))
+                Some(file)
             }
             _ => None,
         };
+        let auxiliary = density_fitting
+            .as_ref()
+            .map(DensityFittingBasis::for_jk)
+            .transpose()
+            .map_err(Report::new)
+            .map_err(CalculationExecutionError::recoverable)?;
         if !json_output {
-            if let Some((_, file)) = &density_fitting {
+            if let Some(file) = &density_fitting {
                 writeln!(
                     cli::color::stdout(),
                     "Density fitting auxiliary basis: {}",
@@ -736,14 +736,18 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::fatal)?;
             }
         }
+        let representation_span = representation.span;
         let show_scf = true;
         let mut calculation = CalculationBuilder::new(&geom, &basis_file)
             .with_basis_label(&run.basis.name)
             .with_molecule_config(parsed.molecule_config)
             .with_integrals(parsed.integral_config)
             .with_mp2(parsed.mp2_config);
-        if let Some((config, ref file)) = density_fitting {
-            calculation.density_fitting(config, file);
+        if let Some(value) = auxiliary {
+            calculation.density_fitting(rustiq_core::config::Located {
+                value,
+                span: representation_span,
+            });
         }
         let calculation = if run.cache.enabled {
             let cache_root = self

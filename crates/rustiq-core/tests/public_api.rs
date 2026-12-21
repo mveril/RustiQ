@@ -484,23 +484,26 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
 
 #[test]
 fn builder_selects_density_fitting_with_its_auxiliary_file() {
-    use rustiq_core::config::{DensityFittingConfig, IntegralRepresentation};
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{DensityFittingConfig, IntegralRepresentation},
+    };
 
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
     let builder = CalculationBuilder::new(&geometry, &file);
     assert!(builder.prepare().is_ok());
 
-    let config = DensityFittingConfig::new("sto-3g");
     let mut fitting = IntegralConfig::default();
-    fitting.representation = IntegralRepresentation::DensityFitting(config.clone()).into();
+    fitting.representation =
+        IntegralRepresentation::DensityFitting(DensityFittingConfig::new("sto-3g")).into();
     let missing = builder.clone().with_integrals(fitting.clone());
     assert!(matches!(
         missing.prepare(),
         Err(CalculationError::MissingAuxiliaryBasis)
     ));
 
-    let fitted = builder.with_density_fitting(config, &file);
+    let fitted = builder.with_density_fitting(DensityFittingBasis::for_jk(&file).unwrap());
     assert_eq!(
         fitted.get_integrals().representation,
         fitting.representation
@@ -517,6 +520,31 @@ fn builder_selects_density_fitting_with_its_auxiliary_file() {
         IntegralRepresentation::Conventional
     );
     assert!(conventional.prepare().is_ok());
+}
+
+#[test]
+fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
+    use rustiq_core::basis::{BasisError, DensityFittingBasis};
+
+    let geometry = geometry();
+    let data = include_bytes!("data/sto-3g.json");
+    let primary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let mut json: serde_json::Value = serde_json::from_slice(data).unwrap();
+    json["role"] = "jkfit".into();
+    json["elements"].as_object_mut().unwrap().remove("1");
+    let data = serde_json::to_vec(&json).unwrap();
+    let auxiliary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let auxiliary = DensityFittingBasis::from_file(&auxiliary).unwrap();
+
+    let result = CalculationBuilder::new(&geometry, &primary)
+        .with_density_fitting(auxiliary)
+        .prepare();
+    assert!(matches!(
+        result,
+        Err(CalculationError::Basis(BasisError::MissingElement {
+            atomic_number: 1
+        }))
+    ));
 }
 
 #[test]

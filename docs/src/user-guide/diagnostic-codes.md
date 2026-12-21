@@ -10,6 +10,11 @@ name and the directory you ran the command from. For
 `rustiq::basis::missing_offline`, follow the
 [steps for making the basis available locally](basis-sets.md).
 
+`rustiq::basis::density_fitting_role_incompatible` means the supplied
+auxiliary basis declares a role incompatible with Coulomb and exchange
+(JK) fitting. Select a JK-fitting basis, not a basis declared for MP2
+correlation (`rifit`) or Coulomb-only fitting (`jfit`).
+
 A diagnostic saying RustiQ could not determine available memory for a
 percentage budget means the affected stage could not plan its workspace.
 Set that stage's `memory_limit` to a fixed size such as `"512 MiB"`, or use

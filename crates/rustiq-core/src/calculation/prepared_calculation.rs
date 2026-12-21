@@ -702,14 +702,14 @@ mod tests {
 #[cfg(all(test, feature = "density-fitting", not(feature = "direct-scf")))]
 mod fitting_without_direct_tests {
     use super::*;
-    use crate::{config::DensityFittingConfig, test_utils};
+    use crate::{basis::DensityFittingBasis, test_utils};
 
     #[test]
     fn fitted_hf_succeeds_and_mp2_reports_missing_direct_capability() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_minimal_basis_file();
         let builder = super::super::CalculationBuilder::new(&geometry, &basis)
-            .with_density_fitting(DensityFittingConfig::new("sto-3g"), &basis);
+            .with_density_fitting(DensityFittingBasis::for_jk(&basis).unwrap());
         let prepared = builder.prepare().unwrap();
         let outcome = prepared.run_hf().unwrap().into_converged().unwrap();
         let super::super::AnyHfSolution::Restricted(hf) = outcome else {

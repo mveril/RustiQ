@@ -507,6 +507,46 @@ fn normal_output_remains_human_readable() {
 }
 
 #[test]
+fn rejects_an_auxiliary_basis_declared_for_a_different_role() {
+    let data_home = TempDir::new().unwrap();
+    let store = data_home.path().join("rustiq/basis_sets");
+    fs::create_dir_all(&store).unwrap();
+    fs::write(
+        store.join("sto-3g.json"),
+        include_bytes!("data/sto-3g.json"),
+    )
+    .unwrap();
+    let mut auxiliary: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "data/reference/RustiQ/basis_sets/6-31g.json"
+    ))
+    .unwrap();
+    auxiliary["role"] = "rifit".into();
+    fs::write(
+        store.join("6-31g.json"),
+        serde_json::to_vec(&auxiliary).unwrap(),
+    )
+    .unwrap();
+
+    let result = Command::new(env!("CARGO_BIN_EXE_rustiq"))
+        .current_dir(repo_root())
+        .env("RUSTIQ_DATA_HOME", data_home.path())
+        .args([
+            "run",
+            "samples/h2/sto-3g/density-fitting.toml",
+            "--no-auto-download",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success());
+    assert!(
+        stderr.contains("rustiq::basis::density_fitting_role_incompatible"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("rifit"), "{stderr}");
+}
+
+#[test]
 fn density_fitted_hf_matches_pyscf() {
     let output = run_command("samples/h2/sto-3g/density-fitting.toml", Some("json"));
     assert!(

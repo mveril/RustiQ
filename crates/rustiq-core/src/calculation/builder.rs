@@ -1,5 +1,5 @@
 use crate::{
-    basis::{Basis, BasisFile},
+    basis::{Basis, BasisFile, DensityFittingBasis},
     config::{
         DensityFittingConfig, HfConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy,
         Located, MoleculeConfig, Mp2Config,
@@ -156,21 +156,24 @@ impl<'a> CalculationBuilder<'a> {
         self
     }
 
-    /// Select density fitting and attach the auxiliary basis in one operation.
+    /// Select density fitting with a previously validated auxiliary basis.
+    ///
+    /// The auxiliary identifier comes from the file rather than a second
+    /// name supplied by the caller.
     ///
     /// The integral strategy and memory settings are unchanged. Replacing the
     /// integral settings with [`Self::integrals`] clears the attached file.
     pub fn density_fitting(
         &mut self,
-        config: impl Into<Located<DensityFittingConfig>>,
-        file: &'a BasisFile,
+        auxiliary: impl Into<Located<DensityFittingBasis<'a>>>,
     ) -> &mut Self {
-        let Located { value, span } = config.into();
+        let Located { value, span } = auxiliary.into();
+        let config = DensityFittingConfig::new(value.id().as_str());
         self.integrals.representation = Located {
-            value: IntegralRepresentation::DensityFitting(value),
+            value: IntegralRepresentation::DensityFitting(config),
             span,
         };
-        self.auxiliary_basis_file = Some(file);
+        self.auxiliary_basis_file = Some(value.file());
         self
     }
 
@@ -187,10 +190,9 @@ impl<'a> CalculationBuilder<'a> {
     #[must_use]
     pub fn with_density_fitting(
         mut self,
-        config: impl Into<Located<DensityFittingConfig>>,
-        file: &'a BasisFile,
+        auxiliary: impl Into<Located<DensityFittingBasis<'a>>>,
     ) -> Self {
-        self.density_fitting(config, file);
+        self.density_fitting(auxiliary);
         self
     }
 
