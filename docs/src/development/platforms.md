@@ -70,3 +70,26 @@ The [scheduled full Nix workflow](https://github.com/mveril/RustiQ/actions/workf
 also runs all native flake checks on the three declared Nix systems. These
 checks validate known configurations; they do not limit the possible
 platforms for the Rust application.
+
+## WebAssembly random sampling tests
+
+CI runs the core library's random sampling tests on
+`wasm32-unknown-unknown` under Node.js. The tests verify reproducibility with an
+explicit seed and sampling with the host's Web Crypto entropy source. This
+check covers offline core random sampling. CLI execution and complete
+calculations in WebAssembly are outside its scope.
+
+Run the same check from the repository root with Node.js 20 or newer on
+`PATH`:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked --version 0.2.130 wasm-bindgen-cli
+cargo test --locked -p rustiq-chem-core --no-default-features --target wasm32-unknown-unknown --lib wasm_tests
+```
+
+Cargo uses `wasm-bindgen-test-runner` for this target. The runner's
+`wasm-bindgen` version must match the one in `Cargo.lock`.
+The core tests explicitly request `getrandom`'s `wasm_js` backend as a
+target-specific development dependency, following the [Rand platform
+guidance](https://rust-random.github.io/book/crate-platforms.html).

@@ -35,6 +35,26 @@ jobs:
       - name: Check distribution notice coverage
         run: python3 tools/distribution.py check
 
+  wasm-random:
+    name: WebAssembly random sampling (Node.js)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust with the WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install the WebAssembly test runner
+        run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
+
+      - name: Run random sampling tests
+        run: cargo test --locked -p rustiq-chem-core --no-default-features --target wasm32-unknown-unknown --lib wasm_tests
+
   cargo:
     name: Cargo without Nix (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

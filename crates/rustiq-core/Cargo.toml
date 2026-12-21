@@ -75,9 +75,18 @@ mendeleev.workspace = true
 approx.workspace = true
 nalgebra = { workspace = true, features = ["macros"] }
 ndarray = "0.17"
-proptest.workspace = true
 rstest.workspace = true
 
 [[example]]
 name = "parse_input"
 required-features = ["input"]
+
+[target.wasm32-unknown-unknown.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
+# Exercise rand's host entropy path through JavaScript Web Crypto.
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+# Subprocess-based property test isolation is unavailable on this target.
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dev-dependencies]
+proptest.workspace = true
