@@ -142,6 +142,9 @@ use crate::{
 #[derive(Debug, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum CalculationError {
+    #[error("an auxiliary basis file can only be supplied for density fitting")]
+    #[diagnostic(code(rustiq::calculation::unexpected_auxiliary_basis))]
+    UnexpectedAuxiliaryBasis,
     #[error("density fitting requires an auxiliary basis file")]
     MissingAuxiliaryBasis,
     #[error("density fitting requires a nonempty auxiliary basis name")]

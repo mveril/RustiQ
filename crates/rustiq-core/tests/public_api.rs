@@ -483,6 +483,34 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
 }
 
 #[test]
+fn builder_requires_an_auxiliary_file_only_for_density_fitting() {
+    use rustiq_core::config::IntegralRepresentation;
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let mut builder = CalculationBuilder::new(&geometry, &file);
+    assert!(builder.prepare().is_ok());
+
+    let mut fitting = IntegralConfig::default();
+    fitting.representation = IntegralRepresentation::DensityFitting {
+        auxiliary_basis: "sto-3g".into(),
+    }
+    .into();
+    let missing = builder.clone().with_integrals(fitting.clone());
+    assert!(matches!(
+        missing.prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
+    ));
+
+    builder.auxiliary_basis_file(&file);
+    assert!(matches!(
+        builder.prepare(),
+        Err(CalculationError::UnexpectedAuxiliaryBasis)
+    ));
+    assert!(builder.with_integrals(fitting).prepare().is_ok());
+}
+
+#[test]
 fn builder_retains_typed_method_and_basis_errors() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();

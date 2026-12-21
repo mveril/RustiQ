@@ -1,6 +1,9 @@
 use crate::{
     basis::{Basis, BasisFile},
-    config::{HfConfig, IntegralConfig, MoleculeConfig, Mp2Config},
+    config::{
+        HfConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy, MoleculeConfig,
+        Mp2Config,
+    },
     molecules::{Geometry, Units},
     persistence::EriCache,
 };
@@ -82,6 +85,8 @@ impl<'a> CalculationBuilder<'a> {
     }
 
     /// Provide the auxiliary Gaussian basis used by density fitting.
+    ///
+    /// Preparation rejects a supplied auxiliary basis for conventional integrals.
     pub fn auxiliary_basis_file(&mut self, file: &'a BasisFile) -> &mut Self {
         self.auxiliary_basis_file = Some(file);
         self
@@ -222,10 +227,16 @@ impl CalculationBuilder<'_> {
     ) -> Result<PreparedCalculation, CalculationError> {
         let (token, events) = context.split();
         token.check()?;
-        let density_fitting = match &self.integrals.representation.value {
-            crate::config::IntegralRepresentation::Conventional => false,
-            crate::config::IntegralRepresentation::DensityFitting { auxiliary_basis } => {
-                if self.integrals.strategy.value == crate::config::IntegralStrategy::Direct {
+        let auxiliary_basis_file = match (
+            &self.integrals.representation.value,
+            self.auxiliary_basis_file,
+        ) {
+            (IntegralRepresentation::Conventional, None) => None,
+            (IntegralRepresentation::Conventional, Some(_)) => {
+                return Err(CalculationError::UnexpectedAuxiliaryBasis);
+            }
+            (IntegralRepresentation::DensityFitting { auxiliary_basis }, file) => {
+                if self.integrals.strategy.value == IntegralStrategy::Direct {
                     return Err(CalculationError::UnsupportedIntegralStrategy {
                         span: self.integrals.strategy.span,
                     });
@@ -233,7 +244,7 @@ impl CalculationBuilder<'_> {
                 if auxiliary_basis.trim().is_empty() {
                     return Err(CalculationError::InvalidAuxiliaryBasisName);
                 }
-                true
+                Some(file.ok_or(CalculationError::MissingAuxiliaryBasis)?)
             }
         };
         let request = self.normalized_request();
@@ -254,14 +265,9 @@ impl CalculationBuilder<'_> {
             elapsed: start.elapsed(),
         });
         token.check()?;
-        let auxiliary_basis = if density_fitting {
-            let file = self
-                .auxiliary_basis_file
-                .ok_or(CalculationError::MissingAuxiliaryBasis)?;
-            Some(Basis::try_load(file, &molecule)?.into())
-        } else {
-            None
-        };
+        let auxiliary_basis = auxiliary_basis_file
+            .map(|file| Basis::try_load(file, &molecule).map(Into::into))
+            .transpose()?;
         Ok(PreparedCalculation {
             auxiliary_basis,
             request,
