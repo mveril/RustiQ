@@ -4806,6 +4806,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml_edit",
+ "wasm-bindgen-test",
 ]
 
 [[package]]

@@ -1,6 +1,10 @@
 use rustiq_input::{output::Defaults, parse_nickel, parse_toml, Editable, Input};
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify round-trip semantics"
@@ -27,7 +31,11 @@ fn round_trip_resolved_input() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify batch order and round-trip semantics"
@@ -46,7 +54,11 @@ fn round_trip_nickel_batch() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::unwrap_used,
     reason = "The fixtures and programmatic edits are expected to be valid"
@@ -102,7 +114,11 @@ fn edited_guesses_and_special_paths_round_trip() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::unwrap_used,
     reason = "Construct valid fixtures before applying deliberately invalid edits"
@@ -134,7 +150,11 @@ fn invalid_edits_do_not_validate() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::unwrap_used,
     reason = "Verify explicit post-SCF settings and source spans"
@@ -150,7 +170,11 @@ fn parse_post_scf_with_locations() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::unwrap_used,
     reason = "The test checks the offsets for a known source and error"
@@ -167,7 +191,11 @@ fn structured_locations_are_byte_ranges() {
     assert!(diagnostic.labels().is_some() || diagnostic.related().is_some());
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify standard parsing traits"
@@ -192,7 +220,11 @@ fn standard_string_parsing_matches_named_toml_and_memory_parsers() -> miette::Re
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify public collection traits"
@@ -241,7 +273,11 @@ fn collection_traits_support_editing_and_owned_conversion() -> miette::Result<()
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify format detection and diagnostics"
@@ -276,7 +312,11 @@ fn standard_string_parsing_also_accepts_nickel() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify format-specific limits"
@@ -307,7 +347,11 @@ fn checked_nickel_retains_large_seeds_and_mp2_intent() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 fn ambiguous_syntax_prefers_toml() {
     // Nickel parses this as an array expression; TOML parses it as a table.
     let source = "[basis]";
@@ -323,7 +367,11 @@ fn ambiguous_syntax_prefers_toml() {
     assert!(parse_toml("input.toml", "{ basis.name = \"sto-3g\" }").is_err());
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify escaping across the control-character range"
@@ -365,7 +413,11 @@ fn validation_rejects_non_utf8_paths() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify defaults and edited configuration validation"
@@ -396,7 +448,11 @@ fn construct_and_validate_editable_records() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify transport and typestate transitions"
@@ -418,7 +474,11 @@ fn serde_transport_requires_validation() -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify editable batch operations and their invariants"
@@ -476,7 +536,11 @@ fn editable_batch_supports_vec_like_operations() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify strict Serde decoding without changing the wire format"
@@ -519,7 +583,11 @@ fn guess_serde_rejects_unknown_fields() -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::panic_in_result_fn,
     reason = "Assertions verify public export and construction APIs"
@@ -569,7 +637,11 @@ fn single_record_exports_match_batch_exports() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(clippy::unwrap_used, reason = "The fixtures are valid post-SCF inputs")]
 fn post_scf_input_keeps_optional_mp2_settings_read_only() {
     let (empty, _) = rustiq_input::parse_post_scf_toml("empty.toml", "").unwrap();
@@ -579,7 +651,11 @@ fn post_scf_input_keeps_optional_mp2_settings_read_only() {
     assert_eq!(input.mp2().unwrap().frozen_orbitals, 2);
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 #[allow(
     clippy::unwrap_used,
     reason = "Exercise valid and invalid strategy inputs"
@@ -655,7 +731,11 @@ fn integral_strategies_round_trip_across_frontends() {
     .is_err());
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 fn percentage_memory_limits_round_trip_through_both_frontends() {
     for percent in [25, 50, 75, 100] {
         let toml = format!(
@@ -689,7 +769,11 @@ fn percentage_memory_limits_round_trip_through_both_frontends() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 fn both_frontends_accept_whitespace_in_memory_percentages() {
     for space in [" ", "\u{00a0}", "\u{202f}"] {
         let spelling = format!("75{space}%");
@@ -710,7 +794,11 @@ fn both_frontends_accept_whitespace_in_memory_percentages() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    wasm_bindgen_test::wasm_bindgen_test
+)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 fn both_frontends_reject_invalid_memory_percentages() {
     for invalid in [
         "0%", "101%", "-1%", "1.5%", "foo%", "12%%", "+25%", "25% MiB", "7 5 %",

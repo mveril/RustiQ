@@ -71,13 +71,19 @@ also runs all native flake checks on the three declared Nix systems. These
 checks validate known configurations; they do not limit the possible
 platforms for the Rust application.
 
-## WebAssembly random sampling tests
+## WebAssembly tests
 
-CI runs the core library's random sampling tests on
-`wasm32-unknown-unknown` under Node.js. The tests verify reproducibility with an
-explicit seed and sampling with the host's Web Crypto entropy source. This
-check covers offline core random sampling. CLI execution and complete
-calculations in WebAssembly are outside its scope.
+CI builds the core and input test suites for `wasm32-unknown-unknown` with all
+features except `online` and `bench`. Node.js runs all registered
+`wasm-bindgen-test` tests by default. Core coverage currently includes seeded
+and unseeded random sampling and conversion from parsed inputs to core
+configuration. The input suite exercises parsing, validation, serialization,
+and source locations.
+
+When porting a native test, use `cfg_attr` to select `wasm_bindgen_test` on
+`wasm32-unknown-unknown` and `test` elsewhere. Keep registered tests enabled
+by default. Use a target-specific exclusion only when the test depends on
+behavior unavailable on that target, and document the reason alongside it.
 
 Run the same check from the repository root with Node.js 20 or newer on
 `PATH`:
@@ -85,7 +91,7 @@ Run the same check from the repository root with Node.js 20 or newer on
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
-cargo test --locked -p rustiq-chem-core --no-default-features --target wasm32-unknown-unknown --lib wasm_tests
+cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 ```
 
 Cargo uses `wasm-bindgen-test-runner` for this target. The runner's

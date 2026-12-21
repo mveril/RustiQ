@@ -53,7 +53,7 @@ jobs:
         run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
 
       - name: Run WebAssembly tests
-        run: cargo test --locked -p rustiq-chem-core --no-default-features --target wasm32-unknown-unknown --lib wasm_tests
+        run: cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 
   cargo:
     name: Cargo without Nix (${{ matrix.os }})
