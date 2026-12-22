@@ -4792,6 +4792,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "wasm-bindgen-test",
+ "web-time",
  "zip",
 ]
 

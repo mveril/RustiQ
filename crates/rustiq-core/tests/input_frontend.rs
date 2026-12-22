@@ -177,10 +177,6 @@ fn apply_frontend_record_to_builder() -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Preparation requires std::time::Instant"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::panic_in_result_fn,
@@ -192,9 +188,10 @@ fn prepare_frontend_record() -> Result<(), Box<dyn std::error::Error>> {
         molecules::Geometry,
     };
 
-    let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
+    let geometry: Geometry =
+        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..])?;
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..])?;
-    let mut record = "[basis]\nname = 'sto-3g'\n"
+    let mut record = "[basis]\nname = 'sto-3g'\n[molecule]\nunits = 'Angstrom'\n[integrals]\nmemory_limit = '512 MiB'\n"
         .parse::<CalculationConfig>()?
         .into_editable();
     record.method.hf.guess = rustiq_core::input::config::Guess::Zero;
@@ -202,6 +199,15 @@ fn prepare_frontend_record() -> Result<(), Box<dyn std::error::Error>> {
         .with_input(&record.validate()?)?
         .prepare()?;
     assert_eq!(prepared.request().basis_name(), "sto-3g");
+    let outcome = prepared.run_hf()?;
+    assert!(matches!(
+        outcome,
+        rustiq_core::calculation::HfOutcome::Converged(_)
+    ));
+    let scf = &outcome.summary().scf;
+    assert!((scf.total_energy - (-1.116_759_307_396_425)).abs() < 1e-8);
+    assert!(scf.timings.total >= scf.timings.setup.total);
+    assert!(scf.timings.total >= scf.timings.iterations);
     Ok(())
 }
 

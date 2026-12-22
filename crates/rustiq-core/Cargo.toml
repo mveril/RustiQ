@@ -82,6 +82,9 @@ wasm-bindgen-test = "0.3.80"
 name = "parse_input"
 required-features = ["input"]
 
+[target.wasm32-unknown-unknown.dependencies]
+web-time = "1.1"
+
 [target.wasm32-unknown-unknown.dev-dependencies]
 # Exercise rand's host entropy path through JavaScript Web Crypto.
 getrandom = { version = "0.4.3", features = ["wasm_js"] }

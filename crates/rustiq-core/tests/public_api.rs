@@ -126,10 +126,6 @@ fn geometry() -> Geometry {
     )
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_propagates_mp2_memory_budget_and_reports_plan() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
@@ -220,10 +216,6 @@ impl WorkflowObserver {
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
@@ -322,10 +314,6 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_config() {
     let geometry = geometry();
@@ -380,10 +368,6 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     let geometry = geometry();
@@ -468,10 +452,6 @@ fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     assert!(builder.get_mp2().is_none());
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Preparation requires std::time::Instant (#332)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_execution_after_clearing_mp2_runs_only_hf() {
     let geometry = geometry();
@@ -494,10 +474,6 @@ fn builder_execution_after_clearing_mp2_runs_only_hf() {
     assert!(observer.events.contains(&"hf_complete"));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_never_runs_mp2_after_unconverged_hf() {
     let geometry = geometry();
@@ -524,10 +500,6 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     assert!(!observer.events.contains(&"calculation_complete"));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation preparation uses std::time::Instant (#332)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_selects_density_fitting_with_its_auxiliary_file() {
     use rustiq_core::{
@@ -568,10 +540,6 @@ fn builder_selects_density_fitting_with_its_auxiliary_file() {
     assert!(conventional.prepare().is_ok());
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation preparation uses std::time::Instant (#332)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn clearing_density_fitting_keeps_other_integral_settings() {
     use rustiq_core::{
@@ -611,10 +579,6 @@ fn clearing_density_fitting_keeps_other_integral_settings() {
     assert_eq!(current.schwarz_threshold, settings.schwarz_threshold);
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation preparation uses std::time::Instant (#332)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
     use rustiq_core::basis::{BasisError, DensityFittingBasis};
@@ -640,10 +604,6 @@ fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
     ));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_retains_typed_method_and_basis_errors() {
     let geometry = geometry();
@@ -705,10 +665,6 @@ fn labels(error: &impl Diagnostic) -> Vec<SourceSpan> {
         .collect()
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     let geometry = geometry();
@@ -779,10 +735,6 @@ fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_api_rejects_mp2_after_unconverged_hf() {
     let geometry = geometry();
@@ -811,10 +763,6 @@ fn public_api_rejects_mp2_after_unconverged_hf() {
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn scientific_method_errors_preserve_optional_frontend_spans() {
     let mut molecule_config = MoleculeConfig::default();
@@ -853,10 +801,6 @@ fn molecular_state_errors_can_label_both_related_values() {
     assert!(error.source_code().is_none());
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn setup_errors_retain_threshold_and_guess_locations() {
     let geometry = geometry();
@@ -909,10 +853,6 @@ fn setup_errors_retain_threshold_and_guess_locations() {
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     let geometry = geometry();
@@ -958,10 +898,6 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     }
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
@@ -1087,10 +1023,6 @@ fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
     assert_eq!(boundaries, expected_boundaries.repeat(expected_runs));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn disabling_detailed_progress_preserves_regular_calculation_events() {
     let geometry = geometry();
@@ -1115,10 +1047,6 @@ fn disabling_detailed_progress_preserves_regular_calculation_events() {
     assert!(setup_seen && iteration_seen && completion_seen);
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancelling_from_eri_progress_ends_the_event_stream() {
     let geometry = geometry();

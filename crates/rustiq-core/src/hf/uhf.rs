@@ -1,5 +1,8 @@
 use rayon::prelude::*;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
 
 use nalgebra::{DMatrix, DVector};
 use thiserror::Error;
@@ -711,10 +714,6 @@ mod tests {
         assert_eq!(sorted_energies, DVector::from_vec(vec![-1.0, 1.0, 2.0]));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_coupled_uhf_matches_rebuilt_energy_on_segment() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
@@ -797,10 +796,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn uphill_diis_is_rejected_and_uhf_recovers() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
@@ -869,10 +864,6 @@ mod tests {
     #[rstest::rstest]
     #[case(false)]
     #[case(true)]
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native scientific fixtures (#336)"
-    )]
     #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn damping_reference_uhf_uphill_step_ends_on_a_consistent_mixture(#[case] extrapolate: bool) {
         let (molecule, basis, coefficients) = test_utils::stretched_h2_rotated_orbitals();
@@ -964,10 +955,6 @@ mod tests {
         assert!(!uhf.apply_diis_if_enabled());
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_uhf_zero_startup_preserves_population_even_if_energy_is_positive() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -1016,10 +1003,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn optimal_damping_retains_exact_endpoint_matrices() {
         let (molecule, basis) = closed_shell_h2();
@@ -1173,10 +1156,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_uhf_guess_has_distinct_normalized_spin_densities() {
         let (molecule, basis) = closed_shell_h2();
@@ -1209,10 +1188,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_seeded_perturbed_uhf_guess_is_reproducible() {
         let (molecule, basis) = closed_shell_h2();
@@ -1241,10 +1216,6 @@ mod tests {
         assert_eq!(first.mo_coefficients.beta, second.mo_coefficients.beta);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_h2_singlet_matches_rhf_reference_energy() {
         const PYSCF_RHF_ELECTRONIC_ENERGY: f64 = -1.831_863_646_477_507;
@@ -1285,10 +1256,6 @@ mod tests {
     #[case(4.0, false, -0.935_842_328_314)]
     #[case(4.0, true, -0.935_842_328_314)]
     #[case(6.0, true, -0.933_227_347_051_676)]
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native scientific fixtures (#336)"
-    )]
     #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn test_stretched_h2_uhf_breaks_spin_symmetry_and_lowers_energy(
         #[case] distance: f64,
@@ -1368,10 +1335,6 @@ mod tests {
         assert!(broken_spin.spin_contamination > 0.1);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_spin_density_electron_counts_match_multiplicity() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -1409,10 +1372,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_h2_plus_doublet_matches_pyscf_reference_energy() {
         const PYSCF_UHF_ELECTRONIC_ENERGY: f64 = -1.253_309_787_402_661_5;
@@ -1453,10 +1412,6 @@ mod tests {
         assert_abs_diff_eq!(spin.spin_contamination, 0.0, epsilon = 1e-10);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
@@ -1550,10 +1505,6 @@ mod tests {
         assert_eq!(observer.len(), count);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_oh_uhf_is_invariant_to_rotation_and_tiny_guess_perturbations() {
         for direction in [
@@ -1605,10 +1556,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_oh_doublet_preserves_scf_invariants() {
         const PYSCF_UHF_ELECTRONIC_ENERGY: f64 = -78.727_017_326_066_2;

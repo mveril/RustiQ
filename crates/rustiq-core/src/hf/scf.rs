@@ -3,7 +3,10 @@ use mendeleev::Element;
 use rayon::prelude::*;
 // src/scf_calculation.rs
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
 
 use crate::{
     cancellation::CancellationToken,
@@ -676,10 +679,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_rhf_ordinary_uphill_step_is_damped_without_diis_extrapolation() {
         let (molecule, basis, coefficients) = test_utils::stretched_h2_rotated_orbitals();
@@ -738,10 +737,6 @@ mod tests {
         assert!(!scf.apply_diis_if_enabled());
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_rhf_zero_startup_preserves_population_even_if_energy_is_positive() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -781,10 +776,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_optimal_damping_preserves_physical_fock_and_electron_count() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
@@ -823,10 +814,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn optimal_damping_retains_exact_endpoint_matrices() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -862,10 +849,6 @@ mod tests {
         assert_eq!(scf.fock_matrix, ground_fock);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uphill_diis_proposal_is_rejected_and_rhf_recovers() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
@@ -982,10 +965,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
@@ -1037,10 +1016,6 @@ mod tests {
         assert_final_density_matches_canonical_orbitals(&scf, 1e-8);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_build_fock_matrix() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1078,10 +1053,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
@@ -1121,10 +1092,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_convergence_h2() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1166,10 +1133,6 @@ mod tests {
         assert_final_density_matches_canonical_orbitals(&scf, 1e-6);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_h2_sto3g_matches_pyscf_reference_energy() {
         const PYSCF_ELECTRONIC_ENERGY: f64 = -1.831_863_646_477_507;
@@ -1191,10 +1154,6 @@ mod tests {
         assert_abs_diff_eq!(result.total_energy, PYSCF_TOTAL_ENERGY, epsilon = 1e-8);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_h2o_sto3g_matches_pyscf_reference_energy() {
         const PYSCF_ELECTRONIC_ENERGY: f64 = -84.151_321_547_473_78;
@@ -1223,10 +1182,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_residual_norm_is_small_after_convergence() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
@@ -1254,10 +1209,6 @@ mod tests {
         assert!(result.summary().delta_energy < 1e-8);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_diis_scf_h2o_sto3g_matches_pyscf_reference_energy() {
         const PYSCF_ELECTRONIC_ENERGY: f64 = -84.151_321_547_473_78;
@@ -1297,10 +1248,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
@@ -1378,10 +1325,6 @@ mod tests {
         assert_eq!(observer.len(), count);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_result_reports_non_convergence() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
@@ -1428,10 +1371,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures and SCF runtime (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_scf_matrix_symmetry_invariants() {
         for path in ["samples/h2/molecule.xyz", "samples/h2o/h2o.xyz"] {

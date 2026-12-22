@@ -833,7 +833,10 @@ impl Mp2BenchInput {
     reason = "Synthetic benchmark inputs intentionally map integer indices to floating-point values"
 )]
 pub fn benchmark_mp2(n: usize, occupied: usize, budget: u64) -> Result<Mp2BenchResult, Mp2Error> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     use std::time::Instant;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use web_time::Instant;
     let input = Mp2BenchInput::synthetic(n, occupied);
     let begin = Instant::now();
     let (blocked_energy, memory) = input.blocked_energy(budget)?;
@@ -1207,10 +1210,6 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_closed_shell_mp2_h2_sto3g_matches_pyscf_reference() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -1239,10 +1238,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_mp2_runs_in_rank_reduced_sto3g_space() {
         use crate::basis::gaussian::basis::Basis;
@@ -1298,10 +1293,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_oh_sto3g_matches_pyscf_reference() {
         use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
