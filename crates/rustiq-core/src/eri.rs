@@ -11,11 +11,18 @@ use std::f64::consts::PI;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 use std::time::Duration;
-#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 use std::time::Instant;
-#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    target_arch = "wasm32",
+    target_os = "unknown"
+))]
 use web_time::Instant;
 mod compact;
 #[cfg(feature = "experimental-stored-integral")]
