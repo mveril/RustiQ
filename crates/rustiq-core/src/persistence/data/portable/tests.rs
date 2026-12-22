@@ -1079,10 +1079,6 @@ fn crc_and_actual_decompressed_size_are_checked() {
     assert!(RustiQData::open(bad).is_err());
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Native fixture or storage workflow not yet portable (#335)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn settings_are_resolved_and_machine_policy_is_excluded() {
     use crate::config::{
@@ -1276,10 +1272,6 @@ fn independently_rounded_python_angstrom_conversion_is_accepted() {
     ));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Native fixture or storage workflow not yet portable (#335)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn published_required_fields_match_v1_decoders() {
     use serde_json::{json, Value};
@@ -1577,10 +1569,6 @@ fn writes_bundle_for_python_interoperability() {
     bundle.write(path).unwrap();
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Native fixture or storage workflow not yet portable (#335)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn portable_manifest_golden_and_schema_required_fields_match_decoder() {
     use crate::persistence::manifest::PortableManifest;

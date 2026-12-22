@@ -478,7 +478,7 @@ mod percentage_budget_tests {
     #[cfg(feature = "experimental-stored-integral")]
     #[cfg_attr(
         target_family = "wasm",
-        ignore = "Preparation uses native resources or timing (#332)"
+        ignore = "Requires host memory availability (#331)"
     )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentage_budget_admits_direct_but_not_stored_workspace() {
@@ -546,7 +546,7 @@ mod percentage_budget_tests {
 
     #[cfg_attr(
         target_family = "wasm",
-        ignore = "Preparation uses native resources or timing (#332)"
+        ignore = "Requires host memory availability (#331)"
     )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn percentage_budgets_are_used_by_hf_and_mp2() {
@@ -669,6 +669,10 @@ mod tests {
         assert!(error.hf().is_none());
     }
 
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Artifact staging requires native temporary storage (#335)"
+    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn auto_checks_portable_eri_payload_before_backend_admission() {
         let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
