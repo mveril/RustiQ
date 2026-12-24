@@ -5,6 +5,7 @@
 //! resource discovery.
 
 use bytesize::ByteSize;
+#[cfg(not(target_family = "wasm"))]
 use sysinfo::{
     get_current_pid, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System,
 };
@@ -69,6 +70,16 @@ fn available_memory() -> Option<u64> {
         TestMemory::Unavailable => return None,
         TestMemory::Available(bytes) => return Some(bytes),
     }
+    platform_available_memory()
+}
+
+#[cfg(target_family = "wasm")]
+fn platform_available_memory() -> Option<u64> {
+    None
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn platform_available_memory() -> Option<u64> {
     let mut system = System::new_with_specifics(
         RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
     )
@@ -94,6 +105,7 @@ fn available_memory() -> Option<u64> {
     Some(effective_available_memory(host_available, cgroup_available))
 }
 
+#[cfg(any(not(target_family = "wasm"), test))]
 fn effective_available_memory(host: u64, cgroup: Option<u64>) -> u64 {
     cgroup.map_or(host, |available| host.min(available))
 }
@@ -106,6 +118,29 @@ fn from_available_memory(available: Option<u64>) -> ByteSize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_family = "wasm")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn wasm_memory_discovery_is_unavailable() {
+        use crate::config::MemoryPercentage;
+
+        assert_eq!(platform_available_memory(), None);
+        assert_eq!(
+            resolve_memory_limit(MemoryLimit::Auto).unwrap().as_u64(),
+            FALLBACK_MEMORY_LIMIT
+        );
+        assert_eq!(
+            resolve_memory_limit(MemoryLimit::Fixed(ByteSize::b(513)))
+                .unwrap()
+                .as_u64(),
+            513
+        );
+        let percentage = MemoryPercentage::new(75).unwrap();
+        assert_eq!(
+            resolve_memory_limit(MemoryLimit::Percentage(percentage)),
+            Err(MemoryDiscoveryError { percentage: 75 })
+        );
+    }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn automatic_memory_uses_half_available_bytes_and_safe_fallback() {
