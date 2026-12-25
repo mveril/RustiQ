@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-fdad20ce.js";
+            window.path_to_searchindex_js = "../searchindex-3e37c078.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d2347077.js"></script>
@@ -254,8 +254,8 @@ checks validate known configurations; they do not limit the possible
 platforms for the Rust application.</p>
 <h2 id="webassembly-tests"><a class="header" href="#webassembly-tests">WebAssembly tests</a></h2>
 <p>CI builds the core and input test suites for <code>wasm32-unknown-unknown</code> with all
-features except <code>online</code> and <code>bench</code>. Node.js runs all registered unit and integration tests using
-<code>wasm-bindgen-test</code>. Tests that cannot run on WebAssembly remain registered
+features except <code>online</code> and <code>bench</code>. Node.js and headless Chrome run the
+same registered unit and integration tests using <code>wasm-bindgen-test</code>. Tests that cannot run on WebAssembly remain registered
 and are explicitly ignored with a reason; the runner reports them alongside
 the executed tests. No separate native test inventory is required.</p>
 <p>Use the same test attribute for both native and WebAssembly builds:</p>
@@ -281,6 +281,12 @@ features are enabled; doctests are outside the WebAssembly runner.</p>
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
 cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 </code></pre>
+<p>Scientific elapsed-time measurements use <code>web_time::Instant</code> only on
+<code>wasm32-unknown-unknown</code>; native targets and WASI keep <code>std::time::Instant</code>.
+The public timing fields remain standard Rust durations. In-memory scientific
+tests can exercise preparation and SCF without native file access. Browser
+filesystem access, host memory reporting and native thread pools remain
+separate portability concerns.</p>
 <p>Cargo uses <code>wasm-bindgen-test-runner</code> for this target. The runner’s
 <code>wasm-bindgen</code> version must match the one in <code>Cargo.lock</code>.
 The core tests explicitly request <code>getrandom</code>’s <code>wasm_js</code> backend as a
