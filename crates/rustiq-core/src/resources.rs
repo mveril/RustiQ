@@ -5,10 +5,6 @@
 //! resource discovery.
 
 use bytesize::ByteSize;
-#[cfg(not(target_family = "wasm"))]
-use sysinfo::{
-    get_current_pid, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System,
-};
 
 use crate::config::MemoryLimit;
 
@@ -70,16 +66,22 @@ fn available_memory() -> Option<u64> {
         TestMemory::Unavailable => return None,
         TestMemory::Available(bytes) => return Some(bytes),
     }
-    platform_available_memory()
+    discover_available_memory()
 }
 
 #[cfg(target_family = "wasm")]
-fn platform_available_memory() -> Option<u64> {
+fn discover_available_memory() -> Option<u64> {
+    // WebAssembly does not expose a portable host or cgroup memory query.
     None
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn platform_available_memory() -> Option<u64> {
+fn discover_available_memory() -> Option<u64> {
+    use sysinfo::{
+        get_current_pid, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind,
+        System,
+    };
+
     let mut system = System::new_with_specifics(
         RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
     )
@@ -124,7 +126,7 @@ mod tests {
     fn wasm_memory_discovery_is_unavailable() {
         use crate::config::MemoryPercentage;
 
-        assert_eq!(platform_available_memory(), None);
+        assert_eq!(discover_available_memory(), None);
         assert_eq!(
             resolve_memory_limit(MemoryLimit::Auto).unwrap().as_u64(),
             FALLBACK_MEMORY_LIMIT
