@@ -27,10 +27,6 @@ fn prelude_supports_cancellation() {
     assert_eq!(reference.check(), Err(Cancelled));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prelude_supports_builder_and_prepared_execution() {
     let geometry =

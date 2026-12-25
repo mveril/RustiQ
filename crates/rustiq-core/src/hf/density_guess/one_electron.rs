@@ -76,10 +76,6 @@ mod tests {
         Geometry::new("Hydrogen molecule (H2)".to_string(), vec![atom1, atom2])
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,

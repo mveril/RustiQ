@@ -304,10 +304,6 @@ mod tests {
     };
     use serde_json::json;
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Native fixture or storage workflow not yet portable (#335)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_spherical_f_and_g_shells() {
         let source = include_bytes!("../../../tests/data/sto-3g.json");

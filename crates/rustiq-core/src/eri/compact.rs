@@ -6,8 +6,13 @@ use std::{
         mpsc, Arc,
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
 
 use rayon::prelude::*;
 use thiserror::Error;
@@ -452,10 +457,6 @@ impl IndexMut<(usize, usize, usize, usize)> for CompactEriMut<'_> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Parallel or allocator-specific behavior not yet qualified (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn allocation_failure_is_recoverable() {
         let result = super::CompactEri::try_initialize_storage(usize::MAX, |_| Ok::<_, ()>(()));

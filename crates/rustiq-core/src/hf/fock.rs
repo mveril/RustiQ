@@ -293,10 +293,6 @@ mod tests {
         test_utils,
     };
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn both_references_converge_without_stored_integrals() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
@@ -340,10 +336,6 @@ mod tests {
         assert!((rhf.energy - uhf.energy).abs() < 1e-12);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn prepared_rank_is_checked_against_the_consuming_reference() {
         use crate::hf::{scf::ScfSetupError, scf_setup::prepare_scf_setup, uhf::UhfSetupError};
@@ -381,10 +373,6 @@ mod tests {
         ));
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Scientific runtime or fixture portability pending (#336)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn both_references_propagate_direct_fock_failures_during_iteration() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");

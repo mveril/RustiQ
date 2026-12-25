@@ -74,8 +74,8 @@ platforms for the Rust application.
 ## WebAssembly tests
 
 CI builds the core and input test suites for `wasm32-unknown-unknown` with all
-features except `online` and `bench`. Node.js runs all registered unit and integration tests using
-`wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
+features except `online` and `bench`. Node.js and headless Chrome run the
+same registered unit and integration tests using `wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
 and are explicitly ignored with a reason; the runner reports them alongside
 the executed tests. No separate native test inventory is required.
 
@@ -113,6 +113,13 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
 cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 ```
+
+Scientific elapsed-time measurements use `web_time::Instant` only on
+`wasm32-unknown-unknown`; native targets and WASI keep `std::time::Instant`.
+The public timing fields remain standard Rust durations. In-memory scientific
+tests can exercise preparation and SCF without native file access. Browser
+filesystem access, host memory reporting and native thread pools remain
+separate portability concerns.
 
 Cargo uses `wasm-bindgen-test-runner` for this target. The runner's
 `wasm-bindgen` version must match the one in `Cargo.lock`.

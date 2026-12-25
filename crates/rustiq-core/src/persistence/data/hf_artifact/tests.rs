@@ -744,10 +744,6 @@ fn unsupported_npy_representation_label_is_rejected() {
     ));
 }
 
-#[cfg_attr(
-    target_family = "wasm",
-    ignore = "Native fixture or storage workflow not yet portable (#335)"
-)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn typed_orbital_variants_preserve_descriptor_layout() {
     let rhf = serde_json::json!({"reference": "rhf", "shared": 7});

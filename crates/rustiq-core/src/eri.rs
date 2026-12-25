@@ -10,7 +10,20 @@ use std::f64::consts::PI;
 #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
+use std::time::Instant;
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    target_arch = "wasm32",
+    target_os = "unknown"
+))]
+use web_time::Instant;
 mod compact;
 #[cfg(feature = "experimental-stored-integral")]
 pub(crate) mod experimental;
@@ -1116,10 +1129,6 @@ mod tests {
     }
 
     /// Test ERI calculation for the H2 hydrogen molecule.
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1138,10 +1147,6 @@ mod tests {
         assert_abs_diff_eq!(eri, expected_eri, epsilon = 1e-6);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule_self_integral() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1163,10 +1168,6 @@ mod tests {
     }
 
     #[cfg(not(feature = "experimental-stored-integral"))]
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_tensor_matches_sequential_pair_calculation() {
         let basis_file = test_utils::load_minimal_basis_file();
@@ -1203,10 +1204,6 @@ mod tests {
         }
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
@@ -1222,10 +1219,6 @@ mod tests {
         assert_eq!(eri_tensor[(0, 1, 0, 1)], 0.0);
     }
 
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
@@ -1257,10 +1250,6 @@ mod tests {
     }
 
     /// Test the symmetry of ERI matrices.
-    #[cfg_attr(
-        target_family = "wasm",
-        ignore = "Requires native basis fixtures (#334)"
-    )]
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_symmetry() {
         let geom = create_h2_geometry();
