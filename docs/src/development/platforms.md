@@ -73,6 +73,11 @@ platforms for the Rust application.
 
 ## WebAssembly tests
 
+The core does not discover host or cgroup memory on WebAssembly, including
+WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
+works without discovery, and an explicit percentage reports a memory discovery
+error. These budgets do not reserve or guarantee available browser memory.
+
 CI builds the core and input test suites for `wasm32-unknown-unknown` with all
 features except `online` and `bench`. Node.js and headless Chrome run the
 same registered unit and integration tests using `wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered

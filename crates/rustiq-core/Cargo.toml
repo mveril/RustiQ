@@ -65,8 +65,10 @@ const_format = "0.2"
 smallvec = "1"
 tempfile.workspace = true
 bytesize.workspace = true
-sysinfo.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+sysinfo.workspace = true
 
 [build-dependencies]
 mendeleev.workspace = true
