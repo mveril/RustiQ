@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3e37c078.js";
+            window.path_to_searchindex_js = "searchindex-16e319d2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-d2347077.js"></script>
@@ -5015,6 +5015,10 @@ also runs all native flake checks on the three declared Nix systems. These
 checks validate known configurations; they do not limit the possible
 platforms for the Rust application.</p>
 <h2 id="webassembly-tests"><a class="header" href="#webassembly-tests">WebAssembly tests</a></h2>
+<p>The core does not discover host or cgroup memory on WebAssembly, including
+WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
+works without discovery, and an explicit percentage reports a memory discovery
+error. These budgets do not reserve or guarantee available browser memory.</p>
 <p>CI builds the core and input test suites for <code>wasm32-unknown-unknown</code> with all
 features except <code>online</code> and <code>bench</code>. Node.js and headless Chrome run the
 same registered unit and integration tests using <code>wasm-bindgen-test</code>. Tests that cannot run on WebAssembly remain registered
