@@ -77,7 +77,8 @@ cargo run -p rustiq-chem-core --features input --example parse_input
 ## Integrating with an application UI
 
 [Molchanica's RustiQ adapter](https://github.com/David-OConnor/molchanica/blob/9c2f94247ad7a6058227aa8b1b39c06abfaf0bbe/src/quantum_chem/rustiq.rs)
-illustrates an in-process application workflow: collect settings and geometry,
+by David O'Connor provided practical inspiration for this guide. It illustrates
+an in-process application workflow: collect settings and geometry,
 resolve runfile-relative paths in the application, load basis data, execute the
 scientific calculation, and present results and progress in the UI. Its adapter
 at that revision uses its own runfile parser and beta 2 APIs. It is an example
