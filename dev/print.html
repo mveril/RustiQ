@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-16e319d2.js";
+            window.path_to_searchindex_js = "searchindex-5a84ceba.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d2347077.js"></script>
+        <script src="toc-b4e51b98.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -969,6 +969,7 @@ uv run --locked pytest tools/reference/test_compare_pyscf.py -k 'h2o or oh-sto-3
 Include the RustiQ version, input and geometry, basis source, observed and
 expected results, comparison method, and units. Use the same tracker for
 feature requests and workflow feedback.</p>
+<p>For integral choices and memory budgets on larger systems, see <a href="#choosing-an-integral-strategy-for-larger-hf-calculations">Choosing an integral strategy for larger HF calculations</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="water--run-mp2-from-saved-rhf-orbitals-1"><a class="header" href="#water--run-mp2-from-saved-rhf-orbitals-1">Water — run MP2 from saved RHF orbitals</a></h1>
 <p>See <a href="#shared-setup">shared setup</a> for STO-3G installation and output paths.</p>
@@ -1988,6 +1989,133 @@ See the <a href="#glossary">glossary</a> for shared terms.</p>
 and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/uhf.rs"><code>uhf.rs</code></a>.
 The checked-in H₂ and OH CLI/reference cases provide reproducible examples.</p>
 <p>Next: <a href="#mp2-calculations">MP2</a>.</p>
+<p>For integral choices and memory budgets on larger systems, see <a href="#choosing-an-integral-strategy-for-larger-hf-calculations">Choosing an integral strategy for larger HF calculations</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="choosing-an-integral-strategy-for-larger-hf-calculations"><a class="header" href="#choosing-an-integral-strategy-for-larger-hf-calculations">Choosing an integral strategy for larger HF calculations</a></h1>
+<p>A conventional calculation stores four-center atomic-orbital electron-repulsion
+integrals (ERIs) by default when they fit. This storage grows rapidly with the
+basis size. For a larger calculation, choose an integral <strong>representation</strong> and
+then a <strong>strategy</strong>. The standard CLI supports all three choices below; the
+<a href="#toml-calculation-configuration">configuration reference</a> gives the full contract.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Representation</th><th>Strategy</th><th>Practical trade-off</th></tr>
+</thead>
+<tbody>
+<tr><td>Conventional</td><td><code>stored</code></td><td>Retains the AO ERIs for reuse, but their memory grows rapidly.</td></tr>
+<tr><td>Conventional</td><td><code>direct</code></td><td>Computes shell integrals as needed, trading recomputation for less ERI storage.</td></tr>
+<tr><td>Density fitting</td><td><code>stored</code></td><td>Fits Coulomb and exchange (DF-JK), retaining fitting factors; memory and runtime depend on both bases.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Conventional <code>auto</code> prefers stored ERIs if their estimate fits the integral
+budget and otherwise selects direct HF if its estimate fits. It does not choose
+an auxiliary basis. DF-JK requires an explicitly named auxiliary basis: <code>auto</code>
+and <code>stored</code> both retain the factors, and <code>direct</code> is unsupported. DF-JK is an
+approximation, not a universal speedup; a converged fitted energy can differ
+from conventional HF. Choose an auxiliary JK fitting basis appropriate for the
+orbital basis and elements, and check its effect on results.</p>
+<h2 id="selecting-conventional-hf"><a class="header" href="#selecting-conventional-hf">Selecting conventional HF</a></h2>
+<p>To select conventional direct HF, add the following settings or edit your
+existing <code>[integrals]</code> table. If you are switching from DF-JK, remove the
+<code>auxiliary_basis</code> setting.</p>
+<pre><code class="language-toml">[integrals]
+representation = "conventional"
+strategy = "direct" # use "stored" to retain AO ERIs, or "auto" to select
+memory_limit = "2 GiB"
+</code></pre>
+<h2 id="a-small-verification-calculation"><a class="header" href="#a-small-verification-calculation">A small verification calculation</a></h2>
+<p>From the repository root, with the standard online CLI installed, download both
+bases and run the checked-in H₂ example:</p>
+<pre><code class="language-sh">rustiq basis download sto-3g
+rustiq basis download 6-31g
+rustiq run samples/h2/sto-3g/density-fitting.toml
+</code></pre>
+<p>For exact reproduction using the checked-in fixtures instead of downloaded
+data, import both from the repository root:</p>
+<pre><code class="language-sh">rustiq basis import tests/data/sto-3g.json
+rustiq basis import tests/data/reference/RustiQ/basis_sets/6-31g.json
+rustiq run samples/h2/sto-3g/density-fitting.toml --no-auto-download
+</code></pre>
+<p>See <a href="#gaussian-basis-sets">basis sets</a> for other imports. The sample uses 6-31G as
+an auxiliary basis only to verify the implementation, not as a production JK
+fitting recommendation. It includes an MP2 calculation. Its integral settings
+are:</p>
+<pre><code class="language-toml">[integrals]
+representation = "density-fitting"
+auxiliary_basis = "6-31g"
+</code></pre>
+<p>The automated <code>cargo test --test json_output_cli density_fitted</code> comparison
+checks this and an open-shell example against PySCF with the same basis data to
+<code>1e-8</code> hartree for total HF and MP2 correlation energies. See the
+<a href="#toml-calculation-configuration">configuration reference</a> for reproduction and limits.
+For H₂ at 0.74 Å, the PySCF 2.14 reference test expects a total HF energy of approximately <code>-1.121281212938173</code>
+hartree and an MP2 correlation energy of approximately <code>-0.013048995930098</code>
+hartree. Total HF includes electronic and nuclear repulsion energies; MP2
+correlation is the additional correction. Terminal output is rounded. A successful calculation exits with status
+zero; inspect the SCF convergence report before interpreting its energy.</p>
+<h2 id="a-larger-example"><a class="header" href="#a-larger-example">A larger example</a></h2>
+<p>The checked-in <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/def2-tzvp/calculation.toml">chorismic-acid def2-TZVP input</a>
+uses <code>def2-universal-jkfit</code>. In the recorded development run, the 556-function
+orbital basis gave a converged DF-JK total HF energy of approximately
+−833.92322641 hartree after 33 SCF iterations. The energy differed from the
+matched PySCF DF-JK reference by about <code>9e-12</code> hartree in absolute value.
+Relative to the separately reproduced conventional four-center HF reference,
+the fitted energy is higher by about <code>0.000434</code> hartree. These are different
+comparisons: the first measures numerical agreement for matched DF-JK settings,
+while the second illustrates the effect of the fitting approximation for this
+system. A small implementation difference does not imply that the approximation
+error is equally small.
+On an Intel Core i7-8700 under NixOS/WSL2 with about 11 GiB of visible RAM,
+the standard release-profile CLI at commit <code>d8100a21</code> used 12 Rayon threads
+and an automatic integral budget. The run took about 6 minutes 19 seconds
+and peaked at about 3.36 GiB of resident memory. The
+<a href="https://github.com/mveril/RustiQ/issues/312#issuecomment-8070466476">run record</a>
+gives the exact command, reference comparison, and measurement conditions.</p>
+<p>From the repository root, with the online CLI installed:</p>
+<pre><code class="language-sh">rustiq basis download def2-tzvp
+rustiq basis download def2-universal-jkfit
+rustiq run samples/chorismic-acid/def2-tzvp/calculation.toml
+</code></pre>
+<p>The input’s <code>schwarz_threshold = 1e-12</code> applies to conventional integrals.
+DF-JK uses a separate Coulomb-metric cutoff described in the
+<a href="#toml-calculation-configuration">configuration reference</a>.</p>
+<p>The <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/README.md">sample instructions</a>
+also explain how to import PySCF’s <code>cc-pvdz-jkfit</code> for the separate cc-pVDZ
+case. Do not substitute an unrelated auxiliary basis. The develop-based
+measurements and their reference methodology are recorded in
+<a href="https://github.com/mveril/RustiQ/issues/302">#302</a>,
+<a href="https://github.com/mveril/RustiQ/issues/303">#303</a>, and
+<a href="https://github.com/mveril/RustiQ/issues/312">#312</a>; they do not constitute
+qualification of a final release binary or Molchanica validation.</p>
+<h2 id="budgets-progress-and-troubleshooting"><a class="header" href="#budgets-progress-and-troubleshooting">Budgets, progress and troubleshooting</a></h2>
+<p>For either representation, set <code>[integrals].memory_limit</code> to <code>"auto"</code>, a fixed
+size such as <code>"2 GiB"</code>, or an integer percentage such as <code>"75%"</code>. Auto uses half
+the available memory, or 512 MiB if discovery fails. Percentages require
+successful memory discovery; if it is unavailable, including in WebAssembly,
+use auto or a fixed size. These are admission estimates for integral payloads
+or workspaces, not limits on process RSS. Leave headroom for other allocations.
+The MP2 workspace has its own budget. See
+<a href="#toml-calculation-configuration">configuration</a> for details.</p>
+<p>The terminal report shows calculation stages and SCF iterations; AO ERI
+progress appears on interactive terminals. Read the convergence status and
+iteration diagnostics alongside the configured thresholds; reaching the
+iteration limit without convergence is not a successful HF solution. The
+<a href="#hartreefock-calculations">HF guide</a> explains the thresholds and diagnostics.
+Convergence establishes convergence of the chosen approximation, not physical
+accuracy. If a memory estimate is rejected, increase the configured budget
+only when physical memory has sufficient headroom. Consider
+<a href="#selecting-conventional-hf">conventional direct HF</a> if stored integrals or
+fitting factors are too large. Switching from DF-JK to conventional HF, or
+using a smaller orbital basis, can change the energy. If a basis is missing,
+download or import it and check that it covers all elements. Consult
+<a href="#error-messages-and-exit-codes">diagnostics</a> for errors and exit codes.</p>
+<p>DF-JK keeps fitting factors in memory and rebuilds them for HF; portable bundles
+do not persist them. MP2 following fitted HF evaluates conventional
+four-center integrals on demand. Independently validate scientifically
+important results; neither convergence nor a fitting approximation establishes
+accuracy for an arbitrary system.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="mp2-calculations"><a class="header" href="#mp2-calculations">MP2 calculations</a></h1>
 <p>Follow the <a href="#water--run-mp2-from-saved-rhf-orbitals-1">water tutorial</a> to run MP2 from a saved RHF reference and interpret the JSON report.</p>
