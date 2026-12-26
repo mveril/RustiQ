@@ -60,8 +60,9 @@ cargo run --locked -- run samples/h2/sto-3g/calculation.toml --artifact h2.rusti
 `--artifact` writes the current calculation collection as a new bundle,
 independently of text or JSON result output. For a Nickel study, the bundle
 contains one entry for each requested calculation. Each entry stores AO ERIs
-and, when HF converges, the HF orbitals and convergence metadata. This also
-applies to the HF reference of a successful MP2 run.
+when the result retains a compatible tensor and, when HF converges, the HF
+orbitals and convergence metadata. Direct and density-fitted HF do not retain
+an AO ERI tensor. This also applies to the HF reference of a successful MP2 run.
 
 Inspect a bundle without the original runfile, geometry file, or basis store:
 
@@ -95,8 +96,9 @@ The command checks supported `ao_eri` and `converged_hf` payloads without
 materializing integral or orbital arrays. AO ERI checks cover payload hashes, NPY encoding, dimensions,
 and consistency with the declared AO basis. HF checks cover metadata, referenced
 payload integrity, array shapes, occupations, finite values, and context identity.
-HF verification supports the `rustiq-converged-hf-orbitals-v1` representation.
-Verification limits NPY headers to 64 KiB.
+HF verification supports both `rustiq-converged-hf-orbitals-v1` and
+`rustiq-converged-hf-orbitals-v2`. V2 records the integral backend actually
+used. Verification limits NPY headers to 64 KiB.
 
 The summary on stdout counts calculations and logical artifacts, rather than
 individual files. Diagnostics go to stderr. For the H₂ bundle created above:
@@ -108,7 +110,7 @@ Verification successful
   Failed:       0
   Skipped:      0
   Calculation 0, artifact ao_eri (rustiq-compact-eri-v1): Valid
-  Calculation 0, artifact converged_hf (rustiq-converged-hf-orbitals-v1): Valid
+  Calculation 0, artifact converged_hf (rustiq-converged-hf-orbitals-v2): Valid
 ```
 
 Text is the default and can be selected explicitly with `--format text`.
@@ -382,7 +384,13 @@ and validates the payload again and returns an independently owned value.
 publication without staging. Republishing stored HF data streams its NPY files
 without retaining decoded orbital arrays.
 
-The only supported HF representation label is `rustiq-converged-hf-orbitals-v1`.
+Newly created HF artifacts use `rustiq-converged-hf-orbitals-v2`, including the
+`integral_backend` field (`stored`, `direct`, or `density-fitting`). Readers
+also accept `rustiq-converged-hf-orbitals-v1`, which has no backend field and
+restores with the stored backend. Forwarding an existing V1 artifact preserves
+its representation; creating a new artifact from a restored solution writes
+V2. Both representations use the same orbital payload paths. The outer bundle
+format remains V1. Older V1-only readers cannot use V2 HF artifacts.
 
 Orbital arrays are stored as NumPy-compatible NPY files. For RHF, each
 calculation entry contains:

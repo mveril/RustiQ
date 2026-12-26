@@ -17,7 +17,8 @@ pub(super) const HF_REPRESENTATION_V2: &str = "rustiq-converged-hf-orbitals-v2";
 const MAX_HF_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Converged HF orbitals, independently owned and cheap to clone. Contains no AO integrals.
-/// Restoring an executable HF solution additionally requires compatible AO integrals.
+/// Restoring a stored HF reference for post-SCF execution requires compatible AO integrals.
+/// Direct and density-fitted references can regenerate conventional integrals on demand.
 #[derive(Clone, Debug)]
 pub struct ConvergedHf(Arc<HfRecord>);
 
@@ -186,7 +187,8 @@ impl ConvergedHf {
             orbitals,
         })))
     }
-    /// HF context identity V1, distinct from the entry's AO ERI identity.
+    /// HF context identity, distinct from the entry's AO ERI identity.
+    /// A density-fitted context also identifies its auxiliary basis and fitting parameters.
     #[must_use]
     pub fn identity(&self) -> Sha256Digest {
         self.0.identity
