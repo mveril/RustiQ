@@ -192,3 +192,5 @@ and [`uhf.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src
 The checked-in H₂ and OH CLI/reference cases provide reproducible examples.
 
 Next: [MP2](mp2.md).
+
+For integral choices and memory budgets on larger systems, see [Choosing an integral strategy for larger HF calculations](large-molecule-hf.md).
