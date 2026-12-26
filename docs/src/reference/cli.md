@@ -282,6 +282,15 @@ read-only and provides its resolved basis and inputs. Archive reruns do not use
 the local ERI cache or basis-download settings. Text output shows SCF progress;
 JSON output suppresses progress and writes only the result document.
 
+For a fresh build of atomic-orbital electron repulsion integrals (AO ERIs),
+an interactive standard error stream shows the percentage and count of
+processed work. For conventional integrals, the count tracks unique logical
+entries, including those resolved by Schwarz screening. For density fitting,
+it tracks orbital shell pairs as their fitting factors are built. The display ends at 100% on success and clears on interruption.
+Cache hits, portable bundle reuse, JSON mode, and non-interactive standard error
+omit the live display. Redirecting standard output alone leaves the progress bar
+visible when standard error is still attached to a terminal.
+
 Important options:
 
 | Option                                        | Behavior                                                                                                                                                                                                                                                         |
@@ -324,6 +333,19 @@ directory. Pass the same `--cache-dir` to `cache list` or `cache remove` to
 manage entries from a run that used a custom cache root.
 
 ### Exit status and diagnostics
+
+During `rustiq run`, Ctrl+C requests an orderly stop. The current calculation
+stops at its next cancellation checkpoint and the run exits with status
+`130`. Completed calculations in a batch can still be reported and saved.
+Text batch summaries count acknowledged cancellations separately from failures.
+In JSON output, the interrupted entry has status `error` and diagnostic code
+`rustiq::calculation::cancelled`; entries not started are omitted.
+Press Ctrl+C again to exit immediately with status `130` and skip cleanup.
+An individual matrix operation or cache/archive I/O can finish before the next
+checkpoint, so the first interrupt does not guarantee an immediate exit.
+During density-fitting metric construction, cancellation is checked between
+auxiliary shell-pair blocks; an individual block may finish first.
+
 
 See [Error messages and exit codes](../user-guide/diagnostic-codes.md) for
 troubleshooting steps and the diagnostic code catalog.
@@ -454,7 +476,7 @@ cross-field validation remain defined by the linked Nickel contract.
 | `[basis]`      | `name`                                                                                                                                                                   |
 | `[method.hf]`  | `method` (`Auto`, `Rhf`, `Uhf`), `max_iterations`, `convergence_threshold`, `guess`, `diis.enabled`, `diis.max_history`, `orthogonalization.linear_dependency_threshold` |
 | `[method.mp2]` | `frozen_orbitals`, `memory_limit`                                                                                                                                        |
-| `[integrals]`  | `schwarz_threshold` for integral screening                                                                                                                               |
+| `[integrals]`  | `representation`, `strategy`, `auxiliary_basis`, `schwarz_threshold`, `memory_limit` for integral backend admission                                                                                                               |
 | `[cache]`      | `enabled` for the disposable local AO ERI cache                                                                                                                          |
 
 The accepted density guesses and their fields are defined in the Nickel

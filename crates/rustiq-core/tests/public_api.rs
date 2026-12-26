@@ -13,8 +13,8 @@ use nalgebra::Point3;
 use rustiq_core::{
     basis::BasisFile,
     calculation::{
-        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution, HfSetupError,
-        Mp2Error, NumericalError, ScfSetupStep,
+        CalculationBuilder, CalculationError, CalculationEvent, CalculationExecution, EriProgress,
+        ExecutionContext, HfSetupError, Mp2Error, NumericalError, ScfSetupStep,
     },
     config::{
         DensityGuessConfig, DiisConfig, DistributionConfig, GuessPerturbationConfig, HfConfig,
@@ -25,9 +25,38 @@ use rustiq_core::{
     molecules::{Atom, Geometry, Units},
 };
 
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn integral_strategy_remains_copy_for_embedding_callers() {
+    fn assert_copy<T: Copy>() {}
+    assert_copy::<rustiq_core::config::IntegralStrategy>();
+    let config = IntegralConfig::default();
+    let borrowed = &config;
+    let strategy = borrowed.strategy.value;
+    let reused = strategy;
+    assert_eq!(strategy, reused);
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn resolved_integral_backends_convert_to_explicit_strategies() {
+    use rustiq_core::config::{
+        IntegralStrategy, ResolvedIntegralBackend, ResolvedIntegralStrategy,
+    };
+
+    let stored: IntegralStrategy = ResolvedIntegralStrategy::Stored.into();
+    assert_eq!(stored, IntegralStrategy::Stored);
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralStrategy::Direct),
+        IntegralStrategy::Direct,
+    );
+    assert_eq!(
+        IntegralStrategy::from(ResolvedIntegralBackend::StoredDensityFitting),
+        IntegralStrategy::Stored,
+    );
+}
+
 /// These defaults are established scientific/input conventions, not placeholders
 /// added to make non-exhaustive configuration types constructible.
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_configuration_defaults_preserve_existing_scientific_conventions() {
     let hf = HfConfig::default();
     assert!(matches!(hf.method.value, HfMethod::Auto));
@@ -97,7 +126,7 @@ fn geometry() -> Geometry {
     )
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_propagates_mp2_memory_budget_and_reports_plan() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let geometry = geometry();
@@ -115,7 +144,11 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
         let error = builder
             .clone()
             .with_mp2(insufficient_memory)
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
+            )
             .unwrap_err();
         assert!(observer.events.contains(&"hf_complete"));
         assert!(!observer.events.contains(&"mp2_complete"));
@@ -134,13 +167,17 @@ fn builder_propagates_mp2_memory_budget_and_reports_plan() {
             rustiq_core::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
         builder
             .with_mp2(enough_memory)
-            .execute_with_events(|event| {
-                if let CalculationEvent::Mp2Planned(plan) = event {
-                    assert_eq!(plan.budget_bytes, 1024);
-                    assert!(plan.workspace_bytes <= 1024);
-                    planned = true;
-                }
-            })
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::Mp2Planned(plan) = event {
+                            assert_eq!(plan.budget_bytes, 1024);
+                            assert!(plan.workspace_bytes <= 1024);
+                            planned = true;
+                        }
+                    })
+                    .build(),
+            )
             .unwrap();
         assert!(planned);
     }
@@ -153,6 +190,13 @@ struct WorkflowObserver {
 }
 
 impl WorkflowObserver {
+    fn completion_count(&self) -> usize {
+        self.events
+            .iter()
+            .filter(|&&event| event == "calculation_complete")
+            .count()
+    }
+
     #[allow(
         clippy::needless_pass_by_value,
         reason = "Match the owned calculation-event callback contract exercised by the integration test"
@@ -172,7 +216,7 @@ impl WorkflowObserver {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Exact comparisons verify fixture values or intentionally unchanged state, not numerical convergence"
@@ -191,16 +235,13 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
             .with_mp2(Mp2Config::default());
         let mut observer = WorkflowObserver::default();
         let result = builder
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
+            )
             .unwrap();
-        assert_eq!(
-            observer
-                .events
-                .iter()
-                .filter(|&&event| event == "calculation_complete")
-                .count(),
-            1
-        );
+        assert_eq!(observer.completion_count(), 1);
         assert_abs_diff_eq!(
             result.hf.summary().scf.total_energy,
             -1.116_759_307_506_361_3,
@@ -242,7 +283,11 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
 
         observer.events.clear();
         let prepared = builder
-            .prepare_with_events(|event| observer.on_event(event))
+            .prepare_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
+            )
             .unwrap();
         assert_eq!(observer.events, ["basis_start", "basis_ready"]);
         assert_eq!(prepared.get_molecule().unit(), Units::Bohr);
@@ -251,19 +296,16 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
         assert_eq!(geometry.atoms[0].position.z, -0.37);
         observer.events.clear();
         let repeated = prepared
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
+            )
             .unwrap();
         assert_eq!(observer.events.first(), Some(&"hf_start"));
         assert!(!observer.events.contains(&"basis_start"));
         assert_eq!(observer.events.last(), Some(&"calculation_complete"));
-        assert_eq!(
-            observer
-                .events
-                .iter()
-                .filter(|&&event| event == "calculation_complete")
-                .count(),
-            1
-        );
+        assert_eq!(observer.completion_count(), 1);
         assert_abs_diff_eq!(
             repeated.hf.summary().scf.total_energy,
             result.hf.summary().scf.total_energy,
@@ -272,7 +314,7 @@ fn calculation_builder_normalizes_units_and_orchestrates_both_hf_methods_and_mp2
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_config() {
     let geometry = geometry();
     let file = basis_file();
@@ -309,20 +351,24 @@ fn prepared_calculation_resolves_missing_random_seeds_and_preserves_auto_event_c
         let mut observed_auto = false;
         let mut event_seed = None;
         prepared
-            .run_hf_with_events(|event| {
-                if let CalculationEvent::HfStarted { method, config } = event {
-                    observed_auto =
-                        method == ResolvedHfMethod::Rhf && config.method.value == HfMethod::Auto;
-                    event_seed = Some(seed(config.guess.value));
-                }
-            })
+            .run_hf_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::HfStarted { method, config } = event {
+                            observed_auto = method == ResolvedHfMethod::Rhf
+                                && config.method.value == HfMethod::Auto;
+                            event_seed = Some(seed(config.guess.value));
+                        }
+                    })
+                    .build(),
+            )
             .unwrap();
         assert!(observed_auto);
         assert_eq!(event_seed, Some(Some(resolved_seed)));
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     let geometry = geometry();
     let file = basis_file();
@@ -380,22 +426,44 @@ fn preparation_resolves_missing_perturbation_seeds_but_keeps_explicit_seeds() {
     }
 }
 
-#[test]
+fn builder_with_mp2_cleared<'a>(
+    geometry: &'a Geometry,
+    file: &'a BasisFile,
+) -> CalculationBuilder<'a> {
+    let mut builder = CalculationBuilder::new(geometry, file);
+    let mut hf = HfConfig::default();
+    hf.method = HfMethod::Uhf.into();
+    let mut molecule = MoleculeConfig::default();
+    molecule.units = Units::Angstrom;
+    builder
+        .hf(hf)
+        .mp2(Mp2Config::default())
+        .clear_mp2()
+        .molecule_config(molecule);
+    builder
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    let mut builder = CalculationBuilder::new(&geometry, &file);
-    let mut hf = HfConfig::default();
-    hf.method = HfMethod::Uhf.into();
-    builder.hf(hf).mp2(Mp2Config::default());
-    let mut observer = WorkflowObserver::default();
-    let mut molecule = MoleculeConfig::default();
-    molecule.units = Units::Angstrom;
-    builder.clear_mp2().molecule_config(molecule);
+    let builder = builder_with_mp2_cleared(&geometry, &file);
     assert_eq!(builder.get_hf().method.value, HfMethod::Uhf);
     assert!(builder.get_mp2().is_none());
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn builder_execution_after_clearing_mp2_runs_only_hf() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let builder = builder_with_mp2_cleared(&geometry, &file);
+    let mut observer = WorkflowObserver::default();
     let result = builder
-        .execute_with_events(|event| observer.on_event(event))
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| observer.on_event(event))
+                .build(),
+        )
         .unwrap();
     assert_eq!(result.hf.summary().method, ResolvedHfMethod::Uhf);
     assert!(result.mp2.is_none());
@@ -406,7 +474,7 @@ fn builder_mutable_setters_keep_hf_mandatory_and_allow_disabling_mp2() {
     assert!(observer.events.contains(&"hf_complete"));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_never_runs_mp2_after_unconverged_hf() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -418,7 +486,11 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     let mut observer = WorkflowObserver::default();
     assert!(matches!(
         builder
-            .execute_with_events(|event| observer.on_event(event))
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| observer.on_event(event))
+                    .build(),
+            )
             .unwrap_err()
             .cause(),
         CalculationError::HfNotConverged { iterations: 1 }
@@ -428,7 +500,111 @@ fn builder_never_runs_mp2_after_unconverged_hf() {
     assert!(!observer.events.contains(&"calculation_complete"));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn builder_selects_density_fitting_with_its_auxiliary_file() {
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{DensityFittingConfig, IntegralRepresentation},
+    };
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let builder = CalculationBuilder::new(&geometry, &file);
+    assert!(builder.prepare().is_ok());
+
+    let mut fitting = IntegralConfig::default();
+    fitting.representation =
+        IntegralRepresentation::DensityFitting(DensityFittingConfig::new("sto-3g")).into();
+    let missing = builder.clone().with_integrals(fitting.clone());
+    assert!(matches!(
+        missing.prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
+    ));
+
+    let fitted = builder.with_density_fitting(DensityFittingBasis::for_jk(&file).unwrap());
+    assert_eq!(
+        fitted.get_integrals().representation,
+        fitting.representation
+    );
+    assert!(fitted.prepare().is_ok());
+    // Replacing a request never reuses a previously attached auxiliary basis.
+    assert!(matches!(
+        fitted.clone().with_integrals(fitting).prepare(),
+        Err(CalculationError::MissingAuxiliaryBasis)
+    ));
+    let conventional = fitted.with_integrals(IntegralConfig::default());
+    assert_eq!(
+        conventional.get_integrals().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    assert!(conventional.prepare().is_ok());
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn clearing_density_fitting_keeps_other_integral_settings() {
+    use rustiq_core::{
+        basis::DensityFittingBasis,
+        config::{IntegralRepresentation, IntegralStrategy, MemoryLimit},
+    };
+
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let auxiliary = DensityFittingBasis::for_jk(&file).unwrap();
+    let mut settings = IntegralConfig::default();
+    settings.strategy = IntegralStrategy::Stored.into();
+    settings.memory_limit = MemoryLimit::Fixed(bytesize::ByteSize::b(1024)).into();
+    settings.schwarz_threshold = Some(PositiveFiniteF64::try_new(1e-10).unwrap()).into();
+
+    let mut builder = CalculationBuilder::new(&geometry, &file)
+        .with_integrals(settings.clone())
+        .with_density_fitting(auxiliary);
+    let fitted = builder.prepare().unwrap();
+    let conventional = builder
+        .clear_density_fitting()
+        .clear_density_fitting()
+        .prepare()
+        .unwrap();
+
+    assert!(matches!(
+        fitted.integral_config().representation.value,
+        IntegralRepresentation::DensityFitting(_)
+    ));
+    assert_eq!(
+        conventional.integral_config().representation.value,
+        IntegralRepresentation::Conventional
+    );
+    let current = builder.get_integrals();
+    assert_eq!(current.strategy, settings.strategy);
+    assert_eq!(current.memory_limit, settings.memory_limit);
+    assert_eq!(current.schwarz_threshold, settings.schwarz_threshold);
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn auxiliary_basis_role_validation_does_not_skip_element_coverage() {
+    use rustiq_core::basis::{BasisError, DensityFittingBasis};
+
+    let geometry = geometry();
+    let data = include_bytes!("data/sto-3g.json");
+    let primary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let mut json: serde_json::Value = serde_json::from_slice(data).unwrap();
+    json["role"] = "jkfit".into();
+    json["elements"].as_object_mut().unwrap().remove("1");
+    let data = serde_json::to_vec(&json).unwrap();
+    let auxiliary = BasisFile::from_reader(data.as_slice()).unwrap();
+    let auxiliary = DensityFittingBasis::from_file(&auxiliary).unwrap();
+
+    let result = CalculationBuilder::new(&geometry, &primary)
+        .with_density_fitting(auxiliary)
+        .prepare();
+    assert!(matches!(
+        result,
+        Err(CalculationError::Basis(BasisError::MissingElement {
+            atomic_number: 1
+        }))
+    ));
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn builder_retains_typed_method_and_basis_errors() {
     let geometry = geometry();
     let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
@@ -461,7 +637,7 @@ fn builder_retains_typed_method_and_basis_errors() {
     ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn located_values_support_owned_extraction_with_or_without_provenance() {
     let plain = Located::from(String::from("direct Rust input"));
     assert!(plain.span.is_none());
@@ -489,7 +665,7 @@ fn labels(error: &impl Diagnostic) -> Vec<SourceSpan> {
         .collect()
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     let geometry = geometry();
     let file = basis_file();
@@ -559,7 +735,7 @@ fn public_configuration_runs_rhf_and_uhf_mp2_without_a_frontend() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn public_api_rejects_mp2_after_unconverged_hf() {
     let geometry = geometry();
     let file = basis_file();
@@ -587,7 +763,7 @@ fn public_api_rejects_mp2_after_unconverged_hf() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn scientific_method_errors_preserve_optional_frontend_spans() {
     let mut molecule_config = MoleculeConfig::default();
     molecule_config.charge = 1.into();
@@ -608,7 +784,7 @@ fn scientific_method_errors_preserve_optional_frontend_spans() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn molecular_state_errors_can_label_both_related_values() {
     let mut config = MoleculeConfig::default();
     config.charge = Located {
@@ -625,7 +801,7 @@ fn molecular_state_errors_can_label_both_related_values() {
     assert!(error.source_code().is_none());
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn setup_errors_retain_threshold_and_guess_locations() {
     let geometry = geometry();
     let file = basis_file();
@@ -677,7 +853,7 @@ fn setup_errors_retain_threshold_and_guess_locations() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     let geometry = geometry();
     let file = basis_file();
@@ -693,11 +869,15 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
 
         let error = CalculationBuilder::new(&geometry, &file)
             .with_hf(config)
-            .execute_with_events(|event| {
-                if let CalculationEvent::ScfSetup(step) = event {
-                    setup_steps.push(step);
-                }
-            })
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::ScfSetup(step) = event {
+                            setup_steps.push(step);
+                        }
+                    })
+                    .build(),
+            )
             .unwrap_err();
 
         assert!(matches!(
@@ -718,7 +898,7 @@ fn overlap_rank_failure_precedes_electron_repulsion_integrals() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration parsing and default restoration must preserve the literal values exactly"
@@ -762,5 +942,135 @@ fn configured_eri_threshold_reaches_scf_integrals() {
         default_result.hf.summary().scf.electronic_energy,
         unscreened_result.hf.summary().scf.electronic_energy,
         epsilon = 1e-12
+    );
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn eri_progress_follows_construction_and_is_silent_on_reuse_or_opt_out() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let cache_dir = tempfile::tempdir().unwrap();
+    let uncached = CalculationBuilder::new(&geometry, &file).prepare().unwrap();
+    let cached = CalculationBuilder::new(&geometry, &file)
+        .with_eri_cache(rustiq_core::persistence::EriCache::new(cache_dir.path()))
+        .prepare()
+        .unwrap();
+    let mut progress = Vec::new();
+    let caller = std::thread::current().id();
+    let mut observer = |event: CalculationEvent<'_>| {
+        assert_eq!(std::thread::current().id(), caller);
+        if let CalculationEvent::EriProgress(event) = event {
+            progress.push(event);
+        }
+    };
+    cached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    cached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    uncached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .with_progress(false)
+                .build(),
+        )
+        .unwrap();
+    uncached
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_progress(false)
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    let built = uncached.run_hf().unwrap();
+    let supplied = built.ao_eri().unwrap().clone();
+    uncached
+        .run_hf_with_eri_and_context(
+            supplied,
+            ExecutionContext::builder()
+                .with_event(&mut observer)
+                .build(),
+        )
+        .unwrap();
+    let boundaries: Vec<_> = progress
+        .into_iter()
+        .filter(|event| !matches!(event, EriProgress::Advanced { .. }))
+        .collect();
+    let expected_boundaries = [
+        EriProgress::Started { total: 6 },
+        EriProgress::Finished { total: 6 },
+    ];
+    let expected_runs = if cfg!(feature = "experimental-stored-integral") {
+        2
+    } else {
+        1
+    };
+    assert_eq!(boundaries, expected_boundaries.repeat(expected_runs));
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn disabling_detailed_progress_preserves_regular_calculation_events() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let mut setup_seen = false;
+    let mut iteration_seen = false;
+    let mut completion_seen = false;
+    CalculationBuilder::new(&geometry, &file)
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_progress(false)
+                .with_event(|event| match event {
+                    CalculationEvent::EriProgress(_) => panic!("unexpected detailed progress"),
+                    CalculationEvent::ScfSetup(_) => setup_seen = true,
+                    CalculationEvent::ScfIteration(_) => iteration_seen = true,
+                    CalculationEvent::HfCompleted(_) => completion_seen = true,
+                    _ => {}
+                })
+                .build(),
+        )
+        .unwrap();
+    assert!(setup_seen && iteration_seen && completion_seen);
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn cancelling_from_eri_progress_ends_the_event_stream() {
+    let geometry = geometry();
+    let file = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let source = rustiq_core::cancellation::CancellationTokenSource::new();
+    let mut progress = Vec::new();
+    let error = CalculationBuilder::new(&geometry, &file)
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(source.token())
+                .with_event(|event| {
+                    if let CalculationEvent::EriProgress(event) = event {
+                        progress.push(event);
+                        if matches!(event, EriProgress::Started { .. }) {
+                            source.cancel();
+                        }
+                    }
+                })
+                .build(),
+        )
+        .unwrap_err();
+    assert!(error.is_cancelled());
+    assert_eq!(
+        progress,
+        [EriProgress::Started { total: 6 }, EriProgress::Interrupted]
     );
 }

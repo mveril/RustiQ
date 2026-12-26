@@ -74,11 +74,26 @@ s, p, and d functions. Cartesian and spherical describe two function forms
 that differ in how angular dependence is represented. For elements used by a
 molecule, the current loader accepts Gaussian-type and Cartesian Gaussian
 shells through angular momentum \\(l=15\\), and spherical Gaussian shells
-through \\(l=2\\). It rejects Slater-type shells and effective core
+through \\(l=10\\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
 [`basis.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs).
+
+Spherical s and p functions retain the Cartesian order s and z, y, x. For
+`l >= 2`, the real solid harmonics follow magnetic quantum numbers
+`m = -l, ..., l`. Negative values use the imaginary part and positive
+values use the real part, with no Condon–Shortley phase. The d functions are
+ordered xy, yz, z², xz, and x²−y². The implementation uses regular solid
+harmonics expanded in normalized Cartesian Gaussian functions, as described by
+[Schlegel and Frisch](https://doi.org/10.1002/qua.560540202). The angular
+momentum bounds limit the range of polynomial coefficients and integral
+indices handled by this implementation. The limits do not establish numerical
+accuracy for every supported shell or exponent. Independent integral checks cover s, p, and d functions in molecular cases,
+and f and g functions in single-center synthetic cases, including helium RHF.
+The benzene RHF
+comparison exercises f functions in one molecular calculation. Higher shells
+are covered by mathematical checks rather than independent integral comparisons.
 
 During basis construction, RustiQ normalizes each Cartesian primitive using its
 three angular momentum components, then normalizes the contraction for its
@@ -97,6 +112,25 @@ Basis choice is one part of a calculation's accuracy. Convergence, independent
 agreement, basis quality, and physical validity are distinct checks; see
 [scientific scope](../scientific-scope.md).
 See the [glossary](../glossary.md) for shared basis vocabulary.
+
+## Benzene with def2-TZVPD
+
+The benzene example runs restricted Hartree–Fock on the checked-in geometry.
+Its 276 basis functions include 42 spherical f functions on carbon. The
+symmetry-packed two-electron integral array alone uses about 5.4 GiB.
+
+From the repository root, use a fresh, isolated basis store to import the
+hydrogen and carbon fixture and run the sample with an optimized build. The
+fixture does not contain the other elements of the full def2-TZVPD basis.
+
+```sh
+export RUSTIQ_DATA_BASIS="$(mktemp -d)"
+cargo run --release --locked -- basis import tests/data/reference/RustiQ/basis_sets/def2-tzvpd.json
+cargo run --release --locked -- run samples/benzene/def2-tzvpd/calculation.toml
+```
+
+The [PySCF comparison](../development/contributing.md#benzene-def2-tzvpd-reference)
+checks the converged total RHF energy on the same geometry and basis.
 
 Next: [TOML configuration](configuration.md).
 

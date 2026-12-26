@@ -7,12 +7,13 @@ use serde::{Deserialize, Serialize};
 use super::{artifact::private, Artifact, RustiQData, HF_ARTIFACT};
 use crate::{
     calculation::{AnyHfSolution, PreparedCalculation},
-    config::ResolvedHfMethod,
+    config::{ResolvedHfMethod, ResolvedIntegralBackend},
     persistence::{ArtifactError, Sha256Digest},
 };
 
 pub(super) const HF_PATH: &str = "orbitals/converged-hf.json";
 pub(super) const HF_REPRESENTATION: &str = "rustiq-converged-hf-orbitals-v1";
+pub(super) const HF_REPRESENTATION_V2: &str = "rustiq-converged-hf-orbitals-v2";
 const MAX_HF_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Converged HF orbitals, independently owned and cheap to clone. Contains no AO integrals.
@@ -80,6 +81,8 @@ pub struct UhfOrbitals<C = HfOrbitalChannel> {
 #[serde(deny_unknown_fields)]
 struct HfRecord<O = HfOrbitals> {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    integral_backend: Option<PersistedIntegralBackend>,
     identity: Sha256Digest,
     basis_dimension: u64,
     effective_rank: u64,
@@ -93,6 +96,34 @@ struct HfRecord<O = HfOrbitals> {
     // S^2, ideal S^2, and contamination, absent for RHF.
     spin: Option<[f64; 3]>,
     orbitals: O,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum PersistedIntegralBackend {
+    Stored,
+    Direct,
+    DensityFitting,
+}
+
+impl From<ResolvedIntegralBackend> for PersistedIntegralBackend {
+    fn from(backend: ResolvedIntegralBackend) -> Self {
+        match backend {
+            ResolvedIntegralBackend::Stored => Self::Stored,
+            ResolvedIntegralBackend::Direct => Self::Direct,
+            ResolvedIntegralBackend::StoredDensityFitting => Self::DensityFitting,
+        }
+    }
+}
+
+impl From<PersistedIntegralBackend> for ResolvedIntegralBackend {
+    fn from(backend: PersistedIntegralBackend) -> Self {
+        match backend {
+            PersistedIntegralBackend::Stored => Self::Stored,
+            PersistedIntegralBackend::Direct => Self::Direct,
+            PersistedIntegralBackend::DensityFitting => Self::StoredDensityFitting,
+        }
+    }
 }
 
 impl ConvergedHf {
@@ -134,7 +165,8 @@ impl ConvergedHf {
             }),
         };
         Ok(Self(Arc::new(HfRecord {
-            version: 1,
+            version: 2,
+            integral_backend: Some(solution.integral_backend().into()),
             identity: solution
                 .summary()
                 .persistence_identity
@@ -162,6 +194,11 @@ impl ConvergedHf {
     #[must_use]
     pub fn version(&self) -> u32 {
         self.0.version
+    }
+    /// Actual HF backend. V1 artifacts predate direct HF and used stored integrals.
+    #[must_use]
+    pub fn integral_backend(&self) -> ResolvedIntegralBackend {
+        self.0.integral_backend()
     }
     #[must_use]
     pub fn linear_dependency_threshold(&self) -> f64 {
@@ -240,11 +277,16 @@ impl<C> HfRecord<HfOrbitals<C>> {
             .as_ref()
             .ok_or_else(|| invalid("HF requires resolved context"))?;
         let r = self;
-        if r.version != 1 {
+        if !matches!((r.version, r.integral_backend), (1, None) | (2, Some(_))) {
             return Err(ArtifactError::UnsupportedRepresentation(format!(
                 "HF version {}",
                 r.version
             )));
+        }
+        if context.has_density_fitting()
+            != (r.integral_backend() == ResolvedIntegralBackend::StoredDensityFitting)
+        {
+            return Err(invalid("HF backend disagrees with density fitting context"));
         }
         if context
             .0
@@ -383,7 +425,10 @@ impl ConvergedHfArtifact {
         data: &'a RustiQData,
         a: &crate::persistence::ArtifactManifest,
     ) -> Result<(StoredHfRecord, &'a Storage), ArtifactError> {
-        if !matches!(a.representation.as_str(), HF_REPRESENTATION) {
+        if !matches!(
+            a.representation.as_str(),
+            HF_REPRESENTATION | HF_REPRESENTATION_V2
+        ) {
             return Err(ArtifactError::UnsupportedRepresentation(
                 a.representation.clone(),
             ));
@@ -407,6 +452,12 @@ impl ConvergedHfArtifact {
         let record: StoredHfRecord = source
             .read_json(RelativePath::new(HF_PATH), MAX_HF_BYTES)
             .map_err(|e| invalid(&e.to_string()))?;
+        if !matches!(
+            (a.representation.as_str(), record.version),
+            (HF_REPRESENTATION, 1) | (HF_REPRESENTATION_V2, 2)
+        ) {
+            return Err(invalid("HF representation and version disagree"));
+        }
         Ok((record, source))
     }
 }
@@ -421,7 +472,12 @@ impl RustiQData {
                 .manifest
                 .artifacts
                 .get(ConvergedHfArtifact::NAME)
-                .is_some_and(|a| matches!(a.representation.as_str(), HF_REPRESENTATION)))
+                .is_some_and(|a| {
+                    matches!(
+                        a.representation.as_str(),
+                        HF_REPRESENTATION | HF_REPRESENTATION_V2
+                    )
+                }))
             && ConvergedHfArtifact::is_compatible(self, calculation)
     }
 }
@@ -440,7 +496,12 @@ impl ConvergedHf {
         }
         Ok(crate::persistence::ArtifactManifest {
             path: HF_PATH.into(),
-            representation: HF_REPRESENTATION.into(),
+            representation: if self.0.version == 2 {
+                HF_REPRESENTATION_V2
+            } else {
+                HF_REPRESENTATION
+            }
+            .into(),
             size: metadata.size,
             digest: metadata.digest,
             attributes: crate::persistence::ArtifactAttributes::Unknown(
@@ -529,9 +590,16 @@ struct StoredChannel {
 type StoredHfRecord = HfRecord<HfOrbitals<StoredChannel>>;
 
 impl<O> HfRecord<O> {
+    // Validated V1 records omit the field; V2 records must provide it.
+    fn integral_backend(&self) -> ResolvedIntegralBackend {
+        self.integral_backend
+            .map_or(ResolvedIntegralBackend::Stored, Into::into)
+    }
+
     fn with_orbitals<P>(&self, orbitals: P) -> HfRecord<P> {
         HfRecord {
             version: self.version,
+            integral_backend: self.integral_backend,
             identity: self.identity,
             basis_dimension: self.basis_dimension,
             effective_rank: self.effective_rank,

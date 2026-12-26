@@ -22,7 +22,7 @@ pub use npy::validate_matching_npy_shapes;
 mod payload;
 mod storage;
 
-pub use crate::eri::CompactEri;
+pub use crate::eri::{CompactEri, CompactEriMut};
 pub use checksum::{sha256, sha256_reader, verify_sha256, Sha256Digest, Sha256DigestParseError};
 pub use data::{
     AoEriArtifact, AoEriReuse, Artifact, ArtifactCheck, ArtifactCheckStatus, ArtifactCheckSummary,
@@ -37,6 +37,10 @@ pub use export::{ArtifactExport, ExportError, ExportFormat};
     unused_imports,
     reason = "Re-exports are retained across feature configurations and internal consumers"
 )]
+// integral 0.4.3 with RustiQ stored adapter v1. Keep experimental
+// versions outside the sequence used by the native engine.
+pub(crate) const EXPERIMENTAL_STORED_ERI_VERSION: u32 = 0x8000_0001;
+
 pub(crate) use identity::{ao_eri_identity, ScientificIdentity, AO_ERI_COMPUTATION_VERSION};
 pub(crate) use manifest::{
     AoEriAttributes, ArtifactAttributes, ArtifactManifest, Manifest, ManifestKind, Producer,

@@ -11,8 +11,8 @@ use cli::{
 };
 use miette::IntoDiagnostic;
 
+mod cancellation;
 mod cli;
-mod config;
 mod runfile;
 
 fn main() -> ExitCode {

@@ -93,7 +93,7 @@ pub(crate) fn ensure_sufficient_rank(
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn full_rank_orthogonalizer_produces_identity_metric() {
         let overlap = DMatrix::from_row_slice(2, 2, &[2.0, 0.5, 0.5, 1.0]);
 
@@ -105,7 +105,7 @@ mod tests {
         assert!(metric.relative_eq(&DMatrix::identity(2, 2), 1e-12, 1e-12));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn canonical_orthogonalizer_discards_small_eigenvalues() {
         let overlap = DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![1.0, 1e-14]));
 
@@ -118,7 +118,7 @@ mod tests {
         assert!(metric.relative_eq(&DMatrix::identity(1, 1), 1e-12, 1e-12));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn positive_threshold_discards_small_negative_noise() {
         let overlap = DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![1.0, -1e-10]));
 
@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(result.info.effective_rank, 1);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn zero_threshold_preserves_strict_positive_definiteness_check() {
         let overlap = DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![1.0, 0.0]));
 
@@ -139,7 +139,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn zero_threshold_keeps_small_positive_eigenvalues() {
         let overlap = DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![1.0, 1e-14]));
 
@@ -150,7 +150,7 @@ mod tests {
         assert_eq!(result.info.discarded_directions, 0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn canonical_orthogonalizer_rejects_significant_negative_eigenvalue() {
         let overlap = DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![1.0, -1e-4]));
 
@@ -162,7 +162,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn orthogonalizer_rejects_invalid_threshold() {
         let overlap = DMatrix::identity(1, 1);
 
@@ -174,7 +174,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn insufficient_effective_rank_is_rejected() {
         let info = OrthogonalizationInfo {
             effective_rank: 1,

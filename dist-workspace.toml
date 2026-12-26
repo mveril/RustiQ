@@ -33,8 +33,9 @@ plan-jobs = ["./validate-release-tag"]
 # A repository-only tarball omits dependency sources. Publish the complete
 # source artifact alongside every binary.
 [[dist.extra-artifacts]]
-artifacts = ["target/distrib/rustiq-corresponding-source.tar.gz"]
-build = ["python3", "tools/distribution.py", "source"]
+# Stage the source outside target/distrib, where dist copies extra artifacts.
+artifacts = ["target/release-source/rustiq-corresponding-source.tar.gz"]
+build = ["python3", "tools/distribution.py", "source", "--output", "target/release-source/rustiq-corresponding-source.tar.gz"]
 
 [dist.github-custom-runners.aarch64-unknown-linux-gnu]
 runner = "ubuntu-24.04-arm"

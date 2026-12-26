@@ -1,28 +1,24 @@
-use std::fs::File;
-
 use nalgebra::DMatrix;
 
 use crate::{
-    basis::{Basis, BasisFile, BasisStore},
+    basis::{Basis, BasisFile},
     hf::{density_guess::one_electron::OneElectron, scf::ScfCalculation},
     molecules::{Geometry, Molecule, Units},
 };
 
 pub(crate) fn load_minimal_basis_file() -> BasisFile {
-    BasisStore::repository_fixtures()
-        .get("sto-3g")
-        .unwrap()
-        .unwrap()
+    BasisFile::from_reader(&include_bytes!("../tests/data/sto-3g.json")[..]).unwrap()
 }
 
 pub(crate) fn load_sample_geometry(path: &str) -> Geometry {
-    let file = File::open(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/data")
-            .join(path),
-    )
-    .unwrap();
-    Geometry::from_file(file).unwrap()
+    // These numerical tests need the fixture contents, not a filesystem.
+    let xyz = match path {
+        "samples/h2/molecule.xyz" => include_str!("../tests/data/samples/h2/molecule.xyz"),
+        "samples/h2o/h2o.xyz" => include_str!("../tests/data/samples/h2o/h2o.xyz"),
+        "samples/oh/oh.xyz" => include_str!("../tests/data/samples/oh/oh.xyz"),
+        _ => panic!("unknown geometry fixture: {path}"),
+    };
+    Geometry::from_source(path, xyz).unwrap()
 }
 
 pub(crate) fn load_sample_geometry_in_bohr(path: &str) -> Geometry {

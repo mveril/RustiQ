@@ -189,9 +189,10 @@ available. MP2 is currently the only supported method. The configuration
 contains only Post-HF method tables. Geometry, basis and HF settings come
 from the bundle, so the original geometry and basis files are unnecessary.
 
-Each calculation uses one restored converged reference and its stored AO ERIs
-for the requested methods. Restoration can rebuild one-electron quantities.
-It does not run SCF or reconstruct AO ERIs. An unfinished SCF calculation
+Each calculation uses one restored converged reference for the requested
+methods. MP2 reads the saved AO ERIs for stored HF. For direct or density
+fitted HF, MP2 computes conventional four-center shell integrals on demand.
+Restoration can rebuild one-electron quantities without running SCF. An unfinished SCF calculation
 cannot be restarted this way. A plain `rustiq run h2.rustiq` starts a fresh
 SCF run using the archived inputs.
 
@@ -242,8 +243,15 @@ reports a batch, like a multi-entry Nickel study. This is a fresh calculation:
 RustiQ restores the resolved scientific inputs and reuses compatible AO ERIs
 when present; otherwise it recomputes them. A corrupt compatible AO ERI payload
 causes an execution error. It then runs HF again and MP2 again when requested.
-It does not restore orbitals,
-density matrices, DIIS history, or prior results, so this command does not
+For density fitted HF, the V2 request records the representation, requested
+strategy, and auxiliary basis name. The converged HF artifact identifies the
+backend used. The V2 calculation snapshot contains the resolved
+auxiliary basis, the fitting algorithm version, and the metric cutoff. A fresh rerun rebuilds the fitting factors in memory.
+The bundle stores converged HF orbitals when available and contains no
+RI factors or AO ERI payload for that calculation.
+
+The rerun starts with fresh orbitals,
+density matrices, and DIIS history, so this command does not
 resume an SCF trajectory. A saved random seed is restored as an input; it does
 not guarantee bitwise-identical results across software versions or platforms.
 
@@ -307,6 +315,11 @@ The reuse order is:
 1. First compatible AO ERI in the archive's manifest order.
 2. Matching entry in the enabled local AO ERI cache.
 3. Recompute the AO ERIs.
+
+When automatic Direct HF fallback is available, an archived AO ERI payload
+exceeding the configured budget is
+not loaded. Direct HF admission uses the same resolved budget. Other archive
+errors remain errors; this is not a fallback for corrupt data.
 
 The local-cache step is used only when `[cache].enabled = true` in the runfile.
 `--cache-dir` selects the cache location but does not enable caching; see the
@@ -424,8 +437,22 @@ coefficients and MP2 correlation energy. The API checks context identity, dimens
 values, convergence metadata, and payload integrity on each typed access. These
 checks do not independently establish physical validity or orbital orthonormality.
 `hf_is_compatible` checks context compatibility without verifying the payload.
-Reading the artifact alone does not construct an executable solution. To restore
-one for MP2, the same calculation entry must also contain compatible AO ERIs.
+A calculation entry with converged HF orbitals can be restored for inspection
+without an AO ERI artifact. With the optional integral engine enabled, MP2 on
+a direct or density fitted HF reference uses the resolved orbital basis from
+the bundle to generate conventional shell integrals. A stored HF reference still requires compatible AO ERIs in
+the same entry. Missing stored integrals produce `Mp2Error::MissingAoEri`.
+HF solutions and V2 orbital artifacts also report the integral backend actually
+used, including when it was selected automatically. Restored V1 orbital
+artifacts report the stored backend because V1 predates direct HF. Backend
+provenance is independent of whether the bundle contains AO ERIs.
+
+In Rust, `HfSolution::ao_eri()`, `AnyHfSolution::ao_eri()`, and
+`HfOutcome::ao_eri()` return `Option<&CompactEri>`. Before passing the tensor
+to an explicit export or reuse API, handle `None` in the same way as other
+missing input. Generic HF `ScfSolution::retained_data()` now borrows an
+`Option<CompactEri>`. The CLI includes the AO ERI artifact when the result
+retains a tensor. Historical dense V1 bundles retain the same format.
 In Rust, `RustiQData::check::<A>()` checks one typed artifact and returns
 `Ok(false)` when it is absent. `RustiQBundle::check()` returns an
 `ArtifactCheckSummary` with the outcome of every declared artifact.
@@ -480,7 +507,13 @@ to the reference it accepts.
 `PostScfSession` uses the bundle's HF metadata and restores a converged
 `AnyHfSolution` on the first compatible request. It reuses that solution or
 the restoration error on later compatible requests. Method execution errors
-leave the shared reference available. A new HF-based method implements
+leave the shared reference available. Use `run_with_context(method, context)`
+to share a cancellation token and receive method-specific progress events.
+Executors receive the context and check cancellation before committing success.
+A method can identify its acknowledged cancellation errors through
+`PostScfMethod::cancellation`; the session preserves other errors even if a
+cancellation request is pending. Use `PostScfError::is_cancelled()` to identify
+acknowledged cancellation. A new HF-based method implements
 `PostScfMethod` with `ResolvedHfMethod` and `AnyHfSolution`, which automatically
 satisfies the session's `PostHfMethod` bound. MP2 requires no changes.
 
@@ -492,8 +525,8 @@ iteration takes place upstream of `ScfSolution`, the generic output model.
 The CLI uses the same session and handles method selection, reporting and bundle
 publication.
 
-Restoration validates the HF artifact, its context, and the compatible AO ERI
-payload. Missing, unsupported, incompatible, or corrupt required artifacts are
+Restoration validates the HF artifact and its context. It also checks the
+compatible AO ERI payload when present for stored HF. Missing, unsupported, incompatible, or corrupt required artifacts are
 errors; requesting RHF from a UHF entry, or vice versa, also returns an error.
 It does not run SCF or compute missing ERIs. It rebuilds the density from the
 occupied orbitals and recomputes the kinetic and nuclear-attraction integrals

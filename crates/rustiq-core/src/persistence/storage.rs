@@ -410,7 +410,11 @@ fn is_windows_reserved_name(component: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn folder_storage_streams_artifacts_and_json() {
         let root = tempfile::tempdir().unwrap();
         let mut storage = Storage::folder(root.path());
@@ -443,7 +447,7 @@ mod tests {
         storage.finish().unwrap();
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_non_portable_windows_paths() {
         for path in [
             "CON",

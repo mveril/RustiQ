@@ -34,6 +34,8 @@ On Windows:
 .\tools\generate-rustdoc.ps1 -Open
 ```
 
+Both scripts enable the core runtime features `online` and `input`, as does
+the docs.rs build.
 The generated entry point is `target/doc/rustiq_core/index.html`.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.
@@ -56,10 +58,96 @@ of duplicating item-level documentation in the book.
 
 Use `rustiq_core::prelude::*` for direct calculations. It includes
 `CalculationExecution`, the trait providing `execute()` and
-`execute_with_events()` for builders and prepared calculations. With explicit
+`execute_with_context()` for builders and prepared calculations. With explicit
 imports, bring `rustiq_core::calculation::CalculationExecution` into scope to
 call those methods. The builder supports mutable setters such as `hf(...)`,
 accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
+
+Use `ExecutionContext::builder().with_token(source.token()).with_event(observer).build()`
+with `execute_with_context()` to share a read-only `CancellationToken` and observe
+progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
+path for the deprecated `execute_with_events()` convenience method. Without an
+explicit token, the context uses a non-cancellable token. `split()` returns a
+`CancellationToken` that can be forwarded to another context; to request cancellation,
+retain the original `CancellationTokenSource`. The token is opaque and can only be
+checked or forwarded. The source/token separation is inspired by
+[.NET's cancellation API](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource).
+Use `CancellationToken::never()` or `CancellationToken::default()` for explicit
+non-cancellable execution. A source starts
+clear and can be cancelled once, including from another thread; use `Arc` when threads need
+independent ownership. `CancellationToken::can_be_cancelled()` is a `const`
+capability query: it is false for a non-cancellable token and remains true for
+a source-backed token even after cancellation. Use `is_cancelled()` to inspect
+the request state. Cancellation is cooperative: this entry point checks at
+stage boundaries, between SCF iterations and canonicalization updates, and
+within integral, Fock matrix, and MP2 work delegated to Rayon workers. An
+individual integral batch or matrix operation can finish before the next
+checkpoint. Acknowledgement returns `CalculationError::Cancelled` without
+a calculation completion event. Applications can inspect
+`CalculationExecutionError::is_cancelled()` to distinguish cancellation from
+scientific failures, and `into_parts()` to recover both the cause and any HF
+outcome. Use `prepare_with_context()` to share the same token
+with basis preparation, or `run_hf_with_context()` to run HF alone.
+The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
+construct a context internally and are deprecated.
+All three legacy observer entry points are deprecated since `0.1.0-beta.3`
+and are scheduled for removal in `0.1.0-beta.4`.
+
+When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
+observer receives `CalculationEvent::EriProgress` on the calling thread. The
+first event gives the total work count. Conventional builds count unique
+logical ERI entries, including entries resolved to zero by screening. Density
+fitting counts orbital shell pairs as their fitting factors are built. The last event is `Finished` on success
+or `Interrupted` on error. Reused ERIs produce no progress events.
+Detailed progress reporting is enabled by default when an observer is installed
+and disabled by default otherwise. Call `.with_progress(false)` before or after
+`.with_event(observer)` to disable detailed progress while retaining regular
+calculation notifications. This policy currently controls AO ERI construction
+progress.
+
+Run the complete cancellation examples from the workspace root. They read the
+checked-in H2 geometry and STO-3G basis fixture, so no download is required:
+
+```sh
+cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
+cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
+```
+
+[The controller-thread example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs)
+passes a read-only token to execution and retains the source in a scoped
+controller thread. At the first SCF iteration, a channel handshake asks that
+thread to cancel and waits for acknowledgement. This makes the demonstration
+independent of machine speed. In an application, a UI action or another
+external request can trigger the controller instead. Expected output:
+
+```text
+Calculation cancelled by controller thread.
+```
+
+[The MP2 recovery example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs)
+requests cancellation in the MP2 planning callback, distinguishes cancellation
+from scientific errors, and recovers the completed HF through `into_parts()`.
+It then retries standalone MP2 using the retained orbitals and AO integrals.
+Cancellation sources cannot be reset; the retry uses a fresh source. Expected
+output:
+
+```text
+MP2 cancelled; completed HF retained.
+MP2 retry completed using retained HF.
+```
+
+A cancellation request from a final stage completion callback does not undo
+that completed calculation. If MP2 is still pending, cancellation after HF
+completion stops MP2 and retains the HF result. Standalone MP2 uses
+`mp2_with_context(config, context)` and archived post-SCF methods use
+`PostScfSession::run_with_context(method, context)`. Both support the same
+token and observer; MP2 emits its own planning and completion events, without
+re-emitting HF or whole-calculation completion. A pending cancellation request
+does not replace an already returned scientific error.
+Cancellation does not interrupt an individual matrix operation, archive
+restoration, or cache read/write already in progress. These operations can
+delay acknowledgement; a cache write may finish after a request. Cancellation
+does not impose a fixed maximum response time.
 
 Explicit imports use `molecules` for molecular inputs, `config` for options,
 random distributions and validated scalars, `basis` for basis data, and
@@ -114,10 +202,25 @@ shows how to combine them with the calculation prelude.
 ## Architecture and calculation lifecycle
 
 The root CLI package owns terminal reports, application directories, and
-`src/runfile/`, which resolves TOML/Nickel through the embedded Nickel schema.
-The library owns scientific configuration and calculations without a Nickel
-dependency. This boundary lets a different frontend supply scientific options
-without embedding its input syntax or terminal behavior into numerical code.
+resource loading. It uses `rustiq-chem-input` to resolve TOML and Nickel
+through the embedded Nickel contracts. The `rustiq-chem-core` library owns
+scientific options and calculations. Its optional `input` feature adds
+conversions from resolved records. Builds of the core without `input` have
+no Nickel dependency.
+
+The arrows point from a crate to its dependencies. The dashed arrow is
+enabled only by the core's `input` feature, which the CLI enables.
+
+```mermaid
+flowchart TD
+    CLI["rustiq-chem (CLI)<br/>Commands, resource loading, execution orchestration, reports"]
+    CORE["rustiq-chem-core<br/>Scientific options, calculation preparation and execution, results"]
+    INPUT["rustiq-chem-input<br/>TOML and Nickel parsing, defaults, validation, serialization"]
+
+    CLI --> CORE
+    CLI --> INPUT
+    CORE -. optional input feature .-> INPUT
+```
 
 Within the core, `molecules` owns geometry, units, charge and electron counts;
 `basis` constructs Gaussian functions; `eri` computes and stores electron
@@ -127,6 +230,48 @@ shared results. Enums model choices such as the HF method, while Cargo brings
 dependency locking, feature selection, and tests into one workflow. These
 engineering tools help make assumptions inspectable; they do not establish
 numerical correctness or a performance advantage over other languages.
+
+RHF and UHF use the same internal SCF driver. Each mean-field model
+initializes and updates its effective operator, owns its scientific state,
+and supplies the electronic energy and residual norm of the physical state.
+The driver checks convergence and publishes progress only after validating
+that the energy and its change are finite and the residual norm is finite and
+non-negative. Each model has its own error type, which the driver retains as
+the source of an operation failure. The driver reports invalid metrics and an
+exhausted finalization budget separately. The HF calculation boundary
+translates these errors into the existing numerical diagnostics.
+
+During finalization the model prepares canonical orbitals and occupations
+using the current physical operator. It returns their candidate density and
+measures its distance from the physical density. This distance must be finite
+and non-negative. Verification can finish at the iteration limit if the
+orbital, density, energy, and residual checks pass. Accepting a candidate
+rebuilds the physical operator and counts against the same iteration limit as
+a regular update. Convergence requires the final update to report consistency
+between the physical density and its orbitals and applicable occupations.
+That consistency can include fractional occupations and non-idempotent
+densities.
+
+The driver takes a resolved iteration limit and convergence threshold.
+Preparation handles the initial guess and orthogonalization settings, and
+each HF model makes its own DIIS and optimal damping decisions. The driver
+works with the model's density type and supplied energy and residual. A model
+can therefore define shared orbitals with separate spin densities, canonicalize
+within occupation subspaces, or evaluate a nonlinear energy with a fallible
+operator build. These boundaries accommodate requirements of future ROHF and
+molecular Kohn–Sham implementations. The implemented methods here are RHF and
+UHF.
+
+This model contract and iteration function are internal, not an external
+plugin interface. The scalar nonlinear-energy test exercises the driver but
+does not validate another molecular method. A production ROHF implementation
+still needs its own occupation and canonicalization validation; generalized
+HF needs spinor densities and operators, and its general complex form needs
+complex arithmetic. The current real-valued HF models provide neither.
+Kohn–Sham calculations would additionally need a
+validated exchange-correlation energy and potential, including appropriate
+integration machinery. None of these methods follows automatically from the
+shared iteration loop.
 
 UHF builds the alpha and beta Fock matrices in one pass over AO pairs. Each
 pair shares the Coulomb contribution from the total density and the integral
@@ -239,7 +384,7 @@ generic contract requires neither an HF summary nor AO ERIs.
 Implementing this trait does not provide an SCF engine or a public solution
 constructor: the library establishes the method-specific convergence state.
 For HF, `HfMethodDescriptor<R>` identifies the compatible method, with an
-`HfCalculationResult` summary and retained AO ERIs. Its `ScfSolution`
+`HfCalculationResult` summary and backend-specific data for subsequent MP2. Its `ScfSolution`
 specialization exposes `scf_result()` to borrow metrics from the summary.
 Only compatible converged HF wrappers implement `Mp2Calculation`; generic HF
 output can be restored through `Into` or `from_scf()`. `AnyHfSolution` itself
@@ -295,8 +440,8 @@ the independent scientific comparisons remain separate verification procedures.
 
 `prepare()` constructs reusable input data; it does not compute integrals or
 solve HF. Each normal `run_hf()` call builds a new HF execution state, including
-one-electron integrals and the orthogonalizer. Without an explicit reuse source,
-AO ERIs are recomputed too. Repeated execution of a prepared calculation does
+one-electron integrals and the orthogonalizer. Stored HF recomputes AO ERIs
+when there is no explicit reuse source. Repeated execution of a prepared calculation does
 not itself memoize these numerical arrays. Random seeds resolved at preparation
 are retained for repeated executions.
 
@@ -306,9 +451,11 @@ through `run_hf_with_eri()` bypasses AO ERI computation and cache lookup, but
 the raw tensor API checks its expected element count rather than proving its
 scientific provenance. The caller must supply ERIs for the prepared geometry,
 AO ordering, and screening policy. Use the persistence APIs' compatibility
-checks when reusing an archive. HF solutions retain their AO ERIs, and cloned
-solutions share immutable result data; these retained results are distinct from
-the prepared input data.
+checks when reusing an archive. Stored HF solutions retain their AO ERIs.
+Direct HF solutions share the resolved basis with the prepared calculation
+and release the Fock workspace after HF. Subsequent MP2 calls prepare their
+own integral workspace and generate shell integrals for each occupied block.
+Cloning either solution shares the immutable data through reference counting.
 
 Portable `.rustiq` bundles can be read and written through the core persistence
 APIs and through the CLI's `run --reuse`, `run --artifact`, `artifact inspect`,
@@ -393,15 +540,31 @@ compare the cache against independent quadrature, including the series boundary.
 Run `cargo test -p rustiq-chem-core math_utils::boys` and the affected
 [PySCF comparisons](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md) after changing this path.
 
-The `eri_timings` and `mp2_timings` benchmarks use Criterion and require
+The basis construction, `eri_timings`, and `mp2_timings` benchmarks use Criterion and require
 `bench`:
 
 ```sh
 cargo bench --bench mp2_timings --features bench
 cargo bench --bench eri_timings --features bench
+cargo bench --bench basis_construction --features bench
 cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 ```
+
+To estimate the number of ERIs retained by the default Schwarz threshold without
+allocating the ERI tensor, pass a basis-store directory, basis name, and XYZ file:
+
+```sh
+cargo bench --bench eri_screening_estimate --features bench -- tests/data/reference/RustiQ/basis_sets cc-pvdz samples/h2o/h2o.xyz
+```
+
+The reported sparse value and index sizes estimate the proposed prefix-compressed
+representation; they are not allocations or a total peak-memory estimate. Pair
+expansions and Schwarz bounds are still computed, and no SCF calculation runs.
+
+The basis construction benchmark prepares shells outside timed iterations and
+measures basis construction separately from parsing and integral evaluation.
+It covers spherical shells through angular momentum 10 and benzene/def2-TZVPD.
 
 The MP2 benchmark compares the dense AO-to-MO transformation and correlation
 energy evaluation with the production memory-blocked path on deterministic
@@ -423,7 +586,14 @@ by name or geometry path, and `RUSTIQ_BENCH_BASIS_STORE` selects a basis store.
 It reports compact ERI storage elements processed per second. This count is the
 size of the compact representation; Schwarz screening may skip evaluations or
 leave stored elements zero, so it is not a count of integrals evaluated per
-second.
+second. Set `RUSTIQ_BENCH_PROGRESS=1` to compare the production ERI path
+with and without an observer under the same settings. The observer consumes
+events without writing terminal output.
+
+```sh
+RAYON_NUM_THREADS=4 RUSTIQ_BENCH_HEAVY=1 RUSTIQ_BENCH_FILTER=ethanol \
+  RUSTIQ_BENCH_PROGRESS=1 cargo bench --bench eri_timings --features bench -- progress
+```
 
 The `eri_storage_allocation` benchmark compares Vec-then-Arc construction with
 the exact-size-iterator Arc initialization path for identical compact tensor
@@ -600,6 +770,17 @@ tensor is allocated. The scientific report above includes an independent AO
 integral section and full precision JSON diagnostics. Harness failures are
 reported as failures, not omitted.
 
+The default CLI test suite checks native stored ERI archive reuse and split
+post-SCF runs. The all-features build selects the experimental stored ERI
+backend. Its CLI tests check that incompatible AO ERIs are recomputed and
+skip cases that require native stored ERI reuse.
+
+The same reference suite also builds the native and `experimental-stored-integral`
+configurations separately and compares every compact AO ERI for those cases at
+an absolute tolerance of `1e-10` Hartree. Run only this comparison with
+`uv run --locked pytest tools/reference/test_eri_backends.py`. Both builds also
+check the checked-in PySCF arrays.
+
 Three forms of evidence remain distinct: independent integral comparisons
 check agreement with libcint; internal eightfold compact reconstruction checks
 validate storage symmetry; end-to-end HF/MP2 comparisons validate selected
@@ -610,3 +791,56 @@ interface and does not change default screening. Successful checks establish
 agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.
+
+## Synthetic f and g integral comparisons
+
+In the PySCF development environment described in the [reference README](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md),
+the reference suite compares single-center helium f and g primitive shells with
+PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
+repulsion integrals with absolute tolerance `10^-10`. It also compares AO
+values at three nonsymmetric points to check real-harmonic order and phases.
+Each shell uses the same exponent in both programs. These symmetric,
+single-center examples do not independently establish behavior for arbitrary
+multicenter geometries or angular momenta above g. Separate synthetic helium
+RHF cases combine one s primitive with one f or g shell and compare converged
+total energies and full overlap rank with PySCF to an absolute tolerance of
+`1e-10` Hartree.
+
+```sh
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=2 \
+  pytest tools/reference/test_integrals.py tools/reference/test_compare_pyscf.py -k synthetic
+```
+
+## Benzene def2-TZVPD reference
+
+From the repository root in the PySCF development environment, build the
+release binary and opt in to the benzene comparison. Outside that environment,
+prefix `pytest` with `uv run --locked` after installing uv and its Python
+dependencies as described in the reference README.
+
+```sh
+cargo build --release --locked
+OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=8 \
+  RUSTIQ_TEST_HEAVY=1 RUSTIQ_BIN="$PWD/target/release/rustiq" \
+  pytest tools/reference/test_compare_pyscf.py -k benzene
+```
+
+Both programs use the same checked-in geometry and Basis Set Exchange
+contractions. PySCF independently builds the spherical basis and uses the full
+generalized eigenproblem. Its default absolute overlap cutoff would omit one
+direction that RustiQ retains with its relative cutoff. The sample starts from
+the core Hamiltonian and uses a convergence threshold of `1e-6` for the energy
+change and SCF residual. PySCF uses its MINAO guess, an energy convergence
+threshold of `1e-8` Hartree, and a gradient threshold of `1e-7`. The test requires both
+RHF calculations to converge and retain all 276 basis directions. It compares
+the total RHF energies, including nuclear repulsion, with an absolute tolerance
+of `1e-8` Hartree. The comparison exercises spherical f functions for this
+geometry and basis.
+
+RustiQ converged in 15 iterations to `-230.78423337920350` Hartree, and
+PySCF 2.15.0 converged in 11 iterations to `-230.78423337921848` Hartree. The absolute
+difference was `1.50e-11` Hartree. The RustiQ verification run reused the
+two-electron integrals from an earlier calculation on the same inputs for
+geometry, basis, and screening. A separate fresh run of the command above
+passed in 33 minutes 19 seconds on an Intel Core i7-8700, including PySCF and
+artifact writing. Runtime depends on hardware and thread settings.

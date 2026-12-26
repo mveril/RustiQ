@@ -23,7 +23,7 @@ impl Artifact for AoEriArtifact {
         data: &RustiQData,
         calculation: &crate::calculation::PreparedCalculation,
     ) -> bool {
-        data.matches_eri_identity(calculation)
+        data.eri_is_compatible(calculation)
     }
 
     fn get(data: &RustiQData) -> Result<Option<CompactEri>, ArtifactError> {
@@ -31,6 +31,17 @@ impl Artifact for AoEriArtifact {
             return Ok(None);
         }
         data.read_eri().map(Some)
+    }
+
+    fn get_for_calculation(
+        data: &RustiQData,
+        calculation: &crate::calculation::PreparedCalculation,
+    ) -> Result<Option<CompactEri>, ArtifactError> {
+        if !Self::is_present(data) {
+            return Ok(None);
+        }
+        data.read_eri_with_memory_limit(calculation.integral_config().memory_limit.value)
+            .map(Some)
     }
 
     fn check(data: &RustiQData) -> Result<(), ArtifactError> {

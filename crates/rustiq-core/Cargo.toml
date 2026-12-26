@@ -2,7 +2,7 @@
 name = "rustiq-chem-core"
 description = "A reusable Rust library for modern quantum chemistry software"
 authors.workspace = true
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3.dev"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -17,6 +17,7 @@ categories = ["science::computational-chemistry::electronic-structure"]
 name = "rustiq_core"
 
 [package.metadata.docs.rs]
+features = ["online", "input"]
 rustdoc-args = ["--html-in-header", "docs/rustdoc-mathjax.html"]
 
 [lints]
@@ -26,8 +27,14 @@ workspace = true
 default = []
 online = ["dep:reqwest", "dep:tokio"]
 bench = []
+direct-scf = ["dep:integral"]
+density-fitting = ["dep:integral"]
+experimental-stored-integral = ["dep:integral"]
+input = ["dep:rustiq-input"]
 
 [dependencies]
+integral = { version = "=0.4.3", optional = true }
+rustiq-input = { package = "rustiq-chem-input", path = "../rustiq-input", version = "0.1.0-beta.3.dev", optional = true }
 itertools = { version = "0.14", default-features = false }
 miette.workspace = true
 reqwest = { version = "0.13", default-features = false, optional = true, features = [
@@ -58,8 +65,10 @@ const_format = "0.2"
 smallvec = "1"
 tempfile.workspace = true
 bytesize.workspace = true
-sysinfo.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+sysinfo.workspace = true
 
 [build-dependencies]
 mendeleev.workspace = true
@@ -68,5 +77,21 @@ mendeleev.workspace = true
 approx.workspace = true
 nalgebra = { workspace = true, features = ["macros"] }
 ndarray = "0.17"
-proptest.workspace = true
 rstest.workspace = true
+wasm-bindgen-test = "0.3.80"
+
+[[example]]
+name = "parse_input"
+required-features = ["input"]
+
+[target.wasm32-unknown-unknown.dependencies]
+web-time = "1.1"
+
+[target.wasm32-unknown-unknown.dev-dependencies]
+# Exercise rand's host entropy path through JavaScript Web Crypto.
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+# Subprocess-based property test isolation is unavailable on this target.
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dev-dependencies]
+proptest.workspace = true

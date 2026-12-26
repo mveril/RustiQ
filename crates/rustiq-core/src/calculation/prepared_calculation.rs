@@ -1,18 +1,19 @@
 use super::{
     AnyHfSolution, CalculationError, CalculationEvent, CalculationExecution,
-    CalculationExecutionError, CalculationResult, HfCalculation, HfOutcome,
+    CalculationExecutionError, CalculationResult, ExecutionContext, HfCalculation, HfOutcome,
+    HfSetupError,
 };
-use crate::eri::CompactEri;
+use crate::eri::{CompactEri, EriError};
 use crate::hf::scf_result::ScfOutcome;
 use crate::{
     basis::Basis,
     config::{
         validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64},
-        DiisConfig, HfConfig, HfMethod, IntegralConfig, Mp2Config, OrthogonalizationConfig,
-        ResolvedHfMethod,
+        DiisConfig, HfConfig, HfMethod, IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config,
+        OrthogonalizationConfig, ResolvedHfMethod,
     },
     molecules::{Atom, Geometry, Molecule, Units},
-    persistence::{AoEriArtifact, EriCache, PortableError, RustiQData},
+    persistence::{AoEriArtifact, ArtifactError, EriCache, NpyError, PortableError, RustiQData},
 };
 use mendeleev::Element;
 use std::{
@@ -32,10 +33,11 @@ use super::CalculationRequest;
 pub struct PreparedCalculation {
     pub(super) request: CalculationRequest,
     pub(super) molecule: Molecule,
-    pub(super) basis: Basis,
+    pub(super) basis: std::sync::Arc<Basis>,
     pub(super) basis_name: String,
     pub(super) hf: (HfConfig, ResolvedHfMethod),
     pub(super) integrals: IntegralConfig,
+    pub(super) auxiliary_basis: Option<std::sync::Arc<Basis>>,
     pub(super) mp2: Option<Mp2Config>,
     pub(super) eri_cache: Option<EriCache>,
     pub(super) source: CalculationSource,
@@ -65,7 +67,10 @@ impl PreparedCalculation {
             NonZeroU8::new(context.multiplicity()).expect("validated multiplicity is nonzero"),
         )
         .expect("validated portable context has a valid molecular state");
-        let basis = Basis::from_calculation_context(context);
+        let (basis, auxiliary_basis) = match context.density_fitting_bases() {
+            Some((basis, auxiliary)) => (basis, Some(auxiliary.into())),
+            None => (Basis::from_calculation_context(context), None),
+        };
 
         let diis_size = context
             .diis_size()
@@ -96,6 +101,9 @@ impl PreparedCalculation {
             },
         };
         let integrals = IntegralConfig {
+            representation: request.integrals().representation.clone(),
+            strategy: request.integrals().strategy,
+            memory_limit: request.integrals().memory_limit,
             schwarz_threshold: context
                 .eri_schwarz_threshold()
                 .map(|threshold| {
@@ -110,9 +118,10 @@ impl PreparedCalculation {
             mp2: request.mp2().copied(),
             request,
             molecule,
-            basis,
+            basis: basis.into(),
             hf: (hf, context.hf_method()),
             integrals,
+            auxiliary_basis,
             eri_cache: None,
             source: CalculationSource::Configuration,
         }
@@ -132,6 +141,17 @@ impl PreparedCalculation {
         Ok(self)
     }
 
+    /// Overrides the integral memory budget without changing the scientific inputs.
+    ///
+    /// Useful when replaying a portable request on a machine with different resources.
+    /// The new policy applies to subsequent computation and artifact loading.
+    #[must_use]
+    pub fn with_eri_memory_limit(mut self, limit: crate::config::MemoryLimit) -> Self {
+        self.integrals.memory_limit = limit.into();
+        self.request.integrals.memory_limit = limit.into();
+        self
+    }
+
     /// Returns the normalized inputs as requested before scientific resolution.
     #[must_use]
     pub fn request(&self) -> &CalculationRequest {
@@ -143,9 +163,17 @@ impl PreparedCalculation {
         &self.molecule
     }
 
+    pub(crate) fn shared_basis(&self) -> std::sync::Arc<Basis> {
+        self.basis.clone()
+    }
+
     #[must_use]
     pub fn get_basis(&self) -> &Basis {
         &self.basis
+    }
+
+    pub(crate) fn get_auxiliary_basis(&self) -> Option<&Basis> {
+        self.auxiliary_basis.as_deref()
     }
 
     #[must_use]
@@ -192,7 +220,7 @@ impl PreparedCalculation {
     ///
     /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
     pub fn run_hf(&self) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_with_events(|_| {})
+        self.run_hf_with_context(ExecutionContext::default())
     }
 
     /// Runs HF while reporting setup, iteration, and completion events.
@@ -200,11 +228,29 @@ impl PreparedCalculation {
     /// # Errors
     ///
     /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use run_hf_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn run_hf_with_events(
         &self,
         events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_from_eri(None, events)
+        self.run_hf_with_context(ExecutionContext::builder().with_event(events).build())
+    }
+
+    /// Runs HF with progress notifications and a cooperative cancellation flag.
+    ///
+    /// # Errors
+    /// Returns an error when setup or execution fails or cancellation is acknowledged.
+    pub fn run_hf_with_context(
+        &self,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<HfOutcome, CalculationExecutionError> {
+        let progress = context.reports_progress();
+        let (token, events) = context.split();
+        self.run_hf_from_eri(None, &self.integrals, events, token, progress)
     }
 
     /// Runs HF with an owned AO ERI, bypassing integral computation and the ERI cache.
@@ -213,36 +259,86 @@ impl PreparedCalculation {
     ///
     /// Returns an error if the supplied ERI is incompatible or HF preparation or execution fails.
     pub fn run_hf_with_eri(&self, eri: CompactEri) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_from_eri(Some(eri), |_| {})
+        self.run_hf_with_eri_and_context(eri, ExecutionContext::default())
+    }
+
+    /// Runs HF with supplied AO ERIs and runtime controls.
+    ///
+    /// # Errors
+    /// Returns an error for incompatible ERIs, execution failure, or cancellation.
+    pub fn run_hf_with_eri_and_context(
+        &self,
+        eri: CompactEri,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<HfOutcome, CalculationExecutionError> {
+        let progress = context.reports_progress();
+        let (token, events) = context.split();
+        self.run_hf_from_eri(Some(eri), &self.integrals, events, token, progress)
     }
 
     fn run_hf_from_eri(
         &self,
         eri: Option<CompactEri>,
+        integrals: &IntegralConfig,
         events: impl FnMut(CalculationEvent<'_>),
+        token: crate::cancellation::CancellationToken<'_>,
+        progress: bool,
     ) -> Result<HfOutcome, CalculationExecutionError> {
+        token.check().map_err(CalculationError::from)?;
         let events = RefCell::new(events);
         let (config, method) = &self.hf;
         events.borrow_mut()(CalculationEvent::HfStarted {
             method: *method,
             config,
         });
+        token.check().map_err(CalculationError::from)?;
+        let mut integrals = integrals.clone();
         let eri = match (eri, &self.source) {
             (Some(eri), _) => Some(eri),
-            (None, CalculationSource::Portable(reuse)) => {
-                let (eri, decision) = reuse
-                    .resolve::<AoEriArtifact>(self)
-                    .map_err(CalculationError::from)?;
-                events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
-                eri
+            (None, CalculationSource::Portable(reuse)) if integrals.allows_stored_ao_eri() => {
+                let budget = integrals.memory_limit.value.resolve().map_err(|error| {
+                    CalculationError::HfSetup {
+                        method: *method,
+                        error: HfSetupError::ElectronRepulsion(error.into()),
+                        span: integrals.memory_limit.span,
+                    }
+                })?;
+                let fixed_limit = MemoryLimit::Fixed(budget);
+                integrals.memory_limit.value = fixed_limit;
+                match reuse.resolve::<AoEriArtifact>(self, |data| {
+                    data.read_eri_with_memory_limit(fixed_limit).map(Some)
+                }) {
+                    Ok((eri, decision)) => {
+                        events.borrow_mut()(CalculationEvent::ArtifactReuse(decision));
+                        eri
+                    }
+                    Err(ArtifactError::Npy(NpyError::EriMemoryLimit(
+                        EriError::MemoryBudgetExceeded { .. },
+                    ))) if cfg!(feature = "direct-scf")
+                        && integrals.strategy.value == IntegralStrategy::Auto =>
+                    {
+                        // The compatible archived ERIs do not fit. Use the same
+                        // resolved budget for direct admission instead of loading
+                        // them or retrying the stored path.
+                        integrals.strategy.value = IntegralStrategy::Direct;
+                        None
+                    }
+                    Err(error) => return Err(CalculationError::from(error).into()),
+                }
             }
-            (None, CalculationSource::Configuration) => None,
+            (None, _) => None,
         };
+        token.check().map_err(CalculationError::from)?;
+        let mut report_eri =
+            |progress| events.borrow_mut()(CalculationEvent::EriProgress(progress));
+        #[cfg(feature = "bench")]
+        let setup = crate::bench_stage::Stage::new("hf_setup");
         let mut calculation = HfCalculation::new_with_progress_and_cache(
             &self.molecule,
             &self.basis,
+            self.auxiliary_basis.as_deref(),
             config,
-            &self.integrals,
+            &integrals,
             if eri.is_some() {
                 None
             } else {
@@ -251,23 +347,41 @@ impl PreparedCalculation {
             eri,
             |step| events.borrow_mut()(CalculationEvent::ScfSetup(step)),
             |event| events.borrow_mut()(CalculationEvent::EriCache(event)),
+            progress.then_some(&mut report_eri as &mut dyn FnMut(_)),
+            token,
         )?;
-        let outcome = calculation.run_with_iterations(|iteration| {
-            events.borrow_mut()(CalculationEvent::ScfIteration(iteration));
-        })?;
+        token.check().map_err(CalculationError::from)?;
+        #[cfg(feature = "bench")]
+        drop(setup);
+        #[cfg(feature = "bench")]
+        let scf = crate::bench_stage::Stage::new("hf_scf");
+        let outcome = calculation.run_with_iterations_cancellable(
+            |iteration| {
+                events.borrow_mut()(CalculationEvent::ScfIteration(iteration));
+            },
+            token,
+        )?;
+        token.check().map_err(CalculationError::from)?;
+        #[cfg(feature = "bench")]
+        drop(scf);
         // Scientific execution remains available even for inputs outside portable V1.
         // Artifact conversion explicitly rejects a solution with no portable identity.
         let identity = crate::persistence::calculation::Snapshot::from_calculation(self)
             .ok()
             .and_then(|snapshot| snapshot.hf_identity().ok());
         let hf = match outcome {
-            ScfOutcome::Converged(scf) => {
-                HfOutcome::Converged(AnyHfSolution::from_state(scf, calculation.state, identity))
-            }
-            ScfOutcome::Unconverged(scf) => {
-                HfOutcome::Unconverged(AnyHfSolution::from_state(scf, calculation.state, identity))
-            }
+            ScfOutcome::Converged(scf) => HfOutcome::Converged(AnyHfSolution::from_state(
+                scf,
+                calculation.state,
+                (identity, self.basis.clone()),
+            )),
+            ScfOutcome::Unconverged(scf) => HfOutcome::Unconverged(AnyHfSolution::from_state(
+                scf,
+                calculation.state,
+                (identity, self.basis.clone()),
+            )),
         };
+        token.check().map_err(CalculationError::from)?;
         events.borrow_mut()(CalculationEvent::HfCompleted(&hf));
         Ok(hf)
     }
@@ -283,40 +397,56 @@ impl PreparedCalculation {
         &self,
         eri: CompactEri,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_from_eri(Some(eri), |_| {})
+        self.execute_with_eri_and_context(eri, ExecutionContext::default())
+    }
+
+    /// Executes HF and optional MP2 with supplied AO ERIs and runtime controls.
+    ///
+    /// # Errors
+    /// Returns an error for incompatible ERIs, execution failure, or cancellation.
+    pub fn execute_with_eri_and_context(
+        &self,
+        eri: CompactEri,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<CalculationResult, CalculationExecutionError> {
+        let progress = context.reports_progress();
+        let (token, events) = context.split();
+        self.execute_from_eri(Some(eri), events, token, progress)
     }
 
     fn execute_from_eri(
         &self,
         eri: Option<CompactEri>,
         mut events: impl FnMut(CalculationEvent<'_>),
+        token: crate::cancellation::CancellationToken<'_>,
+        progress: bool,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        let hf = self.run_hf_from_eri(eri, &mut events)?;
+        let hf = self.run_hf_from_eri(eri, &self.integrals, &mut events, token, progress)?;
         let mp2 = self
             .mp2
             .as_ref()
             .map(|config| {
+                token
+                    .check()
+                    .map_err(|error| hf.clone().execution_error(error.into()))?;
                 let converged = hf.as_converged().ok_or_else(|| {
                     hf.clone()
                         .execution_error(CalculationError::HfNotConverged {
                             iterations: hf.summary().scf.iterations,
                         })
                 })?;
-                let result = match converged {
-                    AnyHfSolution::Restricted(hf) => hf.mp2_with_report(*config, &mut |plan| {
-                        events(CalculationEvent::Mp2Planned(plan));
-                    }),
-                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_report(*config, &mut |plan| {
-                        events(CalculationEvent::Mp2Planned(plan));
-                    }),
-                }?;
-                events(CalculationEvent::Mp2Completed {
-                    hf: hf.summary(),
-                    result: &result,
-                });
-                Ok::<_, CalculationExecutionError>(result)
+                let context = ExecutionContext::builder()
+                    .with_token(token)
+                    .with_event(&mut events)
+                    .build();
+                match converged {
+                    AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
+                    AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
+                }
             })
             .transpose()?;
+        // The last stage's completion event commits its result. Cancellation
+        // requested by that callback applies only to subsequent work.
         let result = CalculationResult { hf, mp2 };
         events(CalculationEvent::CalculationCompleted(&result));
         Ok(result)
@@ -324,10 +454,286 @@ impl PreparedCalculation {
 }
 
 impl CalculationExecution for PreparedCalculation {
-    fn execute_with_events(
+    fn execute_with_context(
         &self,
-        events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_from_eri(None, events)
+        let progress = context.reports_progress();
+        let (token, events) = context.split();
+        self.execute_from_eri(None, events, token, progress)
+    }
+}
+
+#[cfg(test)]
+mod percentage_budget_tests {
+    use super::*;
+    use crate::{
+        calculation::CalculationBuilder,
+        config::{MemoryDiscoveryError, MemoryPercentage},
+        mp2::Mp2Error,
+        resources::{TestMemory, TEST_AVAILABLE_MEMORY},
+        test_utils::{load_minimal_basis_file, load_sample_geometry_in_bohr},
+    };
+
+    #[cfg(feature = "experimental-stored-integral")]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires host memory availability (#331)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn percentage_budget_admits_direct_but_not_stored_workspace() {
+        let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = load_minimal_basis_file();
+        let percentage = MemoryLimit::Percentage(MemoryPercentage::new(50).unwrap());
+        let prepare = |strategy: IntegralStrategy| {
+            CalculationBuilder::new(&geometry, &basis)
+                .with_integrals(IntegralConfig {
+                    strategy: strategy.into(),
+                    memory_limit: percentage.into(),
+                    ..IntegralConfig::default()
+                })
+                .prepare()
+                .unwrap()
+        };
+        let stored = prepare(IntegralStrategy::Stored);
+        let payload = CompactEri::checked_storage_len(stored.basis.nbasis()).unwrap() as u64
+            * std::mem::size_of::<f64>() as u64;
+        let Err(EriError::StoredBackendMemoryBudgetExceeded { required, .. }) =
+            crate::eri::StoredEriPlan::admit(&stored.basis, payload)
+        else {
+            panic!("the packed payload alone must not admit experimental Stored");
+        };
+        // One byte short of Stored's minimum, but enough for Direct's workspace.
+        let budget = u64::try_from(required).unwrap() - 1;
+        assert!(budget >= payload);
+        let auto = prepare(IntegralStrategy::Auto);
+        let available = budget.checked_mul(2).unwrap();
+        let (stored_result, auto_result) = TEST_AVAILABLE_MEMORY.with(|memory| {
+            let previous = memory.replace(TestMemory::Available(available));
+            let results = (stored.run_hf(), auto.run_hf());
+            memory.set(previous);
+            results
+        });
+
+        let assert_workspace_error = |result: Result<HfOutcome, CalculationExecutionError>| {
+            let Err(error) = result else {
+                panic!("Stored must reject a budget below its workspace requirement");
+            };
+            assert!(matches!(
+                error.cause(),
+                CalculationError::HfSetup {
+                    error: HfSetupError::ElectronRepulsion(
+                        EriError::StoredBackendMemoryBudgetExceeded {
+                            required: actual_required,
+                            payload: actual_payload,
+                            limit,
+                        },
+                    ),
+                    ..
+                } if *actual_required == required && *actual_payload == payload && *limit == budget
+            ));
+        };
+        assert_workspace_error(stored_result);
+
+        #[cfg(feature = "direct-scf")]
+        {
+            let hf = auto_result.unwrap().into_converged().unwrap();
+            assert!(hf.ao_eri().is_none());
+        }
+        #[cfg(not(feature = "direct-scf"))]
+        assert_workspace_error(auto_result);
+    }
+
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires host memory availability (#331)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn percentage_budgets_are_used_by_hf_and_mp2() {
+        let geometry = load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = load_minimal_basis_file();
+        let percentage = MemoryLimit::Percentage(MemoryPercentage::new(50).unwrap());
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(IntegralConfig {
+                strategy: IntegralStrategy::Stored.into(),
+                memory_limit: percentage.into(),
+                ..IntegralConfig::default()
+            })
+            .prepare()
+            .unwrap();
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Unavailable);
+        let Err(error) = prepared.run_hf() else {
+            panic!("HF must report failed percentage discovery");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::ElectronRepulsion(EriError::MemoryDiscovery(
+                    MemoryDiscoveryError { percentage: 50 }
+                )),
+                ..
+            }
+        ));
+
+        let required = CompactEri::checked_storage_len(prepared.basis.nbasis()).unwrap() as u64
+            * std::mem::size_of::<f64>() as u64;
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(required * 2 - 1));
+        let Err(error) = prepared.run_hf() else {
+            panic!("HF must enforce the resolved byte budget");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::ElectronRepulsion(EriError::MemoryBudgetExceeded { limit, .. }),
+                ..
+            } if *limit == required - 1
+        ));
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(8 * 1024 * 1024 * 1024));
+        let hf = prepared.run_hf().unwrap().into_converged().unwrap();
+        let hf = hf.as_restricted().unwrap();
+        let mp2 = Mp2Config {
+            memory_limit: percentage.into(),
+            ..Mp2Config::default()
+        };
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Unavailable);
+        let error = hf.mp2(mp2).unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            CalculationError::Mp2 {
+                error: Mp2Error::MemoryDiscovery(MemoryDiscoveryError { percentage: 50 }),
+                ..
+            }
+        ));
+        assert!(error.hf().is_some());
+
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(2));
+        let error = hf.mp2(mp2).unwrap_err();
+        let CalculationError::Mp2 {
+            error:
+                Mp2Error::InsufficientMemory {
+                    required,
+                    budget: 1,
+                },
+            ..
+        } = error.cause()
+        else {
+            panic!("MP2 must enforce the resolved byte budget: {error}");
+        };
+        TEST_AVAILABLE_MEMORY.set(TestMemory::Available(required * 2));
+        assert!(hf.mp2(mp2).is_ok());
+        TEST_AVAILABLE_MEMORY.set(TestMemory::System);
+    }
+}
+
+#[cfg(all(test, feature = "direct-scf"))]
+mod tests {
+    use super::*;
+    use crate::{
+        basis::BasisFile, calculation::CalculationBuilder, hf::numerical_error::NumericalError,
+    };
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn auto_with_mp2_checks_direct_hf_budget() {
+        let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+        let basis = BasisFile::from_reader(
+            &include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/sto-3g.json"
+            ))[..],
+        )
+        .unwrap();
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(IntegralConfig {
+                strategy: IntegralStrategy::Auto.into(),
+                memory_limit: MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+                ..IntegralConfig::default()
+            })
+            .with_mp2(Mp2Config::default())
+            .prepare()
+            .unwrap();
+        let Err(error) = prepared.execute() else {
+            panic!("The budget must be insufficient for direct HF");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                    budget: 1,
+                    ..
+                }),
+                ..
+            }
+        ));
+        assert!(error.hf().is_none());
+    }
+
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Artifact staging requires native temporary storage (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn auto_checks_portable_eri_payload_before_backend_admission() {
+        let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+        let basis = BasisFile::from_reader(
+            &include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/sto-3g.json"
+            ))[..],
+        )
+        .unwrap();
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .prepare()
+            .unwrap();
+        let eri = CompactEri::try_zeroed(2, MemoryLimit::Fixed(bytesize::ByteSize::b(48))).unwrap();
+        let mut data = RustiQData::from_calculation(&prepared).unwrap();
+        data.set::<AoEriArtifact>(&eri).unwrap();
+        let prepared = data
+            .prepare_calculation()
+            .unwrap()
+            .with_eri_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(48)));
+        assert!(prepared.run_hf().unwrap().ao_eri().is_some());
+        let prepared = prepared.with_eri_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1)));
+        let Err(error) = prepared.run_hf() else {
+            panic!("The budget must be insufficient for direct HF as well");
+        };
+        assert!(matches!(
+            error.cause(),
+            CalculationError::HfSetup {
+                error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                    budget: 1,
+                    ..
+                }),
+                ..
+            }
+        ));
+    }
+}
+
+#[cfg(all(test, feature = "density-fitting", not(feature = "direct-scf")))]
+mod fitting_without_direct_tests {
+    use super::*;
+    use crate::{basis::DensityFittingBasis, test_utils};
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn fitted_hf_succeeds_and_mp2_reports_missing_direct_capability() {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+        let basis = test_utils::load_minimal_basis_file();
+        let builder = super::super::CalculationBuilder::new(&geometry, &basis)
+            .with_density_fitting(DensityFittingBasis::for_jk(&basis).unwrap());
+        let prepared = builder.prepare().unwrap();
+        let outcome = prepared.run_hf().unwrap().into_converged().unwrap();
+        let super::super::AnyHfSolution::Restricted(hf) = outcome else {
+            panic!("expected RHF for H2");
+        };
+        let error = hf.mp2(Mp2Config::default()).unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            CalculationError::Mp2 {
+                error: crate::mp2::Mp2Error::DirectRequiredAfterDensityFitting,
+                ..
+            }
+        ));
     }
 }

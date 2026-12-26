@@ -135,7 +135,7 @@ mod tests {
     use crate::molecules::Molecule;
     use crate::test_utils;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn sort_orbitals_reorders_columns_by_energy() {
         let coefficients = DMatrix::from_row_slice(2, 3, &[10.0, 20.0, 30.0, 40.0, 50.0, 60.0]);
         let energies = DVector::from_vec(vec![2.0, -1.0, 1.0]);
@@ -178,7 +178,7 @@ mod tests {
     {
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unperturbed_guesses_share_alpha_and_beta_fock_matrices() {
         let (_, basis, h_core) = h2_system();
         for config in [
@@ -200,7 +200,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn seeded_guesses_preserve_reference_layout_and_alpha_sequence() {
         let (_, basis, h_core) = h2_system();
         for config in [
@@ -320,7 +320,7 @@ mod tests {
             .matrix
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_all_density_guesses_have_expected_shape_and_finite_values() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -342,7 +342,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_zero_density_guess() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -355,7 +355,7 @@ mod tests {
         assert_eq!(density, DMatrix::zeros(basis.nbasis(), basis.nbasis()));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_random_density_guess_is_a_valid_symmetric_density() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -369,7 +369,7 @@ mod tests {
         assert_electron_count(&density, &molecule, &basis);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_random_density_guess_is_symmetric() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -391,7 +391,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_fock_like_density_guesses_have_electron_count() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -412,7 +412,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_core_hamiltonian_guess_is_reproducible_with_seed() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -433,7 +433,7 @@ mod tests {
         assert_electron_count(&first, &molecule, &basis);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_core_hamiltonian_guess_changes_with_seed() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);
@@ -451,7 +451,7 @@ mod tests {
         assert_ne!(first, second);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_one_electron_guess_is_symmetric_and_reproducible() {
         let (molecule, basis, h_core) = h2_system();
         let orthogonalizer = orthogonalizer(&basis);

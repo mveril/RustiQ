@@ -119,7 +119,7 @@ pub(super) fn run(
         .into_diagnostic()
         .wrap_err_with(|| format!("could not read Post-HF configuration {}", config.display()))
         .map_err(|report| with_code(report, "rustiq::post_scf::config_read_failed"))?;
-    let settings = crate::runfile::parser::resolve_post_scf(&config.to_string_lossy(), &source)?;
+    let settings = crate::runfile::parser::parse_post_scf(&config.to_string_lossy(), &source)?;
     let requests = Request::select(&settings, methods)?;
     let bundle = RustiQBundle::open_for_restore(input)
         .into_diagnostic()
@@ -149,6 +149,7 @@ pub(super) fn run(
     });
     campaign.emit_diagnostics((config, &source))?;
     publication?;
+    crate::cancellation::check()?;
     status
 }
 
@@ -202,10 +203,12 @@ fn execute<'a>(
 ) -> Campaign {
     let mut summary = Summary::default();
     let calculations = entries
+        .take_while(|_| !crate::cancellation::TOKEN_SOURCE.is_cancelled())
         .map(|(source_index, data)| {
             let mut session = PostScfSession::new(data);
             let methods = requests
                 .iter()
+                .take_while(|_| !crate::cancellation::TOKEN_SOURCE.is_cancelled())
                 .map(|request| {
                     let outcome = request.execute(&mut session);
                     match &outcome {
@@ -280,7 +283,7 @@ mod tests {
             let solution = prepared.run_hf().unwrap().into_converged().unwrap();
             data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
                 .unwrap();
-            data.set_eri(solution.ao_eri()).unwrap();
+            data.set_eri(solution.ao_eri().unwrap()).unwrap();
         }
         data
     }
@@ -302,6 +305,13 @@ mod tests {
         let bundle = RustiQBundle::open_for_restore(path).unwrap();
         let requests = [Request::RestrictedProbe, Request::Mp2(Mp2Config::default())];
         let campaign = execute(bundle.calculations().iter().enumerate(), &requests);
+        if cfg!(feature = "experimental-stored-integral") {
+            assert_eq!(campaign.summary.succeeded, 0);
+            assert_eq!(campaign.summary.skipped, 6);
+            assert_eq!(campaign.summary.failed, 0);
+            assert!(campaign.finish().unwrap_err().is::<NoSuccess>());
+            return;
+        }
         assert_eq!(campaign.summary.succeeded, 3);
         assert_eq!(campaign.summary.skipped, 3);
         assert_eq!(campaign.summary.failed, 0);

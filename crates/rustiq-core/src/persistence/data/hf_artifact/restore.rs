@@ -29,15 +29,15 @@ fn restore_hf(
             "HF artifact is incompatible with the prepared calculation".into(),
         ));
     }
-    if !AoEriArtifact::is_present(data) {
-        return Err(PortableError::MissingArtifact(AoEriArtifact::NAME));
-    }
-    let integrals = data.take_compatible_eri(prepared)?;
     // The getter returns a fresh, independently owned record. Moving it into the
     // executable solution avoids copying any decoded orbital buffers.
     let record = std::sync::Arc::try_unwrap(artifact.0).map_err(|_| {
         PortableError::InvalidCalculation("decoded HF record is unexpectedly shared".into())
     })?;
+    let integrals = (record.integral_backend() == crate::config::ResolvedIntegralBackend::Stored
+        && AoEriArtifact::is_present(data))
+    .then(|| data.take_compatible_eri(prepared))
+    .transpose()?;
     let n = usize::try_from(record.basis_dimension).map_err(|_| {
         PortableError::InvalidCalculation("HF basis dimension exceeds host range".into())
     })?;
@@ -82,6 +82,7 @@ fn restore_hf(
         // Execution timings are not persisted. Restoration does not represent a new SCF run.
         timings: ScfTimings::default(),
     };
+    let backend = record.integral_backend();
     Ok(match record.orbitals {
         HfOrbitals::Rhf(RhfOrbitals { shared }) => {
             let (coefficients, energies, occupied) = channel(shared);
@@ -91,7 +92,7 @@ fn restore_hf(
                 &(2.0 * density(&coefficients, occupied)),
             )?;
             AnyHfSolution::Restricted(HfSolution::new(
-                RestrictedMethod::Rhf,
+                (RestrictedMethod::Rhf, backend, prepared.shared_basis()),
                 Some(record.identity),
                 summary,
                 coefficients,
@@ -109,7 +110,7 @@ fn restore_hf(
                 &(density(&alpha_c, alpha_n) + density(&beta_c, beta_n)),
             )?;
             AnyHfSolution::Unrestricted(HfSolution::new(
-                UnrestrictedMethod::Uhf,
+                (UnrestrictedMethod::Uhf, backend, prepared.shared_basis()),
                 Some(record.identity),
                 summary,
                 Spin::new(alpha_c, beta_c),

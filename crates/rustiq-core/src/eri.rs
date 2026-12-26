@@ -7,36 +7,63 @@
 #[cfg(test)]
 use mendeleev::Element;
 use std::f64::consts::PI;
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-#[cfg(feature = "bench")]
-use std::time::{Duration, Instant};
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
+use std::time::Duration;
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
+use std::time::Instant;
+#[cfg(all(
+    feature = "bench",
+    not(feature = "experimental-stored-integral"),
+    target_arch = "wasm32",
+    target_os = "unknown"
+))]
+use web_time::Instant;
 mod compact;
-pub use compact::CompactEri;
+#[cfg(feature = "experimental-stored-integral")]
+pub(crate) mod experimental;
 pub(crate) use compact::CompactEriBuildError;
+pub use compact::{CompactEri, CompactEriMut};
 pub(crate) mod index;
-use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, Basis, HermiteTerm};
+use crate::basis::gaussian::basis::Basis;
+#[cfg(not(feature = "experimental-stored-integral"))]
+use crate::basis::gaussian::basis::{gaussian_product_center, hermite_terms, HermiteTerm};
+use crate::calculation::EriProgress;
+#[cfg(not(feature = "experimental-stored-integral"))]
+use crate::cancellation::CancellationKind;
+use crate::cancellation::CancellationToken;
 use crate::config::{validated::PositiveFiniteF64, DEFAULT_ERI_SCHWARZ_THRESHOLD};
+#[cfg(not(feature = "experimental-stored-integral"))]
 use crate::math_utils::boys::CachedBoysFunction;
 use index::PairIndex;
-use nalgebra::{Point3, Vector3};
+use nalgebra::Point3;
+#[cfg(not(feature = "experimental-stored-integral"))]
+use nalgebra::Vector3;
+#[cfg(not(feature = "experimental-stored-integral"))]
 use rayon::prelude::*;
+#[cfg(not(feature = "experimental-stored-integral"))]
 use smallvec::SmallVec;
 use thiserror::Error;
 
 const ERI_SELF_INTEGRAL_NEGATIVE_TOLERANCE: f64 = 1e-12;
+#[cfg(not(feature = "experimental-stored-integral"))]
 const COULOMB_CACHE_SMALLVEC_CAPACITY: usize = 128;
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 const CACHE_SIZE_BUCKET_LIMITS: [usize; 8] = [16, 32, 64, 128, 256, 512, 1024, usize::MAX];
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 static COULOMB_CACHE_SIZE_COUNT: AtomicU64 = AtomicU64::new(0);
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 static COULOMB_CACHE_SIZE_SUM: AtomicU64 = AtomicU64::new(0);
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 static COULOMB_CACHE_SIZE_MAX: AtomicUsize = AtomicUsize::new(0);
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 static COULOMB_CACHE_SIZE_BUCKETS: [AtomicU64; 8] = [
     AtomicU64::new(0),
     AtomicU64::new(0),
@@ -177,6 +204,31 @@ pub fn compute_eri_primitive(
 #[derive(Debug, Error, PartialEq)]
 #[non_exhaustive]
 pub enum EriError {
+    #[error("integral 0.4.3 stored ERI setup failed ({reason})")]
+    ExperimentalSetup { reason: String },
+    #[error("integral 0.4.3 stored ERI {index} is non-finite")]
+    ExperimentalNonFinite { index: usize },
+    /// The available memory needed to resolve a percentage budget is unknown.
+    #[error(transparent)]
+    MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
+    #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
+    #[error(
+        "AO ERI storage size overflows the addressable range for {basis_functions} basis functions"
+    )]
+    StorageSizeOverflow { basis_functions: usize },
+    #[error("AO ERI payload requires {required} bytes, exceeding its {limit}-byte memory budget")]
+    MemoryBudgetExceeded { required: u64, limit: u64 },
+    #[error("stored AO ERI backend requires an estimated {required} bytes for the {payload}-byte payload and workspace for one worker, exceeding the {limit}-byte memory budget")]
+    StoredBackendMemoryBudgetExceeded {
+        required: u128,
+        payload: u64,
+        limit: u64,
+    },
+    #[error("could not allocate storage for {values} AO ERI values")]
+    AllocationFailed { values: usize },
+    #[error("AO ERI index {index:?} is out of bounds")]
+    InvalidIndex { index: (usize, usize, usize, usize) },
     #[error("supplied AO ERI has {actual} values, expected {expected} for {basis_functions} basis functions")]
     InvalidValueCount {
         basis_functions: usize,
@@ -209,18 +261,158 @@ pub(crate) fn electron_repulsion_ints_with_threshold(
     basis: &Basis,
     schwarz_threshold: Option<PositiveFiniteF64>,
 ) -> Result<CompactEri, EriError> {
-    let n = basis.nbasis();
-    let pair_expansions = build_pair_expansions(basis);
-    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions)?;
-    Ok(build_compact_eri(
-        n,
-        &pair_expansions,
-        &pair_bounds,
-        schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner),
-    ))
+    electron_repulsion_ints_cancellable(
+        basis,
+        schwarz_threshold,
+        crate::resources::automatic_memory_limit(),
+        CancellationToken::default(),
+        None,
+    )
 }
 
-#[cfg(feature = "bench")]
+pub(crate) fn electron_repulsion_ints_cancellable(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    memory_limit: bytesize::ByteSize,
+    token: CancellationToken<'_>,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+) -> Result<CompactEri, EriError> {
+    token.check()?;
+    let plan = StoredEriPlan::admit(basis, memory_limit.as_u64())?;
+    build_stored_eri(basis, schwarz_threshold, plan, token, progress)
+}
+
+/// Allocation-free admission result for a fresh stored ERI build.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StoredEriPlan {
+    len: usize,
+    pub(crate) limit: u64,
+    #[cfg(feature = "experimental-stored-integral")]
+    workers: usize,
+}
+
+impl StoredEriPlan {
+    pub(crate) fn admit(basis: &Basis, limit: u64) -> Result<Self, EriError> {
+        let len = check_eri_budget(basis.nbasis(), limit)?;
+        #[cfg(feature = "experimental-stored-integral")]
+        let workers = {
+            use crate::integral_adapter::{admitted_workers, IntegralAdapterError};
+            let payload = eri_payload_bytes(len);
+            // Reserve the packed payload before assigning workspace to workers.
+            admitted_workers(basis, limit - payload).map_err(|error| match error {
+                IntegralAdapterError::MemoryBudgetExceeded { required, .. } => {
+                    EriError::StoredBackendMemoryBudgetExceeded {
+                        required: required.saturating_add(u128::from(payload)),
+                        payload,
+                        limit,
+                    }
+                }
+                other => EriError::ExperimentalSetup {
+                    reason: other.to_string(),
+                },
+            })?
+        };
+        Ok(Self {
+            len,
+            limit,
+            #[cfg(feature = "experimental-stored-integral")]
+            workers,
+        })
+    }
+}
+
+pub(crate) fn build_stored_eri(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    plan: StoredEriPlan,
+    token: CancellationToken<'_>,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+) -> Result<CompactEri, EriError> {
+    token.check()?;
+    let total = plan.len;
+    let build = |advance: Option<&mut dyn FnMut(usize)>| {
+        #[cfg(feature = "experimental-stored-integral")]
+        {
+            experimental::build(basis, schwarz_threshold, plan, token, advance)
+        }
+        #[cfg(not(feature = "experimental-stored-integral"))]
+        match token.kind() {
+            CancellationKind::Never(token) => {
+                electron_repulsion_ints_checked(basis, schwarz_threshold, &token, advance)
+            }
+            CancellationKind::Cancellable(token) => {
+                electron_repulsion_ints_checked(basis, schwarz_threshold, token, advance)
+            }
+        }
+    };
+    with_eri_progress(total, progress, build)
+}
+
+pub(crate) fn with_eri_progress<T, E>(
+    total: usize,
+    progress: Option<&mut dyn FnMut(EriProgress)>,
+    build: impl FnOnce(Option<&mut dyn FnMut(usize)>) -> Result<T, E>,
+) -> Result<T, E> {
+    let Some(report) = progress else {
+        return build(None);
+    };
+
+    report(EriProgress::Started { total });
+    let result = build(Some(&mut |completed| {
+        report(EriProgress::Advanced { completed, total });
+    }));
+    report(if result.is_ok() {
+        EriProgress::Finished { total }
+    } else {
+        EriProgress::Interrupted
+    });
+    result
+}
+
+fn checked_eri_storage_len(basis_functions: usize) -> Result<usize, EriError> {
+    let len = CompactEri::checked_storage_len(basis_functions)
+        .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
+    len.checked_mul(std::mem::size_of::<f64>())
+        .filter(|&bytes| isize::try_from(bytes).is_ok())
+        .ok_or(EriError::StorageSizeOverflow { basis_functions })?;
+    Ok(len)
+}
+
+fn eri_payload_bytes(checked_len: usize) -> u64 {
+    (checked_len * size_of::<f64>()) as u64
+}
+
+pub(crate) fn check_eri_budget(basis_functions: usize, limit: u64) -> Result<usize, EriError> {
+    let len = checked_eri_storage_len(basis_functions)?;
+    let required = eri_payload_bytes(len);
+    if required > limit {
+        return Err(EriError::MemoryBudgetExceeded { required, limit });
+    }
+    Ok(len)
+}
+
+#[cfg(not(feature = "experimental-stored-integral"))]
+fn electron_repulsion_ints_checked<T: crate::cancellation::CancellationCheck>(
+    basis: &Basis,
+    schwarz_threshold: Option<PositiveFiniteF64>,
+    token: &T,
+    progress: Option<&mut dyn FnMut(usize)>,
+) -> Result<CompactEri, EriError> {
+    token.check_cancelled()?;
+    let n = basis.nbasis();
+    #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
+    let setup = crate::bench_stage::Stage::new("native_eri_setup");
+    let pairs = build_pair_expansions(basis, token)?;
+    let bounds = build_pair_schwarz_bounds(&pairs, token)?;
+    let threshold = schwarz_threshold.map_or(0.0, PositiveFiniteF64::into_inner);
+    #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
+    drop(setup);
+    #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
+    let _generation = crate::bench_stage::Stage::new("native_eri_generation");
+    build_compact_eri(n, &pairs, &bounds, threshold, token, progress)
+}
+
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 #[allow(
     dead_code,
     reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -238,7 +430,7 @@ pub struct EriTimingBreakdown {
     pub coulomb_cache_sizes: CacheSizeStats,
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 #[allow(
     dead_code,
     reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -252,7 +444,7 @@ pub struct CacheSizeStats {
     pub buckets: [(usize, u64); 8],
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 #[allow(
     dead_code,
     reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -281,7 +473,7 @@ impl CacheSizeStats {
     }
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 #[allow(
     dead_code,
     reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -292,22 +484,24 @@ pub fn electron_repulsion_ints_timed(
     electron_repulsion_ints_timed_with_observer(basis, |_, _| {})
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 pub fn electron_repulsion_ints_timed_with_observer(
     basis: &Basis,
     mut observer: impl FnMut(&'static str, Duration),
 ) -> Result<(CompactEri, EriTimingBreakdown), EriError> {
+    let token = crate::cancellation::NeverCancellationToken;
     reset_coulomb_cache_size_stats();
     let total_start = Instant::now();
     let n = basis.nbasis();
+    check_eri_budget(n, crate::resources::automatic_memory_limit().as_u64())?;
 
     let pair_expansions_start = Instant::now();
-    let pair_expansions = build_pair_expansions(basis);
+    let pair_expansions = build_pair_expansions(basis, &token)?;
     let pair_expansions_elapsed = pair_expansions_start.elapsed();
     observer("pair expansions", pair_expansions_elapsed);
 
     let schwarz_bounds_start = Instant::now();
-    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions)?;
+    let pair_bounds = build_pair_schwarz_bounds(&pair_expansions, &token)?;
     let schwarz_bounds_elapsed = schwarz_bounds_start.elapsed();
     observer("schwarz bounds", schwarz_bounds_elapsed);
 
@@ -319,7 +513,9 @@ pub fn electron_repulsion_ints_timed_with_observer(
         PositiveFiniteF64::try_new(DEFAULT_ERI_SCHWARZ_THRESHOLD)
             .expect("default ERI Schwarz threshold is valid")
             .into_inner(),
-    );
+        &token,
+        None,
+    )?;
     let compact_fill_elapsed = compact_fill_start.elapsed();
     observer("compact fill", compact_fill_elapsed);
     let total_elapsed = total_start.elapsed();
@@ -338,30 +534,29 @@ pub fn electron_repulsion_ints_timed_with_observer(
     Ok((integrals, breakdown))
 }
 
-fn build_compact_eri(
+#[cfg(not(feature = "experimental-stored-integral"))]
+fn build_compact_eri<T: crate::cancellation::CancellationCheck>(
     basis_function_count: usize,
     pair_expansions: &[PairExpansion],
     pair_bounds: &[f64],
     schwarz_threshold: f64,
-) -> CompactEri {
-    let storage_len = CompactEri::storage_len(basis_function_count);
-    CompactEri::from_ordered_values_par_iter(
-        basis_function_count,
-        (0..storage_len).into_par_iter().map(|index| {
-            let (pair_pq, pair_rs) = PairIndex(index).indices();
-            let schwarz_bound = pair_bounds[pair_pq] * pair_bounds[pair_rs];
-            if schwarz_bound < schwarz_threshold {
-                0.0
-            } else if pair_pq == pair_rs {
-                schwarz_bound
-            } else {
-                compute_eri_pair(&pair_expansions[pair_pq], &pair_expansions[pair_rs])
-            }
-        }),
-    )
-    .expect("compact ERI iterator is constructed with exactly storage_len values")
+    token: &T,
+    progress: Option<&mut dyn FnMut(usize)>,
+) -> Result<CompactEri, EriError> {
+    CompactEri::from_cancellable_values(basis_function_count, token, progress, |index| {
+        let (pq, rs) = PairIndex(index).indices();
+        let bound = pair_bounds[pq] * pair_bounds[rs];
+        if bound < schwarz_threshold {
+            0.0
+        } else if pq == rs {
+            bound
+        } else {
+            compute_eri_pair(&pair_expansions[pq], &pair_expansions[rs])
+        }
+    })
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 struct PairPrimitive {
     exponent_sum: f64,
     center: Point3<f64>,
@@ -370,20 +565,28 @@ struct PairPrimitive {
     max_orders: Vector3<u8>,
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 type PairExpansion = Vec<PairPrimitive>;
 
-fn build_pair_expansions(basis: &Basis) -> Vec<PairExpansion> {
+#[cfg(not(feature = "experimental-stored-integral"))]
+fn build_pair_expansions<T: crate::cancellation::CancellationCheck>(
+    basis: &Basis,
+    token: &T,
+) -> Result<Vec<PairExpansion>, EriError> {
     let n = basis.nbasis();
     let n_pairs = n * (n + 1) / 2;
-    (0..n_pairs)
-        .into_par_iter()
-        .map(|pair_index| {
-            let (i, j) = PairIndex(pair_index).indices();
-            build_pair_expansion(basis, i, j)
-        })
-        .collect()
+    let expand = |pair_index| {
+        token.check_cancelled()?;
+        let (i, j) = PairIndex(pair_index).indices();
+        Ok(build_pair_expansion(basis, i, j))
+    };
+    if n_pairs <= 3 {
+        return (0..n_pairs).map(expand).collect();
+    }
+    (0..n_pairs).into_par_iter().map(expand).collect()
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 fn build_pair_expansion(basis: &Basis, i: usize, j: usize) -> PairExpansion {
     let shell_i = &basis.shells[basis.shell_ids[i]];
     let shell_j = &basis.shells[basis.shell_ids[j]];
@@ -430,15 +633,50 @@ fn build_pair_expansion(basis: &Basis, i: usize, j: usize) -> PairExpansion {
     expansion
 }
 
-fn build_pair_schwarz_bounds(pair_expansions: &[PairExpansion]) -> Result<Vec<f64>, EriError> {
-    pair_expansions
-        .par_iter()
+#[cfg(not(feature = "experimental-stored-integral"))]
+fn build_pair_schwarz_bounds<T: crate::cancellation::CancellationCheck>(
+    pair_expansions: &[PairExpansion],
+    token: &T,
+) -> Result<Vec<f64>, EriError> {
+    let bound = |(pair_index, pair_expansion): (usize, &PairExpansion)| {
+        token.check_cancelled()?;
+        let raw = compute_eri_pair(pair_expansion, pair_expansion);
+        schwarz_bound_from_self_integral(pair_index, raw)
+    };
+    if pair_expansions.len() <= 3 {
+        return pair_expansions.iter().enumerate().map(bound).collect();
+    }
+    pair_expansions.par_iter().enumerate().map(bound).collect()
+}
+
+/// Counts the retained lower-triangular entries after ordering the bounds.
+/// Multiplication is deliberately identical to the screening predicate.
+#[cfg(any(test, feature = "bench"))]
+fn screened_value_count(bounds: &mut [f64], threshold: f64) -> Option<usize> {
+    bounds.sort_unstable_by(|a, b| b.total_cmp(a));
+    bounds
+        .iter()
         .enumerate()
-        .map(|(pair_index, pair_expansion)| {
-            let raw = compute_eri_pair(pair_expansion, pair_expansion);
-            schwarz_bound_from_self_integral(pair_index, raw)
+        .try_fold(0usize, |total, (row, &bound)| {
+            let count = bounds[..=row].partition_point(|&other| bound * other >= threshold);
+            total.checked_add(count)
         })
-        .collect()
+}
+
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
+pub(crate) fn estimate_screened_eri(
+    basis: &Basis,
+    threshold: f64,
+) -> Result<(usize, usize, usize), EriError> {
+    let token = crate::cancellation::NeverCancellationToken;
+    let n = basis.nbasis();
+    let total = checked_eri_storage_len(n)?;
+    let pairs = build_pair_expansions(basis, &token)?;
+    let mut bounds = build_pair_schwarz_bounds(&pairs, &token)?;
+    let pair_count = bounds.len();
+    let retained = screened_value_count(&mut bounds, threshold)
+        .ok_or(EriError::StorageSizeOverflow { basis_functions: n })?;
+    Ok((pair_count, total, retained))
 }
 
 fn schwarz_bound_from_self_integral(pair_index: usize, raw: f64) -> Result<f64, EriError> {
@@ -459,6 +697,7 @@ fn schwarz_bound_from_self_integral(pair_index: usize, raw: f64) -> Result<f64, 
     Ok(raw.max(0.0).sqrt())
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 fn compute_eri_pair(pair_ab: &PairExpansion, pair_cd: &PairExpansion) -> f64 {
     let mut eri = 0.0;
     for primitive_ab in pair_ab {
@@ -471,6 +710,7 @@ fn compute_eri_pair(pair_ab: &PairExpansion, pair_cd: &PairExpansion) -> f64 {
     eri
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 fn compute_eri_pair_primitive(primitive_ab: &PairPrimitive, primitive_cd: &PairPrimitive) -> f64 {
     let p = primitive_ab.exponent_sum;
     let q = primitive_cd.exponent_sum;
@@ -498,7 +738,7 @@ fn compute_eri_pair_primitive(primitive_ab: &PairPrimitive, primitive_cd: &PairP
     2.0 * PI.powf(2.5) / (p * q * (p + q).sqrt()) * eri
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 fn reset_coulomb_cache_size_stats() {
     COULOMB_CACHE_SIZE_COUNT.store(0, Ordering::Relaxed);
     COULOMB_CACHE_SIZE_SUM.store(0, Ordering::Relaxed);
@@ -508,7 +748,7 @@ fn reset_coulomb_cache_size_stats() {
     }
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 fn record_coulomb_cache_size(len: usize) {
     COULOMB_CACHE_SIZE_COUNT.fetch_add(1, Ordering::Relaxed);
     COULOMB_CACHE_SIZE_SUM.fetch_add(len as u64, Ordering::Relaxed);
@@ -521,7 +761,7 @@ fn record_coulomb_cache_size(len: usize) {
     COULOMB_CACHE_SIZE_BUCKETS[bucket_index].fetch_add(1, Ordering::Relaxed);
 }
 
-#[cfg(feature = "bench")]
+#[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
 fn coulomb_cache_size_stats() -> CacheSizeStats {
     let mut buckets = [(0, 0); 8];
     for (index, limit) in CACHE_SIZE_BUCKET_LIMITS.iter().copied().enumerate() {
@@ -539,6 +779,7 @@ fn coulomb_cache_size_stats() -> CacheSizeStats {
     }
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 fn hermite_coefficients_3d(
     i_max: Vector3<u8>,
     j_max: Vector3<u8>,
@@ -553,12 +794,14 @@ fn hermite_coefficients_3d(
     ]
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 fn hermite_coefficients(i_max: u8, j_max: u8, qx: f64, a: f64, b: f64) -> Vec<f64> {
     let t_max = i_max + j_max;
     let mut cache = HermiteCoefficientCache::new(i_max, j_max, t_max, qx, a, b);
     (0..=t_max).map(|t| cache.value(i_max, j_max, t)).collect()
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 struct HermiteCoefficientCache {
     j_len: usize,
     t_len: usize,
@@ -568,6 +811,7 @@ struct HermiteCoefficientCache {
     values: Vec<f64>,
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 impl HermiteCoefficientCache {
     fn new(i_max: u8, j_max: u8, t_max: u8, qx: f64, a: f64, b: f64) -> Self {
         let len = (i_max as usize + 1) * (j_max as usize + 1) * (t_max as usize + 2);
@@ -631,6 +875,7 @@ impl HermiteCoefficientCache {
     }
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 struct CoulombAuxiliaryCache {
     u_len: usize,
     v_len: usize,
@@ -641,6 +886,7 @@ struct CoulombAuxiliaryCache {
     values: SmallVec<[f64; COULOMB_CACHE_SMALLVEC_CAPACITY]>,
 }
 
+#[cfg(not(feature = "experimental-stored-integral"))]
 impl CoulombAuxiliaryCache {
     fn new(t_max: u8, u_max: u8, v_max: u8, p: f64, pc: Vector3<f64>) -> Self {
         let n_max = t_max + u_max + v_max;
@@ -648,7 +894,7 @@ impl CoulombAuxiliaryCache {
             * (u_max as usize + 1)
             * (v_max as usize + 1)
             * (n_max as usize + 1);
-        #[cfg(feature = "bench")]
+        #[cfg(all(feature = "bench", not(feature = "experimental-stored-integral")))]
         record_coulomb_cache_size(len);
         let mut values = SmallVec::new();
         values.resize(len, f64::NAN);
@@ -720,6 +966,58 @@ impl CoulombAuxiliaryCache {
 
 #[cfg(test)]
 mod tests {
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn screened_count_matches_quadratic_predicate() {
+        for threshold in [0.0, 0.25, 0.5, 1.0, 2.0] {
+            for input in [vec![], vec![0.0], vec![1.0, 0.5, 0.0, 1.0, 0.25]] {
+                let expected = input
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| input[..=i].iter().filter(|b| *a * **b >= threshold).count())
+                    .sum::<usize>();
+                let mut bounds = input;
+                assert_eq!(
+                    super::screened_value_count(&mut bounds, threshold),
+                    Some(expected)
+                );
+            }
+        }
+    }
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn checked_storage_length_rejects_overflow() {
+        assert_eq!(super::checked_eri_storage_len(4).unwrap(), 55);
+        assert!(matches!(
+            super::checked_eri_storage_len(usize::MAX),
+            Err(super::EriError::StorageSizeOverflow { .. })
+        ));
+        if usize::BITS >= 64 {
+            assert_eq!(
+                super::checked_eri_storage_len(556).unwrap() as u64,
+                11_988_719_281
+            );
+        }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn dense_payload_budget_is_checked_before_allocation() {
+        assert!(super::check_eri_budget(2, 48).is_ok());
+        assert!(matches!(
+            super::check_eri_budget(2, 47),
+            Err(super::EriError::MemoryBudgetExceeded {
+                required: 48,
+                limit: 47
+            })
+        ));
+        if usize::BITS >= 64 {
+            assert!(matches!(
+                super::check_eri_budget(556, 16 * 1024 * 1024 * 1024),
+                Err(super::EriError::MemoryBudgetExceeded {
+                    required: 95_909_754_248,
+                    ..
+                })
+            ));
+        }
+    }
     use super::*;
     use crate::basis::gaussian::contraction::Contraction;
     use crate::molecules::Atom;
@@ -728,7 +1026,7 @@ mod tests {
     use approx::assert_abs_diff_eq;
     use nalgebra::point;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_rejects_materially_negative_self_integral() {
         let raw = -1e-4;
 
@@ -742,14 +1040,14 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_clamps_negative_roundoff_to_zero() {
         let raw = -ERI_SELF_INTEGRAL_NEGATIVE_TOLERANCE / 2.0;
 
         assert_eq!(schwarz_bound_from_self_integral(0, raw), Ok(0.0));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_schwarz_bound_uses_non_negative_self_integral() {
         assert_eq!(schwarz_bound_from_self_integral(0, 0.25), Ok(0.5));
     }
@@ -784,7 +1082,7 @@ mod tests {
     }
 
     /// Test ERI calculation for two s functions at the same center.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compute_eri_s_same_center() {
         let alpha_p = 0.5;
         let alpha_q = 0.5;
@@ -808,7 +1106,7 @@ mod tests {
     }
 
     /// Test ERI calculation for s functions with different centers.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_compute_eri_s_different_centers() {
         // Exponents
         let alpha_p = 0.5;
@@ -831,7 +1129,7 @@ mod tests {
     }
 
     /// Test ERI calculation for the H2 hydrogen molecule.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
@@ -849,7 +1147,7 @@ mod tests {
         assert_abs_diff_eq!(eri, expected_eri, epsilon = 1e-6);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_hydrogen_molecule_self_integral() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
@@ -869,13 +1167,15 @@ mod tests {
         assert_abs_diff_eq!(eri, expected_eri_self, epsilon = 1e-6);
     }
 
-    #[test]
+    #[cfg(not(feature = "experimental-stored-integral"))]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_parallel_eri_tensor_matches_sequential_pair_calculation() {
         let basis_file = test_utils::load_minimal_basis_file();
         let geom = create_h2_geometry();
         let basis = Basis::try_load(&basis_file, &geom).unwrap();
-        let pair_expansions = build_pair_expansions(&basis);
-        let pair_bounds = build_pair_schwarz_bounds(&pair_expansions).unwrap();
+        let token = crate::cancellation::CancellationTokenSource::new();
+        let pair_expansions = build_pair_expansions(&basis, &token).unwrap();
+        let pair_bounds = build_pair_schwarz_bounds(&pair_expansions, &token).unwrap();
         let eri_tensor = electron_repulsion_ints(&basis).unwrap();
 
         for mu in 0..basis.nbasis() {
@@ -904,7 +1204,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "The test distinguishes exact screened zeros or verifies that screening changes the computed result"
@@ -919,7 +1219,7 @@ mod tests {
         assert_eq!(eri_tensor[(0, 1, 0, 1)], 0.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "The test distinguishes exact screened zeros or verifies that screening changes the computed result"
@@ -930,18 +1230,27 @@ mod tests {
         let basis = Basis::try_load(&basis_file, &geom).unwrap();
 
         let default_eri = electron_repulsion_ints(&basis).unwrap();
-        let screened_eri = electron_repulsion_ints_with_threshold(
+        let mut progress = Vec::new();
+        let threshold = Some(PositiveFiniteF64::try_new(1.0).unwrap());
+        let screened_eri = electron_repulsion_ints_cancellable(
             &basis,
-            Some(PositiveFiniteF64::try_new(1.0).unwrap()),
+            threshold,
+            crate::resources::automatic_memory_limit(),
+            CancellationToken::never(),
+            Some(&mut |event| progress.push(event)),
         )
         .unwrap();
+        let unobserved = electron_repulsion_ints_with_threshold(&basis, threshold).unwrap();
+        assert_eq!(screened_eri.ordered_values(), unobserved.ordered_values());
+        assert_eq!(progress.first(), Some(&EriProgress::Started { total: 6 }));
+        assert_eq!(progress.last(), Some(&EriProgress::Finished { total: 6 }));
 
         assert!(default_eri[(0, 0, 0, 0)] > 0.0);
         assert_eq!(screened_eri[(0, 0, 0, 0)], 0.0);
     }
 
     /// Test the symmetry of ERI matrices.
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_eri_symmetry() {
         let geom = create_h2_geometry();
         let basis_file = test_utils::load_minimal_basis_file();

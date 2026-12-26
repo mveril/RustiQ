@@ -412,7 +412,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_parsing_keeps_coordinates_unchanged() {
         let xyz_data = "\
 2
@@ -444,7 +444,7 @@ H  0.000000  0.000000   0.370000
         assert!((atom2.position.z - expected_position2.z).abs() < 1e-6);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_geometry_display() {
         let point_angstrom = point!(0.0, 0.0, -0.370_000);
         let atom1 = Atom::new(Element::H, point_angstrom);
@@ -468,7 +468,7 @@ H  0.000000  0.000000   0.370000
         assert_eq!(output, expected_output);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_translate_geometry() {
         let mut geometry = Geometry::new(
             "Translate".to_string(),
@@ -484,7 +484,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.atoms[1].position, point![2.0, 0.0, 3.5]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rotate_geometry() {
         let mut geometry = Geometry::new(
             "Rotate".to_string(),
@@ -496,7 +496,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.atoms[0].position, point![0.0, 1.0, 0.0]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_transform_geometry_with_isometry() {
         let mut geometry = Geometry::new(
             "Transform".to_string(),
@@ -511,7 +511,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.atoms[0].position, point![0.0, 2.0, 0.0]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_centering_moves_geometric_center_to_origin() {
         let mut geometry = Geometry::new(
             "Center".to_string(),
@@ -528,7 +528,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.atoms[1].position, point![1.0, 0.0, 0.0]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn empty_geometry_centers_use_defensive_origin() {
         let geometry = Geometry::new("empty".to_string(), Vec::new());
 
@@ -537,7 +537,7 @@ H  0.000000  0.000000   0.370000
         assert_eq!(geometry.charge_center(), Point3::origin());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_mass_centering_moves_mass_center_to_origin() {
         let mut geometry = Geometry::new(
             "Mass center".to_string(),
@@ -552,7 +552,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.mass_center(), Point3::origin());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_charge_centering_moves_charge_center_to_origin() {
         let mut geometry = Geometry::new(
             "Charge center".to_string(),
@@ -569,7 +569,7 @@ H  0.000000  0.000000   0.370000
         assert_point_close(geometry.atoms[1].position, point![2.0 / 3.0, 0.0, 0.0]);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_inertia_tensor_uses_mass_weighted_outer_products() {
         let geometry = Geometry::new(
             "Inertia tensor".to_string(),
@@ -595,7 +595,7 @@ H  0.000000  0.000000   0.370000
         assert_matrix_close(geometry.inertia_tensor(), expected);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_orient_along_principal_axes_centers_mass_and_diagonalizes_inertia() {
         let mut geometry = Geometry::new(
             "Orient".to_string(),
@@ -615,7 +615,7 @@ H  0.000000  0.000000   0.370000
         assert!(tensor[(1, 2)].abs() < 1e-10);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_orient_along_principal_axes_preserves_pairwise_distances() {
         let mut geometry = Geometry::new(
             "Orient distances".to_string(),
@@ -650,7 +650,7 @@ H  0.000000  0.000000   0.370000
             .collect()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_nucl_repulsion_h2() {
         // Create a simple geometry for the H2 molecule
         let atom1 = Atom::new(Element::H, point![0.0, 0.0, 0.0]);
@@ -672,7 +672,7 @@ H  0.000000  0.000000   0.370000
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn nuclear_repulsion_rejects_coincident_atoms() {
         let geometry = Geometry::new(
             "Coincident atoms".to_string(),
@@ -688,7 +688,7 @@ H  0.000000  0.000000   0.370000
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_nucl_repulsion_h3() {
         // Create a geometry for a hypothetical linear H3 system
         let atom1 = Atom::new(Element::H, point![0.0, 0.0, -1.0]);
@@ -713,7 +713,7 @@ H  0.000000  0.000000   0.370000
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_nucl_repulsion_he_h2() {
         // Create a geometry for a system with one He atom and H2
         let helium = Atom::new(Element::He, point![0.0, 0.0, -2.0]);

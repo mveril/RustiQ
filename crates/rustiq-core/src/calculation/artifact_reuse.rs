@@ -21,13 +21,14 @@ impl ArtifactReuse {
     pub(super) fn resolve<A: Artifact>(
         &self,
         calculation: &PreparedCalculation,
+        load: impl FnOnce(&RustiQData) -> Result<Option<A::Value>, ArtifactError>,
     ) -> Result<(Option<A::Value>, ArtifactReuseEvent), ArtifactError> {
         let (value, decision) = if !A::is_present(&self.source) {
             (None, ArtifactReuseDecision::Missing)
         } else if !A::is_compatible(&self.source, calculation) {
             (None, ArtifactReuseDecision::Incompatible)
         } else {
-            let value = self.source.get::<A>()?;
+            let value = load(&self.source)?;
             let decision = if value.is_some() {
                 ArtifactReuseDecision::Reused
             } else {

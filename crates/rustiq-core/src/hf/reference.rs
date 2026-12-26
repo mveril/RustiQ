@@ -133,7 +133,7 @@ pub type Occupations<R> = <R as HfReference>::Occupations;
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn generated_component_counts_match_reference_layout() {
         let mut restricted_calls = 0;
         let restricted = Restricted::try_generate_component(|| {
@@ -155,7 +155,7 @@ mod tests {
         assert_eq!(unrestricted_calls, 2);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn shared_components_have_reference_specific_layouts() {
         let restricted = Restricted::component_from_shared(vec![1, 2]);
         let unrestricted = Unrestricted::component_from_shared(vec![1, 2]);

@@ -1,4 +1,4 @@
-//! Explicit V1 wire records; domain structs are never serialized as the format.
+//! Explicit wire records; domain structs are never serialized as the format.
 #[cfg(test)]
 use mendeleev::Element;
 use serde::{Deserialize, Serialize};
@@ -7,6 +7,7 @@ use super::{
     identity::CanonicalBytes, PortableError, ScientificIdentity, AO_ERI_COMPUTATION_VERSION,
 };
 use crate::{
+    basis::gaussian::{basis::Basis, contraction::Contraction, shell::Shell},
     calculation::PreparedCalculation,
     config::{
         random_config::{DistributionConfig, RandomConfig},
@@ -14,6 +15,14 @@ use crate::{
     },
     molecules::Molecule,
 };
+
+// Increment the version if reconstruction changes the fitted operator.
+const DENSITY_FITTING_VERSION: u32 = 1;
+#[cfg(feature = "density-fitting")]
+use crate::hf::density_fitting::METRIC_RELATIVE_CUTOFF as DENSITY_FITTING_METRIC_CUTOFF;
+// Recognize and validate the wire format even when fitting is unavailable.
+#[cfg(not(feature = "density-fitting"))]
+const DENSITY_FITTING_METRIC_CUTOFF: f64 = 1e-10;
 
 pub(crate) const CALCULATION_PATH: &str = "calculation.json";
 pub(crate) const MAX_CALCULATION_BYTES: u64 = 64 * 1024 * 1024;
@@ -74,6 +83,26 @@ impl CalculationContext {
     pub fn basis(&self) -> impl ExactSizeIterator<Item = ResolvedAo<'_>> {
         self.0.basis.iter().map(ResolvedAo)
     }
+    pub(crate) fn density_fitting_bases(&self) -> Option<(Basis, Basis)> {
+        self.0.density_fitting.as_ref().map(|settings| {
+            let mut orbital = GaussianShell::basis(&settings.orbital_shells);
+            // Keep the archived effective coefficients for native operators
+            // and identity. Shell grouping is needed by the integral engine.
+            for (rebuilt, stored) in orbital.normalized_components.iter_mut().zip(&self.0.basis) {
+                for (rebuilt, stored) in rebuilt.iter_mut().zip(&stored.components) {
+                    for (rebuilt, stored) in rebuilt.primitives.iter_mut().zip(&stored.primitives) {
+                        rebuilt.coefficient = stored.coefficient;
+                    }
+                }
+            }
+            (orbital, GaussianShell::basis(&settings.auxiliary_shells))
+        })
+    }
+
+    pub(crate) fn has_density_fitting(&self) -> bool {
+        self.0.density_fitting.is_some()
+    }
+
     #[must_use]
     pub fn hf_method(&self) -> ResolvedHfMethod {
         match self.0.hf.method {
@@ -126,6 +155,27 @@ pub(crate) struct Snapshot {
     hf: Hf,
     mp2: Option<Mp2>,
     ao_eri_computation_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    density_fitting: Option<DensityFitting>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DensityFitting {
+    version: u32,
+    relative_metric_cutoff: f64,
+    auxiliary_basis: String,
+    orbital_shells: Vec<GaussianShell>,
+    auxiliary_shells: Vec<GaussianShell>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GaussianShell {
+    center: [f64; 3],
+    angular_momentum: u8,
+    pure: bool,
+    exponents: Vec<f64>,
+    coefficients: Vec<f64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -255,10 +305,197 @@ enum Distribution {
     Normal { mean: f64, std_dev: f64 },
 }
 
+fn resolved_aos(basis: &Basis) -> Vec<Ao> {
+    basis
+        .shell_ids
+        .iter()
+        .zip(&basis.normalized_components)
+        .map(|(shell, components)| Ao {
+            center: basis.shells[*shell].origin.into(),
+            components: components
+                .iter()
+                .map(|component| Component {
+                    angular_momentum: component.angular_momentum.into(),
+                    primitives: component
+                        .primitives
+                        .iter()
+                        .map(|p| Primitive {
+                            exponent: p.exponent,
+                            coefficient: p.coefficient,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+impl DensityFitting {
+    #[allow(
+        clippy::float_cmp,
+        reason = "The wire format fixes the exact metric cutoff"
+    )]
+    fn validate(&self, orbital_basis: &[Ao]) -> Result<(), PortableError> {
+        if self.version != DENSITY_FITTING_VERSION
+            || self.relative_metric_cutoff != DENSITY_FITTING_METRIC_CUTOFF
+        {
+            return Err(PortableError::UnsupportedVersion);
+        }
+        let invalid = |message: &str| PortableError::InvalidCalculation(message.into());
+        if self.auxiliary_basis.trim().is_empty()
+            || self.orbital_shells.is_empty()
+            || self.auxiliary_shells.is_empty()
+            || !self
+                .orbital_shells
+                .iter()
+                .chain(&self.auxiliary_shells)
+                .all(GaussianShell::is_valid)
+        {
+            return Err(invalid("invalid portable density fitting basis"));
+        }
+        let orbital_count = self.orbital_shells.iter().try_fold(0usize, |count, shell| {
+            count.checked_add(shell.function_count())
+        });
+        if orbital_count != Some(orbital_basis.len())
+            || !orbital_basis
+                .iter()
+                .zip(resolved_aos(&GaussianShell::basis(&self.orbital_shells)))
+                .all(|(stored, rebuilt)| stored.matches_shell_expansion(&rebuilt))
+        {
+            return Err(invalid(
+                "density fitting shells disagree with the resolved orbital basis",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Ao {
+    #[allow(
+        clippy::float_cmp,
+        reason = "Centers and exponents are copied, and only coefficients use arithmetic"
+    )]
+    fn matches_shell_expansion(&self, rebuilt: &Self) -> bool {
+        self.center == rebuilt.center
+            && self.components.len() == rebuilt.components.len()
+            && self
+                .components
+                .iter()
+                .zip(&rebuilt.components)
+                .all(|(stored, rebuilt)| {
+                    stored.angular_momentum == rebuilt.angular_momentum
+                        && stored.primitives.len() == rebuilt.primitives.len()
+                        && stored.primitives.iter().zip(&rebuilt.primitives).all(
+                            |(stored, rebuilt)| {
+                                // Different targets can round primitive normalization
+                                // differently. Structural fields still match exactly.
+                                let scale = stored.coefficient.abs().max(rebuilt.coefficient.abs());
+                                stored.exponent == rebuilt.exponent
+                                    && rebuilt.coefficient.is_finite()
+                                    && (stored.coefficient - rebuilt.coefficient).abs()
+                                        <= 32.0 * f64::EPSILON * scale
+                            },
+                        )
+                })
+    }
+}
+
+impl GaussianShell {
+    fn from_basis(basis: &Basis) -> Result<Vec<Self>, PortableError> {
+        basis
+            .shells
+            .iter()
+            .map(|shell| {
+                let [contraction] = shell.contr.as_slice() else {
+                    return Err(PortableError::InvalidCalculation(
+                        "portable density fitting requires one contraction per shell".into(),
+                    ));
+                };
+                Ok(Self {
+                    center: shell.origin.into(),
+                    angular_momentum: contraction.l,
+                    pure: contraction.pure,
+                    exponents: shell.alpha.as_slice().to_vec(),
+                    coefficients: contraction.coeff.as_slice().to_vec(),
+                })
+            })
+            .collect()
+    }
+
+    fn is_valid(&self) -> bool {
+        let max_l = if self.pure {
+            crate::basis::gaussian::MAX_SPHERICAL_ANGULAR_MOMENTUM
+        } else {
+            crate::basis::gaussian::MAX_CARTESIAN_ANGULAR_MOMENTUM
+        };
+        self.angular_momentum <= max_l
+            && self.center.iter().all(|coordinate| coordinate.is_finite())
+            && !self.exponents.is_empty()
+            && self.exponents.len() == self.coefficients.len()
+            && self.exponents.iter().copied().all(positive)
+            && self
+                .coefficients
+                .iter()
+                .all(|coefficient| coefficient.is_finite())
+            && self
+                .coefficients
+                .iter()
+                .any(|coefficient| *coefficient != 0.0)
+    }
+
+    fn function_count(&self) -> usize {
+        let l = usize::from(self.angular_momentum);
+        if self.pure {
+            2 * l + 1
+        } else {
+            (l + 1) * (l + 2) / 2
+        }
+    }
+
+    fn basis(shells: &[Self]) -> Basis {
+        Basis::new(
+            shells
+                .iter()
+                .map(|shell| {
+                    let alpha = nalgebra::DVector::from_column_slice(&shell.exponents);
+                    let contr = vec![Contraction::new(
+                        shell.angular_momentum,
+                        shell.pure,
+                        shell.coefficients.clone(),
+                    )];
+                    let max_ln_coeff = Shell::update_max_ln_coeff(&alpha, &contr);
+                    Shell {
+                        alpha,
+                        contr,
+                        origin: nalgebra::Point3::from(shell.center),
+                        max_ln_coeff,
+                    }
+                })
+                .collect(),
+        )
+    }
+}
+
 impl Snapshot {
     pub(crate) fn from_calculation(
         calculation: &PreparedCalculation,
     ) -> Result<Self, PortableError> {
+        let integral_config = calculation.integral_config();
+        let density_fitting = match &integral_config.representation.value {
+            crate::config::IntegralRepresentation::DensityFitting(config) => {
+                let auxiliary = calculation.get_auxiliary_basis().ok_or_else(|| {
+                    PortableError::InvalidCalculation("missing auxiliary basis".into())
+                })?;
+                Some(DensityFitting {
+                    version: DENSITY_FITTING_VERSION,
+                    relative_metric_cutoff: DENSITY_FITTING_METRIC_CUTOFF,
+                    auxiliary_basis: config.auxiliary_basis.clone(),
+                    orbital_shells: GaussianShell::from_basis(calculation.get_basis())?,
+                    auxiliary_shells: GaussianShell::from_basis(auxiliary)?,
+                })
+            }
+            _ => None,
+        };
         let invalid = |_| PortableError::InvalidCalculation("integer exceeds V1 u64 range".into());
         let molecule = calculation.get_molecule();
         let basis = calculation.get_basis();
@@ -267,7 +504,7 @@ impl Snapshot {
         let mp2 = calculation.mp2_config();
         let snapshot = Self {
             format: "rustiq-calculation".into(),
-            version: 1,
+            version: if density_fitting.is_some() { 2 } else { 1 },
             units: "bohr".into(),
             atoms: molecule
                 .atoms
@@ -279,28 +516,7 @@ impl Snapshot {
                 .collect(),
             charge: molecule.charge(),
             multiplicity: molecule.multiplicity().get(),
-            basis: basis
-                .shell_ids
-                .iter()
-                .zip(&basis.normalized_components)
-                .map(|(shell, components)| Ao {
-                    center: basis.shells[*shell].origin.into(),
-                    components: components
-                        .iter()
-                        .map(|component| Component {
-                            angular_momentum: component.angular_momentum.into(),
-                            primitives: component
-                                .primitives
-                                .iter()
-                                .map(|p| Primitive {
-                                    exponent: p.exponent,
-                                    coefficient: p.coefficient,
-                                })
-                                .collect(),
-                        })
-                        .collect(),
-                })
-                .collect(),
+            basis: resolved_aos(basis),
             hf: Hf {
                 method: match method {
                     ResolvedHfMethod::Rhf => Method::Rhf,
@@ -335,13 +551,20 @@ impl Snapshot {
                 })
                 .transpose()?,
             ao_eri_computation_version: AO_ERI_COMPUTATION_VERSION,
+            density_fitting,
         };
         snapshot.validate()?;
         Ok(snapshot)
     }
 
     pub(crate) fn validate(&self) -> Result<(), PortableError> {
-        if self.format != "rustiq-calculation" || self.version != 1 || self.units != "bohr" {
+        if self.format != "rustiq-calculation"
+            || !matches!(
+                (self.version, self.density_fitting.is_some()),
+                (1, false) | (2, true)
+            )
+            || self.units != "bohr"
+        {
             return Err(PortableError::UnsupportedVersion);
         }
         let invalid = |message: &str| PortableError::InvalidCalculation(message.into());
@@ -404,6 +627,9 @@ impl Snapshot {
         {
             return Err(invalid("invalid HF settings"));
         }
+        if let Some(settings) = &self.density_fitting {
+            settings.validate(&self.basis)?;
+        }
         DomainCounts::from_snapshot(self)?;
         self.hf.guess.validate()?;
         Ok(())
@@ -419,6 +645,17 @@ impl Snapshot {
     ) -> Result<(), PortableError> {
         let invalid =
             || PortableError::InvalidRequest("request disagrees with resolved calculation".into());
+        match (
+            &request.integrals().representation.value,
+            &self.density_fitting,
+        ) {
+            (crate::config::IntegralRepresentation::DensityFitting(config), Some(settings))
+                if config.auxiliary_basis == settings.auxiliary_basis => {}
+            (crate::config::IntegralRepresentation::DensityFitting(_), _) | (_, Some(_)) => {
+                return Err(invalid());
+            }
+            (_, None) => {}
+        }
         let molecule = request
             .molecule()
             .build(request.geometry().clone())
@@ -492,9 +729,17 @@ impl Snapshot {
         // V1 uses the explicit snapshot wire encoding, excluding the downstream MP2 request.
         let mut context = self.clone();
         context.mp2 = None;
-        let mut bytes = b"rustiq-converged-hf-context-v1\0".to_vec();
+        let mut bytes = if self.density_fitting.is_some() {
+            b"rustiq-converged-hf-context-v2\0".to_vec()
+        } else {
+            b"rustiq-converged-hf-context-v1\0".to_vec()
+        };
         bytes.extend(serde_json::to_vec(&context)?);
         Ok(super::sha256(&bytes))
+    }
+
+    pub(crate) fn version(&self) -> u32 {
+        self.version
     }
 
     pub(crate) fn basis_functions(&self) -> usize {
@@ -810,7 +1055,7 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        #[test]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn json_round_trip_preserves_binary64_scientific_identity(
             coordinate in any::<f64>().prop_filter("finite coordinate", |v| v.is_finite()),
             exponent in any::<f64>().prop_filter("positive finite exponent", |v| v.is_finite() && *v > 0.0),
@@ -861,7 +1106,7 @@ mod v1_contract_tests {
         .unwrap()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn hf_method_resolution_is_frozen_for_v1() {
         let closed_shell = molecule(&["H", "H"], 1);
         let open_shell = molecule(&["H"], 2);
@@ -889,7 +1134,7 @@ mod v1_contract_tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn resolved_random_seed_is_required_by_v1() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/calculation-snapshot-v1.schema.json"
@@ -928,7 +1173,7 @@ mod v1_contract_tests {
         assert!(serde_json::from_value::<Snapshot>(value).is_err());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn conversion_comparison_is_bounded_in_binary64_steps() {
         for requested in [0.74, -0.74, 1e-200, -1e-200, 1e200] {
             let expected = requested / V1_BOHR_IN_ANGSTROM;
@@ -955,7 +1200,7 @@ mod v1_contract_tests {
         assert!(!coordinate_matches_v1(0.74, f64::INFINITY, Units::Angstrom));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn resolved_counts_use_u64_wire_and_checked_host_values() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/calculation-snapshot-v1.schema.json"

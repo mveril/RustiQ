@@ -195,6 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           dist build --artifacts=global --output-format=json > dist-manifest.json
+          gzip -t target/distrib/rustiq-corresponding-source.tar.gz
           dist print-upload-files-from-manifest --manifest dist-manifest.json > global-upload-files.txt
           mkdir -p release-packages
           cp target/distrib/*.tar.gz target/distrib/*.zip target/distrib/*.sha256 release-packages/

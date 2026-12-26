@@ -12,7 +12,7 @@ pub(crate) mod f64_const {
         use approx::assert_abs_diff_eq;
         use std::f64::consts::PI;
 
-        #[test]
+        #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
         fn test_sqrt_pi() {
             assert_abs_diff_eq!(SQRT_PI, PI.sqrt(), epsilon = 1e-14);
         }
@@ -120,7 +120,7 @@ mod tests {
     use approx::assert_abs_diff_eq;
     use nalgebra::DMatrix;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_binomial() {
         assert_eq!(binomial(5, 2), 10); // 5! / (2! * (5-2)!) = 10
         assert_eq!(binomial(6, 3), 20); // 6! / (3! * (6-3)!) = 20
@@ -129,7 +129,7 @@ mod tests {
         assert_eq!(binomial(5, 6), 0); // k > n, so result = 0
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "The low-order Hermite polynomial cases have exact integer-valued results"
@@ -157,7 +157,11 @@ mod tests {
         assert_abs_diff_eq!(hermite_classic(4, 0.0), 12.0, epsilon = 1e-6);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_is_symmetric() {
         #[cfg(debug_assertions)]
         {
@@ -172,7 +176,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_is_positive_definite() {
         let mat = DMatrix::from_row_slice(2, 2, &[2.0, 1.0, 1.0, 2.0]);
         assert!(is_positive_definite(&mat));

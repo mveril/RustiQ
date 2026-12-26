@@ -3,6 +3,7 @@ use nalgebra::{DMatrix, DMatrixView, DMatrixViewMut};
 use rayon::prelude::*;
 
 use super::{ensure_finite_value, validate_denominator, CompactEri, Mp2Error, Mp2SpinInput};
+use crate::cancellation::{CancellationKind, CancellationToken};
 
 /// Estimated matrix payloads, not a bound on process RSS or allocator overhead.
 #[derive(Debug, Clone, Copy)]
@@ -126,6 +127,18 @@ impl Dimensions {
         Ok((lo, self.workspace(lo)?))
     }
 
+    fn block_with_overhead(self, budget: u64, overhead: u64) -> Result<(usize, u64), Mp2Error> {
+        let required = self
+            .workspace(1)?
+            .checked_add(overhead)
+            .ok_or(Mp2Error::SizeOverflow)?;
+        if required > budget {
+            return Err(Mp2Error::InsufficientMemory { required, budget });
+        }
+        let (block, bytes) = self.block(budget - overhead)?;
+        Ok((block, bytes + overhead))
+    }
+
     // Upper bound for the previous dense contraction, including its transpose.
     fn dense(self) -> Result<u64, Mp2Error> {
         let p = product(&[self.n, sum(&[self.n, 1])?])? / 2;
@@ -191,9 +204,67 @@ pub(super) fn energy(
     sector: Mp2Sector,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    energy_cancellable(
+        left,
+        right,
+        Source::Stored(eri),
+        budget,
+        sector,
+        report,
+        CancellationToken::default(),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Source<'a> {
+    Stored(&'a CompactEri),
+    #[cfg(feature = "direct-scf")]
+    Direct(&'a super::direct::ShellIntegrals),
+}
+
+impl Source<'_> {
+    fn overhead(self) -> u64 {
+        match self {
+            Self::Stored(_) => 0,
+            #[cfg(feature = "direct-scf")]
+            Self::Direct(source) => source.workspace,
+        }
+    }
+}
+
+pub(super) fn energy_cancellable(
+    left: Mp2SpinInput<'_>,
+    right: Mp2SpinInput<'_>,
+    eri: Source<'_>,
+    budget: u64,
+    sector: Mp2Sector,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     if budget == 0 {
         return Err(Mp2Error::InvalidMemoryLimit);
     }
+    match token.kind() {
+        CancellationKind::Never(token) => {
+            energy_checked(left, right, eri, budget, sector, report, &token)
+        }
+        CancellationKind::Cancellable(token) => {
+            energy_checked(left, right, eri, budget, sector, report, token)
+        }
+    }
+}
+
+fn energy_checked<T: crate::cancellation::CancellationCheck>(
+    left: Mp2SpinInput<'_>,
+    right: Mp2SpinInput<'_>,
+    eri: Source<'_>,
+    budget: u64,
+    sector: Mp2Sector,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: &T,
+) -> Result<f64, Mp2Error> {
+    token.check_cancelled()?;
     let d = Dimensions {
         n: left.mo_coefficients.nrows(),
         left: left.occupied_orbitals - left.frozen_orbitals,
@@ -210,10 +281,14 @@ pub(super) fn energy(
     {
         return Ok(0.0);
     }
-    let (block_size, workspace_bytes) = d.block(budget)?;
+    let (block_size, workspace_bytes) = d.block_with_overhead(budget, eri.overhead())?;
     let same_coefficients = std::ptr::eq(left.mo_coefficients, right.mo_coefficients);
     let resident = sum(&[
-        eri.len(),
+        match eri {
+            Source::Stored(eri) => eri.len(),
+            #[cfg(feature = "direct-scf")]
+            Source::Direct(_) => 0,
+        },
         left.mo_coefficients.len(),
         left.orbital_energies.len(),
         if same_coefficients {
@@ -240,13 +315,19 @@ pub(super) fn energy(
         dense_workspace_bytes: d.dense()?,
         resident_input_bytes: bytes(resident)?,
     });
+    token.check_cancelled()?;
     let staged = StagedCoefficients::new(left, right);
     let mut total = 0.0;
     for start in (0..d.left).step_by(block_size) {
+        token.check_cancelled()?;
         let b = block_size.min(d.left - start);
-        let (integrals, actual_payload) = transform(left, &staged, eri, d, start, b);
+        let (integrals, actual_payload) = transform_checked(left, &staged, eri, d, start, b, token)
+            .map_err(Into::<crate::cancellation::Cancelled>::into)?;
         debug_assert!(actual_payload <= workspace_bytes);
         for i in 0..b {
+            token
+                .check()
+                .map_err(Into::<crate::cancellation::Cancelled>::into)?;
             let ii = left.frozen_orbitals + start + i;
             for j in 0..d.right {
                 let jj = right.frozen_orbitals + j;
@@ -321,6 +402,29 @@ fn transform(
     start: usize,
     b: usize,
 ) -> (DMatrix<f64>, u64) {
+    match transform_checked(
+        left,
+        staged,
+        Source::Stored(eri),
+        d,
+        start,
+        b,
+        &crate::cancellation::NeverCancellationToken,
+    ) {
+        Ok(value) => value,
+        Err(never) => match never {},
+    }
+}
+
+fn transform_checked<T: crate::cancellation::CancellationCheck>(
+    left: Mp2SpinInput<'_>,
+    staged: &StagedCoefficients<'_>,
+    eri: Source<'_>,
+    d: Dimensions,
+    start: usize,
+    b: usize,
+    token: &T,
+) -> Result<(DMatrix<f64>, u64), T::Error> {
     let Dimensions {
         n,
         right: o,
@@ -338,30 +442,38 @@ fn transform(
 
     // Storage order: i, nu, lambda, sigma. Only one N x N AO panel is expanded.
     let mut t1 = DMatrix::zeros(b, n * n * n);
-    {
-        let mut panel = DMatrix::zeros(n, n);
-        peak = coefficients + t1.len() + panel.len();
-        for sigma in 0..n {
-            for lambda in 0..=sigma {
-                // Compact ERIs are symmetric in the first AO pair. Expand
-                // both triangles from one lookup without changing GEMM order.
-                for nu in 0..n {
-                    for mu in 0..=nu {
-                        let value = eri[(mu, nu, lambda, sigma)];
-                        panel[(mu, nu)] = value;
-                        panel[(nu, mu)] = value;
-                    }
-                }
-                t1.columns_mut(n * (lambda + n * sigma), n)
-                    .gemm(1.0, &ci, &panel, 0.0);
-                // Symmetry of the second AO pair survives the mu contraction:
-                // reuse the transformed panel for the swapped lambda/sigma pair.
-                if lambda != sigma {
+    match eri {
+        #[cfg(feature = "direct-scf")]
+        Source::Direct(source) => {
+            source.first_transform(&ci, &mut t1, token)?;
+            peak = coefficients + t1.len();
+        }
+        Source::Stored(eri) => {
+            let mut panel = DMatrix::zeros(n, n);
+            peak = coefficients + t1.len() + panel.len();
+            for sigma in 0..n {
+                token.check()?;
+                for lambda in 0..=sigma {
+                    // Compact ERIs are symmetric in the first AO pair. Expand
+                    // both triangles from one lookup without changing GEMM order.
                     for nu in 0..n {
-                        let source = nu + n * (lambda + n * sigma);
-                        let target = nu + n * (sigma + n * lambda);
-                        for i in 0..b {
-                            t1[(i, target)] = t1[(i, source)];
+                        for mu in 0..=nu {
+                            let value = eri[(mu, nu, lambda, sigma)];
+                            panel[(mu, nu)] = value;
+                            panel[(nu, mu)] = value;
+                        }
+                    }
+                    t1.columns_mut(n * (lambda + n * sigma), n)
+                        .gemm(1.0, &ci, &panel, 0.0);
+                    // Symmetry of the second AO pair survives the mu contraction:
+                    // reuse the transformed panel for the swapped lambda/sigma pair.
+                    if lambda != sigma {
+                        for nu in 0..n {
+                            let source = nu + n * (lambda + n * sigma);
+                            let target = nu + n * (sigma + n * lambda);
+                            for i in 0..b {
+                                t1[(i, target)] = t1[(i, source)];
+                            }
                         }
                     }
                 }
@@ -374,15 +486,18 @@ fn transform(
     t2.as_mut_slice()
         .par_chunks_mut(b * n * o)
         .enumerate()
-        .for_each(|(sigma, output)| {
+        .try_for_each(|(sigma, output)| {
+            token.check()?;
             let panel = DMatrixView::from_slice(&t1.as_slice()[sigma * b * n * n..], b * n, n);
             DMatrixViewMut::from_slice(output, b * n, o).gemm(1.0, &panel, cj, 0.0);
-        });
+            Ok::<_, T::Error>(())
+        })?;
     drop(t1);
     // a, i, j, sigma: a small transposed view avoids a full tensor permutation.
     let mut t3 = DMatrix::zeros(va * b * o, n);
     peak = peak.max(coefficients + t2.len() + t3.len() + n * b);
     for sigma in 0..n {
+        token.check()?;
         for j in 0..o {
             let panel = DMatrixView::from_slice(&t2.as_slice()[(j + o * sigma) * b * n..], b, n);
             let mut output = DMatrixViewMut::from_slice(
@@ -397,13 +512,13 @@ fn transform(
     let mut t4 = DMatrix::zeros(va * b * o, vb);
     peak = peak.max(coefficients + t3.len() + t4.len());
     t4.gemm(1.0, &t3, cb, 0.0);
-    (t4, (peak * size_of::<f64>()) as u64)
+    token.check()?;
+    Ok((t4, (peak * size_of::<f64>()) as u64))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eri::index::EriIndex;
     use approx::assert_relative_eq;
     use nalgebra::DVector;
 
@@ -420,11 +535,11 @@ mod tests {
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
     )]
     fn integrals(n: usize) -> CompactEri {
-        let mut eri = CompactEri::Zeroed(n);
-        for k in 0..eri.len() {
-            eri[EriIndex(k)] = (k as f64 * 0.7).cos() / 3.0;
-        }
-        eri
+        CompactEri::from_ordered_values_iter(
+            n,
+            (0..CompactEri::storage_len(n)).map(|k| (k as f64 * 0.7).cos() / 3.0),
+        )
+        .unwrap()
     }
 
     #[allow(
@@ -456,7 +571,7 @@ mod tests {
         result
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn staged_coefficients_borrow_untransposed_columns_and_reuse_virtual_transpose() {
         let ca = coefficients(7, 6, 0.3);
         let cb = coefficients(7, 6, 1.2);
@@ -497,7 +612,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn blocked_integrals_match_independent_four_index_contraction() {
         for threads in [1, 4] {
             let pool = rayon::ThreadPoolBuilder::new()
@@ -588,7 +707,11 @@ mod tests {
         value
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn blocked_energies_match_dense_reference_for_every_sector_and_block_size() {
         let n = 7;
         let ca = coefficients(n, 6, 0.3);
@@ -686,7 +809,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn planner_checks_boundaries_and_overflow_without_allocating() {
         let d = Dimensions {
             n: 12,
@@ -715,7 +838,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn denominator_error_in_later_block_is_not_lost() {
         let c = DMatrix::identity(4, 4);
         let e = DVector::from_vec(vec![-2., 0., 0., 1.]);
@@ -744,5 +867,119 @@ mod tests {
             ),
             Err(Mp2Error::NearZeroDenominator { .. })
         ));
+    }
+    #[cfg(feature = "direct-scf")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn direct_blocks_match_stored_for_spin_sectors_and_frozen_orbitals() {
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let eri = crate::eri::electron_repulsion_ints_with_threshold(&basis, None).unwrap();
+        let direct = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let ca = coefficients(n, n, 0.3);
+        let cb = coefficients(n, n, 1.2);
+        let energies = DVector::from_iterator(
+            n,
+            (0..n).map(|i| f64::from(u32::try_from(i).unwrap()) - 4.5),
+        );
+        for frozen in [0, 1] {
+            let alpha = Mp2SpinInput {
+                mo_coefficients: &ca,
+                orbital_energies: &energies,
+                occupied_orbitals: 5,
+                frozen_orbitals: frozen,
+            };
+            let beta = Mp2SpinInput {
+                mo_coefficients: &cb,
+                ..alpha
+            };
+            for (left, right, sector) in [
+                (alpha, alpha, Mp2Sector::Rhf),
+                (alpha, alpha, Mp2Sector::UhfAlphaAlpha),
+                (alpha, beta, Mp2Sector::UhfAlphaBeta),
+            ] {
+                let d = Dimensions {
+                    n,
+                    left: 5 - frozen,
+                    right: 5 - frozen,
+                    va: n - 5,
+                    vb: n - 5,
+                };
+                let expected = energy(left, right, &eri, u64::MAX, sector, &mut |_| {}).unwrap();
+                for b in [1, 2, 3, d.left] {
+                    let budget = d.workspace(b).unwrap() + direct.workspace;
+                    let mut observed = None;
+                    let actual = energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |plan| {
+                            observed = Some(plan.block_size);
+                            assert_eq!(plan.workspace_bytes, budget);
+                        },
+                        CancellationToken::default(),
+                    )
+                    .unwrap();
+                    assert_eq!(observed, Some(b));
+                    assert_relative_eq!(actual, expected, epsilon = 1e-10);
+                }
+                let budget = d.workspace(1).unwrap() + direct.workspace - 1;
+                assert!(matches!(
+                    energy_cancellable(
+                        left,
+                        right,
+                        Source::Direct(&direct),
+                        budget,
+                        sector,
+                        &mut |_| {},
+                        CancellationToken::default()
+                    ),
+                    Err(Mp2Error::InsufficientMemory { .. })
+                ));
+            }
+        }
+    }
+    #[cfg(feature = "direct-scf")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn direct_transform_honors_cancellation_during_shell_traversal() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CancelAfter {
+            checks: AtomicUsize,
+            limit: usize,
+        }
+        impl crate::cancellation::CancellationCheck for CancelAfter {
+            type Error = crate::cancellation::Cancelled;
+            fn check(&self) -> Result<(), Self::Error> {
+                if self.checks.fetch_add(1, Ordering::SeqCst) >= self.limit {
+                    Err(crate::cancellation::Cancelled)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+        let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2o/h2o.xyz");
+        let basis = crate::test_utils::load_sto3g_basis(&geometry);
+        let source = super::super::direct::ShellIntegrals::new(
+            &basis,
+            u64::MAX,
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let n = basis.nbasis();
+        let mut output = DMatrix::zeros(1, n * n * n);
+        let ci = DMatrix::from_element(1, n, 1.0);
+        let token = CancelAfter {
+            checks: AtomicUsize::new(0),
+            limit: 3,
+        };
+        assert!(source.first_transform(&ci, &mut output, &token).is_err());
+        assert_eq!(token.checks.load(Ordering::SeqCst), 4);
     }
 }

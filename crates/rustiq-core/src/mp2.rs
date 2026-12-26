@@ -19,6 +19,9 @@
 //! rejected to prevent numerically singular perturbative contributions.
 
 mod blocked;
+pub(crate) use blocked::Source;
+#[cfg(feature = "direct-scf")]
+pub(crate) mod direct;
 #[cfg(any(test, feature = "bench"))]
 use crate::eri::index::{EriIndex, PairIndex};
 pub use blocked::{Mp2MemoryPlan, Mp2Sector};
@@ -28,6 +31,7 @@ use rayon::prelude::*;
 use thiserror::Error;
 
 use crate::{
+    cancellation::CancellationToken,
     eri::CompactEri,
     hf::{
         numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
@@ -52,13 +56,22 @@ pub struct Mp2Input<'a> {
 ///
 /// ```
 /// use rustiq_core::{
-///     calculation::{CalculationExecutionError, Mp2Calculation, Mp2Result},
+///     calculation::{
+///         CalculationError, CalculationEvent, CalculationExecutionError, ExecutionContext,
+///         Mp2Calculation, Mp2Result,
+///     },
 ///     config::Mp2Config,
 /// };
 ///
 /// struct ExternalMp2;
 /// impl Mp2Calculation for ExternalMp2 {
-///     fn mp2(&self, _: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
+///     fn mp2_with_context(
+///         &self,
+///         _: Mp2Config,
+///         mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+///     ) -> Result<Mp2Result, CalculationExecutionError> {
+///         let (token, _) = context.split();
+///         token.check().map_err(CalculationError::from)?;
 ///         Ok(Mp2Result {
 ///             correlation_energy: -0.01,
 ///             electronic_energy: -1.0,
@@ -78,6 +91,17 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
+    /// The available memory needed to resolve a percentage budget is unknown.
+    #[error(transparent)]
+    MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
+    #[error("MP2 requires stored AO electron repulsion integrals")]
+    MissingAoEri,
+    #[error("MP2 after density-fitted HF requires the direct-scf feature for conventional direct integrals")]
+    DirectRequiredAfterDensityFitting,
+    #[error("Direct MP2 integral setup failed: {0}")]
+    DirectSetup(String),
+    #[error(transparent)]
+    Cancelled(#[from] crate::cancellation::Cancelled),
     #[error("MP2 energy denominator {denominator} Hartree is too close to zero (minimum magnitude: {threshold} Hartree)")]
     NearZeroDenominator { denominator: f64, threshold: f64 },
     #[error(
@@ -115,6 +139,15 @@ pub enum Mp2Error {
     Numerical(#[from] NumericalError),
 }
 
+impl Mp2Error {
+    pub(crate) fn input_label(&self) -> &'static str {
+        match self {
+            Self::InvalidFrozenOrbitalCount { .. } => "frozen orbital count",
+            _ => "MP2 memory limit",
+        }
+    }
+}
+
 // Absolute floor in Hartree: reject numerically singular perturbation terms.
 // This is a numerical guard, not a criterion for MP2's physical validity.
 const MIN_MP2_DENOMINATOR: f64 = 1e-12;
@@ -137,7 +170,7 @@ pub fn rhf_closed_shell(
     rhf_closed_shell_with_memory(
         scf,
         frozen_orbitals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
     )
 }
 
@@ -151,7 +184,7 @@ pub(crate) fn rhf_closed_shell_with_memory(
         orbital_energies: &scf.orbital_energies,
         occupied_orbitals: scf.occupied_orbitals,
         frozen_orbitals,
-        two_electron_integrals: &scf.two_electron_integrals,
+        two_electron_integrals: scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
     };
     let correlation_energy = correlation_energy_with_memory(&input, budget, &mut |_| {})?;
     Ok(Mp2Result {
@@ -167,7 +200,7 @@ pub fn uhf_unrestricted(
     uhf_unrestricted_with_memory(
         scf,
         frozen_orbitals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
     )
 }
 
@@ -192,7 +225,7 @@ pub(crate) fn uhf_unrestricted_with_memory(
     let correlation_energy = uhf_correlation_energy_with_memory(
         alpha,
         beta,
-        &scf.two_electron_integrals,
+        scf.ao_eri().ok_or(Mp2Error::MissingAoEri)?,
         budget,
         &mut |_| {},
     )?;
@@ -206,7 +239,7 @@ pub(crate) fn uhf_unrestricted_with_memory(
 pub(crate) fn correlation_energy(input: &Mp2Input<'_>) -> Result<f64, Mp2Error> {
     correlation_energy_with_memory(
         input,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
         &mut |_| {},
     )
 }
@@ -216,6 +249,37 @@ pub(crate) fn correlation_energy_with_memory(
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    correlation_energy_with_memory_cancellable(input, budget, report, CancellationToken::default())
+}
+
+pub(crate) fn correlation_energy_with_memory_cancellable(
+    input: &Mp2Input<'_>,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    rhf_energy(
+        Mp2SpinInput {
+            mo_coefficients: input.mo_coefficients,
+            orbital_energies: input.orbital_energies,
+            occupied_orbitals: input.occupied_orbitals,
+            frozen_orbitals: input.frozen_orbitals,
+        },
+        Source::Stored(input.two_electron_integrals),
+        budget,
+        report,
+        token,
+    )
+}
+
+pub(crate) fn rhf_energy(
+    input: Mp2SpinInput<'_>,
+    source: Source<'_>,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     let mo_coefficients = input.mo_coefficients;
     let orbital_energies = input.orbital_energies;
 
@@ -253,14 +317,7 @@ pub(crate) fn correlation_energy_with_memory(
         occupied_orbitals,
         frozen_orbitals,
     };
-    blocked::energy(
-        spin,
-        spin,
-        input.two_electron_integrals,
-        budget,
-        Mp2Sector::Rhf,
-        report,
-    )
+    blocked::energy_cancellable(spin, spin, source, budget, Mp2Sector::Rhf, report, token)
 }
 
 #[cfg(any(test, feature = "bench"))]
@@ -294,7 +351,7 @@ pub(crate) fn uhf_correlation_energy(
         alpha,
         beta,
         two_electron_integrals,
-        crate::config::MemoryLimit::Auto.resolve().as_u64(),
+        crate::resources::automatic_memory_limit().as_u64(),
         &mut |_| {},
     )
 }
@@ -306,6 +363,25 @@ pub(crate) fn uhf_correlation_energy_with_memory(
     budget: u64,
     report: &mut impl FnMut(Mp2MemoryPlan),
 ) -> Result<f64, Mp2Error> {
+    uhf_correlation_energy_with_memory_cancellable(
+        alpha,
+        beta,
+        Source::Stored(two_electron_integrals),
+        budget,
+        report,
+        CancellationToken::default(),
+    )
+}
+
+pub(crate) fn uhf_correlation_energy_with_memory_cancellable(
+    alpha: Mp2SpinInput<'_>,
+    beta: Mp2SpinInput<'_>,
+    two_electron_integrals: Source<'_>,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    token.check()?;
     validate_spin_input(&alpha)?;
     validate_spin_input(&beta)?;
     if alpha.frozen_orbitals > alpha.occupied_orbitals
@@ -337,29 +413,32 @@ pub(crate) fn uhf_correlation_energy_with_memory(
         report(plan);
     };
 
-    let aa = blocked::energy(
+    let aa = blocked::energy_cancellable(
         alpha,
         alpha,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfAlphaAlpha,
         &mut dense_report,
+        token,
     )?;
-    let bb = blocked::energy(
+    let bb = blocked::energy_cancellable(
         beta,
         beta,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfBetaBeta,
         &mut dense_report,
+        token,
     )?;
-    let ab = blocked::energy(
+    let ab = blocked::energy_cancellable(
         alpha,
         beta,
         two_electron_integrals,
         budget,
         Mp2Sector::UhfAlphaBeta,
         &mut dense_report,
+        token,
     )?;
     let result = aa + bb + ab;
     ensure_finite_value(result, "MP2 correlation energy")?;
@@ -635,6 +714,9 @@ pub struct Mp2BenchInput {
 #[cfg(feature = "bench")]
 impl Mp2BenchInput {
     /// Creates deterministic synthetic input for comparing MP2 implementations.
+    ///
+    /// # Panics
+    /// Panics if the synthetic ERI storage cannot be constructed.
     #[must_use]
     #[allow(
         clippy::cast_precision_loss,
@@ -650,10 +732,11 @@ impl Mp2BenchInput {
                 0.5 + i as f64 / n as f64
             }
         });
-        let mut eri = CompactEri::Zeroed(n);
-        for k in 0..eri.len() {
-            eri[EriIndex(k)] = (k as f64 * 0.7).cos() / 3.0;
-        }
+        let eri = CompactEri::from_ordered_values_iter(
+            n,
+            (0..CompactEri::storage_len(n)).map(|k| (k as f64 * 0.7).cos() / 3.0),
+        )
+        .expect("synthetic ERI storage");
 
         Self {
             coefficients,
@@ -750,7 +833,10 @@ impl Mp2BenchInput {
     reason = "Synthetic benchmark inputs intentionally map integer indices to floating-point values"
 )]
 pub fn benchmark_mp2(n: usize, occupied: usize, budget: u64) -> Result<Mp2BenchResult, Mp2Error> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     use std::time::Instant;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use web_time::Instant;
     let input = Mp2BenchInput::synthetic(n, occupied);
     let begin = Instant::now();
     let (blocked_energy, memory) = input.blocked_energy(budget)?;
@@ -772,7 +858,11 @@ mod tests {
     use crate::{molecules::Molecule, test_utils};
     use approx::assert_abs_diff_eq;
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
@@ -785,7 +875,9 @@ mod tests {
                 .unwrap();
             for basis_functions in [0, 1, 2, 5] {
                 let pair_count = basis_function_pair_count(basis_functions);
-                let mut eri = CompactEri::Zeroed(basis_functions);
+                let mut eri =
+                    CompactEri::try_zeroed(basis_functions, crate::config::MemoryLimit::Auto)
+                        .unwrap();
                 let mut expected = DMatrix::zeros(pair_count, pair_count);
                 // Previous builder: read the lower triangle and mirror each value.
                 for left in 0..pair_count {
@@ -793,7 +885,12 @@ mod tests {
                     for right in 0..=left {
                         let (lambda, sigma) = PairIndex(right).indices();
                         let value = (left as f64 - 2.0 * right as f64) / 7.0;
-                        eri[(mu, nu, lambda, sigma)] = value;
+                        eri.try_set(
+                            (mu, nu, lambda, sigma),
+                            value,
+                            crate::config::MemoryLimit::Auto,
+                        )
+                        .unwrap();
                         expected[(left, right)] = value;
                         expected[(right, left)] = value;
                     }
@@ -804,7 +901,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::cast_precision_loss,
         reason = "Fixture dimensions and quadrature orders are small enough to be represented exactly in f64"
@@ -856,7 +957,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_denominator_guard_boundary_and_non_finite_values() {
         for denominator in [0.0, 1e-15, -1e-15, 1e-12, -1e-12] {
             assert!(matches!(
@@ -875,12 +976,13 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_and_opposite_spin_reject_near_zero_denominators() {
         let coefficients = DMatrix::identity(2, 2);
         let integrals = DMatrix::from_element(1, 1, 1.0);
-        let mut eri = CompactEri::Zeroed(2);
-        eri[(0, 1, 0, 1)] = 1.0;
+        let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
+        eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
         for gap in [0.0, 1e-15, -1e-15] {
             let energies = DVector::from_vec(vec![0.0, gap]);
             let input = Mp2Input {
@@ -899,7 +1001,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Skipped same-spin contributions must produce exactly zero"
@@ -922,7 +1024,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_same_spin_rejects_near_zero_denominator_for_distinct_orbitals() {
         let mut integrals = DMatrix::zeros(4, 4);
         integrals[(0, 3)] = 1.0;
@@ -936,12 +1038,13 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_distinguishes_iajb_from_ijab() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let orbital_energies = DVector::from_vec(vec![-1.0, 1.0]);
-        let mut eri = CompactEri::Zeroed(2);
-        eri[(0, 1, 0, 1)] = 1.0;
+        let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
+        eri.try_set((0, 1, 0, 1), 1.0, crate::config::MemoryLimit::Auto)
+            .unwrap();
 
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,
@@ -959,11 +1062,11 @@ mod tests {
         assert!(correlation_energy < 0.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_is_zero_without_virtual_coupling() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,
@@ -977,7 +1080,7 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_closed_shell_mp2_accepts_rank_reduced_coefficients() {
         let mo_coefficients = DMatrix::from_row_slice(
             3,
@@ -989,7 +1092,7 @@ mod tests {
             ],
         );
         let orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let input = Mp2Input {
             mo_coefficients: &mo_coefficients,
             orbital_energies: &orbital_energies,
@@ -1003,12 +1106,12 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_empty_beta_sector() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![0.25, 0.75]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
@@ -1027,7 +1130,7 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_mp2_accepts_rank_reduced_coefficients() {
         let mo_coefficients = DMatrix::from_row_slice(
             3,
@@ -1040,7 +1143,7 @@ mod tests {
         );
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![0.25, 0.75]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
             orbital_energies: &alpha_orbital_energies,
@@ -1059,12 +1162,12 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_spin_sector_without_virtuals() {
         let mo_coefficients = DMatrix::identity(2, 2);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, -0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![-0.75, 0.25]);
-        let eri = CompactEri::Zeroed(2);
+        let eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
@@ -1083,12 +1186,12 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_allows_fully_frozen_spin_sector() {
         let mo_coefficients = DMatrix::identity(3, 3);
         let alpha_orbital_energies = DVector::from_vec(vec![-1.0, -0.5, 0.5]);
         let beta_orbital_energies = DVector::from_vec(vec![-0.75, 0.25, 0.75]);
-        let eri = CompactEri::Zeroed(3);
+        let eri = CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap();
 
         let alpha = Mp2SpinInput {
             mo_coefficients: &mo_coefficients,
@@ -1107,7 +1210,7 @@ mod tests {
         assert_abs_diff_eq!(correlation_energy, 0.0, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_closed_shell_mp2_h2_sto3g_matches_pyscf_reference() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let molecule = Molecule::try_new(
@@ -1135,7 +1238,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_mp2_runs_in_rank_reduced_sto3g_space() {
         use crate::basis::gaussian::basis::Basis;
         use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
@@ -1190,7 +1293,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_oh_sto3g_matches_pyscf_reference() {
         use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
 

@@ -375,6 +375,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block2"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
+dependencies = [
+ "objc2",
+]
+
+[[package]]
 name = "bon"
 version = "3.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -925,6 +934,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctrlc"
+version = "3.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e3856ec917bc75acd6f710368fe26b352b5d274c20642d2c0a3ee620e27f818"
+dependencies = [
+ "dispatch2",
+ "nix",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1106,6 +1126,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
+ "block2",
+ "libc",
  "objc2",
 ]
 
@@ -2793,6 +2815,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "integral"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "976725752d9605794477a4c3680a0ee15708e3fd4f86a1cb2c1776434905745e"
+
+[[package]]
 name = "io-close"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3363,6 +3391,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "minicov"
+version = "0.3.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4869b6a491569605d66d3952bcdf03df789e5b536e5f0cf7758a7f08a55ae24d"
+dependencies = [
+ "cc",
+ "walkdir",
 ]
 
 [[package]]
@@ -4669,7 +4707,7 @@ dependencies = [
 
 [[package]]
 name = "rustiq-chem"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3.dev"
 dependencies = [
  "anstream",
  "anstyle",
@@ -4682,6 +4720,7 @@ dependencies = [
  "clap_complete_nushell",
  "clap_mangen",
  "criterion",
+ "ctrlc",
  "delegate",
  "directories",
  "indicatif",
@@ -4690,13 +4729,13 @@ dependencies = [
  "mendeleev",
  "miette",
  "nalgebra",
- "nickel-lang-core",
  "proptest",
  "rand",
  "rayon",
  "relative-path 2.0.3",
  "rstest",
  "rustiq-chem-core",
+ "rustiq-chem-input",
  "rusty-figlet",
  "same-file",
  "serde",
@@ -4716,7 +4755,7 @@ dependencies = [
 
 [[package]]
 name = "rustiq-chem-core"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3.dev"
 dependencies = [
  "approx",
  "bounded-vec-deque",
@@ -4724,6 +4763,8 @@ dependencies = [
  "const_format",
  "delegate",
  "factorial",
+ "getrandom 0.4.3",
+ "integral",
  "itertools 0.14.0",
  "mendeleev",
  "miette",
@@ -4740,6 +4781,7 @@ dependencies = [
  "relative-path 2.0.3",
  "reqwest",
  "rstest",
+ "rustiq-chem-input",
  "serde",
  "serde_json",
  "sha2",
@@ -4749,7 +4791,23 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "wasm-bindgen-test",
+ "web-time",
  "zip",
+]
+
+[[package]]
+name = "rustiq-chem-input"
+version = "0.1.0-beta.3.dev"
+dependencies = [
+ "bytesize 2.7.0",
+ "miette",
+ "nickel-lang-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml_edit",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -4977,9 +5035,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -6090,6 +6148,44 @@ checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "wasm-bindgen-test"
+version = "0.3.80"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b4913c0ade07e01ab574b20d2741538f070efa12cb7a1a1e2d5df6ea41cf522"
+dependencies = [
+ "cast",
+ "js-sys",
+ "libm",
+ "minicov",
+ "nu-ansi-term",
+ "num-traits",
+ "oorandom",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-bindgen-test-macro",
+ "wasm-bindgen-test-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-test-macro"
+version = "0.3.80"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "238071aa4c5b268e57d21018621a2e2403c29dd11c55dbdf790ed47fdb9241c0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
+name = "wasm-bindgen-test-shared"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ab365ce29ba0232367502b2894556ae77a9c214d33dbf453fdba7f586905918"
 
 [[package]]
 name = "web-sys"

@@ -50,6 +50,14 @@ fn print_version_details(
         hyperlinks,
     )?;
 
+    print_backend(
+        writer,
+        "Direct HF integrals",
+        "integral",
+        env!("RUSTIQ_INTEGRAL_VERSION"),
+        hyperlinks,
+    )?;
+
     section(writer, "CHEMICAL DATA")?;
     print_backend(
         writer,

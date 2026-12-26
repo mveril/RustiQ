@@ -26,6 +26,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/check-release.py --check-availability --dry-run
+      - name: Verify the input crate can be published
+        env:
+          INPUT_BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_INPUT_BOOTSTRAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            https://index.crates.io/ru/st/rustiq-chem-input)
+          case "$status" in
+            200) ;;
+            404)
+              if [[ -z "$INPUT_BOOTSTRAP_TOKEN" ]]; then
+                echo "Configure CRATES_IO_INPUT_BOOTSTRAP_TOKEN before the first release of rustiq-chem-input." >&2
+                exit 1
+              fi
+              ;;
+            *) echo "crates.io index returned HTTP $status for rustiq-chem-input" >&2; exit 1 ;;
+          esac
       - name: Create immutable tag and start publications
         env:
           GH_TOKEN: ${{ github.token }}

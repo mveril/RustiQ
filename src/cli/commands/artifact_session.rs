@@ -101,7 +101,7 @@ impl ArtifactSession {
         &self,
         prepared: PreparedCalculation,
     ) -> miette::Result<(PreparedCalculation, Option<ArtifactReport>)> {
-        if !self.active {
+        if !self.active || !prepared.request().integrals().allows_stored_ao_eri() {
             return Ok((prepared, None));
         }
         let mut data = RustiQData::from_calculation(&prepared).into_diagnostic()?;
@@ -145,8 +145,9 @@ impl ArtifactSession {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
-        data.set::<AoEriArtifact>(result.hf.ao_eri())
-            .into_diagnostic()?;
+        if let Some(eri) = result.hf.ao_eri() {
+            data.set::<AoEriArtifact>(eri).into_diagnostic()?;
+        }
         if let Some(solution) = result.hf.as_converged() {
             let hf = ConvergedHf::from_solution(solution).into_diagnostic()?;
             data.set::<ConvergedHfArtifact>(&hf).into_diagnostic()?;
@@ -162,6 +163,9 @@ impl ArtifactSession {
         let Some(path) = &self.destination else {
             return Ok(());
         };
+        if self.snapshots.borrow().is_empty() && crate::cancellation::TOKEN_SOURCE.is_cancelled() {
+            return Ok(());
+        }
         // Close the original archive before replacement, including on Windows.
         self.source.borrow_mut().take();
         let mut bundle = RustiQBundle::new(std::mem::take(&mut *self.snapshots.borrow_mut()))

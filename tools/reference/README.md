@@ -138,7 +138,7 @@ Prefix the single-case command with `nix develop --command` when running it
 outside the Dev Container or an active Nix development shell.
 
 The versioned store under `tests/data/reference/` contains unmodified basis files
-downloaded from Basis Set Exchange with RustiQ. At session startup, pytest copies
+downloaded from Basis Set Exchange. At session startup, pytest copies
 the required files into a temporary store, so all comparisons run offline. To
 refresh a fixture while keeping the source explicit, point
 `RUSTIQ_DATA_BASIS` at `tests/data/reference/RustiQ/basis_sets` and run
@@ -310,3 +310,9 @@ counts, spin contamination, derived MP2 totals, and provenance are additional
 JSON fields; failed calculations remain present. Native Windows restrictions
 for the pinned PySCF remain unchanged. This extension does not broaden chemical
 accuracy claims beyond the listed states, basis definitions, and geometries.
+
+## Benzene stress comparison
+
+The opt-in benzene/def2-TZVPD case exercises spherical f functions with 276
+basis functions. See the [manual](../../docs/src/development/contributing.md#benzene-def2-tzvpd-reference)
+for the release-build command, test invocation, and tolerance.

@@ -108,7 +108,7 @@ fn pretty_batch_json_obeys_color_setting() {
         String::from_utf8_lossy(&compact.stderr)
     );
     let expected: serde_json::Value = serde_json::from_slice(&compact.stdout).unwrap();
-    assert!(batch_validator().is_valid(&expected));
+    assert!(batch_validator(1).is_valid(&expected));
 
     for pretty in [false, true] {
         for color in ["always", "never"] {
@@ -124,7 +124,7 @@ fn pretty_batch_json_obeys_color_setting() {
                 let value: serde_json::Value = serde_json::from_slice(&output.stdout)
                     .expect("batch JSON without highlighting must remain valid");
                 assert_eq!(value, expected);
-                assert!(batch_validator().is_valid(&value));
+                assert!(batch_validator(1).is_valid(&value));
                 if pretty {
                     assert!(stdout.contains("\n  \"calculations\": ["));
                     assert!(stdout.contains("\n    {"));
@@ -163,7 +163,7 @@ fn pretty_batch_preserves_outcomes_and_failure_status() {
     let compact_json: serde_json::Value = serde_json::from_slice(&compact.stdout).unwrap();
     let pretty_json: serde_json::Value = serde_json::from_slice(&pretty.stdout).unwrap();
     assert_eq!(pretty_json, compact_json);
-    assert!(batch_validator().is_valid(&pretty_json));
+    assert!(batch_validator(1).is_valid(&pretty_json));
     let entries = pretty_json["calculations"].as_array().unwrap();
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0]["status"], "success");
@@ -212,29 +212,37 @@ fn json_output(sample: &str) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).expect("JSON-only stdout")
 }
 
-fn batch_validator() -> jsonschema::Validator {
-    let mut schema: serde_json::Value =
-        serde_json::from_str(include_str!("../schemas/batch-output-v1.schema.json")).unwrap();
-    let calculation_schema: serde_json::Value =
+fn batch_validator(version: u32) -> jsonschema::Validator {
+    let v1: serde_json::Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
-    schema["$defs"] = serde_json::json!({ "calculation": calculation_schema });
-    for outcome in schema["properties"]["calculations"]["items"]["oneOf"]
-        .as_array_mut()
+    let v2: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/calculation-output-v2.schema.json")).unwrap();
+    let schema = if version == 1 {
+        include_str!("../schemas/batch-output-v1.schema.json")
+    } else {
+        include_str!("../schemas/batch-output-v2.schema.json")
+    };
+    let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
+    let v1_id = v1["$id"].as_str().unwrap().to_owned();
+    let v2_id = v2["$id"].as_str().unwrap().to_owned();
+    let registry = jsonschema::Registry::new()
+        .add(&v1_id, v1)
         .unwrap()
-    {
-        if outcome["properties"]["result"].is_object() {
-            outcome["properties"]["result"]["$ref"] =
-                serde_json::Value::String("#/$defs/calculation".to_owned());
-        }
-    }
-    jsonschema::validator_for(&schema).expect("valid batch JSON Schema")
+        .add(&v2_id, v2)
+        .unwrap()
+        .prepare()
+        .unwrap();
+    jsonschema::options()
+        .with_registry(&registry)
+        .build(&schema)
+        .expect("valid batch JSON Schema")
 }
 
 #[test]
 fn nickel_sample_batch_preserves_individual_v1_results_and_batch_schema() {
     let value = json_output("samples/h2/study.ncl");
     assert!(
-        batch_validator().is_valid(&value),
+        batch_validator(1).is_valid(&value),
         "invalid batch JSON: {value}"
     );
     let schema: serde_json::Value =
@@ -301,6 +309,36 @@ fn single_nickel_sample_runs_transparently_like_toml() {
     );
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("Requested calculation (canonical TOML)")
+    );
+}
+
+#[test]
+fn eri_budget_auto_reports_recoverable_memory_error() {
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("eri-memory.toml");
+    fs::copy(
+        repo_root().join("samples/h2/molecule.xyz"),
+        directory.path().join("molecule.xyz"),
+    )
+    .unwrap();
+    fs::write(&path, "[molecule]\ngeometry = 'molecule.xyz'\n[basis]\nname = 'sto-3g'\n[integrals]\nmemory_limit = '1 B'\n").unwrap();
+    let output = run_command(path.to_str().unwrap(), Some("text"));
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected = "direct HF requires";
+    assert!(
+        stderr.contains(expected) && stderr.contains("1-byte"),
+        "{stderr}"
+    );
+
+    // Explicit Stored must retain its original budget error in every build.
+    fs::write(&path, "[molecule]\ngeometry = 'molecule.xyz'\n[basis]\nname = 'sto-3g'\n[integrals]\nstrategy = 'stored'\nmemory_limit = '1 B'\n").unwrap();
+    let output = run_command(path.to_str().unwrap(), Some("text"));
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("48 bytes") && stderr.contains("1-byte"),
+        "{stderr}"
     );
 }
 
@@ -466,4 +504,140 @@ fn normal_output_remains_human_readable() {
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).expect("UTF-8 report");
     assert!(stdout.contains("Total Energy (including nuclear repulsion): -1.116759 Hartree"));
+}
+
+#[test]
+fn rejects_an_auxiliary_basis_declared_for_a_different_role() {
+    let data_home = TempDir::new().unwrap();
+    let store = data_home.path().join("rustiq/basis_sets");
+    fs::create_dir_all(&store).unwrap();
+    fs::write(
+        store.join("sto-3g.json"),
+        include_bytes!("data/sto-3g.json"),
+    )
+    .unwrap();
+    let mut auxiliary: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "data/reference/RustiQ/basis_sets/6-31g.json"
+    ))
+    .unwrap();
+    auxiliary["role"] = "rifit".into();
+    fs::write(
+        store.join("6-31g.json"),
+        serde_json::to_vec(&auxiliary).unwrap(),
+    )
+    .unwrap();
+
+    let result = Command::new(env!("CARGO_BIN_EXE_rustiq"))
+        .current_dir(repo_root())
+        .env("RUSTIQ_DATA_HOME", data_home.path())
+        .args([
+            "run",
+            "samples/h2/sto-3g/density-fitting.toml",
+            "--no-auto-download",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success());
+    assert!(
+        stderr.contains("rustiq::basis::density_fitting_role_incompatible"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("rifit"), "{stderr}");
+}
+
+#[test]
+fn density_fitted_hf_matches_pyscf() {
+    let output = run_command("samples/h2/sto-3g/density-fitting.toml", Some("json"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/calculation-output-v2.schema.json")).unwrap();
+    assert!(jsonschema::validator_for(&schema)
+        .unwrap()
+        .is_valid(&result));
+    assert_eq!(result["schema_version"], 2);
+    assert_eq!(
+        result["calculation"]["hf"]["integral_backend"],
+        "density-fitting"
+    );
+    assert_eq!(result["calculation"]["hf"]["converged"], true);
+    let hf = &result["calculation"]["hf"];
+    assert_eq!(hf["requested_integral_representation"], "density-fitting");
+    assert_eq!(hf["requested_integral_strategy"], "auto");
+    assert_eq!(hf["integral_representation"], "density-fitting");
+    assert_eq!(hf["integral_strategy"], "stored");
+    assert_eq!(result["calculation"]["hf"]["auxiliary_basis"], "6-31g");
+    // PySCF 2.14 RHF/STO-3G with a 6-31G fitting basis at 0.74 angstrom.
+    assert_abs_diff_eq!(
+        result["calculation"]["hf"]["total_energy"]
+            .as_f64()
+            .unwrap(),
+        -1.121_281_212_938_173,
+        epsilon = 1e-8
+    );
+    assert_abs_diff_eq!(
+        result["calculation"]["mp2"]["correlation_energy"]
+            .as_f64()
+            .unwrap(),
+        -0.013_048_995_930_098,
+        epsilon = 1e-8
+    );
+}
+
+#[test]
+fn nickel_mixed_batch_uses_v2_with_individually_versioned_results() {
+    let input = TempDir::new().unwrap();
+    fs::write(
+        input.path().join("molecule.xyz"),
+        include_bytes!("../samples/h2/molecule.xyz"),
+    )
+    .unwrap();
+    let script = input.path().join("study.ncl");
+    fs::write(
+        &script,
+        r#"[
+            { molecule.geometry = "molecule.xyz", basis.name = "sto-3g" },
+            { molecule.geometry = "molecule.xyz", basis.name = "sto-3g",
+              integrals = { representation = "density-fitting", auxiliary_basis = "6-31g" },
+            },
+        ]"#,
+    )
+    .unwrap();
+    let result = json_output(script.to_str().unwrap());
+    assert_eq!(result["schema_version"], 2);
+    assert_eq!(result["calculations"][0]["result"]["schema_version"], 1);
+    assert_eq!(result["calculations"][1]["result"]["schema_version"], 2);
+    assert!(batch_validator(2).is_valid(&result), "{result}");
+    assert!(!batch_validator(1).is_valid(&result));
+}
+
+#[test]
+fn density_fitted_open_shell_hf_matches_pyscf() {
+    let output = run_command("samples/oh/sto-3g/density-fitting.toml", Some("json"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // PySCF 2.14 UHF/STO-3G with a 6-31G fitting basis at 0.970 angstrom.
+    assert_abs_diff_eq!(
+        result["calculation"]["hf"]["total_energy"]
+            .as_f64()
+            .unwrap(),
+        -74.461_882_277_471_39,
+        epsilon = 1e-8
+    );
+    assert_abs_diff_eq!(
+        result["calculation"]["mp2"]["correlation_energy"]
+            .as_f64()
+            .unwrap(),
+        -0.016_507_593_311_827,
+        epsilon = 1e-8
+    );
 }

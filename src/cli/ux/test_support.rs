@@ -3,7 +3,8 @@ use std::sync::OnceLock;
 use rustiq_core::{
     basis::BasisFile,
     calculation::{
-        CalculationBuilder, CalculationEvent, CalculationExecution, CalculationResult, ScfIteration,
+        CalculationBuilder, CalculationEvent, CalculationExecution, CalculationResult,
+        ExecutionContext, ScfIteration,
     },
     config::MoleculeConfig,
     molecules::{Geometry, Units},
@@ -25,11 +26,15 @@ fn sample() -> &'static (CalculationResult, ScfIteration) {
         let mut first_iteration = None;
         let result = CalculationBuilder::new(&geometry, &basis)
             .with_molecule_config(molecule_config)
-            .execute_with_events(|event| {
-                if let CalculationEvent::ScfIteration(iteration) = event {
-                    first_iteration.get_or_insert_with(|| iteration.clone());
-                }
-            })
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::ScfIteration(iteration) = event {
+                            first_iteration.get_or_insert_with(|| iteration.clone());
+                        }
+                    })
+                    .build(),
+            )
             .expect("bundled H2 calculation succeeds");
         (
             result,

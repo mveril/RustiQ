@@ -40,7 +40,33 @@ fn data() -> RustiQData {
     data
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn experimental_eri_round_trips_without_qualifying_for_reuse() {
+    let calculation = calculation();
+    let mut data = RustiQData::from_calculation(&calculation).unwrap();
+    let mut eri = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
+    eri.computation_version = crate::persistence::EXPERIMENTAL_STORED_ERI_VERSION;
+    data.set_eri(&eri).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("experimental.rustiq");
+    data.write(&path).unwrap();
+
+    let archive = RustiQData::open(path).unwrap();
+    assert!(!archive.eri_is_compatible(&calculation));
+    let decoded = archive.read_eri().unwrap();
+    assert_eq!(decoded.computation_version, eri.computation_version);
+    assert_eq!(decoded.ordered_values(), eri.ordered_values());
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn borrowed_eri_writer_rejects_multi_calculation_input() {
     let first = RustiQData::from_calculation(&calculation()).unwrap();
     let second = RustiQData::from_calculation(&calculation()).unwrap();
@@ -53,7 +79,7 @@ fn borrowed_eri_writer_rejects_multi_calculation_input() {
         &[],
         &destination,
         &[crate::persistence::ArtifactRef::new::<AoEriArtifact>(
-            &CompactEri::Zeroed(2),
+            &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
         )],
     )
     .unwrap_err();
@@ -62,14 +88,18 @@ fn borrowed_eri_writer_rejects_multi_calculation_input() {
     assert!(!destination.exists());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn borrowed_artifact_publication_is_transient_and_rejects_duplicate_names() {
     use crate::persistence::ArtifactRef;
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("direct.rustiq");
     let stored = data();
     let original = stored.manifest.clone();
-    let replacement = CompactEri::Zeroed(2);
+    let replacement = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
     let artifact = ArtifactRef::new::<AoEriArtifact>(&replacement);
     stored.write_with_artifacts(&path, &[artifact]).unwrap();
     assert_eq!(stored.manifest, original);
@@ -163,7 +193,93 @@ fn refresh_eri_digest(members: &mut [(String, Vec<u8>)]) {
     });
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn request_v2_round_trips_and_version_mismatches_are_rejected() {
+    use crate::config::{MemoryLimit, MemoryPercentage};
+    use serde_json::{json, Value};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("percent.rustiq");
+    let percentage = MemoryLimit::Percentage(MemoryPercentage::new(75).unwrap());
+    let prepared = calculation().with_eri_memory_limit(percentage);
+    RustiQData::from_calculation(&prepared)
+        .unwrap()
+        .with_mp2(Mp2Config {
+            memory_limit: percentage.into(),
+            ..Mp2Config::default()
+        })
+        .unwrap()
+        .write(&path)
+        .unwrap();
+
+    let archive = RustiQData::open(&path).unwrap();
+    let request = archive.request().unwrap();
+    assert_eq!(request.integrals().memory_limit.value, percentage);
+    assert_eq!(request.mp2().unwrap().memory_limit.value, percentage);
+
+    let original = members(&path);
+    let read = |name| -> Value {
+        let bytes = &original
+            .iter()
+            .find(|(member, _)| member == name)
+            .unwrap()
+            .1;
+        serde_json::from_slice(bytes).unwrap()
+    };
+    let manifest = read("manifest.json");
+    let request = read(REQUEST_PATH);
+    assert_eq!(manifest["format_version"], 1);
+    assert_eq!(manifest["calculations"][0]["calculation"]["version"], 1);
+    assert_eq!(manifest["calculations"][0]["request"]["version"], 2);
+    assert_eq!(request["version"], 2);
+
+    let broken = dir.path().join("broken.rustiq");
+    for (version, unsupported) in [(1, false), (99, true)] {
+        let mut contents = original.clone();
+        edit_json(&mut contents, "manifest.json", |m| {
+            m["calculations"][0]["request"]["version"] = json!(version);
+        });
+        write_members(&broken, &contents);
+        let Err(error) = RustiQData::open(&broken) else {
+            panic!("bad request reference version must not be accepted");
+        };
+        if unsupported {
+            assert!(matches!(error, PortableError::UnsupportedVersion));
+        } else {
+            assert!(matches!(error, PortableError::InvalidRequest(_)));
+        }
+    }
+
+    let mut contents = original;
+    edit_json(&mut contents, REQUEST_PATH, |r| r["version"] = json!(1));
+    let bytes = &contents
+        .iter()
+        .find(|(name, _)| name == REQUEST_PATH)
+        .unwrap()
+        .1;
+    let (size, digest) = (bytes.len(), sha256(bytes).to_string());
+    edit_json(&mut contents, "manifest.json", |m| {
+        let reference = &mut m["calculations"][0]["request"];
+        reference["version"] = json!(1);
+        reference["size"] = json!(size);
+        reference["digest"] = json!(digest);
+    });
+    write_members(&broken, &contents);
+    assert!(matches!(
+        RustiQData::open(&broken),
+        Err(PortableError::InvalidRequest(_))
+    ));
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rust_round_trip_is_lazy_self_describing_and_reproducible() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first.rustiq");
@@ -217,7 +333,11 @@ fn rust_round_trip_is_lazy_self_describing_and_reproducible() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Persistence and copy-on-write tests require exact preservation of stored values"
@@ -293,7 +413,11 @@ fn normalized_request_round_trip_keeps_auto_angstrom_defaults_and_requested_opti
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn opaque_sources_preserve_exact_bytes_without_affecting_scientific_state() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("source.rustiq");
@@ -335,7 +459,11 @@ fn opaque_sources_preserve_exact_bytes_without_affecting_scientific_state() {
     assert_eq!(members(&path), archive_members);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn request_and_source_integrity_versions_and_limits_are_checked_on_open() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("good.rustiq");
@@ -428,7 +556,11 @@ fn request_and_source_integrity_versions_and_limits_are_checked_on_open() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn empty_artifacts_uhf_and_mp2_context_round_trip() {
     let geometry = Geometry::from_source("H.xyz", "1\nH\nH 0 0 0\n").unwrap();
     let basis = load_minimal_basis_file();
@@ -461,7 +593,11 @@ fn empty_artifacts_uhf_and_mp2_context_round_trip() {
     assert_eq!(context.mp2_frozen_orbitals(), Some(0));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn compatibility_depends_on_effective_integral_inputs_only() {
     let prepared = calculation();
     let mut data = data();
@@ -473,6 +609,7 @@ fn compatibility_depends_on_effective_integral_inputs_only() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &load_minimal_basis_file())
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -482,7 +619,11 @@ fn compatibility_depends_on_effective_integral_inputs_only() {
     assert!(!data.eri_is_compatible(&prepared));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Requires native threads or panic unwinding"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn publication_never_overwrites_and_concurrent_writer_has_one_winner() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("target.rustiq");
@@ -519,7 +660,11 @@ fn publication_never_overwrites_and_concurrent_writer_has_one_winner() {
     RustiQData::open(&path).unwrap().read_eri().unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn corrupt_payload_is_lazy_but_cannot_be_read_or_republished() {
     use crate::calculation::{CalculationError, CalculationExecution};
     let dir = tempfile::tempdir().unwrap();
@@ -553,7 +698,11 @@ fn corrupt_payload_is_lazy_but_cannot_be_read_or_republished() {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn unknown_artifacts_survive_verified_streaming_copy() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first.rustiq");
@@ -571,7 +720,7 @@ fn unknown_artifacts_survive_verified_streaming_copy() {
     write_members(&source, &contents);
     let restored = RustiQData::open(&source).unwrap();
     let output = dir.path().join("copy.rustiq");
-    let replacement = CompactEri::Zeroed(2);
+    let replacement = CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap();
     restored
         .write_with_artifacts(
             &output,
@@ -600,7 +749,11 @@ fn unknown_artifacts_survive_verified_streaming_copy() {
     assert_eq!(members(&source), contents);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_invalid_context_manifest_and_artifact_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let original = dir.path().join("original.rustiq");
@@ -672,7 +825,11 @@ fn rejects_invalid_context_manifest_and_artifact_metadata() {
     assert!(RustiQData::open(path).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_unsafe_member_paths_and_local_header_disagreement() {
     let dir = tempfile::tempdir().unwrap();
     for name in [
@@ -713,7 +870,11 @@ fn rejects_unsafe_member_paths_and_local_header_disagreement() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_duplicate_members_before_zip_library_deduplication() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("duplicate.rustiq");
@@ -745,7 +906,11 @@ fn rejects_duplicate_members_before_zip_library_deduplication() {
         .contains("duplicate"));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn malformed_npy_is_rejected_even_with_correct_digest() {
     let dir = tempfile::tempdir().unwrap();
     let good = dir.path().join("good.rustiq");
@@ -770,7 +935,7 @@ fn malformed_npy_is_rejected_even_with_correct_digest() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[ignore = "writes a portable artifact for Python interoperability"]
 fn writes_archive_for_python_interoperability() {
     let path = std::env::var_os("RUSTIQ_ARCHIVE_TEST_OUTPUT").expect("output path");
@@ -780,7 +945,11 @@ fn writes_archive_for_python_interoperability() {
     data.write(path).unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn reads_python_zip64_fixtures_with_both_npy_byte_orders() {
     for fixture in [
         include_str!("../../../../tests/data/persistence/portable-python-little-v1.rustiq.hex"),
@@ -807,8 +976,12 @@ fn reads_python_zip64_fixtures_with_both_npy_byte_orders() {
     }
 }
 
-#[test]
-#[cfg(unix)]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[cfg(any(unix, target_family = "wasm"))]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn zip64_handles_offsets_beyond_four_gib_without_allocating_large_payloads() {
     use std::io::{Seek, SeekFrom};
     let dir = tempfile::tempdir().unwrap();
@@ -829,7 +1002,11 @@ fn zip64_handles_offsets_beyond_four_gib_without_allocating_large_payloads() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_links_special_entries_encryption_and_oversized_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source.rustiq");
@@ -879,7 +1056,11 @@ fn rejects_links_special_entries_encryption_and_oversized_metadata() {
     assert!(RustiQData::open(path).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn crc_and_actual_decompressed_size_are_checked() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("valid.rustiq");
@@ -898,7 +1079,7 @@ fn crc_and_actual_decompressed_size_are_checked() {
     assert!(RustiQData::open(bad).is_err());
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn settings_are_resolved_and_machine_policy_is_excluded() {
     use crate::config::{
         DensityGuessConfig, GuessPerturbationConfig, MemoryLimit, RandomGuessConfig,
@@ -966,7 +1147,11 @@ fn settings_are_resolved_and_machine_policy_is_excluded() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn unsupported_representation_is_inspectable_but_not_scientifically_usable() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source.rustiq");
@@ -985,7 +1170,11 @@ fn unsupported_representation_is_inspectable_but_not_scientifically_usable() {
     restored.write(dir.path().join("copy.rustiq")).unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rewriting_foreign_producer_updates_provenance_only() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first.rustiq");
@@ -1018,7 +1207,11 @@ fn rewriting_foreign_producer_updates_provenance_only() {
     assert_eq!(fs::read(&first).unwrap(), fs::read(&output).unwrap());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Persistence and copy-on-write tests require exact preservation of stored values"
@@ -1079,7 +1272,7 @@ fn independently_rounded_python_angstrom_conversion_is_accepted() {
     ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn published_required_fields_match_v1_decoders() {
     use serde_json::{json, Value};
     let cases = [
@@ -1158,7 +1351,11 @@ fn published_required_fields_match_v1_decoders() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Persistence and copy-on-write tests require exact preservation of stored values"
@@ -1170,6 +1367,7 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
@@ -1181,7 +1379,9 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     second
         .add_source("batch.ncl", b"shared source".as_slice())
         .unwrap();
-    second.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    second
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let mut bundle = RustiQBundle::new(vec![first, second]).unwrap();
     assert_eq!(bundle.sources().len(), 1);
     let dir = tempfile::tempdir().unwrap();
@@ -1237,7 +1437,11 @@ fn bundle_entries_have_independent_lazy_artifacts_and_shared_sources() {
     assert_eq!(fs::read(&path).unwrap(), fs::read(&copy).unwrap());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn bundle_rejects_empty_duplicate_ids_cross_entry_and_conflicting_references() {
     use crate::persistence::RustiQBundle;
     assert!(RustiQBundle::new(vec![]).is_err());
@@ -1279,7 +1483,11 @@ fn bundle_rejects_empty_duplicate_ids_cross_entry_and_conflicting_references() {
     assert!(RustiQBundle::open(&bad).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Persistence and copy-on-write tests require exact preservation of stored values"
@@ -1319,7 +1527,11 @@ fn corrupt_bundle_entry_does_not_prevent_independent_artifact_access_or_publish_
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn reads_python_multi_calculation_fixture() {
     let fixture =
         include_str!("../../../../tests/data/persistence/portable-python-multi-v1.rustiq.hex");
@@ -1346,7 +1558,7 @@ fn reads_python_multi_calculation_fixture() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[ignore = "writes a multi-calculation artifact for Python interoperability"]
 fn writes_bundle_for_python_interoperability() {
     let path = std::env::var_os("RUSTIQ_ARCHIVE_TEST_OUTPUT").expect("output path");
@@ -1357,7 +1569,7 @@ fn writes_bundle_for_python_interoperability() {
     bundle.write(path).unwrap();
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn portable_manifest_golden_and_schema_required_fields_match_decoder() {
     use crate::persistence::manifest::PortableManifest;
     use serde_json::{json, Value};
@@ -1375,7 +1587,7 @@ fn portable_manifest_golden_and_schema_required_fields_match_decoder() {
     for (path, definition) in [
         ("", ""),
         ("/calculations/0", "calculation"),
-        ("/calculations/0/request", "snapshot"),
+        ("/calculations/0/request", "requestSnapshot"),
         ("/sources/0", "source"),
     ] {
         let record = if definition.is_empty() {
@@ -1409,7 +1621,11 @@ fn portable_manifest_golden_and_schema_required_fields_match_decoder() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     use crate::{calculation::ArtifactReuseDecision, persistence::RustiQBundle};
     let prepared = calculation();
@@ -1417,11 +1633,14 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     let changed = CalculationBuilder::new(prepared.get_molecule(), &basis)
         .with_integrals(crate::config::IntegralConfig {
             schwarz_threshold: None.into(),
+            ..Default::default()
         })
         .prepare()
         .unwrap();
     let mut incompatible = RustiQData::from_calculation(&changed).unwrap();
-    incompatible.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    incompatible
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let bundle = RustiQBundle::new(vec![incompatible, data(), data()]).unwrap();
     let ignored = bundle.select_ao_eri(&prepared, false).unwrap();
     assert_eq!(ignored.decision, ArtifactReuseDecision::Ignored);
@@ -1430,6 +1649,28 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     assert!(bundle.calculations()[1]
         .staged
         .contains_key(AO_ERI_ARTIFACT));
+    let limited = CalculationBuilder::new(prepared.get_molecule(), &basis)
+        .with_integrals(crate::config::IntegralConfig {
+            memory_limit: crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+            ..Default::default()
+        })
+        .prepare()
+        .unwrap();
+    let unlimited_identity = RustiQData::from_calculation(&prepared).unwrap();
+    let limited_identity = RustiQData::from_calculation(&limited).unwrap();
+    assert_eq!(
+        unlimited_identity.manifest.scientific_identity,
+        limited_identity.manifest.scientific_identity
+    );
+    assert!(bundle.calculations()[1].eri_is_compatible(&limited));
+    assert!(matches!(
+        bundle.select_ao_eri(&limited, true),
+        Err(PortableError::Artifact(ArtifactError::Npy(
+            crate::persistence::NpyError::EriMemoryLimit(
+                crate::eri::EriError::MemoryBudgetExceeded { limit: 1, .. }
+            )
+        )))
+    ));
     let selected = bundle.select_ao_eri(&prepared, true).unwrap();
     assert_eq!(selected.decision, ArtifactReuseDecision::Reused);
     assert_eq!(selected.source_index, Some(1));
@@ -1462,7 +1703,11 @@ fn selects_supported_eri_by_compatibility_and_preserves_ignored_state() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn replacement_validates_before_publication_and_collects_entry_sources() {
     use crate::persistence::RustiQBundle;
     let directory = tempfile::tempdir().unwrap();
@@ -1490,7 +1735,7 @@ fn replacement_validates_before_publication_and_collects_entry_sources() {
         .add_source("latest.toml", b"exact source".as_slice())
         .unwrap();
     replacement.calculations_mut()[0]
-        .set_eri(&CompactEri::Zeroed(2))
+        .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
         .unwrap();
     replacement.replace(&path).unwrap();
     let restored = RustiQBundle::open(&path).unwrap();

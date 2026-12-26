@@ -53,6 +53,156 @@ and `memory_limit`; the latter is a workspace budget, not a process memory
 limit. The defaults and detailed validation rules belong to the Nickel source,
 not a second specification in this guide.
 
+`[integrals].strategy` accepts `"auto"` (the default), `"stored"` or `"direct"`. The default representation is `"conventional"`.
+The core crate’s `direct-scf` feature enables Direct HF and direct MP2.
+The CLI always enables it, including with `--no-default-features`. The core
+crate has no default features. When Direct HF is available, `"auto"`
+prefers stored AO ERIs and selects Direct HF when the stored backend's
+memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose `"direct"` to avoid building an AO ERI tensor
+even when it would fit. With Direct HF, MP2 generates shell integrals
+on demand. With Stored HF, MP2 reads the retained AO ERIs.
+
+Set `representation = "density-fitting"` to fit both the Coulomb and exchange terms
+in RHF or UHF. Set `auxiliary_basis` in the same section to the name of
+a Gaussian basis in the basis store. Choose a JK fitting basis suitable
+for the orbital basis and elements. The CLI enables density fitting. Core builds can enable it independently
+with the `density-fitting` feature. Both `"auto"` and `"stored"` select
+stored fitting factors, and `"direct"` is unsupported. Conventional
+calculations reject an explicit auxiliary basis.
+
+```toml
+[integrals]
+representation = "density-fitting"
+strategy = "stored"
+auxiliary_basis = "def2-universal-jkfit"
+```
+
+Density fitting represents products of orbital basis functions in an
+auxiliary basis using the Coulomb interaction as the metric. RustiQ
+discards metric eigenvalues at or below `1e-10` times the largest metric
+eigenvalue. This cutoff is independent of the orbital overlap cutoff and
+the `schwarz_threshold` setting, which density fitting does not use. SCF
+convergence measures convergence of the fitted calculation. The auxiliary basis also affects the difference
+from the corresponding four-center HF energy.
+
+For integral-engine primitive screening, each auxiliary function is paired
+with a constant unit function in the two- and three-center integrals. RustiQ
+checks these actual pairs and rejects a basis if the engine would discard a
+nonzero auxiliary primitive. The separate orbital-pair screening check still
+applies to the orbital basis.
+
+The integral memory limit is checked against separate estimates for the
+Coulomb metric, factor construction, and SCF contraction. The latter two
+include one full factor tensor and their respective worker-local workspaces.
+The estimate is not a process-wide memory cap. For larger bases, Rayon workers can build
+blocks of the three-center integrals and project them onto the fitting
+factors in parallel. Each SCF iteration contracts those factors without
+building the four-center AO ERI tensor. The budget bounds the extra
+worker-local buffers in both stages and may keep either stage sequential
+when that workspace does not fit. Density fitting does
+not use explicitly supplied AO ERIs. MP2 on a fitted reference uses
+conventional four-center integrals evaluated on demand. The AO ERI cache is
+bypassed. [Portable bundles](portable-bundles.md) save the auxiliary basis
+and rebuild the factors when rerunning HF.
+
+The automated samples in `samples/h2/sto-3g/density-fitting.toml` and
+`samples/oh/sto-3g/density-fitting.toml` cover RHF for H₂ and UHF for OH.
+They use STO-3G and a small 6-31G auxiliary basis for verification.
+Both total HF energies and MP2 correlation energies are compared with
+PySCF using identical basis data and a tolerance of `1e-8` hartree. The tests
+install the basis fixtures in a temporary store. To reproduce the comparisons from the repository root,
+run `cargo test --test json_output_cli density_fitted`. Regenerate the
+reference energies with
+`uv run --locked python tools/reference/density_fitting.py`.
+
+A separate seven-orbital test with spherical d functions compares the J and K
+matrices element by element with PySCF (absolute tolerance `1e-10`). Regenerate
+that fixture with
+`uv run --locked python tools/reference/density_fitting.py --polarized-jk`.
+
+
+To run the sample files directly with the CLI, make `sto-3g` and `6-31g`
+available in the [basis store](basis-sets.md) first.
+
+Stored HF applies the Schwarz cutoff to individual AO pairs. Direct HF uses
+a conservative bound for an entire shell quartet and can retain more terms
+at the same cutoff. The cutoff bounds omitted individual integrals up to
+numerical precision. Errors in the Fock matrix and energy also depend on
+the density and on accumulation. Direct HF uses no density-dependent screen.
+
+For the [stored ERI experiment](https://github.com/mveril/RustiQ/issues/286),
+a source build can enable the `experimental-stored-integral` Cargo feature.
+Fresh stored builds then use `integral` 0.4.3 for AO ERI generation and the
+existing stored contraction for HF and MP2. Standard builds use the native
+stored engine. Enabling `experimental-stored-integral` excludes that engine
+from compilation. The core crate can enable `direct-scf` and
+`experimental-stored-integral` independently. Both use a shared basis adapter
+for angular-momentum and primitive-screening checks. The experiment budgets
+for engine workspace in addition to the packed payload.
+
+The upstream packed builder groups AO pairs by shell pair. RustiQ normalizes
+the values and permutes both pair axes in place into canonical AO order.
+The experiment applies Schwarz screening after quartet evaluation using
+individual normalized AO-pair bounds with an allowance for upstream primitive
+filtering. The experimental payload carries
+AO ERI computation version `2147483649` (`integral` 0.4.3, RustiQ stored
+adapter v1). It can be inspected in portable archives and is excluded from
+automatic ERI reuse. Experimental stored builds bypass the disposable ERI
+cache. To rerun an experimental stored calculation, use its original input
+and basis data. Portable AO snapshots do not retain the shell contractions
+required to rebuild experimental stored ERIs.
+
+From the repository root on Linux, run
+`bash tools/benchmarks/compare_stored_eri.sh /tmp/rustiq-stored-comparison`
+with GNU `time`, Python 3 and cc-pVDZ installed. The script runs issue #302 with native
+stored, experimental stored and Direct HF using the same release profile,
+geometry, 8 GiB integral budget and thread count. Each run generates its own
+integrals and writes
+stage timings, peak resident memory and full-precision energies.
+
+
+The direct memory check uses an estimate for the plan, SCF matrices, and
+worker scratch, and reduces the number of workers to fit that estimate.
+It does not enforce a process memory limit.
+
+Both `[integrals].memory_limit` and `[method.mp2].memory_limit` accept `"auto"`
+(the default), byte sizes such as `"2 GiB"`, and integer percentages from
+`"1%"` through `"100%"` in TOML and Nickel. Whitespace before the percent sign
+is accepted, for example `"75 %"`, and canonical output writes `"75%"`.
+RustiQ evaluates each percentage once when planning the relevant stage. It applies the percentage to the
+currently available memory, capped by detected cgroup availability, and rounds
+down to whole bytes. With 20 GiB available, `"75%"` gives that stage a
+15 GiB budget.
+
+`"auto"` uses half the available memory, with a 512 MiB fallback when discovery
+fails. If RustiQ cannot discover available memory for an explicit percentage,
+the affected stage reports an error. Use a fixed byte size or `"auto"` on
+systems where memory discovery is unavailable.
+
+The integrals budget applies to the dense AO ERI payload before computing or
+loading it, including cache and compatible bundle reuse. With Direct HF it
+applies to the workspace estimate described above. Supplied ERIs are already
+allocated by their owner and are excluded from the payload check. Rust callers
+can use `MemoryLimit::Percentage` with `MemoryPercentage::new`, or override a
+saved integrals policy with `PreparedCalculation::with_eri_memory_limit`.
+
+For fresh experimental stored builds, the budget also covers estimated engine
+workspace and reduces the worker count to fit. A workspace rejection reports
+the payload and the combined estimate for the payload and one worker. Explicit
+`"stored"` reports a memory error when admission fails. Other calculation data
+and allocation overhead are additional to these estimates. RustiQ
+checks addressable size and reserves the ERI buffer fallibly, but operating
+system overcommit and unrelated allocations can still cause process failure.
+The AO ERI and MP2 budgets apply at their respective stages and need not be
+additive. RustiQ allocates buffers as needed, and `"100%"` can leave too little
+headroom for other allocations.
+Screening currently reduces computation, not the size of the dense buffer.
+For Rust API users, `CompactEri::try_zeroed` provides budgeted construction.
+Clones share their ERI storage; use `try_make_mut` to obtain an exclusively
+mutable view or `try_set` to update one integral with an explicit budget.
+Mutable indexing is available on the view, not on the shared tensor.
+The former unbudgeted `Zeroed` constructor has been removed; use `try_zeroed`.
+
 ## Optional local AO ERI cache
 
 The directory-backed AO ERI cache is local, disposable storage. It is disabled

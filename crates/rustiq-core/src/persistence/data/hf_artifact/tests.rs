@@ -56,7 +56,176 @@ fn from_json(json: serde_json::Value) -> ConvergedHf {
     ConvergedHf(Arc::new(serde_json::from_value(json).unwrap()))
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn legacy_v1_restores_stored_backend_with_or_without_integrals() {
+    use crate::config::ResolvedIntegralBackend;
+
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        for retain_eri in [false, true] {
+            let (_, solution, mut data) = fixture(method, false);
+            assert_eq!(solution.integral_backend(), ResolvedIntegralBackend::Stored);
+            let mut legacy = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
+            legacy["version"] = serde_json::json!(1);
+            legacy.as_object_mut().unwrap().remove("integral_backend");
+            data.set::<ConvergedHfArtifact>(&from_json(legacy)).unwrap();
+            if retain_eri {
+                data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+                    .unwrap();
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("v1.rustiq");
+            data.write(&path).unwrap();
+            let data = RustiQData::open(path).unwrap();
+            let artifact = data.get::<ConvergedHfArtifact>().unwrap().unwrap();
+            assert_eq!(artifact.version(), 1);
+            assert_eq!(artifact.integral_backend(), ResolvedIntegralBackend::Stored);
+            if cfg!(feature = "experimental-stored-integral") && retain_eri {
+                assert!(matches!(
+                    data.restore::<AnyHfSolution>(),
+                    Err(crate::persistence::PortableError::IncompatibleEri)
+                ));
+                continue;
+            }
+            let restored = data.restore::<AnyHfSolution>().unwrap();
+            assert_eq!(restored.integral_backend(), ResolvedIntegralBackend::Stored);
+            assert_eq!(restored.ao_eri().is_some(), retain_eri);
+            let upgraded = ConvergedHf::from_solution(&restored).unwrap();
+            assert_eq!(upgraded.version(), 2);
+            assert_eq!(upgraded.integral_backend(), ResolvedIntegralBackend::Stored);
+        }
+    }
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn rejects_backend_fields_inconsistent_with_artifact_version() {
+    let (_, _, mut data) = fixture(HfMethod::Rhf, false);
+    let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
+    let mut missing = valid.clone();
+    missing.as_object_mut().unwrap().remove("integral_backend");
+    assert!(data
+        .set::<ConvergedHfArtifact>(&from_json(missing))
+        .is_err());
+    let mut unexpected = valid;
+    unexpected["version"] = serde_json::json!(1);
+    assert!(data
+        .set::<ConvergedHfArtifact>(&from_json(unexpected))
+        .is_err());
+}
+
+#[cfg(feature = "direct-scf")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn direct_hf_roundtrips_and_runs_blocked_mp2() {
+    use crate::{
+        calculation::{CalculationError, CalculationExecution},
+        config::{
+            IntegralConfig, IntegralStrategy, MemoryLimit, Mp2Config, ResolvedIntegralBackend,
+        },
+        mp2::Mp2Error,
+    };
+    let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+    let basis = crate::test_utils::load_minimal_basis_file();
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        let prepared = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(HfConfig {
+                method: method.into(),
+                ..HfConfig::default()
+            })
+            .with_integrals(IntegralConfig {
+                strategy: IntegralStrategy::Direct.into(),
+                ..IntegralConfig::default()
+            })
+            .with_mp2(Mp2Config::default())
+            .prepare()
+            .unwrap();
+        let result = prepared.execute().unwrap();
+        let combined_energy = result.mp2.unwrap().correlation_energy;
+        let hf = result.hf.into_converged().unwrap();
+        approx::assert_abs_diff_eq!(combined_energy, mp2_energy(&hf), epsilon = 1e-12);
+        assert_eq!(hf.integral_backend(), ResolvedIntegralBackend::Direct);
+        assert!(hf.ao_eri().is_none());
+        let mut data = RustiQData::from_calculation(&prepared).unwrap();
+        data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&hf).unwrap())
+            .unwrap();
+        let stored = CalculationBuilder::new(&geometry, &basis)
+            .with_hf(HfConfig {
+                method: method.into(),
+                ..HfConfig::default()
+            })
+            .prepare()
+            .unwrap()
+            .run_hf()
+            .unwrap()
+            .into_converged()
+            .unwrap();
+        data.set::<AoEriArtifact>(stored.ao_eri().unwrap()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("direct.rustiq");
+        data.write(&path).unwrap();
+        let mut data = RustiQData::open(path).unwrap();
+        assert!(data.check::<ConvergedHfArtifact>().unwrap());
+        assert_eq!(
+            data.get::<ConvergedHfArtifact>()
+                .unwrap()
+                .unwrap()
+                .integral_backend(),
+            ResolvedIntegralBackend::Direct
+        );
+        let restored = data.restore::<AnyHfSolution>().unwrap();
+        assert_eq!(restored.integral_backend(), ResolvedIntegralBackend::Direct);
+        assert!(restored.ao_eri().is_none());
+        let energy = mp2_energy(&restored);
+        approx::assert_abs_diff_eq!(energy, mp2_energy(&hf), epsilon = 1e-12);
+        approx::assert_abs_diff_eq!(energy, mp2_energy(&stored), epsilon = 1e-11);
+        let config = Mp2Config {
+            memory_limit: MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+            ..Mp2Config::default()
+        };
+        let error = match &restored {
+            AnyHfSolution::Restricted(hf) => hf.mp2(config),
+            AnyHfSolution::Unrestricted(hf) => hf.mp2(config),
+        }
+        .unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            CalculationError::Mp2 {
+                error: Mp2Error::InsufficientMemory { budget: 1, .. },
+                ..
+            }
+        ));
+        assert!(std::ptr::eq(
+            error.hf().unwrap().as_converged().unwrap().summary(),
+            restored.summary(),
+        ));
+        let forwarded = dir.path().join("forwarded.rustiq");
+        data.write(&forwarded).unwrap();
+        assert_eq!(
+            RustiQData::open(forwarded)
+                .unwrap()
+                .restore::<AnyHfSolution>()
+                .unwrap()
+                .integral_backend(),
+            ResolvedIntegralBackend::Direct
+        );
+    }
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rhf_uhf_and_reduced_rank_roundtrip_without_integrals() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         for redundant in [false, true] {
@@ -138,14 +307,19 @@ fn rhf_uhf_and_reduced_rank_roundtrip_without_integrals() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preserves_existing_integrals_and_old_archives() {
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("old.rustiq");
     data.manifest.artifacts.remove(ConvergedHfArtifact::NAME);
     data.staged.remove(ConvergedHfArtifact::NAME);
-    data.write_with_eri(&old, solution.ao_eri()).unwrap();
+    data.write_with_eri(&old, solution.ao_eri().unwrap())
+        .unwrap();
     let mut restored = RustiQData::open(&old).unwrap();
     assert!(restored.get::<ConvergedHfArtifact>().unwrap().is_none());
     restored
@@ -157,11 +331,15 @@ fn preserves_existing_integrals_and_old_archives() {
     assert!(reopened.get::<ConvergedHfArtifact>().unwrap().is_some());
     assert_eq!(
         reopened.read_eri().unwrap().ordered_values(),
-        solution.ao_eri().ordered_values()
+        solution.ao_eri().unwrap().ordered_values()
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
@@ -169,7 +347,7 @@ fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
         ("/basis_dimension", serde_json::json!(3)),
         ("/effective_rank", serde_json::json!(0)),
         ("/effective_rank", serde_json::json!(3)),
-        ("/version", serde_json::json!(2)),
+        ("/version", serde_json::json!(3)),
         ("/iterations", serde_json::json!(0)),
         ("/orbitals/shared/occupied", serde_json::json!(0)),
         ("/orbitals/shared/occupied", serde_json::json!(3)),
@@ -219,7 +397,11 @@ fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
         .is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_corrupt_truncated_unknown_and_semantically_invalid_payloads() {
     let (_, _, data) = fixture(HfMethod::Rhf, false);
     let dir = tempfile::tempdir().unwrap();
@@ -265,7 +447,11 @@ fn rejects_corrupt_truncated_unknown_and_semantically_invalid_payloads() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn open_shell_occupations_match_solution_and_context() {
     for (charge, multiplicity) in [(1, 2), (0, 3)] {
         let prepared = calculation(HfMethod::Uhf, charge, multiplicity, false);
@@ -312,7 +498,11 @@ fn open_shell_occupations_match_solution_and_context() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
@@ -335,7 +525,11 @@ fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     assert!(serde_json::from_value::<HfRecord>(bad).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn hf_identity_includes_settings_but_excludes_mp2() {
     let (prepared, _, data) = fixture(HfMethod::Rhf, false);
     let context = data.context.as_ref().unwrap();
@@ -365,7 +559,11 @@ fn hf_identity_includes_settings_but_excludes_mp2() {
     assert!(data.hf_is_compatible(&prepared));
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn identity_survives_generic_solution_conversions() {
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
     let hf = solution.into_restricted().unwrap();
@@ -377,7 +575,11 @@ fn identity_survives_generic_solution_conversions() {
         .unwrap();
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn npy_leaves_have_numpy_shapes_and_corruption_is_rejected() {
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
         let (_, _, data) = fixture(method, false);
@@ -436,7 +638,11 @@ fn npy_leaves_have_numpy_shapes_and_corruption_is_rejected() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn staged_hf_clones_replace_independently_and_reread_payloads() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let clone = data.clone();
@@ -467,7 +673,11 @@ fn staged_hf_clones_replace_independently_and_reread_payloads() {
     assert_eq!(original.basis_dimension(), replacement.basis_dimension());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn borrowed_hf_publication_does_not_stage_and_can_replace_corrupt_payload() {
     let directory = tempfile::tempdir().unwrap();
     let (prepared, _, data) = fixture(HfMethod::Uhf, false);
@@ -513,7 +723,11 @@ fn borrowed_hf_publication_does_not_stage_and_can_replace_corrupt_payload() {
         .is_some());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn unsupported_npy_representation_label_is_rejected() {
     let (prepared, _, mut data) = fixture(HfMethod::Uhf, false);
     let entry = data
@@ -521,7 +735,7 @@ fn unsupported_npy_representation_label_is_rejected() {
         .artifacts
         .get_mut(ConvergedHfArtifact::NAME)
         .unwrap();
-    assert_eq!(entry.representation, HF_REPRESENTATION);
+    assert_eq!(entry.representation, HF_REPRESENTATION_V2);
     entry.representation = "rustiq-converged-hf-npy-v1".into();
     assert!(!data.hf_is_compatible(&prepared));
     assert!(matches!(
@@ -530,7 +744,7 @@ fn unsupported_npy_representation_label_is_rejected() {
     ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn typed_orbital_variants_preserve_descriptor_layout() {
     let rhf = serde_json::json!({"reference": "rhf", "shared": 7});
     let uhf = serde_json::json!({"reference": "uhf", "alpha": 7, "beta": 3});
@@ -556,7 +770,11 @@ fn mp2_energy(solution: &AnyHfSolution) -> f64 {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_roundtrip_retains_mp2_and_summary() {
     use crate::{
         calculation::{RhfSolution, UhfSolution},
@@ -575,9 +793,17 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
                 .unwrap();
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("hf.rustiq");
-            data.write_with_eri(&path, solution.ao_eri()).unwrap();
+            data.write_with_eri(&path, solution.ao_eri().unwrap())
+                .unwrap();
             let bytes = std::fs::read(&path).unwrap();
             let data = RustiQData::open(&path).unwrap();
+            if cfg!(feature = "experimental-stored-integral") {
+                assert!(matches!(
+                    data.restore::<AnyHfSolution>(),
+                    Err(crate::persistence::PortableError::IncompatibleEri)
+                ));
+                continue;
+            }
             let restored: AnyHfSolution = data.restore().unwrap();
             assert!((mp2_energy(&restored) - mp2_energy(&solution)).abs() < 1e-12);
             let original = &solution.summary().scf;
@@ -610,8 +836,8 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
             );
             assert_eq!(summary.timings.total, std::time::Duration::ZERO);
             assert_eq!(
-                restored.ao_eri().ordered_values(),
-                solution.ao_eri().ordered_values()
+                restored.ao_eri().unwrap().ordered_values(),
+                solution.ao_eri().unwrap().ordered_values()
             );
             match &solution {
                 AnyHfSolution::Restricted(hf) => {
@@ -641,15 +867,32 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
     }
 }
 
-#[test]
-fn restore_hf_requires_both_artifacts_and_valid_payloads() {
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn restore_hf_accepts_missing_eri_and_rejects_invalid_payloads() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
+    let restored = data.restore::<AnyHfSolution>().unwrap();
+    assert!(restored.ao_eri().is_none());
+    assert_eq!(
+        restored.integral_backend(),
+        crate::config::ResolvedIntegralBackend::Stored
+    );
+    let rhf = restored.as_restricted().unwrap();
+    assert_eq!(rhf.mo_coefficients().nrows(), 2);
+    let error = rhf.mp2(crate::config::Mp2Config::default()).unwrap_err();
     assert!(matches!(
-        data.restore::<AnyHfSolution>(),
-        Err(PortableError::MissingArtifact("ao_eri"))
+        error.cause(),
+        crate::calculation::CalculationError::Mp2 {
+            error: crate::mp2::Mp2Error::MissingAoEri,
+            ..
+        }
     ));
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let hf = data
         .manifest
         .artifacts
@@ -669,13 +912,68 @@ fn restore_hf_requires_both_artifacts_and_valid_payloads() {
         .unwrap();
     eri.digest = crate::persistence::sha256(b"corrupt");
     assert!(data.restore::<AnyHfSolution>().is_err());
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let mut other = RustiQData::from_calculation(&calculation(HfMethod::Uhf, 1, 2, false)).unwrap();
     data.context = other.context.take();
     assert!(data.restore::<AnyHfSolution>().is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
+    use crate::{
+        calculation::{CalculationError, ExecutionContext},
+        cancellation::CancellationTokenSource,
+        config::Mp2Config,
+        mp2::Mp2Error,
+    };
+    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        let (_, _, data) = fixture(method, false);
+        let restored = data.restore::<AnyHfSolution>().unwrap();
+        assert!(restored.ao_eri().is_none());
+        for cancelled in [false, true] {
+            let source = CancellationTokenSource::new();
+            if cancelled {
+                source.cancel();
+            }
+            let context = ExecutionContext::builder()
+                .with_token(source.token())
+                .with_event(|_| panic!("missing ERIs must not emit MP2 progress"))
+                .build();
+            let error = match &restored {
+                AnyHfSolution::Restricted(hf) => hf.mp2_with_context(Mp2Config::default(), context),
+                AnyHfSolution::Unrestricted(hf) => {
+                    hf.mp2_with_context(Mp2Config::default(), context)
+                }
+            }
+            .unwrap_err();
+            if cancelled {
+                assert!(error.is_cancelled());
+            } else {
+                assert!(matches!(
+                    error.cause(),
+                    CalculationError::Mp2 {
+                        error: Mp2Error::MissingAoEri,
+                        ..
+                    }
+                ));
+            }
+            let retained = error.hf().unwrap().as_converged().unwrap();
+            assert!(retained.ao_eri().is_none());
+            assert!(std::ptr::eq(retained.summary(), restored.summary()));
+        }
+    }
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     use crate::{calculation::UhfSolution, config::Mp2Config, persistence::RestoreFromRustiQ};
     let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
@@ -704,11 +1002,18 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
             crate::persistence::ArtifactRef::new::<ConvergedHfArtifact>(
                 &ConvergedHf::from_solution(&solution).unwrap(),
             ),
-            crate::persistence::ArtifactRef::new::<AoEriArtifact>(solution.ao_eri()),
+            crate::persistence::ArtifactRef::new::<AoEriArtifact>(solution.ao_eri().unwrap()),
         ],
     )
     .unwrap();
     let data = RustiQData::open(path).unwrap();
+    if cfg!(feature = "experimental-stored-integral") {
+        assert!(matches!(
+            UhfSolution::restore_from_rustiq(&data),
+            Err(crate::persistence::PortableError::IncompatibleEri)
+        ));
+        return;
+    }
     let restored = UhfSolution::restore_from_rustiq(&data).unwrap();
     let expected = original
         .mp2(Mp2Config::default())
@@ -738,11 +1043,16 @@ fn restore_hf_open_shell_oh_retains_nonzero_mp2() {
     assert_eq!(restored.summary().scf.spin, original.summary().scf.spin);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
     use crate::persistence::PortableError;
     let (_, solution, mut data) = fixture(HfMethod::Rhf, false);
-    data.set::<AoEriArtifact>(solution.ao_eri()).unwrap();
+    data.set::<AoEriArtifact>(solution.ao_eri().unwrap())
+        .unwrap();
     let original = data.manifest.artifacts[ConvergedHfArtifact::NAME].clone();
     data.manifest
         .artifacts
@@ -780,4 +1090,75 @@ fn restore_hf_rejects_corrupt_or_unsupported_hf_and_incompatible_eri() {
         data.restore::<AnyHfSolution>(),
         Err(PortableError::InvalidCalculation(_))
     ));
+}
+
+#[cfg(feature = "direct-scf")]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
+    use crate::config::{IntegralConfig, IntegralStrategy, Mp2Config};
+
+    let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+    let basis = crate::test_utils::load_minimal_basis_file();
+    let mut builder =
+        CalculationBuilder::new(&geometry, &basis).with_molecule_config(MoleculeConfig {
+            multiplicity: std::num::NonZeroU8::new(2).unwrap().into(),
+            ..MoleculeConfig::default()
+        });
+    let stored = builder.prepare().unwrap();
+    builder = builder.with_integrals(IntegralConfig {
+        strategy: IntegralStrategy::Direct.into(),
+        ..IntegralConfig::default()
+    });
+    let direct = builder.prepare().unwrap();
+    let stored_hf = stored.run_hf().unwrap().into_converged().unwrap();
+    let direct_hf = direct.run_hf().unwrap().into_converged().unwrap();
+    let mut data = RustiQData::from_calculation(&direct).unwrap();
+    data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&direct_hf).unwrap())
+        .unwrap();
+    let restored = data.restore::<AnyHfSolution>().unwrap();
+    let cancel = crate::cancellation::CancellationTokenSource::new();
+    let context = crate::calculation::ExecutionContext::builder()
+        .with_token(cancel.token())
+        .with_event(|event| {
+            if matches!(event, crate::calculation::CalculationEvent::Mp2Planned(_)) {
+                cancel.cancel();
+            }
+        })
+        .build();
+    let error = restored
+        .as_unrestricted()
+        .unwrap()
+        .mp2_with_context(Mp2Config::default(), context)
+        .unwrap_err();
+    assert!(error.is_cancelled());
+    assert!(std::ptr::eq(
+        error.hf().unwrap().as_converged().unwrap().summary(),
+        restored.summary(),
+    ));
+    for frozen in [0, 1] {
+        let config = Mp2Config {
+            frozen_orbitals: frozen.into(),
+            ..Mp2Config::default()
+        };
+        let energy = |hf: &AnyHfSolution| {
+            hf.as_unrestricted()
+                .unwrap()
+                .mp2(config)
+                .unwrap()
+                .correlation_energy
+        };
+        approx::assert_abs_diff_eq!(energy(&direct_hf), energy(&stored_hf), epsilon = 1e-10);
+        approx::assert_abs_diff_eq!(energy(&restored), energy(&direct_hf), epsilon = 1e-12);
+        if frozen == 0 {
+            approx::assert_abs_diff_eq!(
+                energy(&direct_hf),
+                -0.015_810_842_704_457_904,
+                epsilon = 5e-9
+            );
+        }
+    }
 }

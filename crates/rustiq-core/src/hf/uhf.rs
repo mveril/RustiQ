@@ -1,26 +1,33 @@
+use rayon::prelude::*;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
 
 use nalgebra::{DMatrix, DVector};
-use rayon::prelude::*;
 use thiserror::Error;
 
 use crate::{
     basis::gaussian::basis::Basis,
+    cancellation::CancellationToken,
     config::DiisConfig,
-    eri::{index::PairIndex, CompactEri, EriError},
+    eri::{CompactEri, EriError},
     hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
     molecules::Molecule,
 };
 
-use super::orthogonalization::OrthogonalizationInfo;
+use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::{DiisAccelerator, DiisError},
     scf::ScfSetupError,
+    scf_driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep},
     scf_energy_details::ScfEnergyDetails,
     scf_iteration::ScfIteration,
-    scf_result::{ScfOutcome, ScfResult, ScfTermination, ScfTimings, SpinDiagnostics},
-    scf_setup::{prepare_scf_setup, PreparedScfSetup, ScfPreparationError, ScfSetupStep},
+    scf_result::{ScfOutcome, ScfResult, ScfTimings, SpinDiagnostics},
+    scf_setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    },
 };
 
 #[derive(Debug, Error)]
@@ -36,12 +43,11 @@ where
 
 pub(crate) use super::spin::Spin;
 
-pub(crate) type SpinMatrices = Spin<DMatrix<f64>>;
+use super::spin::SpinMatrices;
 pub struct UhfCalculation<'a> {
-    pub molecule: &'a Molecule,
-    pub basis: &'a Basis,
-    pub max_iterations: usize,
-    pub convergence_threshold: f64,
+    molecule: &'a Molecule,
+    basis: &'a Basis,
+    controls: ScfControls,
     pub energy: f64,
     pub mo_coefficients: SpinMatrices,
     pub orbital_energies: Spin<DVector<f64>>,
@@ -51,7 +57,7 @@ pub struct UhfCalculation<'a> {
     pub fock: SpinMatrices,
     pub residual_norm: f64,
     diis: Option<DiisAccelerator>,
-    pub two_electron_integrals: CompactEri,
+    fock_backend: super::fock::FockBackend,
     pub h_core: DMatrix<f64>,
     pub t_matrix: DMatrix<f64>,
     pub v_matrix: DMatrix<f64>,
@@ -122,10 +128,10 @@ impl<'a> UhfCalculation<'a> {
             }
         })?;
         Self::new_with_prepared(
-            molecule,
-            basis,
-            max_iterations,
-            convergence_threshold,
+            ScfControls {
+                max_iterations,
+                convergence_threshold,
+            },
             density_guess_builder,
             prepared,
             progress,
@@ -141,12 +147,9 @@ impl<'a> UhfCalculation<'a> {
         reason = "All density-guess strategies share an owned setup interface"
     )]
     pub(crate) fn new_with_prepared<G, F>(
-        molecule: &'a Molecule,
-        basis: &'a Basis,
-        max_iterations: usize,
-        convergence_threshold: f64,
+        controls: ScfControls,
         density_guess_builder: G,
-        prepared: PreparedScfSetup,
+        prepared: PreparedScfSetup<'a>,
         mut progress: F,
     ) -> Result<Self, UhfSetupError<G::Error>>
     where
@@ -154,21 +157,28 @@ impl<'a> UhfCalculation<'a> {
         G::Error: 'static,
         F: FnMut(ScfSetupStep),
     {
-        let occupied_orbitals = alpha_beta_occupied_orbitals(molecule);
         let setup_start = Instant::now();
-        let PreparedScfSetup {
+        let PreparedScfParts {
+            molecule,
+            basis,
             integrals,
+            fock_backend,
             orthogonalizer,
             orthogonalization,
             mut timings,
-        } = prepared;
+        } = prepared.into_parts();
         let super::integrals::ScfIntegrals {
             overlap: overlap_matrix,
             kinetic: t_matrix,
             nuclear_attraction: v_matrix,
-            electron_repulsion: two_electron_integrals,
         } = integrals;
         let h_core = &t_matrix + &v_matrix;
+        let occupied_orbitals = alpha_beta_occupied_orbitals(molecule);
+        ensure_sufficient_rank(
+            orthogonalization,
+            occupied_orbitals.alpha.max(occupied_orbitals.beta),
+        )
+        .map_err(ScfSetupError::Numerical)?;
 
         progress(ScfSetupStep::InitialDensityGuess);
         let step_start = Instant::now();
@@ -212,8 +222,7 @@ impl<'a> UhfCalculation<'a> {
         Ok(Self {
             molecule,
             basis,
-            max_iterations,
-            convergence_threshold,
+            controls,
             energy: 0.0,
             mo_coefficients,
             orbital_energies,
@@ -222,7 +231,7 @@ impl<'a> UhfCalculation<'a> {
             fock,
             residual_norm: f64::INFINITY,
             diis: None,
-            two_electron_integrals,
+            fock_backend,
             h_core,
             t_matrix,
             v_matrix,
@@ -260,87 +269,21 @@ impl<'a> UhfCalculation<'a> {
     where
         O: FnMut(&ScfIteration),
     {
-        let mut energy_last = 0.0;
-        let mut termination = ScfTermination::Unconverged;
-        let mut iterations = 0;
-        let mut delta_energy = f64::INFINITY;
+        self.run_with_iterations_cancellable(&mut observer, CancellationToken::default())
+    }
+
+    pub(crate) fn run_with_iterations_cancellable<O>(
+        &mut self,
+        mut observer: O,
+        token: CancellationToken<'_>,
+    ) -> Result<ScfOutcome, NumericalError>
+    where
+        O: FnMut(&ScfIteration),
+    {
         let run_start = Instant::now();
         let iterations_start = Instant::now();
-
-        let mut density_matches_orbitals = true;
-        for i in 0..self.max_iterations {
-            iterations = i + 1;
-
-            if i == 0 {
-                self.update_fock_matrices();
-            }
-            // Preserve ODA for ordinary uphill steps as well as DIIS proposals,
-            // but never interpolate the Zero sentinel with populated densities.
-            let previous_state = self
-                .diis
-                .as_ref()
-                .filter(|_| self.density_has_required_population)
-                .map(|_| {
-                    (
-                        self.density.clone(),
-                        self.fock.clone(),
-                        self.calculate_total_energy_from_current_fock(),
-                    )
-                });
-            let diis_extrapolated = self.apply_diis_if_enabled();
-            self.solve_roothaan_hall_equations()?;
-            self.update_density_matrices();
-            self.update_residual_norm_and_next_fock();
-            self.update_total_energy_from_current_fock();
-
-            density_matches_orbitals = true;
-            if let Some((previous_density, previous_fock, previous_energy)) = previous_state {
-                let roundoff = 64.0 * f64::EPSILON * previous_energy.abs().max(1.0);
-                if self.energy > previous_energy + roundoff {
-                    self.diis
-                        .as_mut()
-                        .expect("DIIS is enabled during energy safeguarding")
-                        .clear();
-                    if diis_extrapolated {
-                        self.fock = previous_fock.clone();
-                        self.solve_roothaan_hall_equations()?;
-                        self.update_density_matrices();
-                        self.update_residual_norm_and_next_fock();
-                    }
-                    let fraction = self.apply_optimal_damping(&previous_density, &previous_fock)?;
-                    #[allow(clippy::float_cmp, reason = "Exactly one marks the undamped endpoint")]
-                    {
-                        density_matches_orbitals = fraction == 1.0;
-                    }
-                }
-            }
-
-            ensure_finite_value(self.energy, "UHF electronic energy")?;
-            ensure_finite_value(self.residual_norm, "UHF residual norm")?;
-            delta_energy = (self.energy - energy_last).abs();
-            ensure_finite_value(delta_energy, "UHF delta energy")?;
-
-            observer(&ScfIteration {
-                iteration: iterations,
-                electronic_energy: self.energy,
-                delta_energy,
-                residual_norm: self.residual_norm,
-            });
-
-            if density_matches_orbitals
-                && delta_energy < self.convergence_threshold
-                && self.residual_norm < self.convergence_threshold
-            {
-                termination = ScfTermination::Converged;
-                break;
-            }
-
-            energy_last = self.energy;
-        }
-        if matches!(termination, ScfTermination::Converged) {
-            delta_energy =
-                self.canonicalize_final_fock(delta_energy, &mut iterations, &mut observer)?;
-        }
+        let report = run_iterations_cancellable(self, self.controls, &mut observer, token)
+            .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Uhf))?;
         self.timings.iterations = iterations_start.elapsed();
 
         let nuclear_repulsion = self.molecule.geometry().nucl_repulsion()?;
@@ -349,18 +292,19 @@ impl<'a> UhfCalculation<'a> {
         let energy_details = self.calculate_energy_details();
         // Interior mixtures and the previous endpoint do not match the current
         // candidate orbitals, so those orbitals cannot supply spin diagnostics.
-        let spin = density_matches_orbitals
+        let spin = report
+            .density_matches_orbitals
             .then(|| self.spin_diagnostics())
             .transpose()?;
         self.timings.final_energy_details = final_energy_details_start.elapsed();
         self.timings.total = run_start.elapsed() + self.timings.setup.total;
 
-        Ok(termination.with_result(ScfResult {
-            iterations,
+        Ok(report.termination.with_result(ScfResult {
+            iterations: report.iterations,
             electronic_energy: self.energy,
             nuclear_repulsion_energy: nuclear_repulsion,
             total_energy,
-            delta_energy,
+            delta_energy: report.delta_energy,
             residual_norm: self.residual_norm,
             spin,
             energy_details,
@@ -410,7 +354,10 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn update_fock_matrices(&mut self) {
-        self.fock = self.build_fock_matrices(&self.density);
+        self.fock = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
     fn apply_optimal_damping(
@@ -483,56 +430,24 @@ impl<'a> UhfCalculation<'a> {
         Ok(())
     }
 
+    #[cfg(test)]
     fn canonicalize_final_fock<O: FnMut(&ScfIteration)>(
         &mut self,
-        mut delta_energy: f64,
+        delta_energy: f64,
         iterations: &mut usize,
         observer: &mut O,
     ) -> Result<f64, NumericalError> {
-        // As in RHF, canonicalization must not expose orbitals whose occupied
-        // projectors differ materially from the density used to build F.
-        loop {
-            self.solve_roothaan_hall_equations()?;
-            let canonical_density = self.mo_coefficients.clone().zip_map(
-                self.occupied_orbitals,
-                |mo_coefficients, occupied_orbitals| {
-                    density_from_mo_coefficients(&mo_coefficients, occupied_orbitals)
-                },
-            );
-            let density_change = (&canonical_density.alpha - &self.density.alpha)
-                .norm()
-                .hypot((&canonical_density.beta - &self.density.beta).norm());
-
-            if density_change < self.convergence_threshold
-                && delta_energy < self.convergence_threshold
-                && self.residual_norm < self.convergence_threshold
-            {
-                return Ok(delta_energy);
-            }
-
-            // A diagonalization that only verifies the final orbitals is not an
-            // SCF update. Any further density update uses the shared iteration budget.
-            if *iterations >= self.max_iterations {
-                return Err(NumericalError::FinalizationNotConverged {
-                    max_iterations: self.max_iterations,
-                });
-            }
-            let previous_energy = self.energy;
-            self.density = canonical_density;
-            self.update_residual_norm_and_next_fock();
-            self.update_total_energy_from_current_fock();
-            ensure_finite_value(self.energy, "UHF electronic energy")?;
-            ensure_finite_value(self.residual_norm, "UHF residual norm")?;
-            delta_energy = (self.energy - previous_energy).abs();
-            ensure_finite_value(delta_energy, "UHF delta energy")?;
-            *iterations += 1;
-            observer(&ScfIteration {
-                iteration: *iterations,
-                electronic_energy: self.energy,
-                delta_energy,
-                residual_norm: self.residual_norm,
-            });
-        }
+        let step = self.metrics(true);
+        super::scf_driver::canonicalize(
+            self,
+            self.controls,
+            step,
+            delta_energy,
+            iterations,
+            observer,
+            CancellationToken::default(),
+        )
+        .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Uhf))
     }
 
     fn solve_roothaan_hall(
@@ -557,60 +472,62 @@ impl<'a> UhfCalculation<'a> {
     }
 
     fn update_residual_norm_and_next_fock(&mut self) {
-        let next_fock = self.build_fock_matrices(&self.density);
-        let alpha_residual =
-            scf_residual_norm(&next_fock.alpha, &self.density.alpha, &self.overlap_matrix);
-        let beta_residual =
-            scf_residual_norm(&next_fock.beta, &self.density.beta, &self.overlap_matrix);
-        self.residual_norm = alpha_residual.hypot(beta_residual);
-        self.fock = next_fock;
+        self.update_residual_norm_and_next_fock_cancellable(CancellationToken::default())
+            .expect("test Fock construction succeeds");
     }
 
-    fn build_fock_matrices(&self, density: &SpinMatrices) -> SpinMatrices {
-        let total_density = &density.alpha + &density.beta;
-        let nbasis = self.basis.nbasis();
-        let n_pairs = nbasis * (nbasis + 1) / 2;
-        let values = (0..n_pairs)
-            .into_par_iter()
-            .map(|index| {
-                let (mu, nu) = PairIndex(index).indices();
-                let mut alpha = 0.0;
-                let mut beta = 0.0;
+    fn update_residual_norm_and_next_fock_cancellable(
+        &mut self,
+        token: CancellationToken<'_>,
+    ) -> Result<(), NumericalError> {
+        let next = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, token)?;
+        self.residual_norm =
+            scf_residual_norm(&next.alpha, &self.density.alpha, &self.overlap_matrix).hypot(
+                scf_residual_norm(&next.beta, &self.density.beta, &self.overlap_matrix),
+            );
+        self.fock = next;
+        Ok(())
+    }
 
-                for lambda in 0..nbasis {
-                    for sigma in 0..nbasis {
-                        let coulomb = total_density[(lambda, sigma)]
-                            * self.two_electron_integrals[(mu, nu, lambda, sigma)];
-                        let exchange = self.two_electron_integrals[(mu, sigma, lambda, nu)];
-                        // Share integral loads and Coulomb work, retaining each spin's
-                        // exchange density and the established accumulation order.
-                        alpha += coulomb - density.alpha[(lambda, sigma)] * exchange;
-                        beta += coulomb - density.beta[(lambda, sigma)] * exchange;
-                    }
-                }
+    #[cfg(test)]
+    fn build_fock_matrices(
+        backend: &mut super::fock::FockBackend,
+        core: &DMatrix<f64>,
+        density: &SpinMatrices,
+    ) -> SpinMatrices {
+        backend
+            .spin_resolved(core, density, CancellationToken::default())
+            .expect("test Fock construction succeeds")
+    }
 
-                (
-                    mu,
-                    nu,
-                    self.h_core[(mu, nu)] + alpha,
-                    self.h_core[(mu, nu)] + beta,
-                )
-            })
-            .collect::<Vec<_>>();
+    /// Reports the actual integral backend independently of retained data.
+    pub(crate) fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
+        self.fock_backend.integral_backend()
+    }
 
-        let mut fock = SpinMatrices {
-            alpha: DMatrix::zeros(nbasis, nbasis),
-            beta: DMatrix::zeros(nbasis, nbasis),
-        };
-        for (mu, nu, alpha, beta) in values {
-            fock.alpha[(mu, nu)] = alpha;
-            fock.beta[(mu, nu)] = beta;
-            if mu != nu {
-                fock.alpha[(nu, mu)] = alpha;
-                fock.beta[(nu, mu)] = beta;
-            }
-        }
-        fock
+    /// Transfers the orbital data and any retained integrals without cloning.
+    pub(crate) fn into_solution_parts(
+        self,
+    ) -> (
+        SpinMatrices,
+        Spin<DVector<f64>>,
+        Spin<usize>,
+        Option<CompactEri>,
+    ) {
+        (
+            self.mo_coefficients,
+            self.orbital_energies,
+            self.occupied_orbitals,
+            self.fock_backend.into_stored_eri(),
+        )
+    }
+
+    /// Borrows the stored AO integrals without generating a tensor.
+    #[must_use]
+    pub(crate) fn ao_eri(&self) -> Option<&CompactEri> {
+        self.fock_backend.stored_eri()
     }
 
     fn update_total_energy_from_current_fock(&mut self) {
@@ -667,6 +584,105 @@ fn scf_residual_norm(
         .sqrt()
 }
 
+impl UhfCalculation<'_> {
+    fn metrics(&self, density_matches_orbitals: bool) -> ScfStep {
+        ScfStep {
+            electronic_energy: self.energy,
+            residual_norm: self.residual_norm,
+            density_matches_orbitals,
+        }
+    }
+}
+
+impl MeanFieldModel for UhfCalculation<'_> {
+    type Error = NumericalError;
+
+    fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
+        self.fock = self
+            .fock_backend
+            .spin_resolved(&self.h_core, &self.density, token)?;
+        Ok(())
+    }
+
+    fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, NumericalError> {
+        // Preserve ODA for ordinary uphill steps as well as DIIS proposals,
+        // but never interpolate the Zero sentinel with populated densities.
+        let previous_state = self
+            .diis
+            .as_ref()
+            .filter(|_| self.density_has_required_population)
+            .map(|_| {
+                (
+                    self.density.clone(),
+                    self.fock.clone(),
+                    self.calculate_total_energy_from_current_fock(),
+                )
+            });
+        let diis_extrapolated = self.apply_diis_if_enabled();
+        token.check()?;
+        self.solve_roothaan_hall_equations()?;
+        self.update_density_matrices();
+        self.update_residual_norm_and_next_fock_cancellable(token)?;
+        self.update_total_energy_from_current_fock();
+
+        let mut density_matches_orbitals = true;
+        if let Some((previous_density, previous_fock, previous_energy)) = previous_state {
+            let roundoff = 64.0 * f64::EPSILON * previous_energy.abs().max(1.0);
+            if self.energy > previous_energy + roundoff {
+                self.diis
+                    .as_mut()
+                    .expect("DIIS is enabled during energy safeguarding")
+                    .clear();
+                if diis_extrapolated {
+                    self.fock = previous_fock.clone();
+                    token.check()?;
+                    self.solve_roothaan_hall_equations()?;
+                    self.update_density_matrices();
+                    self.update_residual_norm_and_next_fock_cancellable(token)?;
+                }
+                let fraction = self.apply_optimal_damping(&previous_density, &previous_fock)?;
+                #[allow(clippy::float_cmp, reason = "Exactly one marks the undamped endpoint")]
+                {
+                    density_matches_orbitals = fraction == 1.0;
+                }
+            }
+        }
+
+        Ok(self.metrics(density_matches_orbitals))
+    }
+
+    type Density = Spin<DMatrix<f64>>;
+
+    fn canonical_density(
+        &mut self,
+        token: CancellationToken<'_>,
+    ) -> Result<Self::Density, NumericalError> {
+        token.check()?;
+        self.solve_roothaan_hall_equations()?;
+        Ok(self
+            .mo_coefficients
+            .as_ref()
+            .zip_map(self.occupied_orbitals, density_from_mo_coefficients))
+    }
+
+    fn density_change(&self, candidate: &Self::Density) -> f64 {
+        (&candidate.alpha - &self.density.alpha)
+            .norm()
+            .hypot((&candidate.beta - &self.density.beta).norm())
+    }
+
+    fn accept_density(
+        &mut self,
+        density: Self::Density,
+        token: CancellationToken<'_>,
+    ) -> Result<ScfStep, NumericalError> {
+        self.density = density;
+        self.update_residual_norm_and_next_fock_cancellable(token)?;
+        self.update_total_energy_from_current_fock();
+        Ok(self.metrics(true))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -683,7 +699,7 @@ mod tests {
     };
     use approx::assert_abs_diff_eq;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn sort_orbitals_reorders_columns_and_energies_together() {
         let coefficients = DMatrix::from_row_slice(2, 3, &[10.0, 20.0, 30.0, 40.0, 50.0, 60.0]);
         let energies = DVector::from_vec(vec![2.0, -1.0, 1.0]);
@@ -698,7 +714,7 @@ mod tests {
         assert_eq!(sorted_energies, DVector::from_vec(vec![-1.0, 1.0, 2.0]));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_coupled_uhf_matches_rebuilt_energy_on_segment() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -780,7 +796,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn uphill_diis_is_rejected_and_uhf_recovers() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -816,7 +832,8 @@ mod tests {
         assert!(matches!(first, ScfOutcome::Unconverged(_)));
         assert!(first.summary().electronic_energy <= previous_energy + 1e-12);
         assert!(!uhf.apply_diis_if_enabled());
-        let rebuilt = uhf.build_fock_matrices(&uhf.density);
+        let rebuilt =
+            UhfCalculation::build_fock_matrices(&mut uhf.fock_backend, &uhf.h_core, &uhf.density);
         assert_abs_diff_eq!(uhf.fock.alpha, rebuilt.alpha, epsilon = 1e-12);
         assert_abs_diff_eq!(uhf.fock.beta, rebuilt.beta, epsilon = 1e-12);
         assert_abs_diff_eq!(
@@ -829,7 +846,7 @@ mod tests {
             4.0,
             epsilon = 1e-10
         );
-        uhf.max_iterations = 100;
+        uhf.controls.max_iterations = 100;
         let recovered = uhf.run().unwrap();
         assert!(matches!(recovered, ScfOutcome::Converged(_)));
         let mut reference =
@@ -847,6 +864,7 @@ mod tests {
     #[rstest::rstest]
     #[case(false)]
     #[case(true)]
+    #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn damping_reference_uhf_uphill_step_ends_on_a_consistent_mixture(#[case] extrapolate: bool) {
         let (molecule, basis, coefficients) = test_utils::stretched_h2_rotated_orbitals();
         let mut uhf = UhfCalculation::new(
@@ -905,7 +923,8 @@ mod tests {
             );
             assert!((density * &uhf.overlap_matrix * density - density).norm() > 0.1);
         }
-        let physical = uhf.build_fock_matrices(&uhf.density);
+        let physical =
+            UhfCalculation::build_fock_matrices(&mut uhf.fock_backend, &uhf.h_core, &uhf.density);
         assert_abs_diff_eq!(uhf.fock.alpha, physical.alpha, epsilon = 1e-12);
         assert_abs_diff_eq!(uhf.fock.beta, physical.beta, epsilon = 1e-12);
         assert_abs_diff_eq!(
@@ -936,7 +955,7 @@ mod tests {
         assert!(!uhf.apply_diis_if_enabled());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn damping_reference_uhf_zero_startup_preserves_population_even_if_energy_is_positive() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -984,7 +1003,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn optimal_damping_retains_exact_endpoint_matrices() {
         let (molecule, basis) = closed_shell_h2();
         let mut uhf =
@@ -1064,7 +1083,11 @@ mod tests {
         (molecule, basis)
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native threads or panic unwinding"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn spin_fock_matrices_match_independent_contractions() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -1075,8 +1098,9 @@ mod tests {
             std::num::NonZeroU8::new(2).unwrap(),
         )
         .unwrap();
-        let uhf = UhfCalculation::new(&molecule, &basis, 100, 1e-8, 1e-8, OneElectron::default())
-            .unwrap();
+        let mut uhf =
+            UhfCalculation::new(&molecule, &basis, 100, 1e-8, 1e-8, OneElectron::default())
+                .unwrap();
         let n = basis.nbasis();
         // Unequal off-diagonal spin densities detect accidentally shared exchange terms.
         let alpha = DMatrix::from_fn(n, n, |i, j| if i == j { 0.4 } else { -0.03 });
@@ -1102,9 +1126,9 @@ mod tests {
                     for lambda in 0..n {
                         for sigma in 0..n {
                             correction += total_density[(lambda, sigma)]
-                                * uhf.two_electron_integrals[(mu, nu, lambda, sigma)]
+                                * uhf.ao_eri().unwrap()[(mu, nu, lambda, sigma)]
                                 - spin[(lambda, sigma)]
-                                    * uhf.two_electron_integrals[(mu, sigma, lambda, nu)];
+                                    * uhf.ao_eri().unwrap()[(mu, sigma, lambda, nu)];
                         }
                     }
                     uhf.h_core[(mu, nu)] + correction
@@ -1117,7 +1141,13 @@ mod tests {
                     .num_threads(threads)
                     .build()
                     .unwrap();
-                let actual = pool.install(|| uhf.build_fock_matrices(&density));
+                let actual = pool.install(|| {
+                    UhfCalculation::build_fock_matrices(
+                        &mut uhf.fock_backend,
+                        &uhf.h_core,
+                        &density,
+                    )
+                });
                 assert_abs_diff_eq!(actual.alpha, expected_alpha, epsilon = 1e-12);
                 assert_abs_diff_eq!(actual.beta, expected_beta, epsilon = 1e-12);
                 assert_symmetric(&actual.alpha);
@@ -1126,7 +1156,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_perturbed_uhf_guess_has_distinct_normalized_spin_densities() {
         let (molecule, basis) = closed_shell_h2();
         let uhf = UhfCalculation::new(
@@ -1158,7 +1188,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_seeded_perturbed_uhf_guess_is_reproducible() {
         let (molecule, basis) = closed_shell_h2();
         let first = UhfCalculation::new(
@@ -1186,7 +1216,7 @@ mod tests {
         assert_eq!(first.mo_coefficients.beta, second.mo_coefficients.beta);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_h2_singlet_matches_rhf_reference_energy() {
         const PYSCF_RHF_ELECTRONIC_ENERGY: f64 = -1.831_863_646_477_507;
         const PYSCF_RHF_TOTAL_ENERGY: f64 = -1.116_759_307_396_425;
@@ -1226,6 +1256,7 @@ mod tests {
     #[case(4.0, false, -0.935_842_328_314)]
     #[case(4.0, true, -0.935_842_328_314)]
     #[case(6.0, true, -0.933_227_347_051_676)]
+    #[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
     fn test_stretched_h2_uhf_breaks_spin_symmetry_and_lowers_energy(
         #[case] distance: f64,
         #[case] diis_enabled: bool,
@@ -1304,7 +1335,7 @@ mod tests {
         assert!(broken_spin.spin_contamination > 0.1);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_spin_density_electron_counts_match_multiplicity() {
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -1341,7 +1372,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_h2_plus_doublet_matches_pyscf_reference_energy() {
         const PYSCF_UHF_ELECTRONIC_ENERGY: f64 = -1.253_309_787_402_661_5;
         const PYSCF_UHF_TOTAL_ENERGY: f64 = -0.538_205_448_344_553_5;
@@ -1381,7 +1412,7 @@ mod tests {
         assert_abs_diff_eq!(spin.spin_contamination, 0.0, epsilon = 1e-10);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "Canonicalization or cloning must preserve the previously computed state exactly"
@@ -1439,17 +1470,18 @@ mod tests {
 
         let mut observer = Vec::new();
         let mut iterations = result.summary().iterations;
-        // Force a refinement even though the preceding calculation converged.
+        // Equality with the threshold requires an update even after convergence.
+        let refinement_delta = uhf.controls.convergence_threshold;
         let delta = uhf
             .canonicalize_final_fock(
-                f64::INFINITY,
+                refinement_delta,
                 &mut iterations,
                 &mut |iteration: &ScfIteration| observer.push(iteration.clone()),
             )
             .unwrap();
         assert!(!observer.is_empty());
         assert_eq!(iterations, result.summary().iterations + observer.len());
-        assert!(iterations <= uhf.max_iterations);
+        assert!(iterations <= uhf.controls.max_iterations);
         for (offset, step) in observer.iter().enumerate() {
             assert_eq!(step.iteration, result.summary().iterations + offset + 1);
         }
@@ -1459,21 +1491,21 @@ mod tests {
         assert_eq!(last.residual_norm, uhf.residual_norm);
 
         // An exhausted budget may verify orbitals, but cannot update density.
-        uhf.max_iterations = iterations;
+        uhf.controls.max_iterations = iterations;
         let count = observer.len();
         assert!(matches!(
             uhf.canonicalize_final_fock(
-                f64::INFINITY,
+                refinement_delta,
                 &mut iterations,
                 &mut |iteration: &ScfIteration| observer.push(iteration.clone())
             ),
             Err(NumericalError::FinalizationNotConverged { .. })
         ));
-        assert_eq!(iterations, uhf.max_iterations);
+        assert_eq!(iterations, uhf.controls.max_iterations);
         assert_eq!(observer.len(), count);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_oh_uhf_is_invariant_to_rotation_and_tiny_guess_perturbations() {
         for direction in [
             nalgebra::Vector3::z(),
@@ -1524,7 +1556,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_oh_doublet_preserves_scf_invariants() {
         const PYSCF_UHF_ELECTRONIC_ENERGY: f64 = -78.727_017_326_066_2;
         const PYSCF_UHF_TOTAL_ENERGY: f64 = -74.362_669_194_767_24;

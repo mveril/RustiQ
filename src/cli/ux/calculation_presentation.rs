@@ -36,12 +36,12 @@ struct CalculationToml {
 impl CalculationToml {
     fn requested(request: &CalculationRequest, cache_enabled: bool) -> Result<Self, RenderError> {
         let hf = crate::runfile::hf::HfConfig::try_from(request.hf())
-            .map_err(|error| RenderError(error.to_string()))?;
+            .map_err(|error| RenderError::UnsupportedRepresentation(error.to_string()))?;
         let mp2 = request
             .mp2()
             .map(crate::runfile::mp2::Mp2Config::try_from)
             .transpose()
-            .map_err(|error| RenderError(error.to_string()))?;
+            .map_err(|error| RenderError::UnsupportedRepresentation(error.to_string()))?;
         Ok(Self {
             molecule: MoleculeConfig {
                 geometry: "molecule.xyz".into(),
@@ -63,12 +63,12 @@ impl CalculationToml {
     fn resolved(prepared: &PreparedCalculation) -> Result<Self, RenderError> {
         let molecule = prepared.get_molecule();
         let hf = crate::runfile::hf::HfConfig::try_from(&prepared.hf_config())
-            .map_err(|error| RenderError(error.to_string()))?;
+            .map_err(|error| RenderError::UnsupportedRepresentation(error.to_string()))?;
         let mp2 = prepared
             .mp2_config()
             .map(crate::runfile::mp2::Mp2Config::try_from)
             .transpose()
-            .map_err(|error| RenderError(error.to_string()))?;
+            .map_err(|error| RenderError::UnsupportedRepresentation(error.to_string()))?;
         Ok(Self {
             molecule: MoleculeConfig {
                 geometry: "molecule.xyz".into(),
@@ -158,12 +158,12 @@ pub(crate) fn portable_requested_calculation(
 
 fn render_calculation_toml(configuration: CalculationToml) -> Result<String, RenderError> {
     let cache = configuration.cache;
-    let mut toml = crate::runfile::output::to_string(&CalculationToml {
+    let mut toml = crate::runfile::output::render_unvalidated_toml_fragment(&CalculationToml {
         cache: None,
         ..configuration
     })?;
     if let Some(cache) = cache {
-        let cache_toml = crate::runfile::output::to_string(&cache)?;
+        let cache_toml = crate::runfile::output::render_unvalidated_toml_fragment(&cache)?;
         toml.push_str("\n[cache]\n");
         toml.push_str(&cache_toml);
     }
@@ -241,7 +241,9 @@ fn unit_name(unit: Units) -> Result<&'static str, RenderError> {
     match unit {
         Units::Bohr => Ok("Bohr"),
         Units::Angstrom => Ok("Angstrom"),
-        _ => Err(RenderError("unsupported coordinate unit".into())),
+        _ => Err(RenderError::UnsupportedRepresentation(
+            "unsupported coordinate unit".into(),
+        )),
     }
 }
 

@@ -355,6 +355,13 @@ fn test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile() {
     assert_success(&output);
 
     let first_stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!first_stdout.contains("AO ERIs "));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("AO ERIs "));
+    if cfg!(feature = "experimental-stored-integral") {
+        assert!(!first_stdout.contains("AO ERI cache:"));
+        assert!(EriCache::new(cache_root).entries().unwrap().is_empty());
+        return;
+    }
     let stored_line = first_stdout
         .lines()
         .find(|line| line.starts_with("AO ERI cache: stored as "))
@@ -373,6 +380,7 @@ fn test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile() {
     assert!(String::from_utf8_lossy(&output.stdout)
         .lines()
         .any(|line| line == format!("AO ERI cache: hit {target}")));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("AO ERIs "));
 
     let entries = EriCache::new(cache_root).entries().unwrap();
     assert_eq!(entries.len(), 1);
@@ -426,6 +434,10 @@ fn cache_list_names_old_entries_and_remove_accepts_names() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires native ERI cache publication"
+)]
 fn calculation_succeeds_when_cache_names_cannot_be_written() {
     let root = temp_root("cache-names-unavailable");
     prepare_basis_store(&root);
@@ -528,6 +540,44 @@ fn test_cli_h2_sample_runs_mp2_when_requested() {
     assert!(stdout.contains("SCF converged after 2 iterations."));
     assert!(stdout.contains("RHF MP2 correlation energy: -0.013138 Hartree"));
     assert!(stdout.contains("RHF MP2 total energy (including nuclear repulsion):"));
+}
+
+#[test]
+fn cli_percentage_budgets_preserve_h2_energies() {
+    let directory = tempfile::tempdir().unwrap();
+    prepare_basis_store(directory.path());
+    fs::write(
+        directory.path().join("molecule.xyz"),
+        include_str!("../samples/h2/molecule.xyz"),
+    )
+    .unwrap();
+    let path = directory.path().join("calculation.toml");
+    let run = |budget| {
+        let input = include_str!("../samples/h2/sto-3g/mp2_calculation.toml")
+            .replace("../molecule.xyz", "molecule.xyz");
+        fs::write(
+            &path,
+            format!("{input}memory_limit = '{budget}'\n[integrals]\nmemory_limit = '{budget}'\n"),
+        )
+        .unwrap();
+        let output = run_rustiq_with_data_home(
+            &["run", path.to_str().unwrap(), "--format", "json"],
+            directory.path(),
+        );
+        assert_success(&output);
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let fixed = run("512 MiB");
+    let percentage = run("75%");
+    assert_eq!(
+        fixed["calculation"]["hf"]["total_energy"],
+        percentage["calculation"]["hf"]["total_energy"]
+    );
+    assert!(percentage["calculation"]["mp2"].is_object());
+    assert_eq!(
+        fixed["calculation"]["mp2"],
+        percentage["calculation"]["mp2"]
+    );
 }
 
 #[test]
@@ -1298,7 +1348,10 @@ fn run_resolves_file_resources_and_cli_cache_from_their_own_directories() {
         stdout.contains(&format!("Calculation\n  Geometry      {expected_geometry}")),
         "{stdout}"
     );
-    assert!(caller.join("local-cache").exists());
+    assert_eq!(
+        caller.join("local-cache").exists(),
+        !cfg!(feature = "experimental-stored-integral")
+    );
     assert!(!inputs.join("local-cache").exists());
 }
 

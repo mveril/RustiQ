@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rustiq-core"]
+members = ["crates/rustiq-core", "crates/rustiq-input"]
 default-members = [".", "crates/rustiq-core"]
 resolver = "2"
 
@@ -53,7 +53,7 @@ rayon = "1"
 relative-path = { version = "2", features = ["serde"] }
 rstest = "0.28"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.*"
+serde_json = "~1.0.157"
 supports-hyperlinks = "3"
 sysinfo = { version = "0.40.1", default-features = false, features = [
   "system",
@@ -67,7 +67,7 @@ tokio = { version = "1", default-features = false }
 name = "rustiq-chem"
 description = "A modern command-line application for quantum chemistry, written in Rust"
 authors.workspace = true
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3.dev"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -84,20 +84,22 @@ doc = false
 
 [features]
 default = ["online", "manpages", "completions"]
-online = ["rustiq-core/online", "dep:indicatif", "dep:tokio"]
+online = ["rustiq-core/online", "dep:tokio"]
 bench = ["rustiq-core/bench"]
+experimental-stored-integral = ["rustiq-core/experimental-stored-integral"]
 manpages = ["dep:clap_mangen"]
 completions = ["dep:clap_complete", "dep:clap_complete_nushell", "dep:sysinfo"]
 
 [dependencies]
 bytesize.workspace = true
-rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.2", default-features = false }
+rustiq-input = { package = "rustiq-chem-input", path = "crates/rustiq-input", version = "0.1.0-beta.3.dev" }
+rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.3.dev", default-features = false, features = ["input", "direct-scf", "density-fitting"] }
 directories = "6"
 miette = { workspace = true, features = ["fancy"] }
 clap = { version = "4.6", features = ["cargo", "derive", "env"] }
 anstream = "1"
 anstyle = "1"
-indicatif = { version = "0.18", optional = true }
+indicatif = "0.18"
 nalgebra.workspace = true
 mendeleev.workspace = true
 rayon.workspace = true
@@ -116,15 +118,12 @@ bat = { workspace = true, features = ["paging"] }
 cfg-if = "1"
 same-file = "1.0.6"
 tempfile.workspace = true
-# Native in-memory TOML imports and structured diagnostics require the core API.
-nickel-lang-core = { version = "=0.19.0", default-features = false }
-# Preserve Nickel's TOML layout while choosing readable float representations.
-toml_edit = "0.25"
 clap_complete = { version = "4.6.11", optional = true }
 clap_mangen = { version = "0.3.3", optional = true }
 clap_complete_nushell = { version = "4.6.2", optional = true }
 sysinfo = { workspace = true, optional = true }
 webbrowser = "1"
+ctrlc = "3.5.4"
 
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -147,12 +146,22 @@ harness = false
 required-features = ["bench"]
 
 [[bench]]
+name = "basis_construction"
+harness = false
+required-features = ["bench"]
+
+[[bench]]
 name = "eri_storage_allocation"
 harness = false
 required-features = ["bench"]
 
 [[bench]]
 name = "eri_storage_memory"
+harness = false
+required-features = ["bench"]
+
+[[bench]]
+name = "eri_screening_estimate"
 harness = false
 required-features = ["bench"]
 

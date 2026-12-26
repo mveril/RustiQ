@@ -87,24 +87,37 @@ fn native_imports_and_resources_work_from_another_directory() {
     fs::write(&toml, "[basis]\nname = 'sto-3g'\n").unwrap();
     let output = run(root, &toml, "json");
     let baseline: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(native, baseline);
+    assert_matching_hf_reports(&native, baseline);
     let relative = run(root, Path::new("inputs/calculation.NCL"), "json");
     assert!(
         relative.status.success(),
         "{}",
         String::from_utf8_lossy(&relative.stderr)
     );
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&relative.stdout).unwrap(),
-        native
-    );
+    assert_matching_hf_reports(&native, serde_json::from_slice(&relative.stdout).unwrap());
     fs::write(&input, "[import \"common.ncl\"]").unwrap();
     let output = run(root, &input, "json");
     assert!(output.status.success());
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
-        native
-    );
+    assert_matching_hf_reports(&native, serde_json::from_slice(&output.stdout).unwrap());
+}
+
+fn assert_matching_hf_reports(expected: &serde_json::Value, mut actual: serde_json::Value) {
+    let hf = &mut actual["calculation"]["hf"];
+    let expected_hf = &expected["calculation"]["hf"];
+    for field in [
+        "electronic_energy",
+        "total_energy",
+        "delta_energy",
+        "residual_norm",
+    ] {
+        approx::assert_abs_diff_eq!(
+            hf[field].as_f64().unwrap(),
+            expected_hf[field].as_f64().unwrap(),
+            epsilon = 1e-12,
+        );
+        hf[field] = expected_hf[field].clone();
+    }
+    assert_eq!(&actual, expected);
 }
 
 #[test]

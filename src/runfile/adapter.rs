@@ -1,5 +1,5 @@
 //! Explicit conversions between CLI TOML representations and scientific options.
-use super::{hf, integrals, molecule, mp2, random_config};
+use super::{hf, molecule, random_config};
 use rustiq_core::config as core;
 
 #[derive(Debug, thiserror::Error)]
@@ -73,27 +73,6 @@ impl From<&hf::HfConfig> for core::HfConfig {
     }
 }
 
-impl From<&mp2::Mp2Config> for core::Mp2Config {
-    fn from(value: &mp2::Mp2Config) -> Self {
-        let mut config = Self::default();
-        config.frozen_orbitals = value.frozen_orbitals.into();
-        config.memory_limit = match value.memory_limit {
-            crate::config::MemoryLimit::Auto => core::MemoryLimit::Auto,
-            crate::config::MemoryLimit::Fixed(size) => core::MemoryLimit::Fixed(size),
-        }
-        .into();
-        config
-    }
-}
-
-impl From<&integrals::IntegralConfig> for core::IntegralConfig {
-    fn from(value: &integrals::IntegralConfig) -> Self {
-        let mut config = Self::default();
-        config.schwarz_threshold = value.schwarz_threshold.into();
-        config
-    }
-}
-
 impl From<hf::DensityGuessConfig> for core::DensityGuessConfig {
     fn from(value: hf::DensityGuessConfig) -> Self {
         match value {
@@ -163,14 +142,6 @@ impl TryFrom<&core::HfConfig> for hf::HfConfig {
             diis: (&value.diis).into(),
             orthogonalization: (&value.orthogonalization).into(),
         })
-    }
-}
-
-impl From<&core::IntegralConfig> for integrals::IntegralConfig {
-    fn from(value: &core::IntegralConfig) -> Self {
-        Self {
-            schwarz_threshold: value.schwarz_threshold.value,
-        }
     }
 }
 
@@ -256,21 +227,6 @@ impl TryFrom<core::RandomConfig> for random_config::RandomConfig {
     }
 }
 
-impl TryFrom<&core::Mp2Config> for mp2::Mp2Config {
-    type Error = UnsupportedCoreVariant;
-
-    fn try_from(value: &core::Mp2Config) -> Result<Self, Self::Error> {
-        Ok(Self {
-            frozen_orbitals: value.frozen_orbitals.value,
-            memory_limit: match value.memory_limit.value {
-                core::MemoryLimit::Auto => crate::config::MemoryLimit::Auto,
-                core::MemoryLimit::Fixed(size) => crate::config::MemoryLimit::Fixed(size),
-                _ => return Err(UnsupportedCoreVariant("MP2 memory limit")),
-            },
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use rustiq_core::config::{DensityGuessConfig, RandomGuessConfig};
@@ -292,17 +248,17 @@ mod tests {
             json(super::hf::HfConfig::try_from(&rustiq_core::config::HfConfig::default()).unwrap()),
         );
         assert_eq!(
-            json(super::mp2::Mp2Config::try_from(parsed.mp2_config.as_ref().unwrap()).unwrap(),),
+            json(crate::runfile::mp2::Mp2Config::try_from(parsed.mp2_config.as_ref().unwrap()).unwrap(),),
             json(
-                super::mp2::Mp2Config::try_from(&rustiq_core::config::Mp2Config::default())
+                crate::runfile::mp2::Mp2Config::try_from(&rustiq_core::config::Mp2Config::default())
                     .unwrap(),
             ),
         );
         assert_eq!(
-            json(super::integrals::IntegralConfig::from(
+            json(crate::runfile::integrals::IntegralConfig::from(
                 &parsed.integral_config
             )),
-            json(super::integrals::IntegralConfig::from(
+            json(crate::runfile::integrals::IntegralConfig::from(
                 &rustiq_core::config::IntegralConfig::default(),
             )),
         );

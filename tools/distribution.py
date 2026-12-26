@@ -30,6 +30,7 @@ def notice_inputs_digest() -> str:
         "Cargo.lock",
         "Cargo.toml",
         "crates/rustiq-core/Cargo.toml",
+        "crates/rustiq-input/Cargo.toml",
         "about.toml",
         "about.hbs",
         "tools/distribution.py",
@@ -82,7 +83,7 @@ def prepare_notices(offline: bool, cargo_about: str) -> None:
     # files and licenses of bundled native code/assets as well as crate licenses.
     seen_files: dict[str, str] = {}
     for package in packages:
-        if package["name"] in {"rustiq-chem", "rustiq-chem-core"}:
+        if package["name"] in {"rustiq-chem", "rustiq-chem-core", "rustiq-chem-input"}:
             continue
         root = Path(package["manifest_path"]).parent
         additions.append(f"\nPACKAGE: {package['name']} {package['version']}\n")
@@ -164,7 +165,7 @@ def check_notices(offline: bool) -> None:
         raise ValueError("THIRD-PARTY-NOTICES.txt failed its integrity check")
     for package in metadata(offline)["packages"]:
         if (
-            package["name"] not in {"rustiq-chem", "rustiq-chem-core"}
+            package["name"] not in {"rustiq-chem", "rustiq-chem-core", "rustiq-chem-input"}
             and f"PACKAGE: {package['name']} {package['version']}\n" not in text
         ):
             raise ValueError(

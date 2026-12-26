@@ -169,7 +169,7 @@ impl DiisAccelerator {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_joint_spin_residuals_use_common_weights() {
         let mut diis = DiisAccelerator::try_new(6).unwrap();
         // The spin residuals occupy separate columns: minimizing their squared
@@ -189,7 +189,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_error_matrix_is_zero_for_commuting_matrices() {
         let fock = DMatrix::from_diagonal(&DVector::from_vec(vec![1.0, 2.0]));
         let density = DMatrix::from_diagonal(&DVector::from_vec(vec![2.0, 0.0]));
@@ -200,7 +200,7 @@ mod tests {
         assert!(error.norm() < 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_extrapolate_waits_for_two_history_entries() {
         let mut diis = DiisAccelerator::new(DiisSize::try_new(6).unwrap());
         let fock = DMatrix::identity(2, 2);
@@ -210,7 +210,7 @@ mod tests {
         assert!(diis.extrapolate(&fock, &density, &overlap).is_none());
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[allow(
         clippy::float_cmp,
         reason = "DIIS history selection must return the exact stored fixture values"
@@ -228,14 +228,14 @@ mod tests {
         assert_eq!(diis.history[1].fock_matrix[(0, 0)], 3.0);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_try_new_rejects_small_history() {
         let result = DiisAccelerator::try_new(1);
 
         assert!(matches!(result, Err(DiisError::HistoryTooSmall(1))));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_dependent_old_residual_is_dropped() {
         let mut diis = DiisAccelerator::try_new(3).unwrap();
         diis.push_history(
@@ -255,7 +255,7 @@ mod tests {
         approx::assert_abs_diff_eq!(result[(0, 0)], 2.5, epsilon = 1e-12);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_large_cancelling_weights_are_rejected() {
         let mut diis = DiisAccelerator::try_new(2).unwrap();
         diis.push_history(

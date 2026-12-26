@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Conventional stored and direct HF with memory-aware strategy selection, and
+  direct on-demand MP2. Stored density-fitted Coulomb and exchange (DF-JK)
+  supports RHF and UHF with an explicitly chosen auxiliary basis.
+- A standalone `rustiq-chem-input` package for TOML/Nickel resolution and
+  validated input, and reusable core progress events and cooperative cancellation.
+- Core and input WebAssembly tests in Node and headless Chrome.
+
+- Real spherical Gaussian functions through angular momentum 10. Cartesian
+  Gaussian shells remain supported through angular momentum 15.
+
+- Accept integer percentages of available memory for HF integral and MP2
+  workspace budgets in TOML, Nickel, and the Rust API.
+
+### Changed
+
+- Rust API: `rustiq_core::config::MemoryLimit::resolve()` now returns a
+  `Result`; handle discovery errors when resolving a percentage. Exhaustive
+  matches on `rustiq_input::MemoryLimit` must handle `Percentage`.
+- Portable bundles still use container V1. Requests using a non-default
+  integral strategy, an explicit AO ERI budget, or a percentage MP2 budget
+  use request V2 and need a V2-capable reader. Existing V1 requests remain
+  readable.
+
+### Validation
+
+- Selected develop-based DF-JK comparisons are documented in
+  [#312](https://github.com/mveril/RustiQ/issues/312). These measurements do
+  not qualify a final release binary or establish Molchanica validation.
+
+### Known Limitations
+
+- DF-JK requires a suitable explicit auxiliary basis and retains fitting
+  factors in memory; portable bundles do not persist those factors. MP2 after
+  fitted HF uses conventional on-demand integrals.
+- The experimental stored integral engine is optional and is not included in
+  standard binaries. Memory budgets are estimates, not process-wide RSS limits.
+- RustiQ remains experimental scientific software; independently validate
+  results. Strong correlation and small MP2 denominators can limit accuracy.
+
 ## [0.1.0-beta.2] - 2026-12-01
 
 ### Added

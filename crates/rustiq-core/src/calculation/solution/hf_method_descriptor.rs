@@ -8,14 +8,18 @@ use crate::{
 /// HF method descriptor with a reference-checked physical method identity.
 /// Adapts [`HfReference`] to the owned-output contract; it does not execute SCF.
 #[derive(Debug)]
-pub struct HfMethodDescriptor<R: HfReference>(pub(super) R::Method);
+pub struct HfMethodDescriptor<R: HfReference>(
+    pub(super) R::Method,
+    pub(super) crate::config::ResolvedIntegralBackend,
+    pub(super) Option<std::sync::Arc<crate::basis::Basis>>,
+);
 
 impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {
     type Coefficients = MoCoefficients<R>;
     type OrbitalEnergies = OrbitalEnergies<R>;
     type Occupations = Occupations<R>;
     type Summary = HfCalculationResult;
-    type RetainedData = CompactEri;
+    type RetainedData = Option<CompactEri>;
 }
 
 impl<R: HfReference> HfMethodDescriptor<R> {
@@ -23,6 +27,12 @@ impl<R: HfReference> HfMethodDescriptor<R> {
     #[must_use]
     pub fn method(&self) -> R::Method {
         self.0
+    }
+
+    /// Actual integral backend used for HF.
+    #[must_use]
+    pub fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
+        self.1
     }
 }
 

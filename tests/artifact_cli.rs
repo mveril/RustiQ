@@ -15,6 +15,34 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[test]
+fn request_v2_schema_enforces_density_fitting_fields() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/request-snapshot-v2.schema.json")).unwrap();
+    let hf_schema = json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": schema["$defs"],
+        "$ref": "#/$defs/hf"
+    });
+    let validator = jsonschema::validator_for(&hf_schema).unwrap();
+    let mut hf = json!({
+        "method": "auto", "max_iterations": 100,
+        "convergence_threshold": 1e-8, "linear_dependency_threshold": 1e-8,
+        "guess": {"kind": "core_hamiltonian"}, "diis": true, "diis_size": 6
+    });
+    assert!(validator.is_valid(&hf));
+    hf["eri_representation"] = json!("density-fitting");
+    assert!(!validator.is_valid(&hf));
+    hf["eri_auxiliary_basis"] = json!("cc-pvdz-jkfit");
+    assert!(validator.is_valid(&hf));
+    hf["eri_strategy"] = json!("direct");
+    assert!(!validator.is_valid(&hf));
+    hf["eri_strategy"] = json!("stored");
+    assert!(validator.is_valid(&hf));
+    hf.as_object_mut().unwrap().remove("eri_representation");
+    assert!(!validator.is_valid(&hf));
+}
+
 fn fixture() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -61,8 +89,12 @@ fn calculate(root: &Path, args: &[&str]) -> Value {
     let mut all = vec!["run", "run.toml", "--format", "json"];
     all.extend_from_slice(args);
     let result = success(root, &all);
-    let schema: Value =
-        serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
+    let schema = if result["schema_version"] == 2 {
+        include_str!("../schemas/calculation-output-v2.schema.json")
+    } else {
+        include_str!("../schemas/calculation-output-v1.schema.json")
+    };
+    let schema: Value = serde_json::from_str(schema).unwrap();
     jsonschema::validator_for(&schema)
         .unwrap()
         .validate(&result)
@@ -89,10 +121,12 @@ fn creates_inspects_and_reuses_read_only_sources_without_original_inputs() {
         root,
         &["--reuse", "source.rustiq", "--artifact", "result.rustiq"],
     );
-    assert_eq!(
-        report(&reused),
-        &json!({"name":"ao_eri", "decision":"reused", "origin":"archive", "source_index":0})
-    );
+    let expected = if cfg!(feature = "experimental-stored-integral") {
+        json!({"name":"ao_eri", "decision":"incompatible", "origin":"computation"})
+    } else {
+        json!({"name":"ao_eri", "decision":"reused", "origin":"archive", "source_index":0})
+    };
+    assert_eq!(report(&reused), &expected);
     assert_eq!(fresh["calculation"], reused["calculation"]);
     assert_eq!(fs::read(&source).unwrap(), bytes);
     fs::remove_file(root.join("run.toml")).unwrap();
@@ -140,6 +174,10 @@ fn creates_inspects_and_reuses_read_only_sources_without_original_inputs() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn explicit_archive_precedes_cache_and_missing_or_incompatible_fall_back() {
     let directory = fixture();
     let root = directory.path();
@@ -192,6 +230,10 @@ fn explicit_archive_precedes_cache_and_missing_or_incompatible_fall_back() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn same_path_replacement_retains_new_request_and_failure_preserves_source() {
     let directory = fixture();
     let root = directory.path();
@@ -264,6 +306,10 @@ fn forced_artifact_replacement_preserves_previous_bytes_on_failure() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn corrupt_selected_payload_is_an_error_and_invalid_archive_fails_before_execution() {
     let directory = fixture();
     let root = directory.path();
@@ -328,6 +374,10 @@ fn validate_batch(value: &Value) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn nickel_matches_each_calculation_and_writes_only_the_current_collection() {
     let directory = fixture();
     let root = directory.path();
@@ -519,6 +569,10 @@ fn publication_error_keeps_complete_calculation_and_batch_json() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn symbolic_alias_replaces_the_target_and_preserves_the_alias() {
     let directory = fixture();
     let root = directory.path();
@@ -537,6 +591,10 @@ fn symbolic_alias_replaces_the_target_and_preserves_the_alias() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn portable_reruns_preserve_convergence_exit_codes() {
     let success = "{ basis.name = \"sto-3g\" }";
     let unconverged = "{ basis.name = \"sto-3g\", method.hf.max_iterations = 1 }";
@@ -597,6 +655,10 @@ fn portable_reruns_preserve_convergence_exit_codes() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn reuse_without_publication_does_not_need_temporary_storage() {
     let directory = fixture();
     let root = directory.path();
@@ -846,7 +908,7 @@ fn hf_bundle(root: &Path, unrestricted: bool) {
     let mut data = RustiQData::from_calculation(&prepared).unwrap();
     data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
         .unwrap();
-    data.write_with_eri(root.join("hf.rustiq"), solution.ao_eri())
+    data.write_with_eri(root.join("hf.rustiq"), solution.ao_eri().unwrap())
         .unwrap();
 }
 
@@ -1268,6 +1330,10 @@ fn post_scf_fixture() -> (TempDir, Vec<Value>) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_campaign_keeps_indices_and_continues_past_missing_references() {
     let (dir, fresh) = post_scf_fixture();
     let root = dir.path();
@@ -1303,6 +1369,10 @@ fn post_scf_campaign_keeps_indices_and_continues_past_missing_references() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_exports_selected_reference_and_preserves_source() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1351,6 +1421,10 @@ fn post_scf_exports_selected_reference_and_preserves_source() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_force_replaces_other_destinations_but_never_the_source() {
     let (directory, _) = post_scf_fixture();
     let root = directory.path();
@@ -1392,6 +1466,10 @@ fn post_scf_force_replaces_other_destinations_but_never_the_source() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_force_preserves_symbolic_output_alias() {
     let (directory, _) = post_scf_fixture();
     let root = directory.path();
@@ -1423,6 +1501,10 @@ fn post_scf_force_preserves_symbolic_output_alias() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_text_reports_mp2_without_running_scf() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1470,6 +1552,10 @@ fn post_scf_rejects_selections_without_a_successful_calculation() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_pretty_json_is_machine_readable_with_forced_color() {
     let dir = fixture();
     let root = dir.path();
@@ -1500,6 +1586,10 @@ fn post_scf_pretty_json_is_machine_readable_with_forced_color() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_publishes_successes_with_unrelated_corrupt_payload() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1551,6 +1641,10 @@ fn post_scf_publishes_successes_with_unrelated_corrupt_payload() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_reports_corrupt_payloads_as_failures_and_preserves_successful_pairs() {
     let (dir, _) = post_scf_fixture();
     let root = dir.path();
@@ -1592,6 +1686,10 @@ fn post_scf_reports_corrupt_payloads_as_failures_and_preserves_successful_pairs(
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_distinguishes_execution_errors_from_global_configuration_errors() {
     let dir = fixture();
     let root = dir.path();
@@ -1645,6 +1743,10 @@ fn post_scf_distinguishes_execution_errors_from_global_configuration_errors() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "experimental-stored-integral",
+    ignore = "requires the native stored ERI backend"
+)]
 fn post_scf_artifact_requested_matches_direct_nickel_study() {
     let dir = fixture();
     let root = dir.path();
@@ -1710,11 +1812,23 @@ fn post_scf_artifact_requested_matches_direct_nickel_study() {
 #[test]
 fn post_scf_split_run_matches_full_mp2_calculation() {
     for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF")] {
-        assert_post_scf_split_run_matches_full_mp2_calculation(method, reference);
+        if !cfg!(feature = "experimental-stored-integral") {
+            assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "stored");
+        }
+        assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "direct");
+        assert_post_scf_split_run_matches_full_mp2_calculation(
+            method,
+            reference,
+            "density-fitting",
+        );
     }
 }
 
-fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, reference: &str) {
+fn assert_post_scf_split_run_matches_full_mp2_calculation(
+    method: &str,
+    reference: &str,
+    strategy: &str,
+) {
     let dir = fixture();
     let root = dir.path();
     let runfile = root.join("run.toml");
@@ -1733,7 +1847,20 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, referenc
         )
         .unwrap();
     }
-    let hf_config = format!("{base_config}\n[method.hf]\nmethod = '{method}'\n");
+    if strategy == "density-fitting" {
+        fs::write(
+            root.join("data/rustiq/basis_sets/6-31g.json"),
+            include_bytes!("data/reference/RustiQ/basis_sets/6-31g.json"),
+        )
+        .unwrap();
+    }
+    let integrals = if strategy == "density-fitting" {
+        "representation = 'density-fitting'\nstrategy = 'stored'\nauxiliary_basis = '6-31g'".into()
+    } else {
+        format!("strategy = '{strategy}'")
+    };
+    let hf_config =
+        format!("{base_config}\n[integrals]\n{integrals}\n[method.hf]\nmethod = '{method}'\n");
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
 
     fs::write(&runfile, format!("{hf_config}\n{mp2_config}")).unwrap();
@@ -1748,6 +1875,9 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, referenc
     fs::remove_file(runfile).unwrap();
     fs::remove_file(root.join("molecule.xyz")).unwrap();
     fs::remove_dir_all(root.join("data")).unwrap();
+    if strategy == "density-fitting" {
+        assert_density_fitted_archive_rerun(root, &hf);
+    }
     let source = fs::read(root.join("hf.rustiq")).unwrap();
     let output = post_scf(root, "hf.rustiq", &["--artifact", "resumed.rustiq"]);
     assert_eq!(fs::read(root.join("hf.rustiq")).unwrap(), source);
@@ -1799,6 +1929,31 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(method: &str, referenc
     assert_eq!(full_hf.iterations(), resumed_hf.iterations());
     assert_eq!(full_hf.convergence(), resumed_hf.convergence());
     assert_eq!(full_hf.spin(), resumed_hf.spin());
+}
+
+fn assert_density_fitted_archive_rerun(root: &Path, hf: &Value) {
+    let data = RustiQData::open(root.join("hf.rustiq")).unwrap();
+    assert!(data.get::<AoEriArtifact>().unwrap().is_none());
+    let verified = command(root, &["artifact", "verify", "hf.rustiq"]);
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    let rerun = success(root, &["run", "hf.rustiq", "--format", "json"]);
+    assert_eq!(rerun["calculation"]["hf"]["auxiliary_basis"], "6-31g");
+    for result in [hf, &rerun] {
+        assert_eq!(result["schema_version"], 2);
+        assert_eq!(
+            result["calculation"]["hf"]["requested_integral_strategy"],
+            "stored"
+        );
+    }
+    approx::assert_abs_diff_eq!(
+        rerun["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
+        hf["calculation"]["hf"]["total_energy"].as_f64().unwrap(),
+        epsilon = 1e-12
+    );
 }
 
 #[test]

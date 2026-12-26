@@ -7,7 +7,7 @@ use rustiq_core::{
     basis::BasisFile,
     calculation::{
         AnyHfSolution, CalculationBuilder, CalculationError, CalculationEvent,
-        CalculationExecution, CalculationExecutionError, HfOutcome, Mp2Result,
+        CalculationExecution, CalculationExecutionError, ExecutionContext, HfOutcome, Mp2Result,
     },
     config::{HfConfig, HfMethod, MoleculeConfig, Mp2Config, ResolvedHfMethod},
     molecules::{Geometry, Units},
@@ -40,14 +40,18 @@ fn solution(method: HfMethod, iterations: usize) -> HfOutcome {
     let mut mp2_events = 0;
     let mut calculation_events = 0;
     let hf = prepared
-        .run_hf_with_events(|event| {
-            if matches!(event, CalculationEvent::Mp2Completed { .. }) {
-                mp2_events += 1;
-            }
-            if matches!(event, CalculationEvent::CalculationCompleted(_)) {
-                calculation_events += 1;
-            }
-        })
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| {
+                    if matches!(event, CalculationEvent::Mp2Completed { .. }) {
+                        mp2_events += 1;
+                    }
+                    if matches!(event, CalculationEvent::CalculationCompleted(_)) {
+                        calculation_events += 1;
+                    }
+                })
+                .build(),
+        )
         .unwrap();
     assert_eq!(mp2_events, 0);
     assert_eq!(calculation_events, 0);
@@ -70,7 +74,7 @@ fn mp2_for_runtime_reference(
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn outcome_reports_resolved_method_for_both_convergence_states() {
     for (method, expected) in [
         (HfMethod::Auto, ResolvedHfMethod::Rhf),
@@ -89,7 +93,7 @@ fn outcome_reports_resolved_method_for_both_convergence_states() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn hf_outlives_inputs_and_can_retry_mp2_after_error() {
     for (method, resolved_method) in [
         (HfMethod::Rhf, ResolvedHfMethod::Rhf),
@@ -124,7 +128,7 @@ fn hf_outlives_inputs_and_can_retry_mp2_after_error() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Canonicalization or cloning must preserve the previously computed state exactly"
@@ -144,7 +148,7 @@ fn unconverged_hf_is_retained_but_cannot_run_mp2() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn mp2_memory_errors_preserve_hf_for_retry() {
     use rustiq_core::calculation::Mp2Error;
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
@@ -184,7 +188,7 @@ fn mp2_memory_errors_preserve_hf_for_retry() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn preparation_error_has_no_hf() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
@@ -201,7 +205,7 @@ fn preparation_error_has_no_hf() {
     assert!(matches!(error.cause(), CalculationError::Molecule { .. }));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn typed_solutions_preserve_reference_and_mp2() {
     use rustiq_core::calculation::{
         AnyHfSolution, Mp2Calculation, RestrictedMethod, RhfSolution, UhfSolution,
@@ -254,7 +258,7 @@ fn typed_solutions_preserve_reference_and_mp2() {
     assert_eq!(expected, hf.mp2(Mp2Config::default()).unwrap());
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn method_conversions_accept_only_the_matching_explicit_reference() {
     use rustiq_core::config::{HfMethodConversionError, RestrictedMethod, UnrestrictedMethod};
     for method in [HfMethod::Auto, HfMethod::Rhf, HfMethod::Uhf] {
@@ -299,7 +303,7 @@ fn method_conversions_accept_only_the_matching_explicit_reference() {
     );
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn open_shell_solution_retains_separate_occupations_through_mp2_recovery() {
     use rustiq_core::calculation::AnyHfSolution;
     let geometry = Geometry::from_reader(&include_bytes!("data/samples/oh/oh.xyz")[..]).unwrap();
@@ -349,7 +353,7 @@ fn open_shell_solution_retains_separate_occupations_through_mp2_recovery() {
     );
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn unconverged_solutions_keep_reference_specific_occupation_types() {
     use rustiq_core::calculation::{AnyHfSolution, RhfSolution, Spin, UhfSolution, Unconverged};
 
@@ -369,7 +373,7 @@ fn unconverged_solutions_keep_reference_specific_occupation_types() {
     assert_eq!(*occupied.beta(), 1);
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn borrowed_accessors_preserve_reference_state_and_shared_data() {
     use rustiq_core::calculation::AnyHfSolution;
 
@@ -380,14 +384,20 @@ fn borrowed_accessors_preserve_reference_state_and_shared_data() {
                 let restricted = hf.as_restricted().unwrap();
                 assert!(hf.as_unrestricted().is_none());
                 assert!(std::ptr::eq(hf.summary(), restricted.summary()));
-                assert!(std::ptr::eq(hf.ao_eri(), restricted.ao_eri()));
+                assert!(std::ptr::eq(
+                    hf.ao_eri().unwrap(),
+                    restricted.ao_eri().unwrap()
+                ));
                 assert_eq!(*restricted.occupied_orbitals(), 1);
             }
             ResolvedHfMethod::Uhf => {
                 let unrestricted = hf.as_unrestricted().unwrap();
                 assert!(hf.as_restricted().is_none());
                 assert!(std::ptr::eq(hf.summary(), unrestricted.summary()));
-                assert!(std::ptr::eq(hf.ao_eri(), unrestricted.ao_eri()));
+                assert!(std::ptr::eq(
+                    hf.ao_eri().unwrap(),
+                    unrestricted.ao_eri().unwrap()
+                ));
                 assert_eq!(*unrestricted.occupied_orbitals().alpha(), 1);
                 assert_eq!(*unrestricted.occupied_orbitals().beta(), 1);
             }
@@ -412,7 +422,7 @@ fn borrowed_accessors_preserve_reference_state_and_shared_data() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn try_from_converged_output_retains_unconverged_output_in_errors() {
     use rustiq_core::calculation::{AnyHfSolution, Converged};
     for method in [HfMethod::Rhf, HfMethod::Uhf] {
@@ -422,7 +432,10 @@ fn try_from_converged_output_retains_unconverged_output_in_errors() {
             if iterations == 100 {
                 let converged: AnyHfSolution<Converged> = outcome.try_into().unwrap();
                 assert!(std::ptr::eq(converged.summary(), retained.summary()));
-                assert!(std::ptr::eq(converged.ao_eri(), retained.ao_eri()));
+                assert!(std::ptr::eq(
+                    converged.ao_eri().unwrap(),
+                    retained.ao_eri().unwrap()
+                ));
                 assert_eq!(converged.method(), retained.method());
             } else {
                 let error = AnyHfSolution::<Converged>::try_from(outcome).unwrap_err();
@@ -434,14 +447,17 @@ fn try_from_converged_output_retains_unconverged_output_in_errors() {
                 assert!(recovered.as_converged().is_none());
                 assert!(recovered.as_unconverged().is_some());
                 assert!(std::ptr::eq(recovered.summary(), retained.summary()));
-                assert!(std::ptr::eq(recovered.ao_eri(), retained.ao_eri()));
+                assert!(std::ptr::eq(
+                    recovered.ao_eri().unwrap(),
+                    retained.ao_eri().unwrap()
+                ));
                 assert_eq!(recovered.method(), retained.method());
             }
         }
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn taking_wrong_reference_returns_a_typed_error_and_retains_the_original_solution() {
     let restricted = solution(HfMethod::Rhf, 100).into_converged().unwrap();
     let retained = restricted.clone();
@@ -458,7 +474,10 @@ fn taking_wrong_reference_returns_a_typed_error_and_retains_the_original_solutio
     assert!(std::ptr::eq(original.summary(), retained.summary()));
     let restricted = original.into_restricted().unwrap();
     assert!(std::ptr::eq(restricted.summary(), retained.summary()));
-    assert!(std::ptr::eq(restricted.ao_eri(), retained.ao_eri()));
+    assert!(std::ptr::eq(
+        restricted.ao_eri().unwrap(),
+        retained.ao_eri().unwrap()
+    ));
 
     let unrestricted = solution(HfMethod::Uhf, 100).into_converged().unwrap();
     let retained = unrestricted.clone();
@@ -475,10 +494,13 @@ fn taking_wrong_reference_returns_a_typed_error_and_retains_the_original_solutio
     assert!(std::ptr::eq(original.summary(), retained.summary()));
     let unrestricted = original.into_unrestricted().unwrap();
     assert!(std::ptr::eq(unrestricted.summary(), retained.summary()));
-    assert!(std::ptr::eq(unrestricted.ao_eri(), retained.ao_eri()));
+    assert!(std::ptr::eq(
+        unrestricted.ao_eri().unwrap(),
+        retained.ao_eri().unwrap()
+    ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn standard_reference_conversions_round_trip_both_convergence_states() {
     use rustiq_core::calculation::{AnyHfSolution, RhfSolution, UhfSolution};
 
@@ -520,7 +542,10 @@ fn standard_reference_conversions_round_trip_both_convergence_states() {
             _ => panic!("unexpected future HF method variant"),
         };
         assert!(std::ptr::eq(wrapped.summary(), retained.summary()));
-        assert!(std::ptr::eq(wrapped.ao_eri(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            wrapped.ao_eri().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         wrapped
     }
 
@@ -535,7 +560,10 @@ fn standard_reference_conversions_round_trip_both_convergence_states() {
             assert_eq!(restored.is_converged(), retained.is_converged());
             assert_eq!(restored.method(), retained.method());
             assert!(std::ptr::eq(restored.summary(), retained.summary()));
-            assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+            assert!(std::ptr::eq(
+                restored.ao_eri().unwrap(),
+                retained.ao_eri().unwrap()
+            ));
         }
     }
 }
@@ -564,7 +592,7 @@ fn assert_shared_scf_output<M: rustiq_core::prelude::ScfMethod, State>(
     ));
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn generic_owned_output_preserves_hf_storage_state_and_mp2() {
     use rustiq_core::prelude::{
         AnyHfSolution, HfMethodDescriptor, HfReference, HfSolution, ScfMethod, ScfSolution,
@@ -579,7 +607,10 @@ fn generic_owned_output_preserves_hf_storage_state_and_mp2() {
         assert!(std::ptr::eq(hf.as_scf(), hf.as_ref()));
         let scf: ScfSolution<HfMethodDescriptor<R>, State> = hf.into();
         assert_shared_scf_output(&scf, retained.as_scf());
-        assert!(std::ptr::eq(scf.retained_data(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            scf.retained_data().as_ref().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         assert!(std::ptr::eq(
             scf.occupations(),
             retained.occupied_orbitals()
@@ -619,7 +650,7 @@ fn generic_owned_output_preserves_hf_storage_state_and_mp2() {
     }
 }
 
-#[test]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn generic_runtime_conversions_preserve_data_on_success_and_reference_mismatch() {
     use rustiq_core::prelude::{
         AnyHfSolution, HfMethodDescriptor, Restricted, ScfSolution, Unrestricted,
@@ -687,7 +718,10 @@ fn generic_runtime_conversions_preserve_data_on_success_and_reference_mismatch()
         };
         assert_eq!(restored.method(), retained.method());
         assert!(std::ptr::eq(restored.summary(), retained.summary()));
-        assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+        assert!(std::ptr::eq(
+            restored.ao_eri().unwrap(),
+            retained.ao_eri().unwrap()
+        ));
         match &restored {
             AnyHfSolution::Restricted(hf) => {
                 assert_shared_scf_output(hf.as_scf(), retained.as_restricted().unwrap().as_scf());
@@ -711,7 +745,10 @@ fn generic_runtime_conversions_preserve_data_on_success_and_reference_mismatch()
             assert_eq!(restored.is_converged(), retained.is_converged());
             assert_eq!(restored.method(), retained.method());
             assert!(std::ptr::eq(restored.summary(), retained.summary()));
-            assert!(std::ptr::eq(restored.ao_eri(), retained.ao_eri()));
+            assert!(std::ptr::eq(
+                restored.ao_eri().unwrap(),
+                retained.ao_eri().unwrap()
+            ));
         }
     }
 }

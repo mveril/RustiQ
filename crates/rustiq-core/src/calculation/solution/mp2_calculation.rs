@@ -1,4 +1,8 @@
-use crate::{calculation::CalculationExecutionError, config::Mp2Config, mp2::Mp2Result};
+use crate::{
+    calculation::{CalculationEvent, CalculationExecutionError, ExecutionContext},
+    config::Mp2Config,
+    mp2::Mp2Result,
+};
 
 /// Runs MP2 for a converged reference with an implemented MP2 formulation.
 ///
@@ -60,5 +64,21 @@ pub trait Mp2Calculation {
     /// # Errors
     /// Returns an error retaining the reference solution if the MP2 inputs or computation are
     /// invalid.
-    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError>;
+    fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
+        self.mp2_with_context(config, ExecutionContext::default())
+    }
+
+    /// Evaluates MP2 with runtime controls and progress reporting.
+    ///
+    /// Report MP2 events only, not HF or whole-calculation completion events.
+    /// Check cancellation before committing a successful result; a request from
+    /// the completion callback does not invalidate that result.
+    ///
+    /// # Errors
+    /// Returns an error retaining the reference if MP2 fails or is cancelled.
+    fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError>;
 }
