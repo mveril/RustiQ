@@ -28,26 +28,58 @@ rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["i
 rustiq-chem-input = { path = "/path/to/RustiQ/crates/rustiq-input" }
 ```
 
-After beta 3 is published, use the matching published package versions instead.
-These paths are examples, not a promise that a release has been published.
+After beta 3 is published, use the matching crates.io versions:
+
+```toml
+[dependencies]
+rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
+rustiq-chem-input = "=0.1.0-beta.3"
+```
+
+For core-only use, omit the `input` feature and the `rustiq-chem-input` dependency.
 Core has no default features. Enable `direct-scf` for conventional direct HF and
 MP2, and `density-fitting` for stored DF-JK. Select an appropriate explicit
 auxiliary basis for DF-JK; see [integral configuration](../user-guide/configuration.md).
 
 ## Run and configure a calculation
 
-The checked-in [HF and MP2 example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/hf_calculation.rs)
-loads the H₂ geometry and STO-3G basis, builds a calculation, calls `prepare`
-and `execute`, and prints electronic HF and MP2 correlation energies in
-hartree. This example uses a `common` helper for its checked-in fixtures; copy
-that helper from the examples directory or supply your own `Geometry` and
-`BasisFile`:
+For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz)
+and [STO-3G basis](https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json)
+to your project root as `molecule.xyz` and `sto-3g.json`. Put this code in
+`src/main.rs` and run `cargo run` from the project root. It prints the
+electronic HF energy and MP2 correlation energy in hartree.
 
 ```rust,ignore
-{{#include ../../../crates/rustiq-core/examples/hf_calculation.rs}}
+use std::fs::File;
+
+use rustiq_core::{
+    basis::BasisFile,
+    calculation::{CalculationBuilder, CalculationExecution},
+    config::Mp2Config,
+    molecules::Geometry,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let geometry = Geometry::from_file(File::open("molecule.xyz")?)?;
+    let basis = BasisFile::from_reader(File::open("sto-3g.json")?)?;
+    let prepared = CalculationBuilder::new(&geometry, &basis)
+        .with_mp2(Mp2Config::default())
+        .prepare()?;
+    let result = prepared.execute()?;
+
+    println!(
+        "Electronic HF energy: {:.12} Eh",
+        result.hf.summary().scf.electronic_energy
+    );
+    if let Some(mp2) = result.mp2 {
+        println!("MP2 correlation energy: {:.12} Eh", mp2.correlation_energy);
+    }
+    Ok(())
+}
 ```
 
-From a repository checkout run:
+To run the equivalent [checked-in example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/hf_calculation.rs)
+with the repository fixtures, use this command from the RustiQ checkout:
 
 ```sh
 cargo run -p rustiq-chem-core --example hf_calculation
@@ -77,17 +109,18 @@ cargo run -p rustiq-chem-core --features input --example parse_input
 ## Integrating with an application UI
 
 [Molchanica's RustiQ adapter](https://github.com/David-OConnor/molchanica/blob/9c2f94247ad7a6058227aa8b1b39c06abfaf0bbe/src/quantum_chem/rustiq.rs)
-by David O'Connor provided practical inspiration for this guide. It illustrates
-an in-process application workflow: collect settings and geometry,
-resolve runfile-relative paths in the application, load basis data, execute the
-scientific calculation, and present results and progress in the UI. Its adapter
-at that revision uses its own runfile parser and beta 2 APIs. It is an example
-of integration needs, not a validation of beta 3 or a drop-in beta 3 example.
+is an example of a GUI that runs RustiQ in-process. At the linked revision,
+Molchanica uses RustiQ beta 2 and its own TOML runfile parser. The application
+collects settings and geometry, resolves runfile-relative geometry paths, loads
+basis data, and presents progress and results in the UI.
 
-For a new integration, the input crate provides shared TOML/Nickel parsing and
-validation instead of maintaining a separate runfile schema. The application
-still owns path resolution, geometry and basis acquisition, output storage and
-presentation. Configure the requested integral strategy and memory budget for
+Moving the adapter to beta 3 requires adapting it to the new APIs. The shared
+input crate can parse and validate RustiQ runfiles, and `ExecutionContext` can
+carry progress events and a cancellation token. Molchanica would still own path
+resolution, geometry and basis acquisition, output storage and presentation.
+The beta 3 workflow in Molchanica has yet to be verified.
+
+Configure the requested integral strategy and memory budget for
 the available resources; the beta 3 direct and DF-JK features can help with
 larger systems when enabled and appropriately configured. A GUI should execute
 the calculation away from its UI thread and forward event data through its own
@@ -103,8 +136,8 @@ borrowed data lasts only during the callback; keep UI and reporting in the
 application. A controller can request cancellation through the source;
 cancellation is cooperative at engine checkpoints, not immediate interruption.
 Check `CalculationExecutionError::is_cancelled()` before handling other errors.
-Use the token-based mechanism for beta 3 cooperative cancellation instead of
-unwinding a progress callback, as the older adapter did.
+Molchanica's beta 2 adapter used stack unwinding to cancel from preparation and
+HF progress callbacks. When adapting to beta 3, use the cancellation token.
 The runnable [cancellation example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_calculation.rs)
 shows a controller thread, an SCF iteration observer and typed cancellation.
 The following pattern assumes an existing `calculation` and a controller that
