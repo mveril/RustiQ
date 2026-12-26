@@ -74,6 +74,25 @@ provides these resources from checked-in fixtures:
 cargo run -p rustiq-chem-core --features input --example parse_input
 ```
 
+## Integrating with an application UI
+
+[Molchanica's RustiQ adapter](https://github.com/David-OConnor/molchanica/blob/9c2f94247ad7a6058227aa8b1b39c06abfaf0bbe/src/quantum_chem/rustiq.rs)
+illustrates an in-process application workflow: collect settings and geometry,
+resolve runfile-relative paths in the application, load basis data, execute the
+scientific calculation, and present results and progress in the UI. Its adapter
+at that revision uses its own runfile parser and beta 2 APIs. It is an example
+of integration needs, not a validation of beta 3 or a drop-in beta 3 example.
+
+For a new integration, the input crate provides shared TOML/Nickel parsing and
+validation instead of maintaining a separate runfile schema. The application
+still owns path resolution, geometry and basis acquisition, output storage and
+presentation. Configure the requested integral strategy and memory budget for
+the available resources; the beta 3 direct and DF-JK features can help with
+larger systems when enabled and appropriately configured. A GUI should execute
+the calculation away from its UI thread and forward event data through its own
+messaging mechanism. Manage the calculation's lifetime and return success,
+cancellation and errors to the UI explicitly.
+
 ## Progress and cancellation
 
 Create a `CancellationTokenSource` in the controller, pass its token and an
@@ -83,6 +102,8 @@ borrowed data lasts only during the callback; keep UI and reporting in the
 application. A controller can request cancellation through the source;
 cancellation is cooperative at engine checkpoints, not immediate interruption.
 Check `CalculationExecutionError::is_cancelled()` before handling other errors.
+Use the token-based mechanism for beta 3 cooperative cancellation instead of
+unwinding a progress callback, as the older adapter did.
 The runnable [cancellation example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_calculation.rs)
 shows a controller thread, an SCF iteration observer and typed cancellation.
 The following pattern assumes an existing `calculation` and a controller that
