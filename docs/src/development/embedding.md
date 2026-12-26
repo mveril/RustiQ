@@ -2,8 +2,8 @@
 
 RustiQ separates the `rustiq-chem` CLI from two reusable packages:
 `rustiq-chem-core` (imported as `rustiq_core`) is the scientific engine;
-`rustiq-chem-input` (imported as `rustiq_input`) parses or evaluates and validates TOML
-and Nickel. Nickel inputs must be trusted: imports can read files with the process
+`rustiq-chem-input` parses or evaluates and validates TOML and Nickel. The core
+`input` feature re-exports this crate as `rustiq_core::input`. Nickel inputs must be trusted: imports can read files with the process
 permissions. Core can be used without the input crate or Nickel. Enable core's
 `input` feature to apply a validated input to a calculation builder. The CLI
 owns terminal presentation and input-resource handling.
@@ -19,13 +19,11 @@ absolute path in the manifest:
 rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core" }
 ```
 
-To parse input and apply it through core, use matching packages from the same
-checkout:
+To parse input and apply it through core, enable its `input` feature:
 
 ```toml
 [dependencies]
 rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
-rustiq-chem-input = { path = "/path/to/RustiQ/crates/rustiq-input" }
 ```
 
 After beta 3 is published, use the matching crates.io versions:
@@ -33,10 +31,9 @@ After beta 3 is published, use the matching crates.io versions:
 ```toml
 [dependencies]
 rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
-rustiq-chem-input = "=0.1.0-beta.3"
 ```
 
-For core-only use, omit the `input` feature and the `rustiq-chem-input` dependency.
+For core without input parsing, omit the `input` feature.
 Core has no default features. Enable `direct-scf` for conventional direct HF and
 MP2, and `density-fitting` for stored DF-JK. Select an appropriate explicit
 auxiliary basis for DF-JK; see [integral configuration](../user-guide/configuration.md).
@@ -85,11 +82,11 @@ with the repository fixtures, use this command from the RustiQ checkout:
 cargo run -p rustiq-chem-core --example hf_calculation
 ```
 
-To resolve an input, parse it using the standalone input crate and select a
-single calculation:
+To resolve an input, use the re-exported input crate and select a single
+calculation:
 
 ```rust,ignore
-let input: rustiq_input::Input = source.parse()?;
+let input: rustiq_core::input::Input = source.parse()?;
 let config = input.single_calculation()?;
 let builder = rustiq_core::calculation::CalculationBuilder::new(&geometry, &basis)
     .with_input(config)?;
