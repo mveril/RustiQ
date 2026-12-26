@@ -23,6 +23,7 @@
 - [Gaussian basis sets](user-guide/basis-sets.md)
 - [TOML calculation configuration](user-guide/configuration.md)
 - [Hartree–Fock calculations](user-guide/hartree-fock.md)
+  - [Choosing an integral strategy for larger HF calculations](user-guide/large-molecule-hf.md)
 - [MP2 calculations](user-guide/mp2.md)
 - [Nickel studies](user-guide/nickel-studies.md)
 - [Error messages and exit codes](user-guide/diagnostic-codes.md)
