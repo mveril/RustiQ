@@ -407,6 +407,7 @@
                   fileset = pkgs.lib.fileset.unions [
                     ./DATA_SOURCES.md
                     ./DISTRIBUTION.md
+                    ./crates/rustiq-core/examples/embedding.rs
                     ./crates/rustiq-core/examples/resume_mp2.rs
                     ./docs/book.toml
                     ./docs/src

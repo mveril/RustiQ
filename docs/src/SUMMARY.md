@@ -47,5 +47,6 @@
 - [Known supported platforms](development/platforms.md)
 - [Releasing RustiQ](development/releasing.md)
 - [Licenses and redistribution](development/licensing.md)
+- [Embedding RustiQ in a Rust application](development/embedding.md)
 - [Contributing and the Rust API](development/contributing.md)
 - [Documentation checks](development/documentation.md)
