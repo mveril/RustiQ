@@ -81,6 +81,12 @@ uses `def2-universal-jkfit`. In the recorded development run, the 556-function
 orbital basis gave a converged DF-JK total HF energy of approximately
 −833.92322641 hartree after 33 SCF iterations. The energy differed from the
 matched PySCF DF-JK reference by about `9e-12` hartree in absolute value.
+Relative to the separately reproduced conventional four-center HF reference,
+the fitted energy is higher by about `0.000434` hartree. These are different
+comparisons: the first measures numerical agreement for matched DF-JK settings,
+while the second illustrates the effect of the fitting approximation for this
+system. A small implementation difference does not imply that the approximation
+error is equally small.
 On an Intel Core i7-8700 under NixOS/WSL2 with about 11 GiB of visible RAM,
 the standard release-profile CLI at commit `d8100a21` used 12 Rayon threads
 and an automatic integral budget. The run took about 6 minutes 19 seconds
