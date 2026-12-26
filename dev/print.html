@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5a84ceba.js";
+            window.path_to_searchindex_js = "searchindex-00fb0554.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-b4e51b98.js"></script>
+        <script src="toc-b5db8ba4.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -5674,6 +5674,229 @@ still runs on version tags.</p>
 <a href="https://cdla.dev/permissive-2-0/">CDLA-Permissive-2.0</a>.</p>
 <p>For build prerequisites, see <a href="#manual-setup-with-rust-and-cargo">Manual / Cargo setup</a>.
 For release maintenance commands, see <a href="#releasing-rustiq">Releasing RustiQ</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="embedding-rustiq-in-a-rust-application"><a class="header" href="#embedding-rustiq-in-a-rust-application">Embedding RustiQ in a Rust application</a></h1>
+<p>RustiQ separates the <code>rustiq-chem</code> CLI from two reusable packages:
+<code>rustiq-chem-core</code> (imported as <code>rustiq_core</code>) is the scientific engine;
+<code>rustiq-chem-input</code> (imported as <code>rustiq_input</code>) parses or evaluates and validates
+TOML and Nickel. The core <code>input</code> feature re-exports this crate as
+<code>rustiq_core::input</code>. Nickel inputs must be trusted: imports can read files with
+the process permissions. Core can be used without the input crate or Nickel. Enable core’s
+<code>input</code> feature to apply a validated input to a calculation builder. The CLI
+owns terminal presentation and input-resource handling.</p>
+<h2 id="add-dependencies"><a class="header" href="#add-dependencies">Add dependencies</a></h2>
+<p>The beta 3 development checkout uses <code>0.1.0-beta.3.dev</code> for all three packages.
+For an external project while developing against this checkout, substitute its
+absolute path in the manifest:</p>
+<pre><code class="language-toml">[dependencies]
+rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core" }
+</code></pre>
+<p>To parse input and apply it through core, enable its <code>input</code> feature:</p>
+<pre><code class="language-toml">[dependencies]
+rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
+</code></pre>
+<p>After beta 3 is published, use the matching crates.io versions:</p>
+<pre><code class="language-toml">[dependencies]
+rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
+</code></pre>
+<p>For core without input parsing, omit the <code>input</code> feature. To validate or convert
+runfiles without linking the scientific engine, depend on the input crate alone:</p>
+<pre><code class="language-toml">[dependencies]
+rustiq-chem-input = { version = "=0.1.0-beta.3" }
+</code></pre>
+<p>Before publication, use the corresponding local path, <code>crates/rustiq-input</code>,
+instead. The <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-input/examples/round_trip.rs">standalone input example</a>
+parses TOML, inspects the resolved calculation, and exports Nickel. Run it from
+this repository with <code>cargo run --locked -p rustiq-chem-input --example round_trip</code>.</p>
+<p>Core has no default features. Enable <code>direct-scf</code> for conventional direct HF and
+MP2, and <code>density-fitting</code> for stored DF-JK. Select an appropriate explicit
+auxiliary basis for DF-JK; see <a href="#toml-calculation-configuration">integral configuration</a>.</p>
+<h2 id="run-and-configure-a-calculation"><a class="header" href="#run-and-configure-a-calculation">Run and configure a calculation</a></h2>
+<p>This example takes an XYZ geometry in ångströms and a basis JSON path for a
+neutral singlet. XYZ does not convey coordinate units; the core defaults to
+bohr, so set <code>MoleculeConfig::units</code> explicitly for these inputs. It prints
+the electronic and total HF energies and the MP2 correlation energy in hartree.
+Total HF includes nuclear repulsion; MP2 correlation is an additional correction.</p>
+<pre><code class="language-rust ignore">use std::{env, fs::File};
+
+use rustiq_core::{
+    basis::BasisFile,
+    calculation::{CalculationBuilder, CalculationExecution},
+    config::{MoleculeConfig, Mp2Config},
+    molecules::{Geometry, Units},
+};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let paths: Vec&lt;_&gt; = env::args_os().skip(1).collect();
+    let [geometry_path, basis_path] = paths.as_slice() else {
+        return Err("provide a geometry XYZ path and a basis JSON path".into());
+    };
+
+    let geometry = Geometry::from_file(File::open(geometry_path)?)?;
+    let basis = BasisFile::from_reader(File::open(basis_path)?)?;
+    let mut molecule = MoleculeConfig::default();
+    molecule.units = Units::Angstrom;
+    let prepared = CalculationBuilder::new(&amp;geometry, &amp;basis)
+        .with_molecule_config(molecule)
+        .with_mp2(Mp2Config::default())
+        .prepare()?;
+    let result = prepared.execute()?;
+
+    println!(
+        "Electronic HF energy: {:.12} Eh",
+        result.hf.summary().scf.electronic_energy
+    );
+    println!(
+        "Total HF energy: {:.12} Eh",
+        result.hf.summary().scf.total_energy
+    );
+    if let Some(mp2) = result.mp2 {
+        println!("MP2 correlation energy: {:.12} Eh", mp2.correlation_energy);
+    }
+    Ok(())
+}</code></pre>
+<p>Run it from the RustiQ repository root with the checked-in H₂ and STO-3G inputs.</p>
+<pre><code class="language-sh">cargo run --locked -p rustiq-chem-core --example embedding -- \
+  samples/h2/molecule.xyz tests/data/sto-3g.json
+</code></pre>
+<p>For the checked-in H₂ geometry (0.74 Å) and STO-3G basis, the total conventional
+HF energy is approximately <code>-1.116759307506</code> Eh and the MP2 correlation energy
+is approximately <code>-0.013138073590</code> Eh. The
+<a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/tests/public_api.rs">public API regression</a>
+checks the same energies with an absolute tolerance of <code>1e-10</code> Eh. See the
+<a href="#first-h₂-calculation">first calculation</a> for interpretation.</p>
+<p>For a standalone application, copy the <a href="https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz">H₂ geometry</a>
+and <a href="https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json">STO-3G basis</a>
+to your project root as <code>molecule.xyz</code> and <code>sto-3g.json</code>. Put the example in
+<code>src/main.rs</code> and run the following command from the project root.</p>
+<pre><code class="language-sh">cargo run -- molecule.xyz sto-3g.json
+</code></pre>
+<p>To resolve a conventional input, use the re-exported input crate and select a
+single calculation:</p>
+<pre><code class="language-rust ignore">let input: rustiq_core::input::Input = source.parse()?;
+let config = input.single_calculation()?;
+let builder = rustiq_core::calculation::CalculationBuilder::new(&amp;geometry, &amp;basis)
+    .with_input(config)?;
+let prepared = builder.prepare()?;</code></pre>
+<p>The application supplies <code>source</code>, <code>geometry</code> and <code>basis</code>. <code>with_input</code> applies
+validated scientific options; it does not load geometry or basis data, resolve
+resource paths, choose a cache policy or execute the calculation. The runnable
+<a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/parse_input.rs">parse_input example</a>
+provides these resources from checked-in fixtures:</p>
+<pre><code class="language-sh">cargo run -p rustiq-chem-core --features input --example parse_input
+</code></pre>
+<h3 id="applying-a-density-fitted-input"><a class="header" href="#applying-a-density-fitted-input">Applying a density-fitted input</a></h3>
+<p>Enable the core’s <code>input</code> and <code>density-fitting</code> features for fitted HF. If the
+input also requests MP2, enable <code>direct-scf</code> as well: MP2 after DF-JK HF uses
+conventional four-center integrals on demand, not density-fitted MP2. For a
+DF-JK input,
+<code>with_input(config)</code> sets the representation and requested auxiliary name, but
+it does not attach an auxiliary basis file. Load the requested auxiliary basis
+through your application’s resource loader, just as for the orbital basis,
+and attach it <strong>after</strong> applying the input. Otherwise <code>prepare()</code> reports
+<code>MissingAuxiliaryBasis</code>.</p>
+<p>The following fragment assumes <code>config</code> is a validated DF-JK configuration,
+<code>geometry</code> and <code>basis</code> are the application-loaded orbital inputs, and
+<code>auxiliary_file</code> is the loaded <code>BasisFile</code>. Confirm its normalized identity
+and declared fitting role instead of silently substituting another basis:</p>
+<pre><code class="language-rust ignore">use rustiq_core::{
+    basis::{BasisId, DensityFittingBasis},
+    calculation::CalculationBuilder,
+};
+
+let requested = config.integrals.auxiliary_basis.as_deref()
+    .ok_or("missing auxiliary basis name")?;
+let auxiliary = DensityFittingBasis::for_jk(&amp;auxiliary_file)?;
+if auxiliary.id() != &amp;BasisId::new(requested.trim())? {
+    return Err("auxiliary basis does not match the input".into());
+}
+let prepared = CalculationBuilder::new(&amp;geometry, &amp;basis)
+    .with_input(config)?
+    .with_density_fitting(auxiliary)
+    .prepare()?;</code></pre>
+<p><code>for_jk</code> rejects roles incompatible with JK fitting and explicitly permits a
+custom file without a fitting role. For a catalog file with a declared JK role,
+<code>DensityFittingBasis::from_file</code> can infer it. Matching the name and role does
+not establish that the auxiliary basis is scientifically suitable; check its
+coverage and source data. See <a href="#toml-calculation-configuration">integral configuration</a>.</p>
+<h2 id="integrating-with-an-application-ui"><a class="header" href="#integrating-with-an-application-ui">Integrating with an application UI</a></h2>
+<p><a href="https://github.com/David-OConnor/molchanica/blob/9c2f94247ad7a6058227aa8b1b39c06abfaf0bbe/src/quantum_chem/rustiq.rs">Molchanica’s RustiQ adapter</a>
+is an example of a GUI that runs RustiQ in-process. At the linked revision,
+Molchanica uses RustiQ beta 2 and its own TOML runfile parser. The application
+collects settings and geometry, resolves runfile-relative geometry paths, loads
+basis data, and presents progress and results in the UI.</p>
+<p>Moving the adapter to beta 3 requires adapting it to the new APIs. The shared
+input crate can parse and validate RustiQ runfiles, and <code>ExecutionContext</code> can
+carry progress events and a cancellation token. Molchanica would still own path
+resolution, geometry and basis acquisition, output storage and presentation.
+The beta 3 workflow in Molchanica has yet to be verified.</p>
+<p>Configure the requested integral strategy and memory budget for
+the available resources; the beta 3 direct and DF-JK features can help with
+larger systems when enabled and appropriately configured. A GUI should execute
+the calculation away from its UI thread and forward event data through its own
+messaging mechanism. Manage the calculation’s lifetime and return success,
+cancellation and errors to the UI explicitly.</p>
+<h2 id="progress-and-cancellation"><a class="header" href="#progress-and-cancellation">Progress and cancellation</a></h2>
+<p>Create a <code>CancellationTokenSource</code> in the controller, pass its token and an
+event callback to <code>ExecutionContext</code>, and execute the calculation with that
+context. Events are delivered synchronously on the calling thread and their
+borrowed data lasts only during the callback; keep UI and reporting in the
+application. A controller can request cancellation through the source;
+cancellation is cooperative at engine checkpoints, not immediate interruption.
+Check <code>CalculationExecutionError::is_cancelled()</code> before handling other errors.
+Molchanica’s beta 2 adapter used stack unwinding to cancel from preparation and
+HF progress callbacks. When adapting to beta 3, use the cancellation token.
+The runnable <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_calculation.rs">cancellation example</a>
+shows a controller thread, an SCF iteration observer and typed cancellation.
+The following pattern assumes an existing <code>calculation</code> and a controller that
+retains <code>source</code> and can call <code>source.cancel()</code>:</p>
+<pre><code class="language-rust ignore">use rustiq_core::prelude::*;
+
+let source = CancellationTokenSource::new();
+let result = calculation.execute_with_context(
+    ExecutionContext::builder()
+        .with_token(source.token())
+        .with_event(|event| {
+            if let CalculationEvent::ScfIteration(iteration) = event {
+                // Send iteration information to the application here.
+                let _ = iteration;
+            }
+        })
+        .build(),
+);
+match result {
+    Err(error) if error.is_cancelled() =&gt; println!("Cancelled"),
+    Err(error) =&gt; return Err(error.into()),
+    Ok(result) =&gt; { let _ = result; }
+}</code></pre>
+<p>Run the complete example from a checkout:</p>
+<pre><code class="language-sh">cargo run -p rustiq-chem-core --example cancel_calculation
+</code></pre>
+<h3 id="cancel-after-a-timeout"><a class="header" href="#cancel-after-a-timeout">Cancel after a timeout</a></h3>
+<p>A time limit is another application policy. In a native application, one
+scoped controller thread can wait for the calculation to complete or request
+cancellation when the wait expires. There is no async runtime or external
+dependency. The example uses <code>std::thread</code>, <code>std::sync::mpsc</code>, and a
+<code>std::time::Duration</code> named <code>timeout</code>:</p>
+<pre><code class="language-rust ignore">{{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}</code></pre>
+<p>Run the <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_on_timeout.rs">complete example</a>
+with a timeout in milliseconds (default: 5000):</p>
+<pre><code class="language-sh">cargo run -p rustiq-chem-core --example cancel_on_timeout
+cargo run -p rustiq-chem-core --example cancel_on_timeout -- 0
+</code></pre>
+<p>The small H₂ calculation normally finishes before the default timeout. A
+zero-millisecond timeout demonstrates a cancellation request, though completion
+can race with the controller. The first example above demonstrates deterministic
+cancellation. <code>recv_timeout</code> lets the controller finish as soon as the calculation
+returns, rather than always waiting for the full delay. Cancellation remains
+cooperative: the deadline requests cancellation, not a hard interruption of an
+individual operation.</p>
+<p>The <a href="#contributing-and-the-rust-api">detailed Rust API guide</a> explains lifecycle, events and
+cancellation. Core and input tests exercise WebAssembly in Node and Chrome;
+this is not a public JavaScript binding or browser application. Native-only
+facilities and platform limits are described in <a href="#known-supported-platforms">platforms</a>.
+Scientific results should be independently validated as described in the
+<a href="#scientific-scope-and-limitations">scientific scope</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="contributing-and-the-rust-api"><a class="header" href="#contributing-and-the-rust-api">Contributing and the Rust API</a></h1>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
