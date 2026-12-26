@@ -213,6 +213,34 @@ Run the complete example from a checkout:
 cargo run -p rustiq-chem-core --example cancel_calculation
 ```
 
+### Cancel after a timeout
+
+A time limit is another application policy. In a native application, one
+scoped controller thread can wait for the calculation to complete or request
+cancellation when the wait expires. There is no async runtime or external
+dependency. The example uses `std::thread`, `std::sync::mpsc`, and a
+`std::time::Duration` named `timeout`:
+
+```rust,ignore
+{{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}
+```
+
+Run the [complete example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_on_timeout.rs)
+with a timeout in milliseconds (default: 5000):
+
+```sh
+cargo run -p rustiq-chem-core --example cancel_on_timeout
+cargo run -p rustiq-chem-core --example cancel_on_timeout -- 0
+```
+
+The small H₂ calculation normally finishes before the default timeout. A
+zero-millisecond timeout demonstrates a cancellation request, though completion
+can race with the controller. The first example above demonstrates deterministic
+cancellation. `recv_timeout` lets the controller finish as soon as the calculation
+returns, rather than always waiting for the full delay. Cancellation remains
+cooperative: the deadline requests cancellation, not a hard interruption of an
+individual operation.
+
 The [detailed Rust API guide](contributing.md) explains lifecycle, events and
 cancellation. Core and input tests exercise WebAssembly in Node and Chrome;
 this is not a public JavaScript binding or browser application. Native-only
