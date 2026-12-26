@@ -11,6 +11,10 @@ calculations with Gaussian basis sets. It supports restricted Hartree–Fock
 (RHF) for closed-shell molecules, unrestricted Hartree–Fock (UHF) for
 open-shell systems, and MP2 correlation energies from either reference.
 
+Conventional stored and direct HF offer memory-aware integral strategies;
+optional stored density fitting approximates Coulomb and exchange. Progress
+reporting and cooperative cancellation are available for applications.
+
 Supply an XYZ geometry and a TOML or Nickel calculation input. Use the
 terminal report or versioned JSON for numerical results. A portable
 `.rustiq` bundle saves the resolved inputs, converged HF orbitals, and
@@ -36,7 +40,7 @@ and [the first H₂ calculation](https://mveril.github.io/RustiQ/getting-started
 Release archives contain the executable and licenses; obtain basis data and
 create calculation inputs as shown in those guides.
 
-To install beta.2 from crates.io, use
+For the currently published beta.2, use
 `cargo install --locked rustiq-chem --version '=0.1.0-beta.2'`, or install the
 tagged flake’s default package with
 `nix profile install 'github:mveril/RustiQ/v0.1.0-beta.2'`.
@@ -57,9 +61,10 @@ cargo run --locked -- run samples/h2/sto-3g/calculation.toml
 The checked-in basis fixture avoids online basis downloads for this first
 calculation. Run these commands from the repository root.
 
-The product is called **RustiQ**; its Cargo packages are `rustiq-chem`
-(CLI) and `rustiq-chem-core` (library). The executable is `rustiq`
-(`rustiq.exe` on Windows), and the Rust library import remains `rustiq_core`.
+The product is called **RustiQ**. Its packages are `rustiq-chem` (CLI),
+`rustiq-chem-core` (scientific engine, imported as `rustiq_core`), and
+`rustiq-chem-input` (validated TOML/Nickel input, imported as `rustiq_input`).
+The executable is `rustiq` (`rustiq.exe` on Windows).
 To install from this checkout: `cargo install --locked --path .`.
 
 ## Documentation
@@ -67,6 +72,8 @@ To install from this checkout: `cargo install --locked --path .`.
 - [RustiQ manual](https://mveril.github.io/RustiQ/): installation, first H₂
   calculation, output interpretation, and development.
 - [Book sources](docs/src/SUMMARY.md) for reading the manual from a checkout.
+- [Embedding RustiQ](docs/src/development/embedding.md): use the Rust core, input, progress and cancellation APIs.
+- [Integral configuration](docs/src/user-guide/configuration.md): choose conventional or density-fitted HF and memory budgets.
 - [Portable bundles](docs/src/user-guide/portable-bundles.md): save, rerun,
   inspect, verify, and reuse calculation snapshots and compatible AO ERIs.
 - [Scientific scope](docs/src/scientific-scope.md) and
