@@ -32,8 +32,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .with_token(source.token())
                 .build(),
         );
-        // Wake the controller immediately, on success or error.
-        let _ = finished.send(());
+        // Close the channel to wake the controller on success or error.
+        drop(finished);
         result
     });
 
