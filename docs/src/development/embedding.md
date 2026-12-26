@@ -40,46 +40,27 @@ auxiliary basis for DF-JK; see [integral configuration](../user-guide/configurat
 
 ## Run and configure a calculation
 
-For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz)
-and [STO-3G basis](https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json)
-to your project root as `molecule.xyz` and `sto-3g.json`. Put this code in
-`src/main.rs` and run `cargo run` from the project root. It prints the
-electronic HF energy and MP2 correlation energy in hartree.
+This example takes a geometry XYZ path and a basis JSON path. It prints
+the electronic HF energy and MP2 correlation energy in hartree.
 
 ```rust,ignore
-use std::fs::File;
-
-use rustiq_core::{
-    basis::BasisFile,
-    calculation::{CalculationBuilder, CalculationExecution},
-    config::Mp2Config,
-    molecules::Geometry,
-};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let geometry = Geometry::from_file(File::open("molecule.xyz")?)?;
-    let basis = BasisFile::from_reader(File::open("sto-3g.json")?)?;
-    let prepared = CalculationBuilder::new(&geometry, &basis)
-        .with_mp2(Mp2Config::default())
-        .prepare()?;
-    let result = prepared.execute()?;
-
-    println!(
-        "Electronic HF energy: {:.12} Eh",
-        result.hf.summary().scf.electronic_energy
-    );
-    if let Some(mp2) = result.mp2 {
-        println!("MP2 correlation energy: {:.12} Eh", mp2.correlation_energy);
-    }
-    Ok(())
-}
+{{#include ../../../crates/rustiq-core/examples/embedding.rs}}
 ```
 
-To run the equivalent [checked-in example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/hf_calculation.rs)
-with the repository fixtures, use this command from the RustiQ checkout:
+Run it from the RustiQ repository root with the checked-in H₂ and STO-3G inputs.
 
 ```sh
-cargo run -p rustiq-chem-core --example hf_calculation
+cargo run --locked -p rustiq-chem-core --example embedding -- \
+  samples/h2/molecule.xyz tests/data/sto-3g.json
+```
+
+For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz)
+and [STO-3G basis](https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json)
+to your project root as `molecule.xyz` and `sto-3g.json`. Put the example in
+`src/main.rs` and run the following command from the project root.
+
+```sh
+cargo run -- molecule.xyz sto-3g.json
 ```
 
 To resolve an input, use the re-exported input crate and select a single
