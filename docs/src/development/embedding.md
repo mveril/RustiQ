@@ -2,9 +2,10 @@
 
 RustiQ separates the `rustiq-chem` CLI from two reusable packages:
 `rustiq-chem-core` (imported as `rustiq_core`) is the scientific engine;
-`rustiq-chem-input` parses or evaluates and validates TOML and Nickel. The core
-`input` feature re-exports this crate as `rustiq_core::input`. Nickel inputs must be trusted: imports can read files with the process
-permissions. Core can be used without the input crate or Nickel. Enable core's
+`rustiq-chem-input` (imported as `rustiq_input`) parses or evaluates and validates
+TOML and Nickel. The core `input` feature re-exports this crate as
+`rustiq_core::input`. Nickel inputs must be trusted: imports can read files with
+the process permissions. Core can be used without the input crate or Nickel. Enable core's
 `input` feature to apply a validated input to a calculation builder. The CLI
 owns terminal presentation and input-resource handling.
 
@@ -33,15 +34,30 @@ After beta 3 is published, use the matching crates.io versions:
 rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
 ```
 
-For core without input parsing, omit the `input` feature.
+For core without input parsing, omit the `input` feature. To validate or convert
+runfiles without linking the scientific engine, depend on the input crate alone:
+
+```toml
+[dependencies]
+rustiq-chem-input = { version = "=0.1.0-beta.3" }
+```
+
+Before publication, use the corresponding local path, `crates/rustiq-input`,
+instead. The [standalone input example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-input/examples/round_trip.rs)
+parses TOML, inspects the resolved calculation, and exports Nickel. Run it from
+this repository with `cargo run --locked -p rustiq-chem-input --example round_trip`.
+
 Core has no default features. Enable `direct-scf` for conventional direct HF and
 MP2, and `density-fitting` for stored DF-JK. Select an appropriate explicit
 auxiliary basis for DF-JK; see [integral configuration](../user-guide/configuration.md).
 
 ## Run and configure a calculation
 
-This example takes a geometry XYZ path and a basis JSON path. It prints
-the electronic HF energy and MP2 correlation energy in hartree.
+This example takes an XYZ geometry in ångströms and a basis JSON path for a
+neutral singlet. XYZ does not convey coordinate units; the core defaults to
+bohr, so set `MoleculeConfig::units` explicitly for these inputs. It prints
+the electronic and total HF energies and the MP2 correlation energy in hartree.
+Total HF includes nuclear repulsion; MP2 correlation is an additional correction.
 
 ```rust,ignore
 {{#include ../../../crates/rustiq-core/examples/embedding.rs}}
@@ -54,6 +70,13 @@ cargo run --locked -p rustiq-chem-core --example embedding -- \
   samples/h2/molecule.xyz tests/data/sto-3g.json
 ```
 
+For the checked-in H₂ geometry (0.74 Å) and STO-3G basis, the total conventional
+HF energy is approximately `-1.116759307506` Eh and the MP2 correlation energy
+is approximately `-0.013138073590` Eh. The
+[public API regression](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/tests/public_api.rs)
+checks the same energies with an absolute tolerance of `1e-10` Eh. See the
+[first calculation](../getting-started/first-calculation.md) for interpretation.
+
 For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz)
 and [STO-3G basis](https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json)
 to your project root as `molecule.xyz` and `sto-3g.json`. Put the example in
@@ -63,8 +86,8 @@ to your project root as `molecule.xyz` and `sto-3g.json`. Put the example in
 cargo run -- molecule.xyz sto-3g.json
 ```
 
-To resolve an input, use the re-exported input crate and select a single
-calculation:
+To resolve a conventional input, use the re-exported input crate and select a
+single calculation:
 
 ```rust,ignore
 let input: rustiq_core::input::Input = source.parse()?;
@@ -83,6 +106,47 @@ provides these resources from checked-in fixtures:
 ```sh
 cargo run -p rustiq-chem-core --features input --example parse_input
 ```
+
+### Applying a density-fitted input
+
+Enable the core's `input` and `density-fitting` features for fitted HF. If the
+input also requests MP2, enable `direct-scf` as well: MP2 after DF-JK HF uses
+conventional four-center integrals on demand, not density-fitted MP2. For a
+DF-JK input,
+`with_input(config)` sets the representation and requested auxiliary name, but
+it does not attach an auxiliary basis file. Load the requested auxiliary basis
+through your application's resource loader, just as for the orbital basis,
+and attach it **after** applying the input. Otherwise `prepare()` reports
+`MissingAuxiliaryBasis`.
+
+The following fragment assumes `config` is a validated DF-JK configuration,
+`geometry` and `basis` are the application-loaded orbital inputs, and
+`auxiliary_file` is the loaded `BasisFile`. Confirm its normalized identity
+and declared fitting role instead of silently substituting another basis:
+
+```rust,ignore
+use rustiq_core::{
+    basis::{BasisId, DensityFittingBasis},
+    calculation::CalculationBuilder,
+};
+
+let requested = config.integrals.auxiliary_basis.as_deref()
+    .ok_or("missing auxiliary basis name")?;
+let auxiliary = DensityFittingBasis::for_jk(&auxiliary_file)?;
+if auxiliary.id() != &BasisId::new(requested.trim())? {
+    return Err("auxiliary basis does not match the input".into());
+}
+let prepared = CalculationBuilder::new(&geometry, &basis)
+    .with_input(config)?
+    .with_density_fitting(auxiliary)
+    .prepare()?;
+```
+
+`for_jk` rejects roles incompatible with JK fitting and explicitly permits a
+custom file without a fitting role. For a catalog file with a declared JK role,
+`DensityFittingBasis::from_file` can infer it. Matching the name and role does
+not establish that the auxiliary basis is scientifically suitable; check its
+coverage and source data. See [integral configuration](../user-guide/configuration.md).
 
 ## Integrating with an application UI
 
