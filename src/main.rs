@@ -1,5 +1,4 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
-
 // User text and filesystem paths require careful handling at the CLI boundary.
 #![deny(clippy::string_slice, clippy::path_buf_push_overwrite)]
 
