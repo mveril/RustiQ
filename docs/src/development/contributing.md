@@ -34,8 +34,10 @@ On Windows:
 .\tools\generate-rustdoc.ps1 -Open
 ```
 
-Both scripts enable the core runtime features `online` and `input`, as does
-the docs.rs build.
+Both scripts enable the core runtime features `online`, `input`, `direct-scf`,
+`density-fitting`, and `experimental-stored-integral`, as does the docs.rs
+build. The benchmark-only `bench` feature is intentionally excluded. The
+experimental stored integral backend remains opt-in for normal builds.
 The generated entry point is `target/doc/rustiq_core/index.html`.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.
