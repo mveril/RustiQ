@@ -185,10 +185,13 @@ small bases and strongly correlated systems need particular care. Read the
 [scientific limitations](../scientific-scope.md) before interpreting results.
 See the [glossary](../glossary.md) for shared terms.
 
-The SCF criteria, overlap rank, and spin diagnostics are implemented in
-[`scf.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/scf.rs),
-[`orthogonalization.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/orthogonalization.rs),
-and [`uhf.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/uhf.rs).
+The shared SCF iteration and convergence logic lives in
+[`driver.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/driver.rs).
+The restricted and unrestricted HF models are implemented in
+[`rhf.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/rhf.rs) and
+[`uhf.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/uhf.rs), respectively.
+Overlap rank handling is shared in
+[`orthogonalization.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/orthogonalization.rs).
 The checked-in H₂ and OH CLI/reference cases provide reproducible examples.
 
 Next: [MP2](mp2.md).

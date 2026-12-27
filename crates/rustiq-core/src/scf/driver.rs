@@ -1,6 +1,13 @@
-use super::{scf_iteration::ScfIteration, scf_result::ScfTermination};
+use super::iteration::ScfIteration;
 use crate::cancellation::CancellationToken;
 use thiserror::Error;
+
+/// The termination of a completed SCF calculation, separate from its metrics.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ScfTermination {
+    Converged,
+    Unconverged,
+}
 
 /// Resolved iteration controls. Guess, orthogonalization and accelerator
 /// configuration are consumed by the model during setup.

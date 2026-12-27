@@ -24,7 +24,7 @@ use super::{
     integrals::{IntegralBuilder, ScfIntegrals},
     numerical_error::NumericalError,
     orthogonalization::{ensure_sufficient_rank, orthogonalizer, OrthogonalizationInfo},
-    scf_result::ScfSetupTimings,
+    result::ScfSetupTimings,
 };
 
 /// A scientific stage performed while preparing an SCF calculation.
@@ -64,6 +64,20 @@ impl<'a> PreparedScfSetup<'a> {
     pub(super) fn into_parts(self) -> PreparedScfParts<'a> {
         self.parts
     }
+}
+
+/// Errors shared by restricted and unrestricted HF model initialization.
+#[derive(Debug, Error)]
+pub enum ScfSetupError<E>
+where
+    E: std::error::Error + 'static,
+{
+    #[error(transparent)]
+    DensityGuess(E),
+    #[error(transparent)]
+    Numerical(#[from] NumericalError),
+    #[error(transparent)]
+    ElectronRepulsion(#[from] EriError),
 }
 
 #[derive(Debug, Error)]
@@ -455,6 +469,8 @@ fn prepare_scf_setup_with_test_backend<'a>(
 #[cfg(test)]
 mod direct_selection_tests {
     use super::*;
+    #[cfg(feature = "direct-scf")]
+    use crate::scf::driver::ScfControls;
     use crate::{calculation::EriCacheAction, config::MemoryLimit, molecules::Units, test_utils};
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
@@ -630,10 +646,9 @@ mod direct_selection_tests {
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[cfg(feature = "direct-scf")]
     fn concrete_direct_backend_runs_both_scf_references() {
-        use crate::hf::{
+        use crate::scf::hf::{
             density_guess::core_hamiltonian::CoreHamiltonian, direct::DirectFockBuilder,
-            fock::FockBackend, scf::ScfCalculation, scf_driver::ScfControls,
-            scf_result::ScfOutcome, uhf::UhfCalculation,
+            fock::FockBackend, result::ScfOutcome, rhf::RhfCalculation, uhf::UhfCalculation,
         };
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -679,7 +694,7 @@ mod direct_selection_tests {
             convergence_threshold: 1e-8,
         };
         let rhf = |direct, cutoff| {
-            let mut calc = ScfCalculation::new_with_prepared(
+            let mut calc = RhfCalculation::new_with_prepared(
                 controls,
                 CoreHamiltonian::default(),
                 prepare(direct, cutoff),
@@ -718,9 +733,9 @@ mod direct_selection_tests {
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     #[cfg(feature = "direct-scf")]
     fn hydroxyl_doublet_direct_uhf_matches_stored() {
-        use crate::hf::{
-            density_guess::core_hamiltonian::CoreHamiltonian, scf_driver::ScfControls,
-            scf_result::ScfOutcome, uhf::UhfCalculation,
+        use crate::scf::hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, result::ScfOutcome,
+            uhf::UhfCalculation,
         };
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);

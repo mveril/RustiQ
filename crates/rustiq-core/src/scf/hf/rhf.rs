@@ -1,7 +1,6 @@
 #[cfg(test)]
 use mendeleev::Element;
 use rayon::prelude::*;
-// src/scf_calculation.rs
 
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
@@ -11,8 +10,8 @@ use web_time::Instant;
 use crate::{
     cancellation::CancellationToken,
     config::{validated::DiisSize, DiisConfig},
-    eri::{CompactEri, EriError},
-    hf::numerical_error::{ensure_finite_values, NumericalError},
+    eri::CompactEri,
+    scf::hf::numerical_error::{ensure_finite_values, NumericalError},
 };
 use nalgebra::{DMatrix, DVector};
 
@@ -23,31 +22,20 @@ use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::DiisAccelerator,
-    scf_driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep},
-    scf_energy_details::ScfEnergyDetails,
-    scf_iteration::ScfIteration,
-    scf_result::{ScfOutcome, ScfResult, ScfTimings},
-    scf_setup::{
-        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    energy_details::ScfEnergyDetails,
+    result::{ScfOutcome, ScfResult, ScfTimings},
+    setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupError,
+        ScfSetupStep,
     },
 };
-use thiserror::Error;
+use crate::scf::{
+    driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep},
+    iteration::ScfIteration,
+};
 
-#[derive(Debug, Error)]
-pub enum ScfSetupError<E>
-where
-    E: std::error::Error + 'static,
-{
-    #[error(transparent)]
-    DensityGuess(E),
-    #[error(transparent)]
-    Numerical(#[from] NumericalError),
-    #[error(transparent)]
-    ElectronRepulsion(#[from] EriError),
-}
-
-/// Structure for an SCF calculation.
-pub struct ScfCalculation<'a> {
+/// Restricted Hartree–Fock calculation using the shared SCF driver.
+pub struct RhfCalculation<'a> {
     molecule: &'a Molecule,
     basis: &'a Basis,
     controls: ScfControls,
@@ -83,8 +71,8 @@ pub struct ScfCalculation<'a> {
     timings: ScfTimings,
 }
 
-impl<'a> ScfCalculation<'a> {
-    /// Creates a new `ScfCalculation` instance.
+impl<'a> RhfCalculation<'a> {
+    /// Creates a new `RhfCalculation` instance.
     #[allow(
         dead_code,
         reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
@@ -306,18 +294,21 @@ impl<'a> ScfCalculation<'a> {
         self.timings.final_energy_details = final_energy_details_start.elapsed();
         self.timings.total = run_start.elapsed() + self.timings.setup.total;
 
-        Ok(report.termination.with_result(ScfResult {
-            iterations: report.iterations,
-            electronic_energy: self.energy,
-            nuclear_repulsion_energy: nuclear_repulsion,
-            total_energy,
-            delta_energy: report.delta_energy,
-            residual_norm: self.residual_norm,
-            spin: None,
-            energy_details,
-            orthogonalization: self.orthogonalization,
-            timings: self.timings.clone(),
-        }))
+        Ok(ScfOutcome::from_termination(
+            report.termination,
+            ScfResult {
+                iterations: report.iterations,
+                electronic_energy: self.energy,
+                nuclear_repulsion_energy: nuclear_repulsion,
+                total_energy,
+                delta_energy: report.delta_energy,
+                residual_norm: self.residual_norm,
+                spin: None,
+                energy_details,
+                orthogonalization: self.orthogonalization,
+                timings: self.timings.clone(),
+            },
+        ))
     }
 
     fn update_fock_matrix(&mut self) {
@@ -389,7 +380,7 @@ impl<'a> ScfCalculation<'a> {
         observer: &mut O,
     ) -> Result<f64, NumericalError> {
         let step = self.metrics(true);
-        super::scf_driver::canonicalize(
+        crate::scf::driver::canonicalize(
             self,
             self.controls,
             step,
@@ -522,7 +513,7 @@ impl<'a> ScfCalculation<'a> {
     }
 }
 
-impl ScfCalculation<'_> {
+impl RhfCalculation<'_> {
     fn metrics(&self, density_matches_orbitals: bool) -> ScfStep {
         ScfStep {
             electronic_energy: self.energy,
@@ -532,7 +523,7 @@ impl ScfCalculation<'_> {
     }
 }
 
-impl MeanFieldModel for ScfCalculation<'_> {
+impl MeanFieldModel for RhfCalculation<'_> {
     type Error = NumericalError;
 
     fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
@@ -632,10 +623,10 @@ mod tests {
     use super::*;
     use crate::basis::gaussian;
     use crate::eri::electron_repulsion_ints;
-    use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
-    use crate::hf::orthogonalization::orthogonalizer;
     use crate::molecules::Atom;
     use crate::molecules::Geometry;
+    use crate::scf::hf::density_guess::core_hamiltonian::CoreHamiltonian;
+    use crate::scf::hf::orthogonalization::orthogonalizer;
     use crate::test_utils;
     use approx::assert_abs_diff_eq;
     use nalgebra::point;
@@ -647,7 +638,7 @@ mod tests {
         let energies = DVector::from_vec(vec![2.0, -1.0, 1.0]);
 
         let (sorted_coefficients, sorted_energies) =
-            ScfCalculation::sort_orbitals(&coefficients, &energies).unwrap();
+            RhfCalculation::sort_orbitals(&coefficients, &energies).unwrap();
 
         assert_eq!(
             sorted_coefficients,
@@ -706,7 +697,7 @@ mod tests {
         );
         assert_abs_diff_eq!(
             scf.fock_matrix,
-            ScfCalculation::build_fock_matrix(
+            RhfCalculation::build_fock_matrix(
                 &mut scf.fock_backend,
                 &scf.h_core,
                 &scf.density_matrix
@@ -715,7 +706,7 @@ mod tests {
         );
         assert_abs_diff_eq!(
             scf.residual_norm,
-            ScfCalculation::scf_residual_norm(
+            RhfCalculation::scf_residual_norm(
                 &scf.fock_matrix,
                 &scf.density_matrix,
                 &scf.overlap_matrix
@@ -748,13 +739,13 @@ mod tests {
             std::num::NonZeroU8::MIN,
         )
         .unwrap();
-        let mut scf = ScfCalculation::new(
+        let mut scf = RhfCalculation::new(
             &molecule,
             &basis,
             1,
             1e-10,
             1e-8,
-            crate::hf::density_guess::zero::Zero,
+            crate::scf::hf::density_guess::zero::Zero,
         )
         .unwrap();
         assert!(!scf.density_has_required_population);
@@ -801,7 +792,7 @@ mod tests {
             .unwrap();
 
         assert!(scf.energy <= previous_energy.min(candidate_energy) + 1e-12);
-        let rebuilt_fock = ScfCalculation::build_fock_matrix(
+        let rebuilt_fock = RhfCalculation::build_fock_matrix(
             &mut scf.fock_backend,
             &scf.h_core,
             &scf.density_matrix,
@@ -826,7 +817,7 @@ mod tests {
         )
         .unwrap();
         let mut scf =
-            ScfCalculation::new(&molecule, &basis, 1, 1e-8, 1e-8, CoreHamiltonian::default())
+            RhfCalculation::new(&molecule, &basis, 1, 1e-8, 1e-8, CoreHamiltonian::default())
                 .unwrap();
         scf.update_fock_matrix();
         let ground_density = scf.density_matrix.clone();
@@ -884,7 +875,7 @@ mod tests {
         assert!(first.summary().electronic_energy <= initial_energy + 1e-12);
         assert_abs_diff_eq!(
             scf.fock_matrix,
-            ScfCalculation::build_fock_matrix(
+            RhfCalculation::build_fock_matrix(
                 &mut scf.fock_backend,
                 &scf.h_core,
                 &scf.density_matrix
@@ -983,7 +974,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut scf = ScfCalculation::new(
+        let mut scf = RhfCalculation::new(
             &molecule,
             &basis,
             50,
@@ -1008,7 +999,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(result.summary().total_energy.is_finite());
         assert_eq!(result.summary().orthogonalization.effective_rank, 1);
@@ -1032,9 +1023,9 @@ mod tests {
         let _two_electron_integrals = electron_repulsion_ints(&basis);
 
         let mut scf =
-            ScfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
+            RhfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
 
-        let fock = ScfCalculation::build_fock_matrix(
+        let fock = RhfCalculation::build_fock_matrix(
             &mut scf.fock_backend,
             &scf.h_core,
             &scf.density_matrix,
@@ -1070,7 +1061,7 @@ mod tests {
         )
         .unwrap();
 
-        let scf = ScfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
+        let scf = RhfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
 
         let density = scf.calculate_density_matrix();
 
@@ -1105,7 +1096,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut scf = ScfCalculation::new(
+        let mut scf = RhfCalculation::new(
             &molecule,
             &basis,
             50, // Increase the maximum number of iterations if needed
@@ -1123,7 +1114,7 @@ mod tests {
         // In practice, comparison with a theoretical or reference value is preferable
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(result.summary().iterations <= 50);
         assert!(
@@ -1204,7 +1195,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(result.summary().delta_energy < 1e-8);
     }
@@ -1233,7 +1224,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(energies.windows(2).all(|pair| pair[1] <= pair[0] + 1e-10));
         assert_abs_diff_eq!(
@@ -1273,7 +1264,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_eq!(result.summary().iterations, run_observer.len());
         let last = run_observer.last().unwrap();
@@ -1342,7 +1333,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Unconverged(_)
+            crate::scf::hf::result::ScfOutcome::Unconverged(_)
         ));
         assert_eq!(result.summary().iterations, 1);
         assert!(result.summary().delta_energy.is_finite());
@@ -1360,8 +1351,8 @@ mod tests {
         }
     }
 
-    fn assert_final_density_matches_canonical_orbitals(scf: &ScfCalculation<'_>, epsilon: f64) {
-        let reconstructed = ScfCalculation::density_from_mo_coefficients(
+    fn assert_final_density_matches_canonical_orbitals(scf: &RhfCalculation<'_>, epsilon: f64) {
+        let reconstructed = RhfCalculation::density_from_mo_coefficients(
             &scf.mo_coefficients,
             scf.occupied_orbitals,
         );
@@ -1394,7 +1385,7 @@ mod tests {
 
             assert!(matches!(
                 result,
-                crate::hf::scf_result::ScfOutcome::Converged(_)
+                crate::scf::hf::result::ScfOutcome::Converged(_)
             ));
             assert_symmetric_matrix(&scf.fock_matrix, 1e-8, "F");
             assert_symmetric_matrix(&scf.density_matrix, 1e-8, "density");

@@ -3,10 +3,10 @@ use self::random::Random;
 use crate::basis::gaussian::basis::Basis;
 use crate::config::hf::{DensityGuessConfig, GuessPerturbationConfig};
 use crate::config::random_config::distribution_config::{DistributionCreationError, RandomSampler};
-use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
-use crate::hf::density_guess::zero::Zero;
-use crate::hf::numerical_error::{ensure_finite_values, NumericalError};
-use crate::hf::reference::{HfReference, Restricted};
+use crate::scf::hf::density_guess::core_hamiltonian::CoreHamiltonian;
+use crate::scf::hf::density_guess::zero::Zero;
+use crate::scf::hf::numerical_error::{ensure_finite_values, NumericalError};
+use crate::scf::hf::reference::{HfReference, Restricted};
 use nalgebra::{DMatrix, DVector};
 use std::error::Error;
 use thiserror::Error;
@@ -129,10 +129,10 @@ mod tests {
     use crate::config::random_config::distribution_config::NormalDistributionConfig;
     use crate::config::random_config::DistributionConfig;
     use crate::config::validated::PositiveFiniteF64;
-    use crate::hf::core::core_hamiltonian_ints;
-    use crate::hf::orthogonalization::orthogonalizer as build_orthogonalizer;
-    use crate::hf::reference::Unrestricted;
     use crate::molecules::Molecule;
+    use crate::scf::hf::core::core_hamiltonian_ints;
+    use crate::scf::hf::orthogonalization::orthogonalizer as build_orthogonalizer;
+    use crate::scf::hf::reference::Unrestricted;
     use crate::test_utils;
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

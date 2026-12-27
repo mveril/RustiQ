@@ -282,14 +282,14 @@ impl TestFock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scf::driver::ScfControls;
     use crate::{
         cancellation::CancellationTokenSource,
-        hf::{
-            density_guess::core_hamiltonian::CoreHamiltonian, scf::ScfCalculation,
-            scf_driver::ScfControls, scf_result::ScfOutcome, scf_setup::prepare_direct_scf_setup,
-            uhf::UhfCalculation,
-        },
         molecules::{Molecule, Units},
+        scf::hf::{
+            density_guess::core_hamiltonian::CoreHamiltonian, result::ScfOutcome,
+            rhf::RhfCalculation, setup::prepare_direct_scf_setup, uhf::UhfCalculation,
+        },
         test_utils,
     };
 
@@ -305,7 +305,7 @@ mod tests {
             max_iterations: 30,
             convergence_threshold: 1e-8,
         };
-        let mut rhf = ScfCalculation::new_with_prepared(
+        let mut rhf = RhfCalculation::new_with_prepared(
             controls,
             CoreHamiltonian::default(),
             prepare(),
@@ -338,7 +338,10 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn prepared_rank_is_checked_against_the_consuming_reference() {
-        use crate::hf::{scf::ScfSetupError, scf_setup::prepare_scf_setup, uhf::UhfSetupError};
+        use crate::scf::hf::{
+            setup::{prepare_scf_setup, ScfSetupError},
+            uhf::UhfSetupError,
+        };
 
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -402,7 +405,7 @@ mod tests {
                     scf.run_with_iterations_cancellable(|_| {}, source.token())
                         .unwrap_err()
                 } else {
-                    let mut scf = ScfCalculation::new_with_prepared(
+                    let mut scf = RhfCalculation::new_with_prepared(
                         controls,
                         CoreHamiltonian::default(),
                         prepared,

@@ -115,8 +115,6 @@ pub mod cancellation;
 pub mod config;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod eri;
-#[deny(clippy::doc_markdown)]
-pub(crate) mod hf;
 #[cfg(any(
     feature = "direct-scf",
     feature = "density-fitting",
@@ -135,6 +133,8 @@ pub mod persistence;
 pub mod prelude;
 #[deny(clippy::doc_markdown)]
 pub(crate) mod resources;
+#[deny(clippy::doc_markdown)]
+pub(crate) mod scf;
 
 #[cfg(test)]
 #[deny(clippy::doc_markdown)]

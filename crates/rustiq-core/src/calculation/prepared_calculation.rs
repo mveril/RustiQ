@@ -4,7 +4,7 @@ use super::{
     HfSetupError,
 };
 use crate::eri::{CompactEri, EriError};
-use crate::hf::scf_result::ScfOutcome;
+use crate::scf::hf::result::ScfOutcome;
 use crate::{
     basis::Basis,
     config::{
@@ -631,7 +631,7 @@ mod percentage_budget_tests {
 mod tests {
     use super::*;
     use crate::{
-        basis::BasisFile, calculation::CalculationBuilder, hf::numerical_error::NumericalError,
+        basis::BasisFile, calculation::CalculationBuilder, scf::hf::numerical_error::NumericalError,
     };
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

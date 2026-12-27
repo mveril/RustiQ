@@ -77,8 +77,8 @@ mod setup_error;
 pub use setup_error::HfSetupError;
 mod solution;
 pub use crate::config::{RestrictedMethod, UnrestrictedMethod};
-use crate::hf::scf_result::ScfOutcome;
-pub use crate::hf::{
+use crate::scf::hf::result::ScfOutcome;
+pub use crate::scf::hf::{
     reference::{
         HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
     },
@@ -97,22 +97,22 @@ mod request;
 use crate::basis::{Basis, BasisError};
 use crate::cancellation::CancellationToken;
 pub use crate::eri::EriError;
-#[cfg(feature = "density-fitting")]
-pub use crate::hf::density_fitting::DensityFittingError;
-use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
 pub use crate::mp2::Mp2Sector;
+#[cfg(feature = "density-fitting")]
+pub use crate::scf::hf::density_fitting::DensityFittingError;
+use crate::scf::hf::{setup::ScfSetupError, uhf::UhfSetupError};
+pub use crate::scf::iteration::ScfIteration;
 pub use crate::{
-    hf::{
+    mp2::{Mp2Error, Mp2Result},
+    scf::hf::{
         density_guess::DensityGuessError,
         diis::DiisError,
+        energy_details::ScfEnergyDetails,
         numerical_error::NumericalError,
         orthogonalization::OrthogonalizationInfo,
-        scf_energy_details::ScfEnergyDetails,
-        scf_iteration::ScfIteration,
-        scf_result::{ScfResult, ScfSetupTimings, ScfTimings, SpinDiagnostics},
-        scf_setup::ScfSetupStep,
+        result::{ScfResult, ScfSetupTimings, ScfTimings, SpinDiagnostics},
+        setup::ScfSetupStep,
     },
-    mp2::{Mp2Error, Mp2Result},
 };
 pub use builder::CalculationBuilder;
 pub use execution::{
@@ -128,14 +128,14 @@ use crate::{
         HfConfig, HfConfigError, HfMethodResolutionError, IntegralConfig, MoleculeConfigError,
         Mp2Config, ResolvedHfMethod,
     },
-    hf::{
-        scf::ScfCalculation,
-        scf_setup::{prepare_configured_scf_setup, ScfPreparationError},
-        uhf::{alpha_beta_occupied_orbitals, UhfCalculation},
-    },
     molecules::{Molecule, MoleculeError},
     mp2,
     persistence::EriCache,
+    scf::hf::{
+        rhf::RhfCalculation,
+        setup::{prepare_configured_scf_setup, ScfPreparationError},
+        uhf::{alpha_beta_occupied_orbitals, UhfCalculation},
+    },
 };
 
 /// Typed errors with optional input locations, but no source text or renderer.
@@ -241,7 +241,7 @@ impl From<HfConfigError> for CalculationError {
 }
 
 enum HfState<'a> {
-    Rhf(ScfCalculation<'a>),
+    Rhf(RhfCalculation<'a>),
     Uhf(UhfCalculation<'a>),
 }
 
@@ -350,13 +350,13 @@ impl<'a> HfCalculation<'a> {
                 },
             }
         })?;
-        let controls = crate::hf::scf_driver::ScfControls {
+        let controls = crate::scf::driver::ScfControls {
             max_iterations: config.max_iterations.get(),
             convergence_threshold: config.convergence_threshold.into_inner(),
         };
         let state = match method {
             ResolvedHfMethod::Rhf => {
-                let mut scf = ScfCalculation::new_with_prepared(
+                let mut scf = RhfCalculation::new_with_prepared(
                     controls,
                     config.guess.into_inner(),
                     prepared,

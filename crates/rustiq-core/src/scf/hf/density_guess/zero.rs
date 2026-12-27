@@ -1,4 +1,4 @@
-use crate::hf::reference::HfReference;
+use crate::scf::hf::reference::HfReference;
 use std::convert::Infallible;
 
 use super::{DensityGuess, OrbitalGuess};

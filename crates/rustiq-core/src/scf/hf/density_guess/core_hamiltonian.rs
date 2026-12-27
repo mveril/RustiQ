@@ -1,7 +1,7 @@
 use super::{perturb_fock_like_matrices, DensityGuess, DensityGuessError, OrbitalGuess};
 use crate::basis::gaussian::basis::Basis;
 use crate::config::hf::GuessPerturbationConfig;
-use crate::hf::reference::HfReference;
+use crate::scf::hf::reference::HfReference;
 use nalgebra::DMatrix;
 
 #[derive(Default)]

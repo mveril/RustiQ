@@ -1,5 +1,6 @@
+use super::energy_details::ScfEnergyDetails;
 use super::orthogonalization::OrthogonalizationInfo;
-use super::scf_energy_details::ScfEnergyDetails;
+use crate::scf::driver::ScfTermination;
 use std::time::Duration;
 
 #[derive(Debug, Clone)]
@@ -37,13 +38,6 @@ pub struct SpinDiagnostics {
     pub spin_contamination: f64,
 }
 
-/// The termination of a completed SCF calculation, separate from its metrics.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum ScfTermination {
-    Converged,
-    Unconverged,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) enum ScfOutcome {
     Converged(ScfResult),
@@ -56,13 +50,11 @@ impl ScfOutcome {
             Self::Converged(result) | Self::Unconverged(result) => result,
         }
     }
-}
 
-impl ScfTermination {
-    pub(crate) fn with_result(self, result: ScfResult) -> ScfOutcome {
-        match self {
-            Self::Converged => ScfOutcome::Converged(result),
-            Self::Unconverged => ScfOutcome::Unconverged(result),
+    pub(crate) fn from_termination(termination: ScfTermination, result: ScfResult) -> Self {
+        match termination {
+            ScfTermination::Converged => Self::Converged(result),
+            ScfTermination::Unconverged => Self::Unconverged(result),
         }
     }
 }

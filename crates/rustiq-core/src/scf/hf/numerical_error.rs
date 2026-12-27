@@ -1,5 +1,5 @@
-use super::scf_driver::ScfDriverError;
 use crate::config::ResolvedHfMethod;
+use crate::scf::driver::ScfDriverError;
 use nalgebra::DVector;
 use thiserror::Error;
 
