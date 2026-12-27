@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cdd1ef59.js";
+            window.path_to_searchindex_js = "../searchindex-ccee575d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -406,7 +406,7 @@ installs the generated assets but disables both generators in its executable.</p
 <tr><td><code>rustiq cache remove &lt;NAME-OR-FINGERPRINT&gt; [--cache-dir DIR]</code> / <code>--all</code></td><td>Remove selected or all AO ERI cache entries.</td></tr>
 <tr><td><code>rustiq artifact inspect &lt;PATH&gt; [--format FORMAT]</code></td><td>Inspect portable <code>.rustiq</code> calculation snapshots and artifact metadata.</td></tr>
 <tr><td><code>rustiq artifact verify &lt;PATH&gt; [--strict] [--format text|json]</code></td><td>Check hashes and validate supported numerical payloads in a portable <code>.rustiq</code> bundle.</td></tr>
-<tr><td><code>rustiq artifact export &lt;PATH&gt; --format molden [--calculation INDEX] [-o FILE]</code></td><td>Export one calculation’s saved converged HF orbitals in Molden format.</td></tr>
+<tr><td><code>rustiq artifact export &lt;PATH&gt; --format &lt;molden|molden-extended&gt; [--calculation INDEX] [-o FILE]</code></td><td>Export one calculation’s saved converged HF orbitals in Molden format; <code>molden-extended</code> also accepts spherical h shells.</td></tr>
 <tr><td><code>rustiq geometry info [XYZ]</code></td><td>Print basic geometry information; read XYZ from standard input when no path is given.</td></tr>
 <tr><td><code>rustiq geometry rotate</code>, <code>translate</code>, <code>center</code>, <code>oriente</code>, <code>isometry</code></td><td>Transform a geometry and write the result; each subcommand has its own help.</td></tr>
 </tbody>
@@ -686,6 +686,7 @@ Publication failures are reported on stderr and return a failing exit status.
 Since publication follows scientific execution, JSON for the completed calculation
 or campaign is written before that publication error is returned.</p>
 <p><code>artifact export PATH --format molden</code> writes to standard output by default.
+Use <code>--format molden-extended</code> for the nonstandard spherical h extension.
 Use <code>-o FILE</code> or <code>--output FILE</code> to write to a file; existing files are
 preserved unless <code>--force</code> is supplied. Geometry transformations likewise
 require <code>--force</code> to replace an existing <code>--output</code> file. Geometry

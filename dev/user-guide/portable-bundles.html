@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cdd1ef59.js";
+            window.path_to_searchindex_js = "../searchindex-ccee575d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -700,7 +700,7 @@ Hartree. Restricted HF writes one set of spatial orbitals with occupation 2
 for each occupied orbital. Unrestricted HF writes alpha and beta orbitals,
 each with occupation 1 for occupied orbitals. In both cases, virtual orbitals
 have occupation 0, and the export includes only orbital columns retained by HF.</p>
-<p>Supported shells are Cartesian s through g and real spherical d. The
+<p>Supported shells are Cartesian s through g and real spherical d through g. The separate <code>--format molden-extended</code> export also writes real spherical h using a nonstandard extension recognized by some readers, including IOData; the Molden specification itself stops at g. For bases through g, <code>molden-extended</code> writes the same output as <code>molden</code>. The standard <code>molden</code> format rejects h shells and suggests the extended format. Cartesian h and higher angular momenta are not supported by this exporter, even though RustiQ can calculate with them. The
 exporter checks that the stored AO components can be grouped into contracted
 shells, converts primitive coefficients to the Molden convention, and
 reorders the MO coefficient rows to match. It rejects mixed spherical and
@@ -711,7 +711,8 @@ The V1 bundle stores normalized AO components. Export therefore reconstructs
 contracted shells from the AO order and primitive patterns. Explicit shell
 metadata could remove this inference in a future format revision.</p>
 <p>Rust callers use the same exporter through
-<code>data.export(ExportFormat::Molden)?.write_to(writer)?</code>, with <code>ExportFormat</code>
+<code>data.export(ExportFormat::Molden)?.write_to(writer)?</code> (or use
+<code>ExportFormat::MoldenExtended</code> for spherical h), with <code>ExportFormat</code>
 from <code>rustiq_core::persistence</code>. Call <code>export</code> to validate the selected
 <code>RustiQData</code> and load its saved orbitals, then call <code>write_to</code> to stream the
 result to any <code>std::io::Write</code> destination.</p>
