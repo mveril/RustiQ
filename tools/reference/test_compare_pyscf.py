@@ -106,7 +106,9 @@ def assert_rustiq_matches_pyscf(
 
 
 @pytest.mark.parametrize("case", compare_pyscf.CASES, ids=lambda case: case.name)
-def test_rustiq_matches_pyscf(case: compare_pyscf.ReferenceCase, rustiq_env: dict[str, str]) -> None:
+def test_rustiq_matches_pyscf(
+    case: compare_pyscf.ReferenceCase, rustiq_env: dict[str, str]
+) -> None:
     assert_rustiq_matches_pyscf(case, rustiq_env)
 
 
@@ -276,6 +278,8 @@ def test_restored_frozen_core_mp2_matches_fresh_and_pyscf(
         3,
         4,
         "mixed-d",
+        "spherical-f",
+        "spherical-g",
     ],
 )
 def test_molden_export_matches_pyscf(
@@ -291,19 +295,27 @@ def test_molden_export_matches_pyscf(
     from pyscf import scf
     from pyscf.tools import molden
 
-    if isinstance(name, int) or name == "mixed-d":
+    if isinstance(name, int) or name in ("mixed-d", "spherical-f", "spherical-g"):
         basis = json.loads(
             (compare_pyscf.REPO_ROOT / "tests/data/sto-3g.json").read_text()
         )
         helium = basis["elements"]["1"]
-        angular = name if isinstance(name, int) else 2
+        angular = (
+            name
+            if isinstance(name, int)
+            else {"mixed-d": 2, "spherical-f": 3, "spherical-g": 4}[name]
+        )
         helium["electron_shells"].append(
             {
-                "function_type": "gto_cartesian",
+                "function_type": "gto_spherical"
+                if str(name).startswith("spherical-")
+                else "gto_cartesian",
                 "region": "",
                 "angular_momentum": [angular],
-                "exponents": ["1.2", "0.35"],
-                "coefficients": [["0.7", "0.4"]],
+                "exponents": ["1.2"] if name == "spherical-g" else ["1.2", "0.35"],
+                "coefficients": [["1.0"]]
+                if name == "spherical-g"
+                else [["0.7", "0.4"]],
             }
         )
         if name == "mixed-d":
@@ -318,7 +330,11 @@ def test_molden_export_matches_pyscf(
         runfile = tmp_path / "calculation.toml"
         runfile.write_text(f'[basis]\nname = "{basis_name}"\n')
         charge = 0
-        ao_dimension = 1 + (angular + 1) * (angular + 2) // 2
+        ao_dimension = 1 + (
+            2 * angular + 1
+            if str(name).startswith("spherical-")
+            else (angular + 1) * (angular + 2) // 2
+        )
         electron_counts = (1, 1)
         unrestricted = False
     else:
@@ -448,7 +464,7 @@ def test_molden_export_matches_pyscf(
     density = mf.make_rdm1(coefficients, occupations)
     reconstructed = mf.energy_tot(dm=density)
     assert reconstructed == pytest.approx(hf["total_energy"], abs=1e-8, rel=0)
-    if isinstance(name, int):
+    if isinstance(name, int) or name in ("spherical-f", "spherical-g"):
         assert reconstructed == pytest.approx(mf.kernel(), abs=1e-8, rel=0)
         assert mf.converged
     else:
@@ -521,7 +537,9 @@ def test_synthetic_helium_hf_matches_pyscf(l: int, tmp_path: Path) -> None:
         pytest.param("h2o-cc-pvdz-rhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
         "oh-6-31g-uhf-mp2",
         pytest.param("oh-cc-pvdz-uhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
-        pytest.param("oh-cc-pvdz-uhf-mp2-frozen", marks=pytest.mark.direct_mp2_exhaustive),
+        pytest.param(
+            "oh-cc-pvdz-uhf-mp2-frozen", marks=pytest.mark.direct_mp2_exhaustive
+        ),
         pytest.param("o2-cc-pvdz-uhf-mp2", marks=pytest.mark.direct_mp2_exhaustive),
         pytest.param("h2o-cc-pvtz-spherical", marks=pytest.mark.direct_mp2_exhaustive),
         pytest.param("h2o-cc-pvtz-cart", marks=pytest.mark.direct_mp2_exhaustive),
@@ -536,10 +554,17 @@ def test_mp2_integral_strategies_match_pyscf(
     from dataclasses import replace
 
     if name.startswith("h2o-cc-pvtz"):
-        base = next(case for case in compare_pyscf.CASES if case.name == "h2o-cc-pvdz-rhf-mp2")
+        base = next(
+            case for case in compare_pyscf.CASES if case.name == "h2o-cc-pvdz-rhf-mp2"
+        )
         cart = name.endswith("cart")
         basis_name = "cc-pvtz-cart" if cart else "cc-pvtz"
-        basis_data = json.loads((compare_pyscf.REPO_ROOT / "tests/data/reference/RustiQ/basis_sets/cc-pvtz.json").read_text())
+        basis_data = json.loads(
+            (
+                compare_pyscf.REPO_ROOT
+                / "tests/data/reference/RustiQ/basis_sets/cc-pvtz.json"
+            ).read_text()
+        )
         if cart:
             for element in basis_data["elements"].values():
                 for shell in element["electron_shells"]:
@@ -547,22 +572,46 @@ def test_mp2_integral_strategies_match_pyscf(
         basis_data["name"] = basis_name
         store = Path(rustiq_env["RUSTIQ_DATA_HOME"]) / "rustiq/basis_sets"
         (store / f"{basis_name}.json").write_text(json.dumps(basis_data))
-        original = replace(base, name=name, basis=basis_name, cartesian=cart,
-                           ao_dimension=65 if cart else 58, conv_tol=1e-10)
-        source = base.runfile.read_text(encoding="utf-8").replace('name = "cc-pvdz"', f'name = "{basis_name}"')
-        source = source.replace("convergence_threshold = 1e-12", "convergence_threshold = 1e-10")
+        original = replace(
+            base,
+            name=name,
+            basis=basis_name,
+            cartesian=cart,
+            ao_dimension=65 if cart else 58,
+            conv_tol=1e-10,
+        )
+        source = base.runfile.read_text(encoding="utf-8").replace(
+            'name = "cc-pvdz"', f'name = "{basis_name}"'
+        )
+        source = source.replace(
+            "convergence_threshold = 1e-12", "convergence_threshold = 1e-10"
+        )
     elif name.startswith(("oh-cc-pvdz", "o2-cc-pvdz")):
-        base = next(case for case in compare_pyscf.CASES if case.name == "oh-6-31g-uhf-mp2")
+        base = next(
+            case for case in compare_pyscf.CASES if case.name == "oh-6-31g-uhf-mp2"
+        )
         is_o2 = name.startswith("o2-")
         xyz = tmp_path / "o2.xyz" if is_o2 else base.xyz
         if is_o2:
             xyz.write_text("2\nO2 triplet\nO 0 0 0\nO 0 0 1.21\n", encoding="utf-8")
-        original = replace(base, name=name, xyz=xyz, basis="cc-pvdz",
-                           spin=2 if is_o2 else 1, ao_dimension=28 if is_o2 else 19,
-                           frozen_orbitals=1 if name.endswith("frozen") else 0)
-        source = base.runfile.read_text(encoding="utf-8").replace('name = "6-31g"', 'name = "cc-pvdz"')
-        source = source.replace("multiplicity = 2", f"multiplicity = {original.spin + 1}")
-        source = source.replace("frozen_orbitals = 0", f"frozen_orbitals = {original.frozen_orbitals}")
+        original = replace(
+            base,
+            name=name,
+            xyz=xyz,
+            basis="cc-pvdz",
+            spin=2 if is_o2 else 1,
+            ao_dimension=28 if is_o2 else 19,
+            frozen_orbitals=1 if name.endswith("frozen") else 0,
+        )
+        source = base.runfile.read_text(encoding="utf-8").replace(
+            'name = "6-31g"', 'name = "cc-pvdz"'
+        )
+        source = source.replace(
+            "multiplicity = 2", f"multiplicity = {original.spin + 1}"
+        )
+        source = source.replace(
+            "frozen_orbitals = 0", f"frozen_orbitals = {original.frozen_orbitals}"
+        )
     else:
         original = next(case for case in compare_pyscf.CASES if case.name == name)
         source = original.runfile.read_text(encoding="utf-8")
@@ -588,10 +637,20 @@ def test_mp2_integral_strategies_match_pyscf(
     prefix = [binary] if binary else ["cargo", "run", "--quiet", "--"]
     settings = tmp_path / "postscf.toml"
     settings.write_text("[method.mp2]\n", encoding="utf-8")
-    result = json.loads(compare_pyscf.run_command(
-        [*prefix, "run", str(artifact), "--post-scf", str(settings), "--format", "json"],
-        env=rustiq_env,
-    ))
+    result = json.loads(
+        compare_pyscf.run_command(
+            [
+                *prefix,
+                "run",
+                str(artifact),
+                "--post-scf",
+                str(settings),
+                "--format",
+                "json",
+            ],
+            env=rustiq_env,
+        )
+    )
     assert result["summary"] == {"succeeded": 1, "skipped": 0, "failed": 0}
     restored = result["calculations"][0]["methods"][0]["result"]
     assert restored["correlation_energy"] == pytest.approx(

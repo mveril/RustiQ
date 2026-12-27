@@ -757,7 +757,7 @@ fn generate_angular_momentum_combinations_vector(l: u8) -> Vec<Vector3<u8>> {
 
 // Expand real regular solid harmonics into normalized Cartesian Gaussians.
 // Negative m selects the imaginary part; positive m selects the real part.
-fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>> {
+pub(crate) fn generate_angular_components(l: u8, pure: bool) -> Vec<Vec<(Vector3<u8>, f64)>> {
     fn factorial(n: u8) -> f64 {
         HARMONIC_FACTORIALS[usize::from(n)]
     }

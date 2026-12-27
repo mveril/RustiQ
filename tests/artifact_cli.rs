@@ -1979,6 +1979,29 @@ fn molden_export_api_matches_cli_output() {
         .unwrap();
     assert_eq!(output, cli.stdout);
 
+    let extended = command(
+        root,
+        &[
+            "artifact",
+            "export",
+            "hf.rustiq",
+            "--format",
+            "molden-extended",
+        ],
+    );
+    assert!(
+        extended.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extended.stderr)
+    );
+    let mut extended_output = Vec::new();
+    data.export(ExportFormat::MoldenExtended)
+        .unwrap()
+        .write_to(&mut extended_output)
+        .unwrap();
+    assert_eq!(extended_output, extended.stdout);
+    assert_eq!(extended_output, output);
+
     let prepared = data.prepare_calculation().unwrap();
     let missing = RustiQData::from_calculation(&prepared).unwrap();
     assert!(matches!(
