@@ -625,7 +625,7 @@ mod tests {
         let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         for name in ["cc-pvdz", "def2-tzvpd"] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../tests/data/reference/RustiQ/basis_sets")
+                .join("../../tests/data/reference/RustiQ/basis_sets")
                 .join(format!("{name}.json"));
             let file =
                 crate::basis::BasisFile::from_reader(std::fs::File::open(path).unwrap()).unwrap();
