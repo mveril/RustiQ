@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-ccee575d.js";
+            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -207,8 +207,10 @@ MathJax support:</p>
 <p>On Windows:</p>
 <pre><code class="language-powershell">.\tools\generate-rustdoc.ps1 -Open
 </code></pre>
-<p>Both scripts enable the core runtime features <code>online</code> and <code>input</code>, as does
-the docs.rs build.
+<p>Both scripts enable the core runtime features <code>online</code>, <code>input</code>, <code>direct-scf</code>,
+<code>density-fitting</code>, and <code>experimental-stored-integral</code>, as does the docs.rs
+build. The benchmark-only <code>bench</code> feature is intentionally excluded. The
+experimental stored integral backend remains opt-in for normal builds.
 The generated entry point is <code>target/doc/rustiq_core/index.html</code>.
 MathJax equations require browser access to the CDN.
 The Pages site publishes the manual; rustdoc is generated separately.</p>
