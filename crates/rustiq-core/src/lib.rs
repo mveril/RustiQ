@@ -1,3 +1,5 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 // Numerical accuracy and terminal output isolation are library-specific requirements.
 #![deny(
     clippy::host_endian_bytes,
