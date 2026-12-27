@@ -5,8 +5,8 @@ use crate::{
         ScfEnergyDetails, ScfResult, ScfTimings, Spin, SpinDiagnostics, UhfSolution,
     },
     config::{ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod},
-    hf::core::core_hamiltonian_ints,
     persistence::{AoEriArtifact, Artifact, PortableError, RestoreFromRustiQ, RustiQData},
+    scf::hf::core::core_hamiltonian_ints,
 };
 use nalgebra::{DMatrix, DVector};
 

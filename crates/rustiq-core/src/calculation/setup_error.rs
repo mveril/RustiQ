@@ -1,5 +1,5 @@
 use super::{DensityGuessError, EriError, NumericalError};
-use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
+use crate::scf::hf::{setup::ScfSetupError, uhf::UhfSetupError};
 use thiserror::Error;
 
 /// Scientific setup error shared by RHF and UHF.

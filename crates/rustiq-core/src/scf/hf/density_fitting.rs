@@ -563,7 +563,7 @@ mod tests {
     fn david_303_def2_jkfit_auxiliary_basis_is_accepted() {
         let geometry = crate::molecules::Geometry::from_source(
             "samples/chorismic-acid/def2-tzvp/molecule.xyz",
-            include_str!("../../tests/data/samples/chorismic-acid/def2-tzvp/molecule.xyz"),
+            include_str!("../../../tests/data/samples/chorismic-acid/def2-tzvp/molecule.xyz"),
         )
         .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
@@ -574,7 +574,7 @@ mod tests {
         );
         molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
-            &include_bytes!("../../tests/data/def2-universal-jkfit-hco.json")[..],
+            &include_bytes!("../../../tests/data/def2-universal-jkfit-hco.json")[..],
         )
         .unwrap();
         let auxiliary = Basis::try_load(&file, molecule.geometry()).unwrap();
@@ -790,7 +790,7 @@ mod tests {
             .unwrap();
         let k = &j - alpha;
         let reference: Reference = serde_json::from_str(include_str!(
-            "../../tests/data/density-fitting-polarized-jk.json"
+            "../../../tests/data/density-fitting-polarized-jk.json"
         ))
         .unwrap();
         for (label, matrix, expected) in [("J", j, reference.j), ("K", k, reference.k)] {

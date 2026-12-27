@@ -33,9 +33,9 @@ use thiserror::Error;
 use crate::{
     cancellation::CancellationToken,
     eri::CompactEri,
-    hf::{
+    scf::hf::{
         numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
-        scf::ScfCalculation,
+        rhf::RhfCalculation,
         uhf::UhfCalculation,
     },
 };
@@ -164,7 +164,7 @@ fn validate_denominator(denominator: f64) -> Result<(), Mp2Error> {
 }
 
 pub fn rhf_closed_shell(
-    scf: &ScfCalculation<'_>,
+    scf: &RhfCalculation<'_>,
     frozen_orbitals: usize,
 ) -> Result<Mp2Result, Mp2Error> {
     rhf_closed_shell_with_memory(
@@ -175,7 +175,7 @@ pub fn rhf_closed_shell(
 }
 
 pub(crate) fn rhf_closed_shell_with_memory(
-    scf: &ScfCalculation<'_>,
+    scf: &RhfCalculation<'_>,
     frozen_orbitals: usize,
     budget: u64,
 ) -> Result<Mp2Result, Mp2Error> {
@@ -1241,7 +1241,7 @@ mod tests {
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rhf_mp2_runs_in_rank_reduced_sto3g_space() {
         use crate::basis::gaussian::basis::Basis;
-        use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
+        use crate::scf::hf::density_guess::core_hamiltonian::CoreHamiltonian;
 
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
         let source_basis = test_utils::load_sto3g_basis(&geometry);
@@ -1257,7 +1257,7 @@ mod tests {
             std::num::NonZeroU8::MIN,
         )
         .unwrap();
-        let mut scf = ScfCalculation::new(
+        let mut scf = RhfCalculation::new(
             &molecule,
             &basis,
             100,
@@ -1272,7 +1272,7 @@ mod tests {
 
         assert!(matches!(
             scf_result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_eq!(scf_result.summary().orthogonalization.basis_dimension, 3);
         assert_eq!(scf_result.summary().orthogonalization.effective_rank, 2);
@@ -1295,7 +1295,7 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_uhf_unrestricted_mp2_oh_sto3g_matches_pyscf_reference() {
-        use crate::hf::density_guess::core_hamiltonian::CoreHamiltonian;
+        use crate::scf::hf::density_guess::core_hamiltonian::CoreHamiltonian;
 
         let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
         let basis = test_utils::load_sto3g_basis(&geometry);
@@ -1306,7 +1306,7 @@ mod tests {
             std::num::NonZeroU8::new(2).unwrap(),
         )
         .unwrap();
-        let mut uhf = crate::hf::uhf::UhfCalculation::new(
+        let mut uhf = crate::scf::hf::uhf::UhfCalculation::new(
             &molecule,
             &basis,
             2000,
@@ -1320,7 +1320,7 @@ mod tests {
         let result = uhf.run().unwrap();
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_abs_diff_eq!(
             result.summary().electronic_energy,

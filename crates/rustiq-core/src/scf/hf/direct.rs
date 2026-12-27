@@ -593,7 +593,7 @@ mod tests {
     fn david_302_cc_pvdz_direct_setup_accepts_geometry() {
         let geometry = crate::molecules::Geometry::from_source(
             "samples/chorismic-acid/cc-pvdz/molecule.xyz",
-            include_str!("../../tests/data/samples/chorismic-acid/cc-pvdz/molecule.xyz"),
+            include_str!("../../../tests/data/samples/chorismic-acid/cc-pvdz/molecule.xyz"),
         )
         .unwrap();
         let mut molecule = crate::molecules::Molecule::new_unchecked(
@@ -604,7 +604,7 @@ mod tests {
         );
         molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
-            &include_bytes!("../../tests/data/samples/chorismic-acid/cc-pvdz/cc-pvdz.json")[..],
+            &include_bytes!("../../../tests/data/samples/chorismic-acid/cc-pvdz/cc-pvdz.json")[..],
         )
         .unwrap();
         let basis = Basis::try_load(&file, molecule.geometry()).unwrap();

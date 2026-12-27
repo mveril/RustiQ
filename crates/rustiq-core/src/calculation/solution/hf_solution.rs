@@ -9,10 +9,10 @@ use crate::{
     },
     config::Mp2Config,
     eri::CompactEri,
-    hf::reference::{
+    mp2::{self, Mp2Result, Mp2SpinInput},
+    scf::hf::reference::{
         HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
     },
-    mp2::{self, Mp2Result, Mp2SpinInput},
 };
 
 /// Immutable HF output owning the orbitals and any retained AO integrals.
@@ -461,7 +461,7 @@ fn finish_mp2(
 #[cfg(test)]
 mod clone_tests {
     use super::{AnyHfSolution, HfSolution};
-    use crate::hf::reference::Restricted;
+    use crate::scf::hf::reference::Restricted;
 
     struct NonCloneState;
 

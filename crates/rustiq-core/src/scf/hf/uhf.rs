@@ -12,22 +12,24 @@ use crate::{
     cancellation::CancellationToken,
     config::DiisConfig,
     eri::{CompactEri, EriError},
-    hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
     molecules::Molecule,
+    scf::hf::numerical_error::{ensure_finite_value, ensure_finite_values, NumericalError},
 };
 
 use super::orthogonalization::{ensure_sufficient_rank, OrthogonalizationInfo};
 use super::{
     density_guess::{mo_coefficients_from_fock_like_matrix, DensityGuess, OrbitalGuess},
     diis::{DiisAccelerator, DiisError},
-    scf::ScfSetupError,
-    scf_driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep},
-    scf_energy_details::ScfEnergyDetails,
-    scf_iteration::ScfIteration,
-    scf_result::{ScfOutcome, ScfResult, ScfTimings, SpinDiagnostics},
-    scf_setup::{
-        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupStep,
+    energy_details::ScfEnergyDetails,
+    result::{ScfOutcome, ScfResult, ScfTimings, SpinDiagnostics},
+    setup::{
+        prepare_scf_setup, PreparedScfParts, PreparedScfSetup, ScfPreparationError, ScfSetupError,
+        ScfSetupStep,
     },
+};
+use crate::scf::{
+    driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep},
+    iteration::ScfIteration,
 };
 
 #[derive(Debug, Error)]
@@ -299,18 +301,21 @@ impl<'a> UhfCalculation<'a> {
         self.timings.final_energy_details = final_energy_details_start.elapsed();
         self.timings.total = run_start.elapsed() + self.timings.setup.total;
 
-        Ok(report.termination.with_result(ScfResult {
-            iterations: report.iterations,
-            electronic_energy: self.energy,
-            nuclear_repulsion_energy: nuclear_repulsion,
-            total_energy,
-            delta_energy: report.delta_energy,
-            residual_norm: self.residual_norm,
-            spin,
-            energy_details,
-            orthogonalization: self.orthogonalization,
-            timings: self.timings.clone(),
-        }))
+        Ok(ScfOutcome::from_termination(
+            report.termination,
+            ScfResult {
+                iterations: report.iterations,
+                electronic_energy: self.energy,
+                nuclear_repulsion_energy: nuclear_repulsion,
+                total_energy,
+                delta_energy: report.delta_energy,
+                residual_norm: self.residual_norm,
+                spin,
+                energy_details,
+                orthogonalization: self.orthogonalization,
+                timings: self.timings.clone(),
+            },
+        ))
     }
 
     #[allow(
@@ -438,7 +443,7 @@ impl<'a> UhfCalculation<'a> {
         observer: &mut O,
     ) -> Result<f64, NumericalError> {
         let step = self.metrics(true);
-        super::scf_driver::canonicalize(
+        crate::scf::driver::canonicalize(
             self,
             self.controls,
             step,
@@ -694,7 +699,7 @@ mod tests {
             },
             validated::PositiveFiniteF64,
         },
-        hf::density_guess::{core_hamiltonian::CoreHamiltonian, one_electron::OneElectron},
+        scf::hf::density_guess::{core_hamiltonian::CoreHamiltonian, one_electron::OneElectron},
         test_utils,
     };
     use approx::assert_abs_diff_eq;
@@ -973,7 +978,7 @@ mod tests {
             1,
             1e-10,
             1e-8,
-            crate::hf::density_guess::zero::Zero,
+            crate::scf::hf::density_guess::zero::Zero,
         )
         .unwrap();
         assert!(!uhf.density_has_required_population);
@@ -1238,7 +1243,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_abs_diff_eq!(
             result.summary().electronic_energy,
@@ -1306,11 +1311,11 @@ mod tests {
 
         assert!(matches!(
             common_result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(matches!(
             broken_result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert!(
             (&broken.density.alpha - &broken.density.beta).norm() > 1e-5,
@@ -1361,7 +1366,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_abs_diff_eq!(alpha_electrons, 1.0, epsilon = 1e-8);
         assert_abs_diff_eq!(beta_electrons, 0.0, epsilon = 1e-8);
@@ -1394,7 +1399,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_abs_diff_eq!(
             result.summary().electronic_energy,
@@ -1445,7 +1450,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_eq!(result.summary().iterations, run_observer.len());
         let last = run_observer.last().unwrap();
@@ -1607,7 +1612,7 @@ mod tests {
         // backend, but the SCF energy and spin-resolved electron counts are invariant.
         assert!(matches!(
             result,
-            crate::hf::scf_result::ScfOutcome::Converged(_)
+            crate::scf::hf::result::ScfOutcome::Converged(_)
         ));
         assert_abs_diff_eq!(
             result.summary().electronic_energy,

@@ -2,7 +2,7 @@ use super::{ScfMethod, ScfSolution};
 use crate::{
     calculation::{HfCalculationResult, ScfResult},
     eri::CompactEri,
-    hf::reference::{HfReference, MoCoefficients, Occupations, OrbitalEnergies},
+    scf::hf::reference::{HfReference, MoCoefficients, Occupations, OrbitalEnergies},
 };
 
 /// HF method descriptor with a reference-checked physical method identity.

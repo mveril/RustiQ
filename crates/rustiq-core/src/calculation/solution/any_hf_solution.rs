@@ -6,7 +6,7 @@ use crate::{
     calculation::{HfCalculationResult, HfState, ScfResult},
     config::{ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod},
     eri::CompactEri,
-    hf::reference::{Restricted, Unrestricted},
+    scf::hf::reference::{Restricted, Unrestricted},
 };
 
 /// An HF solution whose reference is selected at runtime.

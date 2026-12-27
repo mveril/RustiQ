@@ -1,7 +1,7 @@
 use super::{perturb_fock_like_matrices, DensityGuess, DensityGuessError, OrbitalGuess};
 use crate::basis::gaussian::basis::Basis;
 use crate::config::hf::GuessPerturbationConfig;
-use crate::hf::reference::HfReference;
+use crate::scf::hf::reference::HfReference;
 #[cfg(test)]
 use mendeleev::Element;
 use nalgebra::DMatrix;
@@ -42,11 +42,11 @@ mod tests {
     use super::*;
     use crate::eri::electron_repulsion_ints;
 
-    use crate::hf::density_guess::DensityGuess;
-    use crate::hf::scf::ScfCalculation;
     use crate::molecules::Atom;
     use crate::molecules::Geometry;
     use crate::molecules::Molecule;
+    use crate::scf::hf::density_guess::DensityGuess;
+    use crate::scf::hf::rhf::RhfCalculation;
     use crate::test_utils;
     use nalgebra::point;
     use std::convert::Infallible;
@@ -95,8 +95,8 @@ mod tests {
 
         let _two_electron_integrals = electron_repulsion_ints(&basis);
 
-        let scf: ScfCalculation<'_> =
-            ScfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
+        let scf: RhfCalculation<'_> =
+            RhfCalculation::new(&molecule, &basis, 10, 1e-6, 1e-8, TestDensityGuess).unwrap();
 
         let density = scf.density_matrix;
 

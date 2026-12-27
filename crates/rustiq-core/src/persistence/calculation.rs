@@ -19,7 +19,7 @@ use crate::{
 // Increment the version if reconstruction changes the fitted operator.
 const DENSITY_FITTING_VERSION: u32 = 1;
 #[cfg(feature = "density-fitting")]
-use crate::hf::density_fitting::METRIC_RELATIVE_CUTOFF as DENSITY_FITTING_METRIC_CUTOFF;
+use crate::scf::hf::density_fitting::METRIC_RELATIVE_CUTOFF as DENSITY_FITTING_METRIC_CUTOFF;
 // Recognize and validate the wire format even when fitting is unavailable.
 #[cfg(not(feature = "density-fitting"))]
 const DENSITY_FITTING_METRIC_CUTOFF: f64 = 1e-10;

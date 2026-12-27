@@ -2,8 +2,8 @@ use nalgebra::DMatrix;
 
 use crate::{
     basis::{Basis, BasisFile},
-    hf::{density_guess::one_electron::OneElectron, scf::ScfCalculation},
     molecules::{Geometry, Molecule, Units},
+    scf::hf::{density_guess::one_electron::OneElectron, rhf::RhfCalculation},
 };
 
 pub(crate) fn load_minimal_basis_file() -> BasisFile {
@@ -70,8 +70,8 @@ pub(crate) fn new_one_electron_scf<'a>(
     basis: &'a Basis,
     max_iterations: usize,
     convergence_threshold: f64,
-) -> ScfCalculation<'a> {
-    ScfCalculation::new(
+) -> RhfCalculation<'a> {
+    RhfCalculation::new(
         molecule,
         basis,
         max_iterations,
@@ -104,7 +104,7 @@ pub(crate) fn run_sto3g_scf_for_sample(path: &str) -> ScfReferenceResult {
     let basis = load_sto3g_basis(&geometry);
     let mut scf = new_one_electron_scf(&molecule, &basis, 100, 1e-8);
 
-    let crate::hf::scf_result::ScfOutcome::Converged(result) = scf.run().unwrap() else {
+    let crate::scf::hf::result::ScfOutcome::Converged(result) = scf.run().unwrap() else {
         panic!("reference SCF must converge");
     };
 
