@@ -3,6 +3,7 @@ use std::io::{self, BufWriter, Write};
 use mendeleev::Element;
 
 use super::ExportError;
+use crate::basis::gaussian::basis::generate_angular_components;
 use crate::persistence::{
     CalculationContext, ConvergedHf, HfOrbitalChannel, HfOrbitals, ResolvedAo,
 };
@@ -20,7 +21,10 @@ struct Shell {
 }
 
 impl MoldenBasis {
-    pub(super) fn from_context(context: &CalculationContext) -> Result<Self, ExportError> {
+    pub(super) fn from_context(
+        context: &CalculationContext,
+        allow_spherical_h: bool,
+    ) -> Result<Self, ExportError> {
         let atoms: Vec<_> = context.atoms().collect();
         let mut aos = context.basis().enumerate().peekable();
         let mut shells = Vec::with_capacity(atoms.len());
@@ -43,18 +47,30 @@ impl MoldenBasis {
                     })?
                     .angular_momentum();
                 let l: u32 = angular.into_iter().map(u32::from).sum();
-                if l >= 3 && ao.components().len() > 1 {
-                    return Err(ExportError::UnsupportedBasis(
-                        "spherical f and higher shells are not supported by Molden export".into(),
-                    ));
-                }
-                let cartesian = cartesian_components(l).ok_or_else(|| {
-                    ExportError::UnsupportedBasis("angular momentum above g".into())
-                })?;
                 // In a real spherical d shell, RustiQ's first AO is xy (m = -2).
                 // In a Cartesian d shell, the first AO is zz.
-                let spherical = l == 2 && angular == [1, 1, 0];
-                let count = if spherical { 5 } else { cartesian.len() };
+                let spherical =
+                    (l == 2 && angular == [1, 1, 0]) || (l >= 3 && ao.components().len() > 1);
+                if l == 5 && spherical && !allow_spherical_h {
+                    return Err(ExportError::UnsupportedBasis(
+                        "spherical h requires the molden-extended export format".into(),
+                    ));
+                }
+                // Some readers accept spherical h as an extension to Molden.
+                let cartesian = if l == 5 && spherical {
+                    &[][..]
+                } else {
+                    cartesian_components(l).ok_or_else(|| {
+                        ExportError::UnsupportedBasis(
+                            "only spherical h is supported above g".into(),
+                        )
+                    })?
+                };
+                let count = if spherical {
+                    (2 * l + 1) as usize
+                } else {
+                    cartesian.len()
+                };
                 let rows = aos.by_ref().take(count).collect::<Vec<_>>();
                 let shell =
                     Shell::from_rows(&rows, position, l, spherical, cartesian, &mut ao_order)
@@ -122,7 +138,7 @@ impl MoldenBasis {
             writeln!(output)?;
         }
         if self.spherical_d {
-            writeln!(output, "[5D]")?;
+            writeln!(output, "[5D]\n[7F]\n[9G]")?;
         }
         writeln!(output, "[MO]")?;
         match hf.orbitals() {
@@ -184,8 +200,26 @@ impl Shell {
             &[([1, 1, 0], 1.0)],
         ];
         let cartesian: Vec<[Component; 1]> = cartesian.iter().map(|&ang| [(ang, 1.0)]).collect();
-        let patterns: Vec<&[Component]> = if spherical {
+        let higher_spherical = if spherical && l > 2 {
+            let generated = generate_angular_components(u8::try_from(l).ok()?, true);
+            let center = l as usize;
+            let order =
+                std::iter::once(center).chain((1..=center).flat_map(|m| [center + m, center - m]));
+            order
+                .map(|index| {
+                    generated[index]
+                        .iter()
+                        .map(|(angular, factor)| ([angular.x, angular.y, angular.z], *factor))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let patterns: Vec<&[Component]> = if spherical && l == 2 {
             spherical_d.to_vec()
+        } else if spherical {
+            higher_spherical.iter().map(Vec::as_slice).collect()
         } else {
             cartesian.iter().map(<[Component; 1]>::as_slice).collect()
         };
@@ -213,6 +247,9 @@ impl Shell {
                     ao.components()
                         .last()?
                         .normalized_primitives()
+                        .map(|(exponent, coefficient)| {
+                            (exponent, coefficient / pattern[pattern.len() - 1].1)
+                        })
                         .collect::<Vec<_>>(),
                 ),
             };
@@ -238,7 +275,7 @@ impl Shell {
             ao_order.push(*row);
         }
         Some(Self {
-            label: *['s', 'p', 'd', 'f', 'g'].get(l as usize)?,
+            label: *['s', 'p', 'd', 'f', 'g', 'h'].get(l as usize)?,
             primitives: primitives?,
         })
     }
@@ -305,15 +342,93 @@ mod tests {
     use serde_json::json;
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-    fn rejects_spherical_f_and_g_shells() {
+    fn accepts_spherical_f_g_and_h_shells() {
         let source = include_bytes!("../../../tests/data/sto-3g.json");
-        for l in [3, 4] {
+        for l in [3_u8, 4, 5] {
             let mut basis: serde_json::Value = serde_json::from_slice(source).unwrap();
             basis["elements"]["1"]["electron_shells"] = json!([{
-                "function_type": "gto_spherical",
-                "region": "",
-                "angular_momentum": [l],
-                "exponents": ["0.7"],
+                "function_type": "gto_spherical", "region": "",
+                "angular_momentum": [l], "exponents": ["0.7"],
+                "coefficients": [["1.0"]]
+            }]);
+            let basis: BasisFile = serde_json::from_value(basis).unwrap();
+            let geometry = Geometry::from_source("h2.xyz", "2\nH2\nH 0 0 0\nH 0 0 1.4\n").unwrap();
+            let prepared = CalculationBuilder::new(&geometry, &basis)
+                .prepare()
+                .unwrap();
+            let data = RustiQData::from_calculation(&prepared).unwrap();
+            if l == 5 {
+                assert!(matches!(
+                    MoldenBasis::from_context(data.calculation().unwrap(), false),
+                    Err(ExportError::UnsupportedBasis(message)) if message.contains("molden-extended")
+                ));
+            } else {
+                assert!(MoldenBasis::from_context(data.calculation().unwrap(), false).is_ok());
+            }
+            let exported = MoldenBasis::from_context(data.calculation().unwrap(), true).unwrap();
+            let center = usize::from(l);
+            let expected: Vec<_> = std::iter::once(center)
+                .chain((1..=center).flat_map(|m| [center + m, center - m]))
+                .collect();
+            assert_eq!(&exported.ao_order[..expected.len()], expected);
+            assert_eq!(
+                exported.shells[0][0].label,
+                ['s', 'p', 'd', 'f', 'g', 'h'][center]
+            );
+            if l == 5 {
+                // PySCF 2.14 GTOval_sph, one normalized h primitive, alpha=0.7,
+                // at (0.28, -0.35, 0.93) bohr, in m=-5..5 order.
+                let reference = [
+                    0.001_363_366_368_994_631_7,
+                    0.003_937_095_506_804_234,
+                    -0.015_296_196_212_969_897,
+                    -0.078_805_370_273_756_31,
+                    -0.073_686_384_096_233_17,
+                    -0.004_626_058_581_246_65,
+                    0.058_949_107_276_986_54,
+                    -0.017_731_208_311_595_158,
+                    -0.031_390_454_837_051_246,
+                    -0.008_306_177_881_716_163,
+                    -0.000_322_262_064_881_213_7,
+                ];
+                let aos: Vec<_> = data.calculation().unwrap().basis().collect();
+                let point = [0.28_f64, -0.35, 0.93];
+                let radius_squared: f64 = point.iter().map(|x| x * x).sum();
+                for &row in &exported.ao_order[..expected.len()] {
+                    let value: f64 = aos[row]
+                        .components()
+                        .map(|component| {
+                            let angular = component.angular_momentum();
+                            let polynomial: f64 = point
+                                .iter()
+                                .zip(angular)
+                                .map(|(x, n)| x.powi(i32::from(n)))
+                                .product();
+                            component
+                                .primitives()
+                                .map(|(exponent, coefficient)| {
+                                    polynomial * coefficient * (-exponent * radius_squared).exp()
+                                })
+                                .sum::<f64>()
+                        })
+                        .sum();
+                    assert!(
+                        (value - reference[row]).abs() < 1e-12,
+                        "row {row}: {value} vs {}",
+                        reference[row]
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn rejects_cartesian_h_and_higher_shells() {
+        let source = include_bytes!("../../../tests/data/sto-3g.json");
+        for (l, function_type) in [(5, "gto_cartesian"), (6, "gto_spherical")] {
+            let mut basis: serde_json::Value = serde_json::from_slice(source).unwrap();
+            basis["elements"]["1"]["electron_shells"] = json!([{
+                "function_type": function_type, "region": "",
+                "angular_momentum": [l], "exponents": ["0.7"],
                 "coefficients": [["1.0"]]
             }]);
             let basis: BasisFile = serde_json::from_value(basis).unwrap();
@@ -323,8 +438,8 @@ mod tests {
                 .unwrap();
             let data = RustiQData::from_calculation(&prepared).unwrap();
             assert!(
-                matches!(MoldenBasis::from_context(data.calculation().unwrap()),
-                Err(ExportError::UnsupportedBasis(message)) if message == "spherical f and higher shells are not supported by Molden export")
+                matches!(MoldenBasis::from_context(data.calculation().unwrap(), true),
+                Err(ExportError::UnsupportedBasis(message)) if message == "only spherical h is supported above g")
             );
         }
     }

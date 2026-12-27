@@ -249,7 +249,7 @@ installs the generated assets but disables both generators in its executable.
 | `rustiq cache remove <NAME-OR-FINGERPRINT> [--cache-dir DIR]` / `--all` | Remove selected or all AO ERI cache entries.                                                                                                             |
 | `rustiq artifact inspect <PATH> [--format FORMAT]`                      | Inspect portable `.rustiq` calculation snapshots and artifact metadata.                                                                                  |
 | `rustiq artifact verify <PATH> [--strict] [--format text\|json]`                           | Check hashes and validate supported numerical payloads in a portable `.rustiq` bundle.                                                                     |
-| `rustiq artifact export <PATH> --format molden [--calculation INDEX] [-o FILE]` | Export one calculation's saved converged HF orbitals in Molden format. |
+| `rustiq artifact export <PATH> --format <molden\|molden-extended> [--calculation INDEX] [-o FILE]` | Export one calculation's saved converged HF orbitals in Molden format; `molden-extended` also accepts spherical h shells. |
 | `rustiq geometry info [XYZ]`                                            | Print basic geometry information; read XYZ from standard input when no path is given.                                                                    |
 | `rustiq geometry rotate`, `translate`, `center`, `oriente`, `isometry`  | Transform a geometry and write the result; each subcommand has its own help.                                                                             |
 
@@ -544,6 +544,7 @@ Since publication follows scientific execution, JSON for the completed calculati
 or campaign is written before that publication error is returned.
 
 `artifact export PATH --format molden` writes to standard output by default.
+Use `--format molden-extended` for the nonstandard spherical h extension.
 Use `-o FILE` or `--output FILE` to write to a file; existing files are
 preserved unless `--force` is supplied. Geometry transformations likewise
 require `--force` to replace an existing `--output` file. Geometry

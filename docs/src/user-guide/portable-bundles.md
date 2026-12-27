@@ -587,7 +587,7 @@ for each occupied orbital. Unrestricted HF writes alpha and beta orbitals,
 each with occupation 1 for occupied orbitals. In both cases, virtual orbitals
 have occupation 0, and the export includes only orbital columns retained by HF.
 
-Supported shells are Cartesian s through g and real spherical d. The
+Supported shells are Cartesian s through g and real spherical d through g. The separate `--format molden-extended` export also writes real spherical h using a nonstandard extension recognized by some readers, including IOData; the Molden specification itself stops at g. For bases through g, `molden-extended` writes the same output as `molden`. The standard `molden` format rejects h shells and suggests the extended format. Cartesian h and higher angular momenta are not supported by this exporter, even though RustiQ can calculate with them. The
 exporter checks that the stored AO components can be grouped into contracted
 shells, converts primitive coefficients to the Molden convention, and
 reorders the MO coefficient rows to match. It rejects mixed spherical and
@@ -599,7 +599,8 @@ contracted shells from the AO order and primitive patterns. Explicit shell
 metadata could remove this inference in a future format revision.
 
 Rust callers use the same exporter through
-`data.export(ExportFormat::Molden)?.write_to(writer)?`, with `ExportFormat`
+`data.export(ExportFormat::Molden)?.write_to(writer)?` (or use
+`ExportFormat::MoldenExtended` for spherical h), with `ExportFormat`
 from `rustiq_core::persistence`. Call `export` to validate the selected
 `RustiQData` and load its saved orbitals, then call `write_to` to stream the
 result to any `std::io::Write` destination.
