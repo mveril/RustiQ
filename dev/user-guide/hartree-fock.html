@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c84dc5d9.js";
+            window.path_to_searchindex_js = "../searchindex-cdd1ef59.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -359,10 +359,13 @@ determinant and omits electron correlation beyond exchange;
 small bases and strongly correlated systems need particular care. Read the
 <a href="../scientific-scope.html">scientific limitations</a> before interpreting results.
 See the <a href="../glossary.html">glossary</a> for shared terms.</p>
-<p>The SCF criteria, overlap rank, and spin diagnostics are implemented in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/scf.rs"><code>scf.rs</code></a>,
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/orthogonalization.rs"><code>orthogonalization.rs</code></a>,
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/hf/uhf.rs"><code>uhf.rs</code></a>.
+<p>The shared SCF iteration and convergence logic lives in
+<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/driver.rs"><code>driver.rs</code></a>.
+The restricted and unrestricted HF models are implemented in
+<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/rhf.rs"><code>rhf.rs</code></a> and
+<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/uhf.rs"><code>uhf.rs</code></a>, respectively.
+Overlap rank handling is shared in
+<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/orthogonalization.rs"><code>orthogonalization.rs</code></a>.
 The checked-in H₂ and OH CLI/reference cases provide reproducible examples.</p>
 <p>Next: <a href="mp2.html">MP2</a>.</p>
 <p>For integral choices and memory budgets on larger systems, see <a href="large-molecule-hf.html">Choosing an integral strategy for larger HF calculations</a>.</p>
