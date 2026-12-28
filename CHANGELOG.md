@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attempting unchecked allocation.
 - Real spherical Gaussian functions through angular momentum 10. Cartesian
   Gaussian shells remain supported through angular momentum 15.
+- Standard Molden export of real spherical f and g shells, with explicit
+  normalization and AO ordering. The opt-in `molden-extended` CLI format and
+  `ExportFormat::MoldenExtended` Rust API also support spherical h using a
+  nonstandard extension. ([#374](https://github.com/mveril/RustiQ/pull/374))
 - A standalone `rustiq-chem-input` package for shared TOML/Nickel resolution,
   validated and editable calculation records, diagnostics and checked
   serialization. The scientific core exposes the optional `input` feature;
@@ -109,6 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MP2. Exercise fresh and restored references, including backend provenance.
 - Add native and WebAssembly regression coverage for cancellation, resource
   admission, and portable input and execution APIs.
+- Validate spherical f and g Molden exports against PySCF orbital and density
+  reconstruction, and the spherical h extension with IOData and independent
+  numerical reconstruction. Verify that standard Molden rejects spherical h.
 - Selected develop-based DF-JK comparisons are documented in
   [#312](https://github.com/mveril/RustiQ/issues/312). Both reported
   chorismic-acid cases converged with DF-JK; these measurements are not
@@ -122,10 +129,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on-demand integrals.
 - The experimental stored integral engine is not included in standard
   binaries. Memory budgets are estimates, not process-wide RSS limits.
-- Molden export supports Cartesian s through g and real spherical d shells;
-  spherical f and higher remain unsupported even though the engine can use
-  higher angular momenta. Numerical reference coverage does not extend to
-  every supported angular momentum.
+- Standard Molden export supports Cartesian s through g and real spherical d
+  through g shells. Spherical h requires `molden-extended` and a compatible
+  reader; general Molden reader compatibility is not guaranteed for this
+  nonstandard extension. Cartesian h and higher, spherical i and higher,
+  and mixed Cartesian/spherical conventions for angular momentum d and above
+  remain unsupported by the exporter. Numerical reference coverage does not
+  extend to every angular momentum supported by the scientific engine.
 - WebAssembly work establishes partial core and input compatibility. A
   browser application, JavaScript public bindings, native-style filesystem
   persistence and WebAssembly multithreading are not shipped.
