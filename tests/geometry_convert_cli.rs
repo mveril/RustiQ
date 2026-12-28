@@ -126,9 +126,7 @@ fn conversion_can_set_axis_and_geometric_center() {
         "--to",
         "xyz",
         "--z-axis",
-        "1",
-        "0",
-        "0",
+        "x",
         "--center",
         "3",
         "-2",
@@ -143,6 +141,24 @@ fn conversion_can_set_axis_and_geometric_center() {
     let g = Geometry::from_source("output", &String::from_utf8(output.stdout).unwrap()).unwrap();
     assert!((g.center() - nalgebra::Point3::new(3.0, -2.0, 1.0)).norm() < 1e-6);
     assert!((g[1].position - g[0].position - nalgebra::Vector3::new(2.0, 0.0, 0.0)).norm() < 1e-6);
+    let vector = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        "--z-axis",
+        "1,0,0",
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(
+        vector.status.success(),
+        "{}",
+        String::from_utf8_lossy(&vector.stderr)
+    );
+    let g = Geometry::from_source("output", &String::from_utf8(vector.stdout).unwrap()).unwrap();
+    assert!((g[1].position - g[0].position - nalgebra::Vector3::new(2.0, 0.0, 0.0)).norm() < 1e-6);
     let invalid = run(&[
         "geometry",
         "convert",
@@ -151,9 +167,7 @@ fn conversion_can_set_axis_and_geometric_center() {
         "--to",
         "xyz",
         "--z-axis",
-        "0",
-        "0",
-        "0",
+        "0,0,0",
         zmat.to_str().unwrap(),
     ]);
     assert!(!invalid.status.success());

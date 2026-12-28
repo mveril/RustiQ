@@ -182,7 +182,7 @@ H 1 1.8 2 104.5
 ```sh
 rustiq geometry convert --from z-matrix --to xyz water.zmat -o water.xyz
 rustiq geometry convert --from xyz --to z-matrix water.xyz -o converted.zmat
-rustiq geometry convert --from z-matrix --to xyz water.zmat --z-axis 1 0 0 --center 0 0 0
+rustiq geometry convert --from z-matrix --to xyz water.zmat --z-axis x --center 0 0 0
 ```
 
 Each Z-matrix line contains an element symbol followed by pairs of a one-based
@@ -192,8 +192,8 @@ Blank lines and `#` comments are ignored. Variables, dummy atoms, and named
 parameters are not supported. The core library uses radians and zero-based
 references, unlike this text format.
 
-The default XYZ output uses the canonical frame described above. `--z-axis X Y Z`
-sets its Z direction; the positive X direction is the projection of global X
+The default XYZ output uses the canonical frame described above. `--z-axis` sets its Z direction using `x`, `y`, `z`, or a comma-separated
+vector such as `1,0,0`, like the rotation command; the positive X direction is the projection of global X
 onto the plane perpendicular to Z, or global Y when Z is close to global X.
 The axis must be finite and nonzero. `--center X Y Z` moves the **geometric**
 center to the specified coordinates; without it the first atom remains at the

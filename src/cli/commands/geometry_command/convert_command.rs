@@ -10,7 +10,7 @@ use rustiq_core::{
     Element,
 };
 
-use super::TransformArgs;
+use super::{rotation::rotation_args::RotationAxis, TransformArgs};
 use crate::cli::commands::{CommandResult, Runnable};
 
 /// Convert between XYZ and a numeric Z-matrix.
@@ -22,9 +22,9 @@ pub struct ConvertCommand {
     /// Output geometry format.
     #[arg(long, value_enum)]
     to: Format,
-    /// Direction of the reconstruction Z axis (default: 0 0 1).
-    #[arg(long, num_args = 3, allow_hyphen_values = true, value_names = ["X", "Y", "Z"])]
-    z_axis: Option<Vec<f64>>,
+    /// Reconstruction Z direction: x, y, z, or a comma-separated vector (default: z).
+    #[arg(long, allow_hyphen_values = true)]
+    z_axis: Option<RotationAxis>,
     /// Place the geometric center at X Y Z in the output coordinate units.
     #[arg(long, num_args = 3, allow_hyphen_values = true, value_names = ["X", "Y", "Z"])]
     center: Option<Vec<f64>>,
@@ -49,13 +49,8 @@ impl Runnable for ConvertCommand {
         };
         match (self.from, self.to) {
             (Format::ZMatrix, Format::Xyz) => {
-                let z = self.z_axis.as_ref().map_or_else(nalgebra::Vector3::z, |v| {
-                    nalgebra::Vector3::new(v[0], v[1], v[2])
-                });
-                let secondary = if z
-                    .try_normalize(1e-12)
-                    .is_some_and(|axis| axis.x.abs() > 0.9)
-                {
+                let z = self.z_axis.map_or_else(nalgebra::Vector3::z, |axis| **axis);
+                let secondary = if z.x.abs() > 0.9 {
                     nalgebra::Vector3::y()
                 } else {
                     nalgebra::Vector3::x()
