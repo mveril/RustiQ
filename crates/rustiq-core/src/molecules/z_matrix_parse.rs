@@ -327,3 +327,98 @@ mod tests {
         assert!(matches!(error.kind, ZMatrixParseErrorKind::ReferenceRange));
     }
 }
+
+/// I/O or parsing failure while loading a Z-matrix.
+#[derive(Debug, Error, Diagnostic)]
+pub enum ZMatrixReadError {
+    #[error("unable to read Z-matrix: {0}")]
+    #[diagnostic(code(rustiq::geometry::z_matrix_io))]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Parse(#[from] ZMatrixParseError),
+}
+
+impl ZMatrix {
+    /// Reads a numeric Z-matrix from a buffered reader.
+    ///
+    /// # Errors
+    /// Returns an I/O or source-located parse error.
+    pub fn from_reader(mut reader: impl std::io::BufRead) -> Result<Self, ZMatrixReadError> {
+        let mut source = String::new();
+        reader.read_to_string(&mut source)?;
+        Ok(Self::from_source("<geometry>", &source)?)
+    }
+
+    /// Reads a numeric Z-matrix from a file.
+    ///
+    /// # Errors
+    /// Returns an I/O or source-located parse error.
+    pub fn from_file(file: std::fs::File) -> Result<Self, ZMatrixReadError> {
+        Self::from_reader(std::io::BufReader::new(file))
+    }
+
+    /// Reads a numeric Z-matrix from a named path.
+    ///
+    /// # Errors
+    /// Returns an I/O or source-located parse error.
+    pub fn from_path(path: &std::path::Path) -> Result<Self, ZMatrixReadError> {
+        let source = std::fs::read_to_string(path)?;
+        Ok(Self::from_source(path.display().to_string(), &source)?)
+    }
+
+    /// Writes Z-matrix text without consuming the matrix.
+    ///
+    /// # Errors
+    /// Returns an error if writing fails.
+    pub fn to_writer(&self, mut writer: impl std::io::Write) -> std::io::Result<()> {
+        write!(writer, "{self}")
+    }
+}
+
+#[cfg(test)]
+mod io_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn paths_keep_source_names_and_typed_io_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bad.zmat");
+        std::fs::write(&path, "H\nH 0 1\n").unwrap();
+        match ZMatrix::from_path(&path) {
+            Err(ZMatrixReadError::Parse(error)) => {
+                assert!(error.source_code.name().ends_with("bad.zmat"));
+            }
+            other => panic!("expected parse error, got {other:?}"),
+        }
+        assert!(matches!(
+            ZMatrix::from_path(&dir.path().join("missing")),
+            Err(ZMatrixReadError::Io(_))
+        ));
+        let file = std::fs::File::open(&path).unwrap();
+        assert!(matches!(
+            ZMatrix::from_file(file),
+            Err(ZMatrixReadError::Parse(_))
+        ));
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn buffered_read_and_write() {
+        let matrix = ZMatrix::from_reader(Cursor::new("O\nH 1 1.8\n")).unwrap();
+        let mut output = Vec::new();
+        matrix.to_writer(&mut output).unwrap();
+        assert_eq!(
+            ZMatrix::from_reader(Cursor::new(output))
+                .unwrap()
+                .atoms()
+                .len(),
+            2
+        );
+        assert!(matches!(
+            ZMatrix::from_reader(Cursor::new("H\nH 0 1\n")),
+            Err(ZMatrixReadError::Parse(_))
+        ));
+    }
+}

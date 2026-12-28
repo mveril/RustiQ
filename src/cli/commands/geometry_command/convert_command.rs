@@ -5,7 +5,7 @@ use std::{
 
 use clap::{Args, ValueEnum};
 use miette::{miette, IntoDiagnostic};
-use rustiq_core::molecules::{geometry_frame, Geometry, ZMatrix, ZMatrixAtom};
+use rustiq_core::molecules::{geometry_frame, Geometry, ZMatrix};
 
 use super::{center::CenterType, rotation::rotation_args::RotationAxis, TransformArgs};
 use crate::cli::commands::{CommandResult, Runnable};
@@ -93,93 +93,10 @@ impl Runnable for ConvertCommand {
                         .map_or_else(|| "<stdin>".into(), |p| p.display().to_string()),
                     &source,
                 )?;
-                let output = geometry_to_z_matrix(&geometry)?;
+                let output = ZMatrix::try_from(&geometry).into_diagnostic()?;
                 self.paths.write_output(|writer| write!(writer, "{output}"))
             }
             _ => Err(miette!("input and output formats must differ")),
         }
     }
-}
-
-// References are selected deterministically from previous atoms. The core
-// reconstruction defines the signed dihedral in the same right-handed basis.
-fn geometry_to_z_matrix(geometry: &Geometry) -> miette::Result<ZMatrix> {
-    if geometry.atoms.is_empty() {
-        return Err(miette!("geometry contains no atoms"));
-    }
-    let mut atoms = Vec::with_capacity(geometry.atoms.len());
-    for (i, atom) in geometry.atoms.iter().enumerate() {
-        if !atom.position.coords.iter().all(|v| v.is_finite()) {
-            return Err(miette!("non-finite coordinates at atom {}", i + 1));
-        }
-        if i == 0 {
-            atoms.push(ZMatrixAtom::First {
-                element: atom.element,
-            });
-            continue;
-        }
-        if i > 0 {
-            let bond = i - 1;
-            let displacement = atom.position - geometry.atoms[bond].position;
-            let length = displacement.norm();
-            if !length.is_finite() || length <= 1e-12 {
-                return Err(miette!(
-                    "coincident or invalid bond reference at atom {}",
-                    i + 1
-                ));
-            }
-            if i == 1 {
-                atoms.push(ZMatrixAtom::Second {
-                    element: atom.element,
-                    bond,
-                    length,
-                });
-                continue;
-            }
-            if i > 1 {
-                let angle_ref = (0..i)
-                    .find(|&j| {
-                        j != bond
-                            && (geometry.atoms[j].position - geometry.atoms[bond].position).norm()
-                                > 1e-12
-                    })
-                    .ok_or_else(|| miette!("degenerate angle reference at atom {}", i + 1))?;
-                let e = (geometry.atoms[angle_ref].position - geometry.atoms[bond].position)
-                    .normalize();
-                let d = displacement / length;
-                let angle = e.cross(&d).norm().atan2(e.dot(&d));
-                if i == 2 {
-                    atoms.push(ZMatrixAtom::Third {
-                        element: atom.element,
-                        bond,
-                        length,
-                        angle_ref,
-                        angle,
-                    });
-                    continue;
-                }
-                if i > 2 {
-                    let (dihedral_ref, n) = (0..i)
-                        .filter(|&j| j != bond && j != angle_ref)
-                        .find_map(|j| {
-                            let v = geometry.atoms[j].position - geometry.atoms[angle_ref].position;
-                            e.cross(&v).try_normalize(1e-12).map(|n| (j, n))
-                        })
-                        .ok_or_else(|| miette!("collinear reference plane at atom {}", i + 1))?;
-                    let m = n.cross(&e);
-                    let dihedral = d.dot(&n).atan2(d.dot(&m));
-                    atoms.push(ZMatrixAtom::General {
-                        element: atom.element,
-                        bond,
-                        length,
-                        angle_ref,
-                        angle,
-                        dihedral_ref,
-                        dihedral,
-                    });
-                }
-            }
-        }
-    }
-    Ok(ZMatrix::new(String::new(), atoms))
 }

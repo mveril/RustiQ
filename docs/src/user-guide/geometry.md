@@ -159,6 +159,21 @@ once and reuse the returned view when computing several properties. The inertia
 tensor and principal axes are relative to the current origin; use mass
 centering first when axes about the center of mass are needed.
 
+Both representations provide `from_source`, `from_reader`, `from_file`,
+`from_path`, `FromStr`, `Display`, and writer APIs. `ZMatrix` also supports
+borrowed iteration and indexing of its internal-coordinate entries. Converting
+`&Geometry` with `ZMatrix::try_from` selects the same deterministic earlier
+references as the CLI; it returns typed errors for unsupported degenerate
+references. Reconstructing the result uses the canonical frame and therefore
+preserves internal geometry, not the original absolute placement.
+
+`PositionedZMatrix` borrows a Z-matrix and stores a separate `Isometry3`,
+initially the identity. Its translation, rotation, centering and principal-axis
+orientation operations update only the frame; reconstruction is explicit and
+fallible. Frame transformations compose in world coordinates. Use
+`MolecularGeometry::cartesian` once and reuse the result when evaluating
+several properties, because each resolution reconstructs the geometry.
+
 These APIs intentionally use nalgebra, consistent with the existing Cartesian
 geometry API. Dependency-neutral interoperability and the final public API
 dependency policy remain under review in [#296](https://github.com/mveril/RustiQ/issues/296)

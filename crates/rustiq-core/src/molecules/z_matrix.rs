@@ -72,6 +72,11 @@ impl ZMatrix {
     pub fn new(comment: String, atoms: Vec<ZMatrixAtom>) -> Self {
         Self { comment, atoms }
     }
+    /// Iterates over internal-coordinate entries in atom order.
+    pub fn iter(&self) -> std::slice::Iter<'_, ZMatrixAtom> {
+        self.atoms.iter()
+    }
+
     #[must_use]
     pub fn atoms(&self) -> &[ZMatrixAtom] {
         &self.atoms
@@ -183,6 +188,21 @@ impl ZMatrix {
         let mut geometry = Geometry::new(comment, atoms);
         geometry.transform(frame);
         Ok(geometry)
+    }
+}
+
+impl<'a> IntoIterator for &'a ZMatrix {
+    type Item = &'a ZMatrixAtom;
+    type IntoIter = std::slice::Iter<'a, ZMatrixAtom>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.atoms.iter()
+    }
+}
+
+impl std::ops::Index<usize> for ZMatrix {
+    type Output = ZMatrixAtom;
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.atoms[index]
     }
 }
 
