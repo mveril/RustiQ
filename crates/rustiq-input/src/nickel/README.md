@@ -10,8 +10,8 @@ fields with Nickel’s resolved defaults. Required basis names and explicit meth
 sections stay in the output.
 Direct `toml` and `toml-spanner` dependencies were removed. `toml_edit` remains
 only as a post-export formatting layer for canonical TOML; it is not a
-configuration schema authority. It also provides a narrow parser-safety check
-for non-finite TOML floats that Nickel's importer cannot represent.
+configuration schema authority. Nickel imports non-finite TOML floats as special enum tags; the frontend
+rejects these values using the already parsed Nickel representation.
 
 The private frontend pins `nickel-lang-core` to 0.20.0 because the stable
 `nickel-lang` interface does not expose native in-memory imports or structured

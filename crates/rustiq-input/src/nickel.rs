@@ -348,21 +348,6 @@ fn toml_context(
     source_name: &str,
     toml: &str,
 ) -> Result<(Context, TomlSourceMap), Vec<ConfigurationError>> {
-    // Nickel's TOML importer cannot represent TOML's non-finite numbers.
-    // This guard covers every internal import entry point; Nickel remains
-    // authoritative for configuration structure and validation.
-    if let Ok(document) = toml.parse::<toml_edit::DocumentMut>() {
-        if let Some((path, span)) = non_finite_value(&document, &mut Vec::new()) {
-            return Err(vec![ConfigurationError {
-                kind: ConfigurationErrorKind::Domain,
-                path: Some(path.join(".")),
-                message: "non-finite TOML numbers are unsupported".to_owned(),
-                span,
-                details: Vec::new(),
-            }]);
-        }
-    }
-
     let mut context = Context::new();
     let id = context.vm.import_resolver.sources.add_string(
         SourcePath::Path(source_name.into(), InputFormat::Toml),
@@ -385,6 +370,15 @@ fn toml_context(
         .terms
         .get_owned(id)
         .expect("parsed input is cached");
+    if let Some((path, span)) = non_finite_value(&value, &context.vm.pos_table, &mut Vec::new()) {
+        return Err(vec![ConfigurationError {
+            kind: ConfigurationErrorKind::Domain,
+            path: Some(path.join(".")),
+            message: "non-finite TOML numbers are unsupported".to_owned(),
+            span,
+            details: Vec::new(),
+        }]);
+    }
     let locations = TomlSourceMap::from_value(&value, &context.vm.pos_table);
     context.vm = context.vm.with_extend_env(vec![(
         Ident::new("Input"),
@@ -409,63 +403,43 @@ pub fn parse_toml_with_locations(
     }
 }
 
+// Nickel's TOML importer represents non-finite floats with these enum tags.
+// A TOML source cannot otherwise contain Nickel enum tags.
 fn non_finite_value(
-    table: &toml_edit::Table,
+    value: &NickelValue,
+    positions: &nickel_lang_core::position::PosTable,
     path: &mut Vec<String>,
 ) -> Option<(Vec<String>, Option<miette::SourceSpan>)> {
-    for (key, item) in table {
-        path.push(key.to_owned());
-        let found = match item {
-            toml_edit::Item::Value(value) => non_finite_item_value(value, path).or_else(|| {
-                (matches!(value, toml_edit::Value::Float(number) if !number.value().is_finite()))
-                    .then(|| {
-                        (
-                            path.clone(),
-                            item.span().map(|span| (span.start, span.len()).into()),
-                        )
-                    })
-            }),
-            toml_edit::Item::Table(table) => non_finite_value(table, path),
-            toml_edit::Item::ArrayOfTables(tables) => tables
-                .iter()
-                .find_map(|table| non_finite_value(table, path)),
-            toml_edit::Item::None => None,
-        };
-        path.pop();
-        if found.is_some() {
-            return found;
-        }
+    if let Some(Term::Closurize(inner)) = value.as_term() {
+        return non_finite_value(inner, positions, path);
     }
-    None
-}
-
-fn non_finite_item_value(
-    value: &toml_edit::Value,
-    path: &mut Vec<String>,
-) -> Option<(Vec<String>, Option<miette::SourceSpan>)> {
-    if matches!(value, toml_edit::Value::Float(number) if !number.value().is_finite()) {
-        return Some((
-            path.clone(),
-            value.span().map(|span| (span.start, span.len()).into()),
-        ));
+    if value
+        .as_enum_tag()
+        .is_some_and(|tag| matches!(tag.label(), "PlusInfinity" | "MinusInfinity" | "NotANumber"))
+    {
+        let span = positions.get(value.pos_idx()).into_opt().map(|span| {
+            let start = span.start.to_usize();
+            (start, span.end.to_usize() - start).into()
+        });
+        return Some((path.clone(), span));
     }
-    match value {
-        toml_edit::Value::Array(array) => array
-            .iter()
-            .find_map(|value| non_finite_item_value(value, path)),
-        toml_edit::Value::InlineTable(table) => {
-            for (key, value) in table {
-                path.push(key.to_owned());
-                let found = non_finite_item_value(value, path);
+    if let Some(record) = value.as_record().and_then(Container::into_opt) {
+        for (name, field) in &record.fields {
+            if let Some(value) = &field.value {
+                path.push(name.label().to_owned());
+                let found = non_finite_value(value, positions, path);
                 path.pop();
                 if found.is_some() {
                     return found;
                 }
             }
-            None
         }
-        _ => None,
     }
+    value.as_array().and_then(|array| {
+        array
+            .iter()
+            .find_map(|value| non_finite_value(value, positions, path))
+    })
 }
 
 #[cfg(test)]
@@ -482,6 +456,41 @@ fn missing_virtual_import_is_reported() {
         .unwrap_err();
     let diagnostic = context.configuration_error(None, error);
     assert!(diagnostic.message.contains("nickelfs:missing.ncl"));
+}
+
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn toml_non_finite_numbers_keep_paths_and_spans() {
+    for (source, path, literal) in [
+        (
+            "[method.hf]\nconvergence_threshold = nan\n",
+            "method.hf.convergence_threshold",
+            "nan",
+        ),
+        (
+            "method = { hf = { convergence_threshold = +inf } }\n",
+            "method.hf.convergence_threshold",
+            "+inf",
+        ),
+        (
+            "[unexpected]\nvalues = [1, { inner = -inf }]\n",
+            "unexpected.values.inner",
+            "-inf",
+        ),
+        ("[[unexpected]]\nvalue = nan\n", "unexpected.value", "nan"),
+    ] {
+        let Err(errors) = toml_context("input.toml", source) else {
+            panic!("expected a non-finite value to be rejected");
+        };
+        assert_eq!(errors.len(), 1);
+        let error = &errors[0];
+        assert!(matches!(error.kind, ConfigurationErrorKind::Domain));
+        assert_eq!(error.path.as_deref(), Some(path));
+        let span = error.span.expect("the non-finite number has a source span");
+        assert_eq!(&source[span.offset()..span.offset() + span.len()], literal);
+    }
+    assert!(toml_context("input.toml", "[basis]\nname = 'nan'\n").is_ok());
+    assert!(toml_context("input.toml", "[method.hf]\nconvergence_threshold = 1e309\n").is_err());
 }
 
 #[cfg(test)]
