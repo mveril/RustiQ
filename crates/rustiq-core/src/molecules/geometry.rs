@@ -225,6 +225,12 @@ impl Geometry {
         })
     }
 
+    /// Returns a right-handed set of principal axes about the current origin.
+    #[must_use]
+    pub fn principal_axes(&self) -> Matrix3<f64> {
+        ensure_direct_basis(self.inertia_tensor().symmetric_eigen().eigenvectors)
+    }
+
     /// Centers the geometry by mass and rotates it onto its principal axes.
     pub fn orient_along_principal_axes(&mut self) {
         self.mass_centering();

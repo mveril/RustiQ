@@ -126,3 +126,41 @@ The core `Geometry::nucl_repulsion` API returns a dedicated
 atom pairs without allocating an intermediate collection.
 
 Continue with [basis sets](basis-sets.md), then [configuration](configuration.md).
+
+### Z-matrix coordinates in the core API
+
+The core library exposes `ZMatrix`, `ZMatrixAtom`, and `MolecularGeometry` in
+`rustiq_core::molecules`. Z-matrix entries use zero-based references to earlier
+atoms. Lengths use the caller's coordinate unit and angles use radians. The
+first entry has no references; the next two specify a bond and then an angle;
+subsequent entries also specify a dihedral. Invalid references, nonpositive or
+non-finite lengths, angles outside zero to pi, and degenerate reference planes
+produce typed errors during Cartesian reconstruction. Linear configurations
+are allowed, but a later entry cannot use a collinear reference plane.
+
+`to_cartesian` and the standard `TryFrom` conversions use a right-handed
+canonical frame: the first atom is at the origin, the second is on positive Z,
+and the third is in the XZ plane with nonnegative X. This origin is not a
+molecular center, and Z is not necessarily a principal inertia axis. For later
+atoms, define **e** from the bond reference toward the angle reference,
+**n** as the normalized cross product of **e** with the vector from the angle
+reference to the dihedral reference, and **m** as **n** cross **e**. A positive
+dihedral rotates the displacement from **m** toward **n** about **e** by the
+right-hand rule. The rustdoc describes the complete placement formula.
+
+`to_cartesian_with_frame` and `into_cartesian_with_frame` apply a nalgebra
+`Isometry3` to that canonical frame. `geometry_frame` constructs one from an
+origin, a positive Z direction, and a secondary direction whose perpendicular
+projection defines positive X; invalid or collinear directions are rejected.
+The intrinsic Z-matrix does not store a position or orientation. Rigid
+transformations on the resolved `Geometry` preserve internal coordinates.
+The shared trait resolves Cartesian coordinates on demand; call `cartesian`
+once and reuse the returned view when computing several properties. The inertia
+tensor and principal axes are relative to the current origin; use mass
+centering first when axes about the center of mass are needed.
+
+These APIs intentionally use nalgebra, consistent with the existing Cartesian
+geometry API. Dependency-neutral interoperability and the final public API
+dependency policy remain under review in [#296](https://github.com/mveril/RustiQ/issues/296)
+and [#298](https://github.com/mveril/RustiQ/issues/298). This core API does not
+add Z-matrix runfile input or geometry optimization.
