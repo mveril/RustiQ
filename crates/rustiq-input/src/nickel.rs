@@ -39,10 +39,20 @@ struct Context {
 
 impl Context {
     fn new() -> Self {
-        Self {
-            vm: VmContext::new(CacheHub::new(), sink(), NullReporter {}),
-            input_id: None,
+        let mut vm = VmContext::new(CacheHub::new(), sink(), NullReporter {});
+        for (name, source) in [
+            ("calculation.ncl", include_str!("nickel/calculation.ncl")),
+            ("mp2.ncl", include_str!("nickel/mp2.ncl")),
+            ("memory-limit.ncl", include_str!("nickel/memory-limit.ncl")),
+            ("resolve.ncl", include_str!("nickel/resolve.ncl")),
+        ] {
+            vm.import_resolver.sources.add_virtual_file(
+                format!("nickelfs:{name}"),
+                InputFormat::Nickel,
+                source.to_owned(),
+            );
         }
+        Self { vm, input_id: None }
     }
 
     fn eval(&mut self, source: &str, deep: bool) -> Result<NickelValue, Error> {
@@ -136,16 +146,9 @@ fn evaluate_input_with_context(
     expression: &str,
     mut context: Context,
 ) -> Result<Input, Vec<ConfigurationError>> {
-    // Inline the maintained schema so evaluation does not depend on an
-    // installed Nickel CLI or runtime paths to package sources.
-    let schema = with_memory_limit_contract(
-        &include_str!("nickel/calculation.ncl")
-            .replace("import \"mp2.ncl\"", include_str!("nickel/mp2.ncl")),
+    let source = format!(
+        "let ResolveInput = import \"nickelfs:resolve.ncl\" in ResolveInput ({expression})"
     );
-    let rebuild = include_str!("nickel/rebuild-data.ncl");
-    let resolve = include_str!("nickel/resolve.ncl")
-        .replace("import \"calculation.ncl\"", &format!("({schema})"));
-    let source = format!("let ResolveInput = ({resolve}) in let Rebuild = ({rebuild}) in ResolveInput (Rebuild ({expression}))");
     let expr = context.eval(&source, true).map_err(|error| {
         // Contracts on record fields are delayed. Force each sibling separately
         // after a failed export so one invalid field does not hide other errors.
@@ -201,11 +204,8 @@ pub fn parse_post_scf_toml(
 ) -> miette::Result<(PostScfInput, TomlSourceMap)> {
     let (mut context, locations) = toml_context(name, toml)
         .map_err(|errors| configuration_report(name, toml, None, errors))?;
-    let rebuild = include_str!("nickel/rebuild-data.ncl");
-    let mp2 = with_memory_limit_contract(include_str!("nickel/mp2.ncl"));
-    let source = format!(
-        "(({rebuild}) Input) | {{ method | {{ mp2 | {mp2} | optional }} | default = {{}} }}"
-    );
+    let mp2 = "(import \"nickelfs:mp2.ncl\")";
+    let source = format!("Input | {{ method | {{ mp2 | {mp2} | optional }} | default = {{}} }}");
     let report = |errors| configuration_report(name, toml, Some(&locations), errors);
     let expr = context
         .eval(&source, true)
@@ -235,10 +235,9 @@ pub fn parse_post_scf_toml(
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
 pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
     let mut context = Context::new();
-    let rebuild = include_str!("nickel/rebuild-data.ncl");
     // Preserve literal interpolation markers in the Nickel string carrying JSON.
     let source = format!(
-        "({rebuild}) (std.deserialize 'Json {})",
+        "std.deserialize 'Json {}",
         serde_json::to_string(json)
             .expect("serializing a string cannot fail")
             .replace("%{", "\\%{")
@@ -469,16 +468,20 @@ fn non_finite_item_value(
     }
 }
 
-fn with_memory_limit_contract(schema: &str) -> String {
-    schema.replace(
-        "import \"memory-limit.ncl\"",
-        include_str!("nickel/memory-limit.ncl"),
-    )
-}
-
 #[cfg(test)]
 pub(crate) fn source_locations(toml: &str) -> Result<TomlSourceMap, Vec<ConfigurationError>> {
     toml_context("<input.toml>", toml).map(|(_, locations)| locations)
+}
+
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn missing_virtual_import_is_reported() {
+    let mut context = Context::new();
+    let error = context
+        .eval("import \"nickelfs:missing.ncl\"", true)
+        .unwrap_err();
+    let diagnostic = context.configuration_error(None, error);
+    assert!(diagnostic.message.contains("nickelfs:missing.ncl"));
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ use miette::SourceSpan;
 use nickel_lang_core::{
     eval::value::{Container, NickelValue},
     position::PosTable,
+    term::Term,
 };
 use std::collections::BTreeMap;
 
@@ -31,6 +32,10 @@ impl TomlSourceMap {
             path: &mut Vec<String>,
             locations: &mut BTreeMap<String, SourceSpan>,
         ) {
+            if let Some(Term::Closurize(inner)) = value.as_term() {
+                visit(inner, positions, path, locations);
+                return;
+            }
             if let Some(span) = positions.get(value.pos_idx()).into_opt() {
                 let start = span.start.to_usize();
                 locations.insert(path.join("."), (start, span.end.to_usize() - start).into());
