@@ -256,22 +256,6 @@ pub trait CalculationExecution {
         self.execute_with_context(ExecutionContext::default())
     }
 
-    /// Executes the calculation while reporting progress to the event callback.
-    ///
-    /// # Errors
-    /// Returns an error if preparation, HF execution, or a requested MP2 calculation fails.
-    #[deprecated(
-        since = "0.1.0-beta.3",
-        note = "Use execute_with_context with an ExecutionContext instead. \
-                Scheduled for removal in 0.1.0-beta.4."
-    )]
-    fn execute_with_events(
-        &self,
-        events: impl FnMut(CalculationEvent<'_>),
-    ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.execute_with_context(ExecutionContext::builder().with_event(events).build())
-    }
-
     /// Executes the calculation with shared runtime controls and progress reporting.
     ///
     /// # Errors

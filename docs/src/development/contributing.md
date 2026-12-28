@@ -67,8 +67,8 @@ accessors such as `get_hf()`, and consuming `with_hf(...)` variants.
 
 Use `ExecutionContext::builder().with_token(source.token()).with_event(observer).build()`
 with `execute_with_context()` to share a read-only `CancellationToken` and observe
-progress. `ExecutionContext::builder().with_event(observer).build()` is the migration
-path for the deprecated `execute_with_events()` convenience method. Without an
+progress. `ExecutionContext::builder().with_event(observer).build()` installs an
+observer. Without an
 explicit token, the context uses a non-cancellable token. `split()` returns a
 `CancellationToken` that can be forwarded to another context; to request cancellation,
 retain the original `CancellationTokenSource`. The token is opaque and can only be
@@ -90,10 +90,6 @@ a calculation completion event. Applications can inspect
 scientific failures, and `into_parts()` to recover both the cause and any HF
 outcome. Use `prepare_with_context()` to share the same token
 with basis preparation, or `run_hf_with_context()` to run HF alone.
-The legacy `prepare_with_events()` and `run_hf_with_events()` methods also
-construct a context internally and are deprecated.
-All three legacy observer entry points are deprecated since `0.1.0-beta.3`
-and are scheduled for removal in `0.1.0-beta.4`.
 
 When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
 observer receives `CalculationEvent::EriProgress` on the calling thread. The
