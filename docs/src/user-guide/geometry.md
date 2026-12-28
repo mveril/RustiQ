@@ -175,6 +175,15 @@ references as the CLI; it returns typed errors for unsupported degenerate
 references. Reconstructing the result uses the canonical frame and therefore
 preserves internal geometry, not the original absolute placement.
 
+`ZMatrixBuilder` provides ordered fluent construction: start with the origin
+element, add the second and third atoms with `second` and `third`, and append
+general entries with `other` or an iterator with `others`. General entries are
+`ZMatrixEntry` values. `build` is also available after the first or second
+atom, so single atoms and diatomics do not need artificial entries. References
+are zero-based; angles are radians. `build` validates the references, while
+invalid numeric values and degenerate reference planes are reported on
+Cartesian reconstruction. See the builder's rustdoc for a runnable example.
+
 `PositionedZMatrix` borrows a Z-matrix and stores a separate `Isometry3`,
 initially the identity. Its translation, rotation, centering and principal-axis
 orientation operations update only the frame; reconstruction is explicit and
