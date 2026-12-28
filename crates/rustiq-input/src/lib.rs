@@ -1,3 +1,5 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 //! Parse and serialize RustiQ runfiles independently of scientific execution.
 //!
 //! String parsing via [`Input`] accepts trusted TOML or Nickel. Use the
