@@ -268,14 +268,17 @@ jobs:
         if: matrix.system == 'x86_64-linux'
         run: nix flake check --no-build
 
-      - name: Run package and documentation checks
-        run: nix build .#checks.${{ matrix.system }}.unit-tests .#checks.${{ matrix.system }}.book --no-link
+      # Linux ARM64 has no dedicated native Cargo unit-test job. The full
+      # Nix checks on the other systems run in the scheduled workflow.
+      - name: Test the workspace on Linux ARM64
+        if: matrix.system == 'aarch64-linux'
+        run: nix build .#checks.${{ matrix.system }}.unit-tests --no-link
 
       - name: Check the Python lock
         run: nix develop .#full --command uv lock --check
 
-      - name: Build with the minimal Rust shell
-        run: nix develop .#mini-rust --command cargo build --workspace --all-targets --all-features
+      - name: Check the minimal Rust shell
+        run: nix develop .#mini-rust --command bash -c 'cargo --version && rustc --version'
 
       - name: Check the Rust development shell
         run: nix develop .#rust --command rust-analyzer --version
@@ -286,24 +289,14 @@ jobs:
       - name: Build RustiQ release package for PySCF
         run: nix build .#default --out-link result-pyscf-rustiq
 
-      - name: Check the pyscf-check application
-        if: matrix.system == 'x86_64-linux'
-        run: nix run .#pyscf-check -- -k "h2-sto-3g-rhf and not mp2"
-
-      - name: Check reference energies against PySCF on Linux
-        if: runner.os == 'Linux'
+      # Exercise the actual Nix package and app on every declared system.
+      # Dedicated native jobs retain the full reference suites; scheduled
+      # full Nix checks retain the extended Nix-specific coverage.
+      - name: Smoke test packaged RHF and MP2 against PySCF
         run: >-
-          nix develop .#mini-pyscf --command
-          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
-          pytest tools/reference --durations=15
-
-      - name: Check representative reference energies against PySCF on macOS
-        if: runner.os == 'macOS'
-        run: >-
-          nix develop .#mini-pyscf --command
-          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
-          pytest tools/reference --durations=15 -m "not direct_mp2_exhaustive"
-
+          nix run .#pyscf-check --
+          -k "test_rustiq_matches_pyscf and ((h2-sto-3g-rhf and not mp2) or h2o-6-31g-rhf-mp2 or oh-sto-3g-uhf-mp2)"
+          --durations=3
 
       - name: Keep Crane artifacts for the cache
         run: nix build .#cargo-artifacts --out-link result-cargo-artifacts
@@ -358,8 +351,10 @@ jobs:
               ruff --version
               uv --version
               cargo metadata --no-deps --format-version 1 > /dev/null
-              cargo build --workspace --all-targets --all-features
-              cargo test --workspace --all-targets --all-features
               cargo build --locked --release --bin rustiq
-              RUSTIQ_BIN="$PWD/target/release/rustiq" pytest tools/reference --durations=15
+              RUSTIQ_BIN="$PWD/target/release/rustiq" pytest \
+                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[h2-sto-3g-rhf]" \
+                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[h2o-6-31g-rhf-mp2]" \
+                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[oh-sto-3g-uhf-mp2]" \
+                --durations=3
             '

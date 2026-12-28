@@ -404,36 +404,36 @@
             '';
           };
 
-          mkBook =
-            validate:
+          bookSource = pkgs.lib.fileset.toSource {
+            root = sourceRoot;
+            fileset = pkgs.lib.fileset.unions [
+              ./DATA_SOURCES.md
+              ./DISTRIBUTION.md
+              ./crates/rustiq-core/examples/embedding.rs
+              ./crates/rustiq-core/examples/resume_mp2.rs
+              ./docs/book.toml
+              ./docs/src
+              ./samples/benzene
+              ./samples/h2
+              ./samples/h2o
+              ./samples/oh
+              ./tests/data/reference/RustiQ/basis_sets/sto-3g.json
+              ./tests/data/reference/RustiQ/basis_sets/6-31g.json
+              ./tools/check-book-links.py
+              ./tools/build-manual.py
+            ];
+          };
+
+          # The installed manual is built once. The builder already checks
+          # local links and fragments as part of creating a usable HTML tree.
+          book =
             pkgs.runCommand "rustiq-book"
               {
-                src = pkgs.lib.fileset.toSource {
-                  root = sourceRoot;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./DATA_SOURCES.md
-                    ./DISTRIBUTION.md
-                    ./crates/rustiq-core/examples/embedding.rs
-                    ./crates/rustiq-core/examples/resume_mp2.rs
-                    ./docs/book.toml
-                    ./docs/src
-                    ./samples/benzene
-                    ./samples/h2
-                    ./samples/h2o
-                    ./samples/oh
-                    ./tests/data/reference/RustiQ/basis_sets/sto-3g.json
-                    ./tests/data/reference/RustiQ/basis_sets/6-31g.json
-                    ./tools/check-book-links.py
-                    ./tools/test_book_links.py
-                    ./tools/build-manual.py
-                  ];
-                };
+                src = bookSource;
                 nativeBuildInputs = [
                   pkgs.mdbook
                   pkgs.mdbook-mermaid
                   pkgs.python3
-                  pkgs.python3Packages.pytest
-                  rustToolchain
                 ];
                 mathjaxArchive = pkgs.fetchurl {
                   url = "https://registry.npmjs.org/mathjax/-/mathjax-2.7.9.tgz";
@@ -448,14 +448,33 @@
                 test -n "$(find docs/book -maxdepth 1 -name 'mermaid-*.min.js' -print -quit)"
                 test -n "$(find docs/book -maxdepth 1 -name 'mermaid-init-*.js' -print -quit)"
                 grep -q 'class="mermaid"' docs/book/user-guide/calculation-inputs.html
-                ${pkgs.lib.optionalString validate ''
-                  mdbook test docs
-                  pytest tools/test_book_links.py
-                  python tools/check-book-links.py docs/book --config docs/book.toml --offline
-                ''}
                 mv docs/book "$out"
               '';
-          book = mkBook false;
+
+          # Validate snippets and the checker itself without rebuilding the
+          # HTML or bringing the Rust toolchain into the book derivation.
+          checkedBook =
+            pkgs.runCommand "rustiq-book-checked"
+              {
+                src = bookSource;
+                nativeBuildInputs = [
+                  pkgs.mdbook
+                  pkgs.mdbook-mermaid
+                  pkgs.python3
+                  pkgs.python3Packages.pytest
+                  rustToolchain
+                ];
+              }
+              ''
+                cp -r "$src" source
+                chmod -R u+w source
+                cd source
+                cp ${./tools/test_book_links.py} tools/test_book_links.py
+                mdbook-mermaid install docs
+                mdbook test docs
+                pytest tools/test_book_links.py
+                ln -s ${book} "$out"
+              '';
         in
         {
           packages = {
@@ -523,7 +542,7 @@
               nativeBuildInputs = [ pkgs.git ];
             }
           );
-          checks.book = mkBook true;
+          checks.book = checkedBook;
         };
     };
 }
