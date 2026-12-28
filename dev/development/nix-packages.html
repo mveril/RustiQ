@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
+            window.path_to_searchindex_js = "../searchindex-2cb819a9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -328,8 +328,13 @@ completions. The installed executable retains <code>online</code> but disables t
 features <code>manpages</code> and <code>completions</code>, so it does not offer generation commands
 or link their dependencies. Other packagers can set the same variable when
 generating assets for a binary built without those features.
-Nix checks build and test all features separately; package installation checks
-verify the installed assets and the absence of generator commands.</p>
+The default package does not run the full Cargo workspace tests during
+installation; package installation checks verify the installed assets and the
+absence of generator commands. Use <code>nix flake check</code> to run the independent
+all-feature and manual checks. Regular CI exercises the packaged binary with
+an offline RHF-MP2 smoke test and runs all-feature workspace tests on every
+Nix system; the full Nix workflow retains the live PySCF comparisons and
+all native flake checks.</p>
 <h2 id="useful-references"><a class="header" href="#useful-references">Useful references</a></h2>
 <ul>
 <li><a href="https://nix.dev/concepts/flakes.html">Nix flakes</a> and <a href="https://nix.dev/manual/nix/2.28/command-ref/new-cli/nix3-develop.html"><code>nix develop</code></a>.</li>

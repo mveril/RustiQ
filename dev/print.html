@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e8b13ab1.js";
+            window.path_to_searchindex_js = "searchindex-2cb819a9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b5db8ba4.js"></script>
@@ -5076,8 +5076,13 @@ completions. The installed executable retains <code>online</code> but disables t
 features <code>manpages</code> and <code>completions</code>, so it does not offer generation commands
 or link their dependencies. Other packagers can set the same variable when
 generating assets for a binary built without those features.
-Nix checks build and test all features separately; package installation checks
-verify the installed assets and the absence of generator commands.</p>
+The default package does not run the full Cargo workspace tests during
+installation; package installation checks verify the installed assets and the
+absence of generator commands. Use <code>nix flake check</code> to run the independent
+all-feature and manual checks. Regular CI exercises the packaged binary with
+an offline RHF-MP2 smoke test and runs all-feature workspace tests on every
+Nix system; the full Nix workflow retains the live PySCF comparisons and
+all native flake checks.</p>
 <h2 id="useful-references"><a class="header" href="#useful-references">Useful references</a></h2>
 <ul>
 <li><a href="https://nix.dev/concepts/flakes.html">Nix flakes</a> and <a href="https://nix.dev/manual/nix/2.28/command-ref/new-cli/nix3-develop.html"><code>nix develop</code></a>.</li>
@@ -5137,32 +5142,51 @@ system. For PySCF comparisons on Windows ARM64, use WSL2 or the Linux Dev Contai
 provides ongoing evidence for this support:</p>
 <ul>
 <li>Native Cargo checks cover Linux x86_64, Windows x86_64 and ARM64, and macOS
-Apple Silicon and Intel. They run formatting, Clippy, workspace tests with
-and without the online feature, and standalone core checks.</li>
-<li>Nix checks cover Linux x86_64 and AArch64 and macOS Apple Silicon. They build
-RustiQ, exercise the development shells, and compare reference energies
-against PySCF.</li>
-<li>The Dev Container is built and tested on Linux x86_64, including Cargo tests
-and PySCF comparisons. Separate Windows and macOS host integrations are not
-exercised by these checks.</li>
+Apple Silicon and Intel. They run Clippy, workspace tests with and without
+the online feature, and standalone core checks. Formatting runs once on
+Linux x86_64.</li>
+<li>Nix is a distinct supported environment on Linux x86_64, Linux AArch64
+and macOS Apple Silicon. Every regular CI run evaluates the flake and runs
+all-feature workspace tests on each of the three systems, builds the
+installable RustiQ package, exercises the development shells, and runs an
+offline H₂ RHF-MP2 smoke test against the packaged executable.</li>
+<li>The Dev Container is built and tested on Linux x86_64. It checks the
+development tools and Python imports, compiles the release CLI once, and runs
+the same offline smoke test against that binary.
+Separate Windows and macOS host integrations are not exercised by these
+checks. The complete native Cargo and scientific suites are not repeated
+in the container.</li>
 <li>The standalone <code>uv</code> environment is checked on Linux and Windows x86_64 with
 Python 3.12 and 3.14. A native PySCF job runs the reference suite on Linux
 x86-64 and ARM64, macOS Intel and Apple Silicon, and Windows x86-64.
 Windows also checks
 Rust/NumPy persistence interoperability with Python 3.12.</li>
 </ul>
-<p>The <a href="https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml">scheduled full Nix workflow</a>
-also runs all native flake checks on the three declared Nix systems. These
-checks validate known configurations; they do not limit the possible
-platforms for the Rust application.</p>
+<p>The <a href="https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml">full Nix workflow</a>
+runs all native flake checks on the three declared Nix systems and retains
+the extended PySCF comparisons (complete on Linux, representative on macOS)
+and the PySCF application integration check. Changes to packaging or
+toolchain inputs trigger it on <code>develop</code> after merging. Its weekly schedule
+checks out <code>develop</code> explicitly when that workflow definition is deployed
+on the default branch; it can also be dispatched manually on <code>develop</code>.
+Regular CI runs live scientific comparisons only in the dedicated native
+PySCF jobs.
+The dedicated documentation workflow validates the manual, Rust snippets
+and local rendering. These checks validate known configurations; they do not
+limit the possible platforms for the Rust application.</p>
 <h2 id="webassembly-tests"><a class="header" href="#webassembly-tests">WebAssembly tests</a></h2>
 <p>The core does not discover host or cgroup memory on WebAssembly, including
 WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
 works without discovery, and an explicit percentage reports a memory discovery
 error. These budgets do not reserve or guarantee available browser memory.</p>
-<p>CI builds the core and input test suites for <code>wasm32-unknown-unknown</code> with all
-features except <code>online</code> and <code>bench</code>. Node.js and headless Chrome run the
-same registered unit and integration tests using <code>wasm-bindgen-test</code>. Tests that cannot run on WebAssembly remain registered
+<p>CI builds the core and input test suites for <code>wasm32-unknown-unknown</code> once with
+all features except <code>online</code> and <code>bench</code>. The build job collects Cargo’s
+test executables and the checksum-verified, pinned wasm-bindgen runner in a
+single artifact. The test profile retains debug assertions and overflow checks
+but omits debug information to keep the shared artifact small. Independent
+Node.js and headless Chrome jobs then execute the
+identical registered unit and integration tests using <code>wasm-bindgen-test</code>;
+they fail if the compilation job fails. Tests that cannot run on WebAssembly remain registered
 and are explicitly ignored with a reason; the runner reports them alongside
 the executed tests. No separate native test inventory is required.</p>
 <p>Use the same test attribute for both native and WebAssembly builds:</p>
@@ -6640,12 +6664,19 @@ artifact writing. Runtime depends on hardware and thread settings.</p>
 Nix is optional. Run the commands below from the repository root.</p>
 <h2 id="build-the-offline-manual"><a class="header" href="#build-the-offline-manual">Build the offline manual</a></h2>
 <p>The complete documentation build and checks are:</p>
-<pre><code class="language-sh">nix build .#book
+<pre><code class="language-sh">nix build .#checks.$(nix eval --impure --raw --expr builtins.currentSystem).book
 </code></pre>
-<p>Open <code>result/index.html</code>. The derivation builds the book, bundles pinned
-MathJax resources and Mermaid assets, tests supported Rust snippets, and checks
-local links and HTML fragments. Its build runs without networking once Nix has
-fetched its declared inputs.</p>
+<p>Open <code>result/index.html</code>. This check reuses the distributable manual,
+tests supported Rust snippets, and tests the link checker itself. The manual
+builder bundles pinned MathJax resources and Mermaid assets and checks local
+links and HTML fragments. Both derivations run without networking once Nix has
+fetched their declared inputs.</p>
+<p><code>nix build .#book</code> builds only the distributable manual, without running Rust
+snippet tests or the link checker’s unit tests. The installable package likewise
+skips Cargo tests and still checks the executable and installed documentation
+assets. Regular CI runs the independent Nix workspace tests on each declared
+system. The dedicated documentation workflow runs <code>checks.book</code>; the full Nix
+workflow runs all checks on each declared Nix system.</p>
 <p>Without Nix, install <code>mdbook</code> and <code>mdbook-mermaid</code> using Cargo or equivalent
 packages, and provide Python 3.12 or later with <code>pytest</code> installed (see the
 <a href="#manual-setup-with-rust-and-cargo">Python tooling setup</a>):</p>
