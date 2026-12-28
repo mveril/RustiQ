@@ -11,27 +11,26 @@ owns terminal presentation and input-resource handling.
 
 ## Add dependencies
 
-The beta 3 development checkout uses `0.1.0-beta.3.dev` for all three packages.
-For an external project while developing against this checkout, substitute its
-absolute path in the manifest:
+This guide targets RustiQ `0.1.0-beta.3`. Use the matching crates.io versions
+in an external project's manifest:
 
 ```toml
 [dependencies]
-rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core" }
+rustiq-chem-core = { version = "=0.1.0-beta.3" }
 ```
 
 To parse input and apply it through core, enable its `input` feature:
 
 ```toml
 [dependencies]
-rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
+rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
 ```
 
-After beta 3 is published, use the matching crates.io versions:
+Alternatively, use a local checkout of the `v0.1.0-beta.3` tag:
 
 ```toml
 [dependencies]
-rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
+rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
 ```
 
 For core without input parsing, omit the `input` feature. To validate or convert
@@ -42,8 +41,7 @@ runfiles without linking the scientific engine, depend on the input crate alone:
 rustiq-chem-input = { version = "=0.1.0-beta.3" }
 ```
 
-Before publication, use the corresponding local path, `crates/rustiq-input`,
-instead. The [standalone input example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-input/examples/round_trip.rs)
+For a local checkout, use the corresponding path, `crates/rustiq-input`, instead. The [standalone input example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-input/examples/round_trip.rs)
 parses TOML, inspects the resolved calculation, and exports Nickel. Run it from
 this repository with `cargo run --locked -p rustiq-chem-input --example round_trip`.
 
@@ -73,12 +71,12 @@ cargo run --locked -p rustiq-chem-core --example embedding -- \
 For the checked-in H₂ geometry (0.74 Å) and STO-3G basis, the total conventional
 HF energy is approximately `-1.116759307506` Eh and the MP2 correlation energy
 is approximately `-0.013138073590` Eh. The
-[public API regression](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/tests/public_api.rs)
+[public API regression](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/public_api.rs)
 checks the same energies with an absolute tolerance of `1e-10` Eh. See the
 [first calculation](../getting-started/first-calculation.md) for interpretation.
 
-For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz)
-and [STO-3G basis](https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json)
+For a standalone application, copy the [H₂ geometry](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/h2/molecule.xyz)
+and [STO-3G basis](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/data/sto-3g.json)
 to your project root as `molecule.xyz` and `sto-3g.json`. Put the example in
 `src/main.rs` and run the following command from the project root.
 
@@ -100,7 +98,7 @@ let prepared = builder.prepare()?;
 The application supplies `source`, `geometry` and `basis`. `with_input` applies
 validated scientific options; it does not load geometry or basis data, resolve
 resource paths, choose a cache policy or execute the calculation. The runnable
-[parse_input example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/parse_input.rs)
+[parse_input example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/parse_input.rs)
 provides these resources from checked-in fixtures:
 
 ```sh
@@ -180,7 +178,7 @@ cancellation is cooperative at engine checkpoints, not immediate interruption.
 Check `CalculationExecutionError::is_cancelled()` before handling other errors.
 Molchanica's beta 2 adapter used stack unwinding to cancel from preparation and
 HF progress callbacks. When adapting to beta 3, use the cancellation token.
-The runnable [cancellation example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_calculation.rs)
+The runnable [cancellation example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_calculation.rs)
 shows a controller thread, an SCF iteration observer and typed cancellation.
 The following pattern assumes an existing `calculation` and a controller that
 retains `source` and can call `source.cancel()`:
@@ -225,7 +223,7 @@ dependency. The example uses `std::thread`, `std::sync::mpsc`, and a
 {{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}
 ```
 
-Run the [complete example](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_on_timeout.rs)
+Run the [complete example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_on_timeout.rs)
 with a timeout in milliseconds (default: 5000):
 
 ```sh

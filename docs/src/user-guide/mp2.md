@@ -173,7 +173,7 @@ already resident HF data and atomic-orbital integrals, allocator overhead, and
 other numerical-library scratch space. If one required block cannot fit within
 the budget, the calculation returns an error; it does not exceed the budget to
 allocate that block. See the source for
-[`Mp2MemoryPlan`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs)
+[`Mp2MemoryPlan`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs)
 and the authoritative Nickel defaults in the
 [input contract](../reference/index.md).
 
@@ -196,7 +196,7 @@ These are configuration fragments, not complete runfiles. Do not add a second
 
 If the budget is below the minimum workspace needed for one occupied block,
 that sector cannot be transformed and the MP2 calculation errors. Automatic
-budget resolution follows the shared [resource policy](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs).
+budget resolution follows the shared [resource policy](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs).
 
 The H₂/STO-3G RHF-MP2 comparison checks the HF energy within \\(2\times10^{-10}\\)
 Hartree and MP2 correlation energy within \\(10^{-10}\\) Hartree against PySCF
@@ -205,7 +205,7 @@ correlation energy within \\(5\times10^{-9}\\) Hartree, and spin expectation
 within \\(2\times10^{-5}\\). These are agreement tolerances for those inputs,
 not a measure of general chemical accuracy. See the
 [reference coverage](../scientific-scope.md#reference-comparisons) and the
-[reference test source](https://github.com/mveril/RustiQ/blob/main/tools/reference/test_compare_pyscf.py).
+[reference test source](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/test_compare_pyscf.py).
 Reproduce both selected cases from a cloned repository with Nix, or use the
 documented `uv`/PySCF setup. These reference commands are optional and are not
 included in the release binary:

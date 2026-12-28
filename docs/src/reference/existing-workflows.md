@@ -45,9 +45,9 @@ and restored by the authoritative [Nickel configuration](index.md).
 
 Initialization needs neither a cached basis nor network access. Running the
 calculation checks basis availability and numerical requirements.
-[tests/init_cli.rs](https://github.com/mveril/RustiQ/blob/main/tests/init_cli.rs)
+[tests/init_cli.rs](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs)
 checks that generated HF and MP2 inputs run; unit tests in
-[init_command.rs](https://github.com/mveril/RustiQ/blob/main/src/cli/commands/init_command.rs)
+[init_command.rs](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/commands/init_command.rs)
 check options, paths, defaults, and overwrite protection.
 
 Geometry paths resolve from the top-level calculation file's directory,
@@ -76,7 +76,7 @@ CLI, and network access. Offline builds retain local listing and removal.
 `--no-auto-download` disables it. These flags override `RUSTIQ_AUTO_DOWNLOAD`,
 which enables downloading for `1` or `true` (case-insensitive); otherwise it is
 disabled. Import and store behavior are tested in
-[basis_store.rs](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs).
+[basis_store.rs](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs).
 
 The CLI uses the platform's local application data directory, then appends
 `basis_sets`:
@@ -100,7 +100,7 @@ Older alpha installations used `~/.local/share/RustiQ/basis_sets` on Linux,
 automatic migration or lookup there. Copy existing bases to the current
 location or set `RUSTIQ_DATA_BASIS` to the old directory. The policy and
 override tests live in
-[directories.rs](https://github.com/mveril/RustiQ/blob/main/src/cli/directories.rs).
+[directories.rs](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/directories.rs).
 The basis store is separate from the disposable integral cache and portable
 scientific bundles described under [authoritative references](index.md).
 
@@ -137,8 +137,8 @@ still makes the command fail. Empty arrays are rejected.
 Compact JSON has no ANSI styling even with forced color. `--pretty` requires
 `--format json` and can add syntax highlighting when colors are enabled;
 use `--color never` when saving pretty JSON for another program.
-[JSON tests](https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs)
-and [Nickel tests](https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs)
+[JSON tests](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs)
+and [Nickel tests](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs)
 verify these contracts and study execution.
 
 ## MP2 and its memory budget
@@ -192,8 +192,8 @@ It does not cap total process memory, allocator overhead, or matrix-kernel
 scratch storage. A budget too small for one occupied block fails before the
 transformation buffers are allocated. The text report shows block size and
 workspace estimates. See the tested
-[resource policy](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs)
-and [blocked implementation](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs).
+[resource policy](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs)
+and [blocked implementation](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs).
 
 ## Terminal colors
 
@@ -209,7 +209,7 @@ rustiq --color never run samples/h2/sto-3g/calculation.toml
 
 Windows output uses adaptive terminal support, including legacy consoles.
 The implementation and focused checks are in
-[color.rs](https://github.com/mveril/RustiQ/blob/main/src/cli/color.rs)
+[color.rs](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/color.rs)
 and the JSON integration tests. See the JSON section above for pretty output.
 
 `rustiq init samples/h2/molecule.xyz -o calculation.toml` creates TOML;

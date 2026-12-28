@@ -1,6 +1,6 @@
 # Contributing and the Rust API
 
-[CONTRIBUTING.md](https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING.md](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CONTRIBUTING.md)
 owns branch naming, lint policy, and verification commands.
 See [development environments](environments.md) for setup.
 
@@ -51,8 +51,8 @@ browser-rendered equation, including multiline equations. MathJax requires
 JavaScript in the browser.
 
 
-[Runnable API examples](https://github.com/mveril/RustiQ/tree/main/crates/rustiq-core/examples)
-and [public API tests](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/public_api.rs)
+[Runnable API examples](https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-core/examples)
+and [public API tests](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/public_api.rs)
 provide executable workflows and verification. Link to these sources instead
 of duplicating item-level documentation in the book.
 
@@ -115,7 +115,7 @@ cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
 cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
 ```
 
-[The controller-thread example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs)
+[The controller-thread example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_calculation.rs)
 passes a read-only token to execution and retains the source in a scoped
 controller thread. At the first SCF iteration, a channel handshake asks that
 thread to cancel and waits for acknowledgement. This makes the demonstration
@@ -126,7 +126,7 @@ external request can trigger the controller instead. Expected output:
 Calculation cancelled by controller thread.
 ```
 
-[The MP2 recovery example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs)
+[The MP2 recovery example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_mp2.rs)
 requests cancellation in the MP2 planning callback, distinguishes cancellation
 from scientific errors, and recovers the completed HF through `into_parts()`.
 It then retries standalone MP2 using the retained orbitals and AO integrals.
@@ -198,7 +198,7 @@ For portable archives and raw AO ERIs, import `RustiQData`, `RustiQBundle`, and 
 `ArtifactReuseEvent` from `rustiq_core::calculation`; these advanced types
 require explicit imports. The portable examples linked above demonstrate the
 persistence imports, and the
-[portable prelude test](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/prelude_portable.rs)
+[portable prelude test](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/prelude_portable.rs)
 shows how to combine them with the calculation prelude.
 
 ## Architecture and calculation lifecycle
@@ -419,8 +419,8 @@ the seeded alpha sequence is preserved across references.
 Only converged solutions expose MP2. Method dispatch is exhaustive, so each
 supported reference has an explicit correlation implementation. An MP2 error
 retains the completed HF result for inspection or retry. See the
-[`hf_solution` example](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/hf_solution.rs)
-and [API tests](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/hf_solution.rs)
+[`hf_solution` example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/hf_solution.rs)
+and [API tests](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/hf_solution.rs)
 for executable workflows.
 
 The complete offline example in `crates/rustiq-core/examples/hf_solution.rs`
@@ -537,10 +537,10 @@ to seed the highest order, followed by downward recurrence; larger arguments
 retain the gamma-function seed. An order-zero cache uses the error-function
 expression. This changes numerical evaluation rather than the integral
 definition or screening policy. The unit tests in
-[`boys.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/math_utils/boys.rs)
+[`boys.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/math_utils/boys.rs)
 compare the cache against independent quadrature, including the series boundary.
 Run `cargo test -p rustiq-chem-core math_utils::boys` and the affected
-[PySCF comparisons](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md) after changing this path.
+[PySCF comparisons](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md) after changing this path.
 
 The basis construction, `eri_timings`, and `mp2_timings` benchmarks use Criterion and require
 `bench`:
@@ -641,8 +641,8 @@ cargo bench --bench mp2_timings --features bench -- --save-baseline before
 cargo bench --bench mp2_timings --features bench -- --baseline before
 ```
 
-See the [MP2 benchmark source](https://github.com/mveril/RustiQ/blob/main/benches/mp2_timings.rs)
-and [ERI benchmark source](https://github.com/mveril/RustiQ/blob/main/benches/eri_timings.rs).
+See the [MP2 benchmark source](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/mp2_timings.rs)
+and [ERI benchmark source](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/eri_timings.rs).
 Benchmarks provide performance measurements, not scientific validation.
 
 ### Generate reproducible reports
@@ -796,7 +796,7 @@ momenta, extreme exponents, arbitrary geometries, or basis completeness.
 
 ## Synthetic f and g integral comparisons
 
-In the PySCF development environment described in the [reference README](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md),
+In the PySCF development environment described in the [reference README](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md),
 the reference suite compares single-center helium f and g primitive shells with
 PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
 repulsion integrals with absolute tolerance `10^-10`. It also compares AO
