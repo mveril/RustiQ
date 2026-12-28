@@ -210,14 +210,7 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn failed_centering_does_not_change_frame() {
-        let matrix = ZMatrix::new(
-            String::new(),
-            vec![crate::molecules::ZMatrixAtom::Second {
-                element: Element::H,
-                bond: 0,
-                length: 1.0,
-            }],
-        );
+        let matrix: ZMatrix = "H\nH 1 1\nH 2 1 1 0\nH 2 1 1 90 3 0\n".parse().unwrap();
         let mut positioned = PositionedZMatrix::new(&matrix);
         let before = *positioned.frame();
         assert!(positioned.orient_along_principal_axes().is_err());

@@ -4,6 +4,8 @@ use super::{Geometry, ZMatrix, ZMatrixAtom};
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CartesianToZMatrixError {
+    #[error(transparent)]
+    InvalidInternalCoordinates(#[from] super::GeometryError),
     #[error("geometry contains no atoms")]
     Empty,
     #[error("non-finite coordinates at atom {0}")]
@@ -100,5 +102,5 @@ fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatr
             }
         }
     }
-    Ok(ZMatrix::new(geometry.comment.clone(), atoms))
+    Ok(ZMatrix::new(geometry.comment.clone(), atoms)?)
 }

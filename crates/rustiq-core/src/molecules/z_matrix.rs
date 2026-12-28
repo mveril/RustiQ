@@ -68,13 +68,47 @@ pub struct ZMatrix {
 }
 
 impl ZMatrix {
-    #[must_use]
-    pub fn new(comment: String, atoms: Vec<ZMatrixAtom>) -> Self {
-        Self { comment, atoms }
+    /// Creates a matrix after validating entry order and dependency indices.
+    ///
+    /// # Errors
+    /// Returns an error when an entry has invalid, repeated, or forward references.
+    pub fn new(comment: String, atoms: Vec<ZMatrixAtom>) -> Result<Self, GeometryError> {
+        for (i, atom) in atoms.iter().enumerate() {
+            let valid = match *atom {
+                ZMatrixAtom::First { .. } => i == 0,
+                ZMatrixAtom::Second { bond, .. } => i == 1 && bond == 0,
+                ZMatrixAtom::Third {
+                    bond, angle_ref, ..
+                } => i == 2 && bond < i && angle_ref < i && bond != angle_ref,
+                ZMatrixAtom::General {
+                    bond,
+                    angle_ref,
+                    dihedral_ref,
+                    ..
+                } => {
+                    i >= 3
+                        && bond < i
+                        && angle_ref < i
+                        && dihedral_ref < i
+                        && bond != angle_ref
+                        && bond != dihedral_ref
+                        && angle_ref != dihedral_ref
+                }
+            };
+            if !valid {
+                return Err(GeometryError::InvalidEntry(i));
+            }
+        }
+        Ok(Self { comment, atoms })
     }
-    /// Iterates over internal-coordinate entries in atom order.
-    pub fn iter(&self) -> std::slice::Iter<'_, ZMatrixAtom> {
-        self.atoms.iter()
+    /// Returns a borrowed atom if the index exists.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<super::InternalAtomRef<'_>> {
+        (index < self.atoms.len()).then(|| super::InternalAtomRef::new(self, index))
+    }
+    /// Iterates over borrowed atoms in molecular order.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = super::InternalAtomRef<'_>> + '_ {
+        (0..self.atoms.len()).map(|index| super::InternalAtomRef::new(self, index))
     }
 
     #[must_use]
@@ -192,10 +226,10 @@ impl ZMatrix {
 }
 
 impl<'a> IntoIterator for &'a ZMatrix {
-    type Item = &'a ZMatrixAtom;
-    type IntoIter = std::slice::Iter<'a, ZMatrixAtom>;
+    type Item = super::InternalAtomRef<'a>;
+    type IntoIter = super::internal_atom_ref::InternalAtoms<'a>;
     fn into_iter(self) -> Self::IntoIter {
-        self.atoms.iter()
+        super::internal_atom_ref::InternalAtoms::new(self)
     }
 }
 
@@ -309,6 +343,7 @@ mod tests {
                 },
             ],
         )
+        .unwrap()
     }
     fn close(a: Point3<f64>, b: Point3<f64>) {
         assert!((a - b).norm() < 1e-10, "{a:?} != {b:?}");

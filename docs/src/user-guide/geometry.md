@@ -161,7 +161,15 @@ centering first when axes about the center of mass are needed.
 
 Both representations provide `from_source`, `from_reader`, `from_file`,
 `from_path`, `FromStr`, `Display`, and writer APIs. `ZMatrix` also supports
-borrowed iteration and indexing of its internal-coordinate entries. Converting
+borrowed iteration and indexing of its internal-coordinate entries. `get` and
+`iter` return lightweight `InternalAtomRef` values whose `position` and
+`references` resolve earlier atom dependencies without allocation. They borrow
+the matrix, so they cannot outlive it. Position views distinguish origin,
+bond, angle, and dihedral, with angles in radians. References describe the
+construction, not necessarily chemical bonds. `ZMatrix::new` validates entry
+order and indices and returns `Result`; callers of the earlier infallible
+constructor must handle this error. Cartesian reconstruction remains fallible
+for degenerate reference planes. Converting
 `&Geometry` with `ZMatrix::try_from` selects the same deterministic earlier
 references as the CLI; it returns typed errors for unsupported degenerate
 references. Reconstructing the result uses the canonical frame and therefore
@@ -172,7 +180,9 @@ initially the identity. Its translation, rotation, centering and principal-axis
 orientation operations update only the frame; reconstruction is explicit and
 fallible. Frame transformations compose in world coordinates. Use
 `MolecularGeometry::cartesian` once and reuse the result when evaluating
-several properties, because each resolution reconstructs the geometry.
+several properties or atom positions, because each resolution reconstructs the
+geometry. An individual borrowed atom can also resolve with `to_cartesian` or
+`to_cartesian_with_frame`; each such call reconstructs the whole matrix.
 
 These APIs intentionally use nalgebra, consistent with the existing Cartesian
 geometry API. Dependency-neutral interoperability and the final public API

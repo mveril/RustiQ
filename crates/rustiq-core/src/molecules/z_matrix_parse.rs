@@ -192,7 +192,12 @@ impl ZMatrix {
                 span: (0, 0).into(),
             });
         }
-        Ok(Self::new(String::new(), atoms))
+        Self::new(String::new(), atoms).map_err(|_| ZMatrixParseError {
+            line: 1,
+            kind: ZMatrixParseErrorKind::ReferenceRange,
+            source_code: NamedSource::new(source_name, source.to_owned()),
+            span: (0, 0).into(),
+        })
     }
 }
 

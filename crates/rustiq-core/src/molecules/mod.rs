@@ -6,6 +6,7 @@ pub(crate) mod convert_length;
 pub(crate) mod element_parser;
 pub(crate) mod geometry;
 pub(crate) mod geometry_parse_error;
+pub(crate) mod internal_atom_ref;
 pub(crate) mod molecular_geometry;
 pub(crate) mod molecule;
 pub(crate) mod nuclear_repulsion_error;
@@ -21,6 +22,10 @@ pub use atom::Atom;
 pub use cartesian_to_z_matrix::CartesianToZMatrixError;
 pub use geometry::Geometry;
 pub use geometry_parse_error::{GeometryAtomLineDiagnostic, GeometryParseError};
+pub use internal_atom_ref::{
+    AnglePositionRef, BondPositionRef, DihedralPositionRef, InternalAtomRef, InternalAtoms,
+    InternalPositionRef, InternalReferences,
+};
 pub use molecular_geometry::MolecularGeometry;
 pub use molecule::{Molecule, MoleculeError};
 pub use nuclear_repulsion_error::NuclearRepulsionError;
