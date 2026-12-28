@@ -170,19 +170,23 @@ construction, not necessarily chemical bonds. `ZMatrix::new` validates entry
 order and indices and returns `Result`; callers of the earlier infallible
 constructor must handle this error. Cartesian reconstruction remains fallible
 for degenerate reference planes. Converting
-`&Geometry` with `ZMatrix::try_from` selects the same deterministic earlier
-references as the CLI; it returns typed errors for unsupported degenerate
-references. Reconstructing the result uses the canonical frame and therefore
-preserves internal geometry, not the original absolute placement.
+`Geometry` or `&Geometry` with `ZMatrix::try_from` selects deterministic earlier
+references using the same conversion as the CLI. Converting back with
+`Geometry::try_from` preserves internal geometry in the canonical frame. Both
+conversions return typed errors for unsupported degenerate references.
 
 `ZMatrixBuilder` provides ordered fluent construction: start with the origin
 element, add the second and third atoms with `second` and `third`, and append
 general entries with `other` or an iterator with `others`. General entries are
 `ZMatrixEntry` values. `build` is also available after the first or second
 atom, so single atoms and diatomics do not need artificial entries. References
-are zero-based; angles are radians. `build` validates the references, while
-invalid numeric values and degenerate reference planes are reported on
-Cartesian reconstruction. See the builder's rustdoc for a runnable example.
+are zero-based. The builder, atom entries, and position views use
+`BondLength`, `BondAngle`, and `DihedralAngle`. Their constructors check scalar
+values immediately. Lengths use the caller's coordinate unit, and angles can
+be constructed from radians or degrees. The text parser applies the same
+coordinate rules. `build` validates the references. Cartesian reconstruction
+reports degenerate reference planes and non-finite Cartesian results,
+including overflow when applying the frame.
 
 `PositionedZMatrix` borrows a Z-matrix and stores a separate `Isometry3`,
 initially the identity. Its translation, rotation, centering and principal-axis

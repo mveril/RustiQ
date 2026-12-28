@@ -1,3 +1,4 @@
+use super::{BondAngle, BondLength, DihedralAngle};
 use std::marker::PhantomData;
 
 use super::{GeometryError, ZMatrix, ZMatrixAtom};
@@ -19,9 +20,9 @@ pub struct AnglePlaced;
 pub struct ZMatrixEntry {
     element: Element,
     references: [usize; 3],
-    length: f64,
-    angle: f64,
-    dihedral: f64,
+    length: BondLength,
+    angle: BondAngle,
+    dihedral: DihedralAngle,
 }
 
 impl ZMatrixEntry {
@@ -29,9 +30,9 @@ impl ZMatrixEntry {
     pub fn new(
         element: Element,
         references: [usize; 3],
-        length: f64,
-        angle: f64,
-        dihedral: f64,
+        length: BondLength,
+        angle: BondAngle,
+        dihedral: DihedralAngle,
     ) -> Self {
         Self {
             element,
@@ -62,16 +63,16 @@ impl From<ZMatrixEntry> for ZMatrixAtom {
 ///
 /// References are zero-based, lengths use the caller's coordinate unit, and
 /// angles are in radians. A one- or two-atom matrix can also be built without
-/// inventing extra atoms. Reference validation occurs in [`Self::build`];
-/// numerical and geometric degeneracy is checked when resolving Cartesian
-/// coordinates.
+/// inventing extra atoms. [`Self::build`] validates references. Coordinate constructors
+/// validate individual values, and Cartesian reconstruction checks reference
+/// planes for degeneracy.
 ///
 /// ```
-/// use rustiq_core::{Element, molecules::ZMatrixBuilder};
+/// use rustiq_core::{Element, molecules::{BondAngle, BondLength, ZMatrixBuilder}};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let matrix = ZMatrixBuilder::new(Element::O)
-///     .second(Element::H, 1.8)
-///     .third(Element::H, 0, 1.8, 1, 104.5_f64.to_radians())
+///     .second(Element::H, BondLength::new(1.8)?)
+///     .third(Element::H, 0, BondLength::new(1.8)?, 1, BondAngle::from_degrees(104.5)?)
 ///     .build()?;
 /// assert_eq!(matrix.iter().count(), 3);
 /// # Ok(())
@@ -79,9 +80,11 @@ impl From<ZMatrixEntry> for ZMatrixAtom {
 /// ```
 ///
 /// ```compile_fail
-/// use rustiq_core::{Element, molecules::{ZMatrixBuilder, ZMatrixEntry}};
-/// // A dihedral entry cannot be added before the second and third atoms.
-/// let _ = ZMatrixBuilder::new(Element::O).other(ZMatrixEntry::new(Element::H, [0, 1, 2], 1.0, 1.0, 0.0));
+/// use rustiq_core::{Element, molecules::{BondAngle, BondLength, DihedralAngle, ZMatrixBuilder, ZMatrixEntry}};
+/// let entry = ZMatrixEntry::new(Element::H, [0, 1, 2],
+///     BondLength::new(1.0).unwrap(), BondAngle::from_radians(1.0).unwrap(),
+///     DihedralAngle::from_radians(0.0).unwrap());
+/// let _ = ZMatrixBuilder::new(Element::O).other(entry);
 /// ```
 #[derive(Debug, Clone)]
 pub struct ZMatrixBuilder<State = OriginPlaced> {
@@ -103,7 +106,7 @@ impl ZMatrixBuilder<OriginPlaced> {
 
     /// Adds the second atom at the given distance from the origin atom.
     #[must_use]
-    pub fn second(mut self, element: Element, length: f64) -> ZMatrixBuilder<BondPlaced> {
+    pub fn second(mut self, element: Element, length: BondLength) -> ZMatrixBuilder<BondPlaced> {
         self.atoms.push(ZMatrixAtom::Second {
             element,
             bond: 0,
@@ -120,9 +123,9 @@ impl ZMatrixBuilder<BondPlaced> {
         mut self,
         element: Element,
         bond: usize,
-        length: f64,
+        length: BondLength,
         angle_ref: usize,
-        angle: f64,
+        angle: BondAngle,
     ) -> ZMatrixBuilder<AnglePlaced> {
         self.atoms.push(ZMatrixAtom::Third {
             element,
@@ -181,29 +184,51 @@ impl<State> ZMatrixBuilder<State> {
 mod tests {
     use super::*;
 
+    fn length(value: f64) -> BondLength {
+        BondLength::new(value).unwrap()
+    }
+    fn angle(value: f64) -> BondAngle {
+        BondAngle::from_radians(value).unwrap()
+    }
+    fn torsion(value: f64) -> DihedralAngle {
+        DihedralAngle::from_radians(value).unwrap()
+    }
+
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn builds_at_each_stage_and_navigates_dependencies() {
         let one = ZMatrixBuilder::new(Element::He).build().unwrap();
         assert_eq!(one.iter().count(), 1);
         let two = ZMatrixBuilder::new(Element::H)
-            .second(Element::H, 1.4)
+            .second(Element::H, length(1.4))
             .build()
             .unwrap();
         assert_eq!(two.iter().count(), 2);
         let matrix = ZMatrixBuilder::new(Element::O)
             .with_comment("example")
-            .second(Element::H, 2.0)
-            .third(Element::H, 1, 1.0, 0, std::f64::consts::FRAC_PI_2)
+            .second(Element::H, length(2.0))
+            .third(
+                Element::H,
+                1,
+                length(1.0),
+                0,
+                angle(std::f64::consts::FRAC_PI_2),
+            )
             .other(ZMatrixEntry::new(
                 Element::C,
                 [1, 0, 2],
-                1.0,
-                std::f64::consts::FRAC_PI_2,
-                std::f64::consts::FRAC_PI_2,
+                length(1.0),
+                angle(std::f64::consts::FRAC_PI_2),
+                torsion(std::f64::consts::FRAC_PI_2),
             ))
             .others([
-                ZMatrixEntry::new(Element::H, [3, 1, 2], 1.0, 1.0, 0.3),
-                ZMatrixEntry::new(Element::He, [4, 3, 2], 1.0, 1.0, 0.4),
+                ZMatrixEntry::new(Element::H, [3, 1, 2], length(1.0), angle(1.0), torsion(0.3)),
+                ZMatrixEntry::new(
+                    Element::He,
+                    [4, 3, 2],
+                    length(1.0),
+                    angle(1.0),
+                    torsion(0.4),
+                ),
             ])
             .build()
             .unwrap();
@@ -232,17 +257,12 @@ mod tests {
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn errors_are_preserved() {
         let result = ZMatrixBuilder::new(Element::O)
-            .second(Element::H, 1.0)
-            .third(Element::H, 1, 1.0, 1, 1.0)
+            .second(Element::H, length(1.0))
+            .third(Element::H, 1, length(1.0), 1, angle(1.0))
             .build();
         assert!(matches!(result, Err(GeometryError::InvalidEntry(2))));
-        let result = ZMatrixBuilder::new(Element::H)
-            .second(Element::H, f64::NAN)
-            .build()
-            .unwrap();
-        assert!(matches!(
-            result.to_cartesian(),
-            Err(GeometryError::InvalidCoordinate(1))
-        ));
+        assert!(BondLength::new(f64::NAN).is_err());
+        assert!(BondAngle::from_degrees(181.0).is_err());
+        assert!(DihedralAngle::from_radians(f64::INFINITY).is_err());
     }
 }

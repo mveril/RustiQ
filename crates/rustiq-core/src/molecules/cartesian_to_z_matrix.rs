@@ -1,4 +1,7 @@
-use super::{Geometry, ZMatrix, ZMatrixAtom};
+use super::{
+    z_matrix::normalize_direction, BondAngle, BondLength, DihedralAngle, Geometry, ZMatrix,
+    ZMatrixAtom,
+};
 
 /// Errors selecting internal coordinate references from Cartesian positions.
 #[derive(Debug, thiserror::Error)]
@@ -21,13 +24,23 @@ pub enum CartesianToZMatrixError {
 impl TryFrom<&Geometry> for ZMatrix {
     type Error = CartesianToZMatrixError;
     fn try_from(value: &Geometry) -> Result<Self, Self::Error> {
-        geometry_to_z_matrix(value)
+        let atoms = internal_entries(value)?;
+        Ok(Self::new(value.comment.clone(), atoms)?)
+    }
+}
+
+impl TryFrom<Geometry> for ZMatrix {
+    type Error = CartesianToZMatrixError;
+
+    fn try_from(value: Geometry) -> Result<Self, Self::Error> {
+        let atoms = internal_entries(&value)?;
+        Ok(Self::new(value.comment, atoms)?)
     }
 }
 
 // References are selected deterministically from previous atoms. The core
 // reconstruction defines the signed dihedral in the same right-handed basis.
-fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatrixError> {
+fn internal_entries(geometry: &Geometry) -> Result<Vec<ZMatrixAtom>, CartesianToZMatrixError> {
     if geometry.atoms.is_empty() {
         return Err(CartesianToZMatrixError::Empty);
     }
@@ -45,10 +58,9 @@ fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatr
         if i > 0 {
             let bond = i - 1;
             let displacement = atom.position - geometry.atoms[bond].position;
-            let length = displacement.norm();
-            if !length.is_finite() || length <= 1e-12 {
-                return Err(CartesianToZMatrixError::InvalidBond(i + 1));
-            }
+            let length =
+                BondLength::new(displacement.x.hypot(displacement.y).hypot(displacement.z))
+                    .map_err(|_| CartesianToZMatrixError::InvalidBond(i + 1))?;
             if i == 1 {
                 atoms.push(ZMatrixAtom::Second {
                     element: atom.element,
@@ -58,17 +70,18 @@ fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatr
                 continue;
             }
             if i > 1 {
-                let angle_ref = (0..i)
-                    .find(|&j| {
-                        j != bond
-                            && (geometry.atoms[j].position - geometry.atoms[bond].position).norm()
-                                > 1e-12
+                let (angle_ref, e) = (0..bond)
+                    .find_map(|j| {
+                        normalize_direction(
+                            geometry.atoms[j].position - geometry.atoms[bond].position,
+                        )
+                        .map(|e| (j, e))
                     })
                     .ok_or(CartesianToZMatrixError::InvalidAngleReference(i + 1))?;
-                let e = (geometry.atoms[angle_ref].position - geometry.atoms[bond].position)
-                    .normalize();
-                let d = displacement / length;
-                let angle = e.cross(&d).norm().atan2(e.dot(&d));
+                let d = normalize_direction(displacement)
+                    .ok_or(CartesianToZMatrixError::InvalidBond(i + 1))?;
+                let angle = BondAngle::from_radians(e.cross(&d).norm().atan2(e.dot(&d)))
+                    .map_err(|_| CartesianToZMatrixError::InvalidAngleReference(i + 1))?;
                 if i == 2 {
                     atoms.push(ZMatrixAtom::Third {
                         element: atom.element,
@@ -84,11 +97,14 @@ fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatr
                         .filter(|&j| j != bond && j != angle_ref)
                         .find_map(|j| {
                             let v = geometry.atoms[j].position - geometry.atoms[angle_ref].position;
-                            e.cross(&v).try_normalize(1e-12).map(|n| (j, n))
+                            e.cross(&normalize_direction(v)?)
+                                .try_normalize(1e-12)
+                                .map(|n| (j, n))
                         })
                         .ok_or(CartesianToZMatrixError::CollinearReference(i + 1))?;
                     let m = n.cross(&e);
-                    let dihedral = d.dot(&n).atan2(d.dot(&m));
+                    let dihedral = DihedralAngle::from_radians(d.dot(&n).atan2(d.dot(&m)))
+                        .map_err(|_| CartesianToZMatrixError::CollinearReference(i + 1))?;
                     atoms.push(ZMatrixAtom::General {
                         element: atom.element,
                         bond,
@@ -102,5 +118,31 @@ fn geometry_to_z_matrix(geometry: &Geometry) -> Result<ZMatrix, CartesianToZMatr
             }
         }
     }
-    Ok(ZMatrix::new(geometry.comment.clone(), atoms)?)
+    Ok(atoms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{molecules::Atom, Element};
+    use nalgebra::Point3;
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn owned_and_borrowed_conversions_preserve_small_geometries() {
+        let geometry = Geometry::new(
+            "small scale".into(),
+            vec![
+                Atom::new(Element::O, Point3::origin()),
+                Atom::new(Element::H, Point3::new(0.0, 0.0, 1e-20)),
+                Atom::new(Element::H, Point3::new(1e-20, 0.0, 1e-20)),
+                Atom::new(Element::H, Point3::new(0.0, -1e-20, 1e-20)),
+            ],
+        );
+        let borrowed = ZMatrix::try_from(&geometry).unwrap();
+        let owned = ZMatrix::try_from(geometry).unwrap();
+        assert_eq!(borrowed.to_string(), owned.to_string());
+        let resolved = Geometry::try_from(owned).unwrap();
+        assert_eq!(resolved.comment, "small scale");
+        assert!((resolved[3].position - Point3::new(0.0, -1e-20, 1e-20)).norm() < 1e-34);
+    }
 }

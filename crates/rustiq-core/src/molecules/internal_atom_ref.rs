@@ -1,4 +1,5 @@
 use super::{Atom, GeometryError, ZMatrix, ZMatrixAtom};
+use super::{BondAngle, BondLength, DihedralAngle};
 use crate::Element;
 
 /// A lightweight atom view borrowing its owning Z-matrix.
@@ -106,8 +107,23 @@ impl<'a> InternalAtomRef<'a> {
         }
     }
 
-    /// Resolves the canonical Cartesian atom, reconstructing the geometry once.
-    /// Resolve the entire matrix once for repeated position queries.
+    /// Resolves the canonical Cartesian atom by reconstructing the whole matrix.
+    ///
+    /// For repeated queries, resolve the matrix once. The result retains atom
+    /// order, so a handle from that matrix can index the resolved geometry.
+    ///
+    /// ```
+    /// use rustiq_core::molecules::{Geometry, ZMatrix};
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let matrix: ZMatrix = "O\nH 1 1.8\nH 1 1.8 2 104.5".parse()?;
+    /// let resolved = Geometry::try_from(&matrix)?;
+    /// for atom in &matrix {
+    ///     let position = resolved[atom.index()].position;
+    ///     assert!(position.coords.iter().all(|coordinate| coordinate.is_finite()));
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     /// Returns an error if reconstruction fails.
@@ -143,27 +159,27 @@ pub enum InternalPositionRef<'a> {
 pub struct BondPositionRef<'a> {
     geometry: &'a ZMatrix,
     bond: usize,
-    length: f64,
+    length: BondLength,
 }
 /// A bond distance, angle, and their reference atoms.
 #[derive(Debug, Clone, Copy)]
 pub struct AnglePositionRef<'a> {
     geometry: &'a ZMatrix,
     bond: usize,
-    length: f64,
+    length: BondLength,
     angle_ref: usize,
-    angle: f64,
+    angle: BondAngle,
 }
 /// A bond distance, angle, dihedral, and their reference atoms.
 #[derive(Debug, Clone, Copy)]
 pub struct DihedralPositionRef<'a> {
     geometry: &'a ZMatrix,
     bond: usize,
-    length: f64,
+    length: BondLength,
     angle_ref: usize,
-    angle: f64,
+    angle: BondAngle,
     dihedral_ref: usize,
-    dihedral: f64,
+    dihedral: DihedralAngle,
 }
 
 macro_rules! bond_accessors {
@@ -175,7 +191,7 @@ macro_rules! bond_accessors {
             }
             /// Bond distance in the matrix's coordinate units.
             #[must_use]
-            pub fn distance(&self) -> f64 {
+            pub fn distance(&self) -> BondLength {
                 self.length
             }
         }
@@ -190,7 +206,7 @@ macro_rules! angle_accessors {
             }
             /// Bond angle in radians.
             #[must_use]
-            pub fn angle(&self) -> f64 {
+            pub fn angle(&self) -> BondAngle {
                 self.angle
             }
         }
@@ -208,7 +224,7 @@ impl<'a> DihedralPositionRef<'a> {
     }
     /// Dihedral angle in radians.
     #[must_use]
-    pub fn dihedral(&self) -> f64 {
+    pub fn dihedral(&self) -> DihedralAngle {
         self.dihedral
     }
 }
@@ -303,7 +319,7 @@ mod tests {
             panic!("expected bond")
         };
         assert_eq!(bond.bond_reference().index(), 0);
-        assert!((bond.distance() - 2.0).abs() < 1e-12);
+        assert!((bond.distance().value() - 2.0).abs() < 1e-12);
         let InternalPositionRef::Angle(angle) = all[2].position() else {
             panic!("expected angle")
         };
@@ -314,14 +330,14 @@ mod tests {
             ),
             (1, 0)
         );
-        assert!((angle.angle() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert!((angle.angle().radians() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         let InternalPositionRef::Dihedral(dihedral) = all[3].position() else {
             panic!("expected dihedral")
         };
         assert_eq!(dihedral.bond_reference().index(), 1);
         assert_eq!(dihedral.angle_reference().index(), 0);
         assert_eq!(dihedral.dihedral_reference().index(), 2);
-        assert!((dihedral.dihedral() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert!((dihedral.dihedral().radians() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         let referenced = z.get(3).unwrap().references().nth(2).unwrap();
         assert_eq!(
             referenced
@@ -342,7 +358,7 @@ mod tests {
             ZMatrixAtom::Second {
                 element: Element::H,
                 bond: 1,
-                length: 1.0,
+                length: BondLength::new(1.0).unwrap(),
             },
         ];
         assert!(matches!(

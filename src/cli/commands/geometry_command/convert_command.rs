@@ -93,7 +93,7 @@ impl Runnable for ConvertCommand {
                         .map_or_else(|| "<stdin>".into(), |p| p.display().to_string()),
                     &source,
                 )?;
-                let output = ZMatrix::try_from(&geometry).into_diagnostic()?;
+                let output = ZMatrix::try_from(geometry).into_diagnostic()?;
                 self.paths.write_output(|writer| write!(writer, "{output}"))
             }
             _ => Err(miette!("input and output formats must differ")),

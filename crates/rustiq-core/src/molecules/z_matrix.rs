@@ -1,3 +1,4 @@
+use super::{BondAngle, BondLength, DihedralAngle};
 use nalgebra::{Isometry3, Matrix3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 
 use super::{Atom, Geometry, NuclearRepulsionError};
@@ -13,23 +14,23 @@ pub enum ZMatrixAtom {
     Second {
         element: Element,
         bond: usize,
-        length: f64,
+        length: BondLength,
     },
     Third {
         element: Element,
         bond: usize,
-        length: f64,
+        length: BondLength,
         angle_ref: usize,
-        angle: f64,
+        angle: BondAngle,
     },
     General {
         element: Element,
         bond: usize,
-        length: f64,
+        length: BondLength,
         angle_ref: usize,
-        angle: f64,
+        angle: BondAngle,
         dihedral_ref: usize,
-        dihedral: f64,
+        dihedral: DihedralAngle,
     },
 }
 
@@ -50,8 +51,10 @@ impl ZMatrixAtom {
 pub enum GeometryError {
     #[error("invalid Z-matrix entry or reference at atom {0}")]
     InvalidEntry(usize),
-    #[error("invalid length or angle at atom {0}")]
+    #[error("non-finite reconstructed coordinates at atom {0} (zero-based)")]
     InvalidCoordinate(usize),
+    #[error("rigid frame produced non-finite coordinates at atom {0} (zero-based)")]
+    FrameOverflow(usize),
     #[error("degenerate reference configuration at atom {0}")]
     DegenerateReference(usize),
     #[error("frame directions must be finite, nonzero and non-collinear")]
@@ -164,22 +167,18 @@ impl ZMatrix {
         let mut atoms: Vec<Atom> = Vec::with_capacity(entries.len());
         for (i, entry) in entries.iter().enumerate() {
             let position = match *entry {
-                ZMatrixAtom::First { .. } if i == 0 => Point3::origin(),
-                ZMatrixAtom::Second { bond, length, .. } if i == 1 && bond == 0 => {
-                    check_length(length, i)?;
-                    Point3::new(0.0, 0.0, length)
-                }
+                ZMatrixAtom::First { .. } => Point3::origin(),
+                ZMatrixAtom::Second { length, .. } => Point3::new(0.0, 0.0, length.value()),
                 ZMatrixAtom::Third {
                     bond,
                     length,
                     angle_ref,
                     angle,
                     ..
-                } if i == 2 && bond < i && angle_ref < i && bond != angle_ref => {
-                    check_coordinates(length, angle, i)?;
+                } => {
                     let e = unit(atoms[angle_ref].position - atoms[bond].position, i)?;
-                    let m = Vector3::x();
-                    atoms[bond].position + length * (angle.cos() * e + angle.sin() * m)
+                    let (sin, cos) = bond_angle_components(angle);
+                    atoms[bond].position + length.value() * (cos * e + sin * Vector3::x())
                 }
                 ZMatrixAtom::General {
                     bond,
@@ -189,30 +188,19 @@ impl ZMatrix {
                     dihedral_ref,
                     dihedral,
                     ..
-                } if i >= 3
-                    && bond < i
-                    && angle_ref < i
-                    && dihedral_ref < i
-                    && bond != angle_ref
-                    && bond != dihedral_ref
-                    && angle_ref != dihedral_ref =>
-                {
-                    check_coordinates(length, angle, i)?;
-                    if !dihedral.is_finite() {
-                        return Err(GeometryError::InvalidCoordinate(i));
-                    }
+                } => {
                     let e = unit(atoms[angle_ref].position - atoms[bond].position, i)?;
-                    let n = unit(
-                        e.cross(&(atoms[dihedral_ref].position - atoms[angle_ref].position)),
-                        i,
-                    )?;
+                    let plane = unit(atoms[dihedral_ref].position - atoms[angle_ref].position, i)?;
+                    let n = e
+                        .cross(&plane)
+                        .try_normalize(1e-12)
+                        .ok_or(GeometryError::DegenerateReference(i))?;
                     let m = n.cross(&e);
+                    let (sin, cos) = bond_angle_components(angle);
+                    let (torsion_sin, torsion_cos) = dihedral.radians().sin_cos();
                     atoms[bond].position
-                        + length
-                            * (angle.cos() * e
-                                + angle.sin() * (dihedral.cos() * m + dihedral.sin() * n))
+                        + length.value() * (cos * e + sin * (torsion_cos * m + torsion_sin * n))
                 }
-                _ => return Err(GeometryError::InvalidEntry(i)),
             };
             if !position.coords.iter().all(|x| x.is_finite()) {
                 return Err(GeometryError::InvalidCoordinate(i));
@@ -221,6 +209,11 @@ impl ZMatrix {
         }
         let mut geometry = Geometry::new(comment, atoms);
         geometry.transform(frame);
+        for (index, atom) in geometry.atoms.iter().enumerate() {
+            if !atom.position.coords.iter().all(|value| value.is_finite()) {
+                return Err(GeometryError::FrameOverflow(index));
+            }
+        }
         Ok(geometry)
     }
 }
@@ -240,24 +233,26 @@ impl std::ops::Index<usize> for ZMatrix {
     }
 }
 
-fn check_length(length: f64, i: usize) -> Result<(), GeometryError> {
-    if !length.is_finite() || length <= 0.0 {
-        Err(GeometryError::InvalidCoordinate(i))
+fn bond_angle_components(angle: BondAngle) -> (f64, f64) {
+    let radians = angle.radians();
+    if radians.to_bits() == std::f64::consts::PI.to_bits() {
+        (0.0, -1.0)
     } else {
-        Ok(())
+        radians.sin_cos()
     }
 }
-fn check_coordinates(length: f64, angle: f64, i: usize) -> Result<(), GeometryError> {
-    check_length(length, i)?;
-    if !angle.is_finite() || !(0.0..=std::f64::consts::PI).contains(&angle) {
-        Err(GeometryError::InvalidCoordinate(i))
-    } else {
-        Ok(())
-    }
-}
+
 fn unit(v: Vector3<f64>, i: usize) -> Result<Vector3<f64>, GeometryError> {
-    v.try_normalize(1e-12)
-        .ok_or(GeometryError::DegenerateReference(i))
+    normalize_direction(v).ok_or(GeometryError::DegenerateReference(i))
+}
+
+// Scale first to avoid overflow or underflow in the norm.
+pub(super) fn normalize_direction(v: Vector3<f64>) -> Option<Vector3<f64>> {
+    let scale = v.amax();
+    if scale == 0.0 || !v.iter().all(|value| value.is_finite()) {
+        return None;
+    }
+    v.map(|value| value / scale).try_normalize(0.0)
 }
 
 /// Constructs a right-handed frame from its origin, +Z direction and a
@@ -279,9 +274,8 @@ pub fn geometry_frame(
     {
         return Err(GeometryError::InvalidFrame);
     }
-    let z = z_direction
-        .try_normalize(1e-12)
-        .ok_or(GeometryError::InvalidFrame)?;
+    let z = normalize_direction(z_direction).ok_or(GeometryError::InvalidFrame)?;
+    let secondary = normalize_direction(secondary).ok_or(GeometryError::InvalidFrame)?;
     let y = z
         .cross(&secondary)
         .try_normalize(1e-12)
@@ -323,23 +317,23 @@ mod tests {
                 ZMatrixAtom::Second {
                     element: Element::H,
                     bond: 0,
-                    length: 2.0,
+                    length: BondLength::new(2.0).unwrap(),
                 },
                 ZMatrixAtom::Third {
                     element: Element::H,
                     bond: 1,
-                    length: 1.0,
+                    length: BondLength::new(1.0).unwrap(),
                     angle_ref: 0,
-                    angle: FRAC_PI_2,
+                    angle: BondAngle::from_radians(FRAC_PI_2).unwrap(),
                 },
                 ZMatrixAtom::General {
                     element: Element::C,
                     bond: 1,
-                    length: 1.0,
+                    length: BondLength::new(1.0).unwrap(),
                     angle_ref: 0,
-                    angle: FRAC_PI_2,
+                    angle: BondAngle::from_radians(FRAC_PI_2).unwrap(),
                     dihedral_ref: 2,
-                    dihedral: FRAC_PI_2,
+                    dihedral: DihedralAngle::from_radians(FRAC_PI_2).unwrap(),
                 },
             ],
         )
@@ -426,18 +420,21 @@ mod tests {
         ));
         let mut z = example();
         if let ZMatrixAtom::Third { angle, .. } = &mut z.atoms[2] {
-            *angle = 0.0;
+            *angle = BondAngle::from_radians(0.0).unwrap();
         }
         assert!(matches!(
             z.to_cartesian(),
             Err(GeometryError::DegenerateReference(3))
         ));
-        if let ZMatrixAtom::Second { length, .. } = &mut z.atoms[1] {
-            *length = f64::NAN;
-        }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn framed_reconstruction_rejects_coordinate_overflow() {
+        let z: ZMatrix = "H\nH 1 1e308".parse().unwrap();
+        let frame = Isometry3::translation(0.0, 0.0, 1e308);
         assert!(matches!(
-            z.to_cartesian(),
-            Err(GeometryError::InvalidCoordinate(1))
+            z.to_cartesian_with_frame(&frame),
+            Err(GeometryError::FrameOverflow(1))
         ));
     }
 }

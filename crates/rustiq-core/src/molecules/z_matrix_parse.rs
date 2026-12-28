@@ -1,3 +1,4 @@
+use super::{BondAngle, BondLength, DihedralAngle};
 use std::{
     fmt,
     num::{ParseFloatError, ParseIntError},
@@ -128,10 +129,8 @@ impl ZMatrix {
             let field = next()?;
             let bond = parse_reference(field, atom_index, &[], &make_error, span(field))?;
             let field = next()?;
-            let length = parse_number(field, &make_error, span(field))?;
-            if !length.is_finite() || length <= 0.0 {
-                return Err(make_error(ZMatrixParseErrorKind::Length, span(field)));
-            }
+            let length = BondLength::new(parse_number(field, &make_error, span(field))?)
+                .map_err(|_| make_error(ZMatrixParseErrorKind::Length, span(field)))?;
             if atom_index == 1 {
                 atoms.push(ZMatrixAtom::Second {
                     element,
@@ -144,11 +143,8 @@ impl ZMatrix {
             let field = next()?;
             let angle_ref = parse_reference(field, atom_index, &[bond], &make_error, span(field))?;
             let field = next()?;
-            let angle = parse_number(field, &make_error, span(field))?;
-            if !angle.is_finite() || !(0.0..=180.0).contains(&angle) {
-                return Err(make_error(ZMatrixParseErrorKind::Angle, span(field)));
-            }
-            let angle = angle.to_radians();
+            let angle = BondAngle::from_degrees(parse_number(field, &make_error, span(field))?)
+                .map_err(|_| make_error(ZMatrixParseErrorKind::Angle, span(field)))?;
             if atom_index == 2 {
                 atoms.push(ZMatrixAtom::Third {
                     element,
@@ -169,10 +165,9 @@ impl ZMatrix {
                 span(field),
             )?;
             let field = next()?;
-            let dihedral = parse_number(field, &make_error, span(field))?;
-            if !dihedral.is_finite() {
-                return Err(make_error(ZMatrixParseErrorKind::Dihedral, span(field)));
-            }
+            let dihedral =
+                DihedralAngle::from_degrees(parse_number(field, &make_error, span(field))?)
+                    .map_err(|_| make_error(ZMatrixParseErrorKind::Dihedral, span(field)))?;
             atoms.push(ZMatrixAtom::General {
                 element,
                 bond,
@@ -180,7 +175,7 @@ impl ZMatrix {
                 angle_ref,
                 angle,
                 dihedral_ref,
-                dihedral: dihedral.to_radians(),
+                dihedral,
             });
             offset += raw.len();
         }
@@ -247,7 +242,7 @@ impl fmt::Display for ZMatrix {
                     "{} {} {:.17e}",
                     element.symbol(),
                     bond as u128 + 1,
-                    length
+                    length.value()
                 )?,
                 ZMatrixAtom::Third {
                     element,
@@ -260,9 +255,9 @@ impl fmt::Display for ZMatrix {
                     "{} {} {:.17e} {} {:.17e}",
                     element.symbol(),
                     bond as u128 + 1,
-                    length,
+                    length.value(),
                     angle_ref as u128 + 1,
-                    angle.to_degrees()
+                    angle.degrees()
                 )?,
                 ZMatrixAtom::General {
                     element,
@@ -277,11 +272,11 @@ impl fmt::Display for ZMatrix {
                     "{} {} {:.17e} {} {:.17e} {} {:.17e}",
                     element.symbol(),
                     bond as u128 + 1,
-                    length,
+                    length.value(),
                     angle_ref as u128 + 1,
-                    angle.to_degrees(),
+                    angle.degrees(),
                     dihedral_ref as u128 + 1,
-                    dihedral.to_degrees()
+                    dihedral.degrees()
                 )?,
             }
         }
@@ -309,7 +304,7 @@ mod tests {
         let tiny_text = tiny.to_string();
         let reparsed: ZMatrix = tiny_text.parse().unwrap();
         assert!(
-            matches!(reparsed.atoms()[1], ZMatrixAtom::Second { length, .. } if length.to_bits() == (1e-20_f64).to_bits())
+            matches!(reparsed.atoms()[1], ZMatrixAtom::Second { length, .. } if length.value().to_bits() == (1e-20_f64).to_bits())
         );
     }
 
