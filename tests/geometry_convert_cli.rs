@@ -87,17 +87,19 @@ fn rejects_invalid_references_and_collinear_reference_planes() {
     let dir = tempfile::tempdir().unwrap();
     let zmat = dir.path().join("invalid.zmat");
     fs::write(&zmat, "H\nH 0 1\n").unwrap();
-    assert!(!run(&[
+    let invalid = run(&[
         "geometry",
         "convert",
         "--from",
         "z-matrix",
         "--to",
         "xyz",
-        zmat.to_str().unwrap()
-    ])
-    .status
-    .success());
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(!invalid.status.success());
+    let stderr = String::from_utf8_lossy(&invalid.stderr);
+    assert!(stderr.contains("rustiq::geometry::z_matrix"));
+    assert!(stderr.contains("invalid.zmat"));
     let xyz = dir.path().join("linear.xyz");
     fs::write(&xyz, "4\nlinear\nH 0 0 0\nH 0 0 1\nH 0 0 2\nH 1 0 2\n").unwrap();
     let result = run(&[

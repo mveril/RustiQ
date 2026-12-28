@@ -11,6 +11,7 @@ pub(crate) mod nuclear_repulsion_error;
 pub(crate) mod units;
 pub(crate) mod xyz_parser;
 pub(crate) mod z_matrix;
+pub(crate) mod z_matrix_parse;
 
 pub use convert_length::{BOHR_RADIUS_CODATA_REVISION, BOHR_RADIUS_CODATA_URL};
 
@@ -22,3 +23,4 @@ pub use molecule::{Molecule, MoleculeError};
 pub use nuclear_repulsion_error::NuclearRepulsionError;
 pub use units::Units;
 pub use z_matrix::{geometry_frame, GeometryError, ZMatrix, ZMatrixAtom};
+pub use z_matrix_parse::{ZMatrixParseError, ZMatrixParseErrorKind};

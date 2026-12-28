@@ -190,7 +190,12 @@ reference atom number and a numeric value: bond length, bond angle, then
 dihedral angle. Angles are in degrees; lengths retain the units of the input.
 Blank lines and `#` comments are ignored. Variables, dummy atoms, and named
 parameters are not supported. The core library uses radians and zero-based
-references, unlike this text format.
+references, unlike this text format. Its `ZMatrix` implements `FromStr` and
+`Display` for the same text format; `ZMatrix::from_source` attaches a source
+name and span to typed parse errors. Parsing reports the first invalid field.
+Display writes numeric values directly, without preserving comments or the
+Z-matrix comment field. Reference-plane degeneracy is checked during Cartesian
+reconstruction.
 
 The default XYZ output uses the canonical frame described above. `--z-axis` sets its Z direction using `x`, `y`, `z`, or a comma-separated
 vector such as `1,0,0`, like the rotation command; the positive X direction is the projection of global X
