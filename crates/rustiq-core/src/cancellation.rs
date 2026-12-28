@@ -303,6 +303,18 @@ mod tests {
         assert!(!CancellationToken::never().is_cancelled());
     }
 
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn timeout_expires_after_a_nonzero_duration() {
+        let source = CancellationTokenSource::with_timeout(Duration::from_millis(20));
+        let token = source.token();
+        let copy = token;
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(token.check(), Err(Cancelled));
+        assert!(copy.is_cancelled());
+        assert!(source.is_cancelled());
+    }
+
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn never_token_is_zero_sized_and_infallible() {
         assert_eq!(std::mem::size_of::<NeverCancellationToken>(), 0);
