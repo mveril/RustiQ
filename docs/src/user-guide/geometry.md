@@ -195,9 +195,11 @@ references, unlike this text format.
 The default XYZ output uses the canonical frame described above. `--z-axis` sets its Z direction using `x`, `y`, `z`, or a comma-separated
 vector such as `1,0,0`, like the rotation command; the positive X direction is the projection of global X
 onto the plane perpendicular to Z, or global Y when Z is close to global X.
-The axis must be finite and nonzero. `--center X Y Z` moves the **geometric**
-center to the specified coordinates; without it the first atom remains at the
-origin. This axis is a reconstruction convention, not necessarily a principal
+The axis must be finite and nonzero. `--center X Y Z` moves the geometric center to the specified coordinates.
+Use `--center-type mass` or `--center-type charge` with `--center` to position
+the center of mass or nuclear charge instead; `geometry` is the default, using
+the same center choices as `geometry center`. Without `--center` the first atom
+remains at the origin. This axis is a reconstruction convention, not necessarily a principal
 inertia axis. These two options apply only when converting to XYZ.
 
 XYZ to Z-matrix conversion selects earlier reference atoms deterministically.

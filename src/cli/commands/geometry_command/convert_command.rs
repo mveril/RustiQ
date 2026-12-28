@@ -10,7 +10,7 @@ use rustiq_core::{
     Element,
 };
 
-use super::{rotation::rotation_args::RotationAxis, TransformArgs};
+use super::{center::CenterType, rotation::rotation_args::RotationAxis, TransformArgs};
 use crate::cli::commands::{CommandResult, Runnable};
 
 /// Convert between XYZ and a numeric Z-matrix.
@@ -25,9 +25,12 @@ pub struct ConvertCommand {
     /// Reconstruction Z direction: x, y, z, or a comma-separated vector (default: z).
     #[arg(long, allow_hyphen_values = true)]
     z_axis: Option<RotationAxis>,
-    /// Place the geometric center at X Y Z in the output coordinate units.
+    /// Place the selected center at X Y Z in the output coordinate units.
     #[arg(long, num_args = 3, allow_hyphen_values = true, value_names = ["X", "Y", "Z"])]
     center: Option<Vec<f64>>,
+    /// Center to position (default: geometry).
+    #[arg(long, requires = "center", value_enum)]
+    center_type: Option<CenterType>,
     #[command(flatten)]
     paths: TransformArgs,
 }
@@ -65,7 +68,12 @@ impl Runnable for ConvertCommand {
                         return Err(miette!("center coordinates must be finite"));
                     }
                     let target = nalgebra::Point3::new(center[0], center[1], center[2]);
-                    geometry.translate(nalgebra::Translation3::from(target - geometry.center()));
+                    let current = match self.center_type.as_ref().unwrap_or(&CenterType::Geometry) {
+                        CenterType::Geometry => geometry.center(),
+                        CenterType::Mass => geometry.mass_center(),
+                        CenterType::Charge => geometry.charge_center(),
+                    };
+                    geometry.translate(nalgebra::Translation3::from(target - current));
                 }
                 self.paths.write_geometry(geometry)
             }

@@ -159,6 +159,37 @@ fn conversion_can_set_axis_and_geometric_center() {
     );
     let g = Geometry::from_source("output", &String::from_utf8(vector.stdout).unwrap()).unwrap();
     assert!((g[1].position - g[0].position - nalgebra::Vector3::new(2.0, 0.0, 0.0)).norm() < 1e-6);
+    for (kind, get_center) in [
+        (
+            "mass",
+            Geometry::mass_center as fn(&Geometry) -> nalgebra::Point3<f64>,
+        ),
+        ("charge", Geometry::charge_center),
+    ] {
+        let output = run(&[
+            "geometry",
+            "convert",
+            "--from",
+            "z-matrix",
+            "--to",
+            "xyz",
+            "--center",
+            "3",
+            "-2",
+            "1",
+            "--center-type",
+            kind,
+            zmat.to_str().unwrap(),
+        ]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let g =
+            Geometry::from_source("output", &String::from_utf8(output.stdout).unwrap()).unwrap();
+        assert!((get_center(&g) - nalgebra::Point3::new(3.0, -2.0, 1.0)).norm() < 1e-6);
+    }
     let invalid = run(&[
         "geometry",
         "convert",
