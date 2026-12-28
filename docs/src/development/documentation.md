@@ -21,8 +21,9 @@ fetched their declared inputs.
 `nix build .#book` builds only the distributable manual, without running Rust
 snippet tests or the link checker's unit tests. The installable package likewise
 skips Cargo tests and still checks the executable and installed documentation
-assets. The dedicated documentation workflow runs `checks.book`; the scheduled
-full Nix workflow runs all checks on each declared Nix system.
+assets. Regular CI runs the independent Nix workspace tests on each declared
+system. The dedicated documentation workflow runs `checks.book`; the full Nix
+workflow runs all checks on each declared Nix system.
 
 Without Nix, install `mdbook` and `mdbook-mermaid` using Cargo or equivalent
 packages, and provide Python 3.12 or later with `pytest` installed (see the

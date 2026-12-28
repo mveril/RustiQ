@@ -55,11 +55,11 @@ provides ongoing evidence for this support:
   Apple Silicon and Intel. They run Clippy, workspace tests with and without
   the online feature, and standalone core checks. Formatting runs once on
   Linux x86_64.
-- Nix checks cover Linux x86_64 and AArch64 and macOS Apple Silicon. They build
-  the installable RustiQ package, exercise the development shells, and run
-  an offline H₂ RHF-MP2 smoke test against the packaged executable. Linux
-  AArch64 also runs all-feature workspace tests through Nix because it has
-  no dedicated native Cargo unit-test job.
+- Nix is a distinct supported environment on Linux x86_64, Linux AArch64
+  and macOS Apple Silicon. Every regular CI run evaluates the flake and runs
+  all-feature workspace tests on each of the three systems, builds the
+  installable RustiQ package, exercises the development shells, and runs an
+  offline H₂ RHF-MP2 smoke test against the packaged executable.
 - The Dev Container is built and tested on Linux x86_64. It checks the
   development tools and Python imports, compiles the release CLI once, and runs
   the same offline smoke test against that binary.
@@ -72,11 +72,15 @@ provides ongoing evidence for this support:
   Windows also checks
   Rust/NumPy persistence interoperability with Python 3.12.
 
-The [scheduled full Nix workflow](https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml)
+The [full Nix workflow](https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml)
 runs all native flake checks on the three declared Nix systems and retains
 the extended PySCF comparisons (complete on Linux, representative on macOS)
-and the PySCF application integration check. Regular CI runs live scientific
-comparisons only in the dedicated native PySCF jobs.
+and the PySCF application integration check. Changes to packaging or
+toolchain inputs trigger it on `develop` after merging. Its weekly schedule
+checks out `develop` explicitly when that workflow definition is deployed
+on the default branch; it can also be dispatched manually on `develop`.
+Regular CI runs live scientific comparisons only in the dedicated native
+PySCF jobs.
 The dedicated documentation workflow validates the manual, Rust snippets
 and local rendering. These checks validate known configurations; they do not
 limit the possible platforms for the Rust application.

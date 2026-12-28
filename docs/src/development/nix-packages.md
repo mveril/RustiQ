@@ -159,8 +159,9 @@ The default package does not run the full Cargo workspace tests during
 installation; package installation checks verify the installed assets and the
 absence of generator commands. Use `nix flake check` to run the independent
 all-feature and manual checks. Regular CI exercises the packaged binary with
-an offline RHF-MP2 smoke test on every Nix system; the scheduled full Nix
-workflow retains the live PySCF comparisons and all native flake checks.
+an offline RHF-MP2 smoke test and runs all-feature workspace tests on every
+Nix system; the full Nix workflow retains the live PySCF comparisons and
+all native flake checks.
 
 ## Useful references
 

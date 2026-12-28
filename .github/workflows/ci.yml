@@ -314,13 +314,11 @@ jobs:
           gc-max-store-size-linux: 1G
 
       - name: Evaluate flake outputs
-        if: matrix.system == 'x86_64-linux'
         run: nix flake check --no-build
 
-      # Linux ARM64 has no dedicated native Cargo unit-test job. The full
-      # Nix checks on the other systems run in the scheduled workflow.
-      - name: Test the workspace on Linux ARM64
-        if: matrix.system == 'aarch64-linux'
+      # Nix is a distinct supported environment on each declared system.
+      # Keep workspace tests here, not in the installable package derivation.
+      - name: Test the workspace with Nix
         run: nix build .#checks.${{ matrix.system }}.unit-tests --no-link
 
       - name: Check the Python lock
