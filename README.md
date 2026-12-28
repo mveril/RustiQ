@@ -46,12 +46,12 @@ tagged flake’s default package with
 `nix profile install 'github:mveril/RustiQ/v0.1.0-beta.3'`.
 See the installation guide for prerequisites and supported Nix platforms.
 
-To build from source, install Git, Rust through [rustup](https://rustup.rs/), a
+To build this release from source, install Git, Rust through [rustup](https://rustup.rs/), a
 C/C++ build toolchain, and CMake; see [manual setup](docs/src/development/manual-setup.md).
 Alternatively, enter `nix develop .#rust` after cloning:
 
 ```sh
-git clone --branch develop --single-branch https://github.com/mveril/RustiQ.git
+git clone --branch v0.1.0-beta.3 --single-branch https://github.com/mveril/RustiQ.git
 cd RustiQ
 cargo build --locked
 cargo run --locked -- basis import tests/data/sto-3g.json
