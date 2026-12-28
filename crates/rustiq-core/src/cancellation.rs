@@ -305,7 +305,12 @@ mod tests {
 
     #[cfg(not(target_family = "wasm"))]
     #[test]
-    fn timeout_expires_after_a_nonzero_duration() {
+    fn zero_and_nonzero_timeouts_expire() {
+        let zero = CancellationTokenSource::with_timeout(Duration::ZERO);
+        assert_eq!(zero.token().check(), Err(Cancelled));
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(zero.token().is_cancelled());
+
         let source = CancellationTokenSource::with_timeout(Duration::from_millis(20));
         let token = source.token();
         let copy = token;
