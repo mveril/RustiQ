@@ -56,10 +56,21 @@ impl Context {
     }
 
     fn eval(&mut self, source: &str, deep: bool) -> Result<NickelValue, Error> {
-        let id = self.vm.import_resolver.sources.add_string(
-            SourcePath::Path("<rustiq-schema>".into(), InputFormat::Nickel),
-            source.to_owned(),
-        );
+        self.eval_source("<rustiq-schema>", source, InputFormat::Nickel, deep)
+    }
+
+    fn eval_source(
+        &mut self,
+        name: &str,
+        source: &str,
+        format: InputFormat,
+        deep: bool,
+    ) -> Result<NickelValue, Error> {
+        let id = self
+            .vm
+            .import_resolver
+            .sources
+            .add_string(SourcePath::Path(name.into(), format), source.to_owned());
         let value = self.vm.prepare_eval(id)?;
         let mut vm = VirtualMachine::new(&mut self.vm);
         if deep {
@@ -235,16 +246,11 @@ pub fn parse_post_scf_toml(
 /// Nickel is also the TOML exporter, so no separate configuration parser is linked.
 pub(crate) fn export_toml(json: &str) -> Result<String, RenderError> {
     let mut context = Context::new();
-    // Preserve literal interpolation markers in the Nickel string carrying JSON.
-    let source = format!(
-        "std.deserialize 'Json {}",
-        serde_json::to_string(json)
-            .expect("serializing a string cannot fail")
-            .replace("%{", "\\%{")
-    );
-    let value = context.eval(&source, true).map_err(|error| {
-        RenderError::UnsupportedRepresentation(context.configuration_error(None, error).message)
-    })?;
+    let value = context
+        .eval_source("<export.json>", json, InputFormat::Json, true)
+        .map_err(|error| {
+            RenderError::UnsupportedRepresentation(context.configuration_error(None, error).message)
+        })?;
     let export = |value: &NickelValue| {
         nickel_lang_core::serialize::to_string(
             nickel_lang_core::serialize::ExportFormat::Toml,

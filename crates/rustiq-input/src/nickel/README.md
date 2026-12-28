@@ -8,6 +8,8 @@ Canonical rendering and `init` export TOML through Nickel. Default omission
 resolves one minimal configuration through Nickel, then compares the serialized
 fields with Nickel’s resolved defaults. Required basis names and explicit method
 sections stay in the output.
+The TOML exporter registers intermediate JSON as an in-memory Nickel input,
+so Nickel parses it directly without constructing a Nickel string expression.
 Direct `toml` and `toml-spanner` dependencies were removed. `toml_edit` remains
 only as a post-export formatting layer for canonical TOML; it is not a
 configuration schema authority. Nickel imports non-finite TOML floats as special enum tags; the frontend
