@@ -4707,7 +4707,7 @@ dependencies = [
 
 [[package]]
 name = "rustiq-chem"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4.dev"
 dependencies = [
  "anstream",
  "anstyle",
@@ -4755,7 +4755,7 @@ dependencies = [
 
 [[package]]
 name = "rustiq-chem-core"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4.dev"
 dependencies = [
  "approx",
  "bounded-vec-deque",
@@ -4798,7 +4798,7 @@ dependencies = [
 
 [[package]]
 name = "rustiq-chem-input"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4.dev"
 dependencies = [
  "bytesize 2.7.0",
  "miette",
