@@ -35,15 +35,14 @@ jobs:
       - name: Check distribution notice coverage
         run: python3 tools/distribution.py check
 
-  wasm:
-    name: WebAssembly (${{ matrix.browser && 'Chrome headless' || 'Node.js' }})
+  wasm-build:
+    name: Compile WebAssembly tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [false, true]
     env:
       CORE_INPUT_TEST_FEATURES: density-fitting,direct-scf,experimental-stored-integral,input
+      # Avoid transferring gigabytes of DWARF; keep the unoptimized test
+      # profile, debug assertions and overflow checks enabled.
+      CARGO_PROFILE_TEST_DEBUG: "0"
 
     steps:
       - name: Checkout
@@ -55,8 +54,58 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Install the WebAssembly test runner
-        run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
+      - name: Download the pinned WebAssembly test runner
+        shell: bash
+        run: |
+          version=0.2.130
+          archive="wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz"
+          curl --fail --location --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$archive" --output "$RUNNER_TEMP/$archive"
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/wasm-bindgen"
+          tar -xzf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$RUNNER_TEMP/wasm-bindgen"
+
+      - name: Compile and collect test executables
+        shell: bash
+        run: >-
+          cargo test --locked -p rustiq-chem-core -p rustiq-chem-input
+          --no-default-features --features "$CORE_INPUT_TEST_FEATURES"
+          --target wasm32-unknown-unknown --no-run --message-format json
+          | python3 tools/wasm_test_artifacts.py collect wasm-test-artifacts
+          "$RUNNER_TEMP/wasm-bindgen/wasm-bindgen-test-runner"
+
+      - name: Upload compiled tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-test-artifacts
+          path: wasm-test-artifacts
+          if-no-files-found: error
+          retention-days: 7
+
+  wasm:
+    name: WebAssembly (${{ matrix.browser && 'Chrome headless' || 'Node.js' }})
+    needs: wasm-build
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [false, true]
+
+    steps:
+      # Keep the existing required runtime checks failing if compilation fails,
+      # rather than letting GitHub mark downstream checks skipped.
+      - name: Require successful compilation
+        if: needs.wasm-build.result != 'success'
+        run: exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download compiled tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wasm-test-artifacts
+          path: wasm-test-artifacts
 
       - name: Configure Chrome headless
         if: matrix.browser
@@ -76,7 +125,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Run WebAssembly tests
-        run: cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features "$CORE_INPUT_TEST_FEATURES" --target wasm32-unknown-unknown
+        run: python3 tools/wasm_test_artifacts.py run wasm-test-artifacts
 
   cargo:
     name: Cargo without Nix (${{ matrix.os }})
@@ -106,6 +155,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
 
       - name: Clippy
@@ -179,7 +229,7 @@ jobs:
           uv run --locked --python ${{ matrix.python-version }} python --version
           uv run --locked --python ${{ matrix.python-version }} ruff --version
           uv run --locked --python ${{ matrix.python-version }} pytest --version
-          uv run --locked --python ${{ matrix.python-version }} pytest tools/test_book_links.py tools/test_publish_docs.py tools/test_release_smoke.py tools/test_prepare_release.py tools/benchmarks tools/reference -m "not requires_rust" -k "not reads_rust"
+          uv run --locked --python ${{ matrix.python-version }} pytest tools/test_wasm_test_artifacts.py tools/test_book_links.py tools/test_publish_docs.py tools/test_release_smoke.py tools/test_prepare_release.py tools/benchmarks tools/reference -m "not requires_rust" -k "not reads_rust"
 
       - name: Test Rust and NumPy persistence interoperability on Windows
         if: matrix.os == 'windows-latest' && matrix.python-version == '3.12'
@@ -250,23 +300,32 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
+      - name: Identify Nix cache compatibility
+        id: nix-version
+        shell: bash
+        run: echo "id=$(nix --version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
       - name: Restore bounded Nix cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
-          restore-prefixes-first-match: nix-${{ matrix.system }}-
+          primary-key: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
+          restore-prefixes-first-match: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
           gc-max-store-size-linux: 1G
 
       - name: Evaluate flake outputs
-        if: matrix.system == 'x86_64-linux'
         run: nix flake check --no-build
+
+      # Nix is a distinct supported environment on each declared system.
+      # Keep workspace tests here, not in the installable package derivation.
+      - name: Test the workspace with Nix
+        run: nix build .#checks.${{ matrix.system }}.unit-tests --no-link
 
       - name: Check the Python lock
         run: nix develop .#full --command uv lock --check
 
-      - name: Build with the minimal Rust shell
-        run: nix develop .#mini-rust --command cargo build --workspace --all-targets --all-features
+      - name: Check the minimal Rust shell
+        run: nix develop .#mini-rust --command bash -c 'cargo --version && rustc --version'
 
       - name: Check the Rust development shell
         run: nix develop .#rust --command rust-analyzer --version
@@ -274,27 +333,11 @@ jobs:
       - name: Check the minimal PySCF shell
         run: nix develop .#mini-pyscf --command python -c "import pyscf; print('PySCF', pyscf.__version__)"
 
-      - name: Build RustiQ release package for PySCF
-        run: nix build .#default --out-link result-pyscf-rustiq
+      - name: Build installable RustiQ package
+        run: nix build .#default --out-link result-rustiq
 
-      - name: Check the pyscf-check application
-        if: matrix.system == 'x86_64-linux'
-        run: nix run .#pyscf-check -- -k "h2-sto-3g-rhf and not mp2"
-
-      - name: Check reference energies against PySCF on Linux
-        if: runner.os == 'Linux'
-        run: >-
-          nix develop .#mini-pyscf --command
-          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
-          pytest tools/reference --durations=15
-
-      - name: Check representative reference energies against PySCF on macOS
-        if: runner.os == 'macOS'
-        run: >-
-          nix develop .#mini-pyscf --command
-          env RUSTIQ_BIN="$PWD/result-pyscf-rustiq/bin/rustiq"
-          pytest tools/reference --durations=15 -m "not direct_mp2_exhaustive"
-
+      - name: Smoke test the packaged executable offline
+        run: python3 tools/ci_cli_smoke.py result-rustiq/bin/rustiq
 
       - name: Keep Crane artifacts for the cache
         run: nix build .#cargo-artifacts --out-link result-cargo-artifacts
@@ -349,8 +392,6 @@ jobs:
               ruff --version
               uv --version
               cargo metadata --no-deps --format-version 1 > /dev/null
-              cargo build --workspace --all-targets --all-features
-              cargo test --workspace --all-targets --all-features
               cargo build --locked --release --bin rustiq
-              RUSTIQ_BIN="$PWD/target/release/rustiq" pytest tools/reference --durations=15
+              python tools/ci_cli_smoke.py target/release/rustiq
             '

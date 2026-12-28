@@ -52,24 +52,38 @@ The [regular CI workflow](https://github.com/mveril/RustiQ/actions/workflows/ci.
 provides ongoing evidence for this support:
 
 - Native Cargo checks cover Linux x86_64, Windows x86_64 and ARM64, and macOS
-  Apple Silicon and Intel. They run formatting, Clippy, workspace tests with
-  and without the online feature, and standalone core checks.
-- Nix checks cover Linux x86_64 and AArch64 and macOS Apple Silicon. They build
-  RustiQ, exercise the development shells, and compare reference energies
-  against PySCF.
-- The Dev Container is built and tested on Linux x86_64, including Cargo tests
-  and PySCF comparisons. Separate Windows and macOS host integrations are not
-  exercised by these checks.
+  Apple Silicon and Intel. They run Clippy, workspace tests with and without
+  the online feature, and standalone core checks. Formatting runs once on
+  Linux x86_64.
+- Nix is a distinct supported environment on Linux x86_64, Linux AArch64
+  and macOS Apple Silicon. Every regular CI run evaluates the flake and runs
+  all-feature workspace tests on each of the three systems, builds the
+  installable RustiQ package, exercises the development shells, and runs an
+  offline H₂ RHF-MP2 smoke test against the packaged executable.
+- The Dev Container is built and tested on Linux x86_64. It checks the
+  development tools and Python imports, compiles the release CLI once, and runs
+  the same offline smoke test against that binary.
+  Separate Windows and macOS host integrations are not exercised by these
+  checks. The complete native Cargo and scientific suites are not repeated
+  in the container.
 - The standalone `uv` environment is checked on Linux and Windows x86_64 with
   Python 3.12 and 3.14. A native PySCF job runs the reference suite on Linux
   x86-64 and ARM64, macOS Intel and Apple Silicon, and Windows x86-64.
   Windows also checks
   Rust/NumPy persistence interoperability with Python 3.12.
 
-The [scheduled full Nix workflow](https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml)
-also runs all native flake checks on the three declared Nix systems. These
-checks validate known configurations; they do not limit the possible
-platforms for the Rust application.
+The [full Nix workflow](https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml)
+runs all native flake checks on the three declared Nix systems and retains
+the extended PySCF comparisons (complete on Linux, representative on macOS)
+and the PySCF application integration check. Changes to packaging or
+toolchain inputs trigger it on `develop` after merging. Its weekly schedule
+checks out `develop` explicitly when that workflow definition is deployed
+on the default branch; it can also be dispatched manually on `develop`.
+Regular CI runs live scientific comparisons only in the dedicated native
+PySCF jobs.
+The dedicated documentation workflow validates the manual, Rust snippets
+and local rendering. These checks validate known configurations; they do not
+limit the possible platforms for the Rust application.
 
 ## WebAssembly tests
 
@@ -78,9 +92,14 @@ WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
 works without discovery, and an explicit percentage reports a memory discovery
 error. These budgets do not reserve or guarantee available browser memory.
 
-CI builds the core and input test suites for `wasm32-unknown-unknown` with all
-features except `online` and `bench`. Node.js and headless Chrome run the
-same registered unit and integration tests using `wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
+CI builds the core and input test suites for `wasm32-unknown-unknown` once with
+all features except `online` and `bench`. The build job collects Cargo's
+test executables and the checksum-verified, pinned wasm-bindgen runner in a
+single artifact. The test profile retains debug assertions and overflow checks
+but omits debug information to keep the shared artifact small. Independent
+Node.js and headless Chrome jobs then execute the
+identical registered unit and integration tests using `wasm-bindgen-test`;
+they fail if the compilation job fails. Tests that cannot run on WebAssembly remain registered
 and are explicitly ignored with a reason; the runner reports them alongside
 the executed tests. No separate native test inventory is required.
 

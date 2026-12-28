@@ -9,13 +9,21 @@ Nix is optional. Run the commands below from the repository root.
 The complete documentation build and checks are:
 
 ```sh
-nix build .#book
+nix build .#checks.$(nix eval --impure --raw --expr builtins.currentSystem).book
 ```
 
-Open `result/index.html`. The derivation builds the book, bundles pinned
-MathJax resources and Mermaid assets, tests supported Rust snippets, and checks
-local links and HTML fragments. Its build runs without networking once Nix has
-fetched its declared inputs.
+Open `result/index.html`. This check reuses the distributable manual,
+tests supported Rust snippets, and tests the link checker itself. The manual
+builder bundles pinned MathJax resources and Mermaid assets and checks local
+links and HTML fragments. Both derivations run without networking once Nix has
+fetched their declared inputs.
+
+`nix build .#book` builds only the distributable manual, without running Rust
+snippet tests or the link checker's unit tests. The installable package likewise
+skips Cargo tests and still checks the executable and installed documentation
+assets. Regular CI runs the independent Nix workspace tests on each declared
+system. The dedicated documentation workflow runs `checks.book`; the full Nix
+workflow runs all checks on each declared Nix system.
 
 Without Nix, install `mdbook` and `mdbook-mermaid` using Cargo or equivalent
 packages, and provide Python 3.12 or later with `pytest` installed (see the
