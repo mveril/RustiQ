@@ -3,27 +3,33 @@
 mod adapter;
 pub mod basis;
 pub mod cache;
+#[cfg(test)]
 mod diagnostics;
 pub mod hf;
 pub mod integrals;
 pub mod method;
 pub mod molecule;
 pub mod mp2;
-mod nickel;
 pub mod output;
 pub mod parser;
 pub mod random_config;
 pub mod resolved;
-mod source_map;
+
 mod units;
 pub mod validated;
 
+#[cfg(test)]
 use basis::BasisConfig;
+#[cfg(test)]
 use cache::CacheConfig;
+#[cfg(test)]
 use integrals::IntegralConfig;
+#[cfg(test)]
 use method::MethodConfig;
+#[cfg(test)]
 use molecule::MoleculeConfig;
 
+#[cfg(test)]
 #[derive(Debug, serde::Serialize)]
 pub struct RunFile {
     pub molecule: MoleculeConfig,

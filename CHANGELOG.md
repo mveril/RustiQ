@@ -7,6 +7,209 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-28
+
+### Added
+
+- Integral-direct RHF and UHF alongside conventional stored HF, with explicit
+  strategy selection and memory-aware automatic selection. Direct HF avoids
+  storing the complete AO electron-repulsion integral (ERI) tensor.
+  ([#322](https://github.com/mveril/RustiQ/pull/322))
+- Stored density-fitted Coulomb and exchange (DF-JK) for RHF and UHF, with an
+  explicitly selected auxiliary basis and bounded integral workspace.
+  Portable bundles retain the resolved auxiliary basis and HF orbitals.
+  ([#330](https://github.com/mveril/RustiQ/pull/330))
+- Conventional on-demand, occupied-block MP2 following direct or density-fitted
+  HF, including restored references without stored AO ERIs.
+  ([#327](https://github.com/mveril/RustiQ/pull/327),
+  [#330](https://github.com/mveril/RustiQ/pull/330))
+- Automatic, fixed and integer percentage-based memory budgets (1–100%) for AO
+  ERIs and MP2 workspace. Oversized stored ERI allocations, cache entries and
+  bundle payloads are rejected through typed resource errors rather than
+  attempting unchecked allocation.
+  ([#314](https://github.com/mveril/RustiQ/pull/314),
+  [#329](https://github.com/mveril/RustiQ/pull/329))
+- Real spherical Gaussian functions through angular momentum 10. Cartesian
+  Gaussian shells remain supported through angular momentum 15.
+  ([#257](https://github.com/mveril/RustiQ/pull/257))
+- Standard Molden export of real spherical f and g shells, with explicit
+  normalization and AO ordering. The opt-in `molden-extended` CLI format and
+  `ExportFormat::MoldenExtended` Rust API also support spherical h using a
+  nonstandard extension.
+  ([#374](https://github.com/mveril/RustiQ/pull/374))
+- A standalone `rustiq-chem-input` package for shared TOML/Nickel resolution,
+  validated and editable calculation records, diagnostics and checked
+  serialization. The scientific core exposes the optional `input` feature;
+  without it, the core does not depend on the input crate or Nickel.
+  ([#299](https://github.com/mveril/RustiQ/pull/299))
+- Cooperative cancellation through `CancellationTokenSource`,
+  `CancellationToken` and `ExecutionContext` during preparation, RHF, UHF,
+  MP2 and archived post-SCF execution. A completed HF result can be recovered
+  if subsequent MP2 work is interrupted.
+  ([#301](https://github.com/mveril/RustiQ/pull/301))
+- CLI cancellation with Ctrl+C (exit code 130), preserving completed batch
+  results. A second Ctrl+C forces exit.
+  ([#301](https://github.com/mveril/RustiQ/pull/301))
+- Detailed AO ERI progress events and an interactive terminal progress bar.
+  Reused integrals, JSON and redirected output do not display the bar.
+  ([#313](https://github.com/mveril/RustiQ/pull/313))
+- Optional experimental stored ERI backend based on `integral` 0.4.3,
+  enabled by the `experimental-stored-integral` feature, with explicit
+  artifact provenance and compatible-cache checks.
+  ([#325](https://github.com/mveril/RustiQ/pull/325))
+- Core and input WebAssembly tests in Node.js and headless Chrome, including
+  seeded and unseeded sampling, input validation, in-memory scientific
+  computations and timing.
+  ([#347](https://github.com/mveril/RustiQ/pull/347),
+  [#351](https://github.com/mveril/RustiQ/pull/351),
+  [#353](https://github.com/mveril/RustiQ/pull/353),
+  [#355](https://github.com/mveril/RustiQ/pull/355))
+- Reproducible benchmarks for the shared SCF driver, Schwarz-screening
+  feasibility and comparison of stored and direct integral backends.
+  ([#308](https://github.com/mveril/RustiQ/pull/308),
+  [#320](https://github.com/mveril/RustiQ/pull/320),
+  [#322](https://github.com/mveril/RustiQ/pull/322),
+  [#325](https://github.com/mveril/RustiQ/pull/325),
+  [#330](https://github.com/mveril/RustiQ/pull/330))
+- Example inputs for large-molecule DF-JK calculations, including the two
+  chorismic-acid geometries reported in #302 and #303, and small RHF/UHF
+  density-fitting examples.
+  ([#322](https://github.com/mveril/RustiQ/pull/322),
+  [#330](https://github.com/mveril/RustiQ/pull/330))
+- Practical manual guides for choosing integral strategies on larger molecules
+  and embedding RustiQ in Rust applications, with runnable input, execution,
+  progress, cancellation and timeout examples.
+  ([#362](https://github.com/mveril/RustiQ/pull/362),
+  [#363](https://github.com/mveril/RustiQ/pull/363))
+- Rustdoc feature-availability badges for the public core and input libraries
+  on docs.rs, with API documentation built for all public non-benchmark
+  core features, including direct SCF, density fitting and the experimental
+  stored integral backend. The CLI remains excluded from Rustdoc publication.
+  ([#375](https://github.com/mveril/RustiQ/pull/375),
+  [#376](https://github.com/mveril/RustiQ/pull/376))
+
+### Changed
+
+- Share the SCF iteration driver across RHF and UHF and decouple Fock
+  construction from stored integral representations.
+  Separate the method-independent SCF driver and progress events from
+  Hartree–Fock-specific implementations, preparing the internal structure for
+  additional SCF methods without changing public API paths or numerical behavior.
+  ([#251](https://github.com/mveril/RustiQ/pull/251),
+  [#321](https://github.com/mveril/RustiQ/pull/321),
+  [#366](https://github.com/mveril/RustiQ/pull/366))
+- Rust API: prefer the context-aware execution, preparation and HF methods.
+  `execute_with_events()`, `prepare_with_events()` and `run_hf_with_events()`
+  are deprecated and scheduled for removal in beta.4. Detailed construction
+  progress can be disabled independently of other calculation events.
+  ([#301](https://github.com/mveril/RustiQ/pull/301),
+  [#313](https://github.com/mveril/RustiQ/pull/313))
+- Rust API: HF solution ERI accessors return `Option<&CompactEri>`, since a
+  direct or density-fitted reference need not contain stored AO ERIs.
+  ([#322](https://github.com/mveril/RustiQ/pull/322),
+  [#330](https://github.com/mveril/RustiQ/pull/330))
+- Rust API: use fallible `CompactEri::try_zeroed`, `try_make_mut` and
+  `try_set` instead of the unbudgeted constructor and mutable indexing.
+  Shared clones remain cheap; detaching storage is explicit and fallible.
+  ([#314](https://github.com/mveril/RustiQ/pull/314))
+- Rust API: `rustiq_core::config::MemoryLimit::resolve()` now returns a
+  `Result`; handle discovery errors when resolving a percentage. Exhaustive
+  matches on `rustiq_input::MemoryLimit` must handle `Percentage`.
+  ([#329](https://github.com/mveril/RustiQ/pull/329))
+- JSON results: conventional calculations retain schema V1; density-fitted
+  calculations report representation, backend and auxiliary basis using
+  schema V2. A batch containing a V2 result uses batch schema V2, with
+  individual result versions preserved.
+  ([#330](https://github.com/mveril/RustiQ/pull/330))
+- Portable bundles retain container V1. Density-fitting requests,
+  non-default integral strategies, explicit AO ERI budgets and percentage
+  MP2 budgets use request V2. DF-JK also uses resolved calculation snapshot V2.
+  New converged HF orbital artifacts record their actual integral backend
+  using artifact V2. Readers still accept existing V1 records, but older
+  V1-only readers cannot use the new V2 records. The manual clarifies that
+  AO ERIs are retained only when available, and that direct and density-fitted
+  references can regenerate conventional integrals for subsequent MP2.
+  ([#314](https://github.com/mveril/RustiQ/pull/314),
+  [#322](https://github.com/mveril/RustiQ/pull/322),
+  [#327](https://github.com/mveril/RustiQ/pull/327),
+  [#329](https://github.com/mveril/RustiQ/pull/329),
+  [#330](https://github.com/mveril/RustiQ/pull/330),
+  [#365](https://github.com/mveril/RustiQ/pull/365))
+- Native PySCF comparisons now run release binaries instead of debug builds,
+  including the separate experimental backend comparisons, without reducing
+  the test cases or relaxing numerical tolerances.
+  ([#352](https://github.com/mveril/RustiQ/pull/352))
+
+### Fixed
+
+- Correct Basis Set Exchange ECP coefficient deserialization; ECP calculations
+  themselves remain unsupported.
+  ([#316](https://github.com/mveril/RustiQ/pull/316))
+- Preserve the original real spherical d component representation so existing
+  scientific identities, stored-ERI caches and compatible HF artifacts remain
+  usable.
+  ([#257](https://github.com/mveril/RustiQ/pull/257))
+- Use portable timing on JavaScript-hosted WebAssembly while retaining
+  `std::time` on native and WASI targets.
+  ([#353](https://github.com/mveril/RustiQ/pull/353))
+- Keep native memory discovery out of WebAssembly builds. On unsupported
+  platforms, automatic memory budgeting falls back to 512 MiB and percentages
+  that cannot be resolved return an error.
+  ([#355](https://github.com/mveril/RustiQ/pull/355))
+- Stage the vendored corresponding-source archive outside cargo-dist’s output
+  directory to avoid empty source archives during packaging.
+  ([#249](https://github.com/mveril/RustiQ/pull/249))
+
+### Validation
+
+- Extend independent PySCF comparisons to higher angular momentum integrals,
+  stored and direct RHF/UHF, blocked MP2, and density-fitted HF with conventional
+  MP2. Exercise fresh and restored references, including backend provenance.
+  ([#257](https://github.com/mveril/RustiQ/pull/257),
+  [#322](https://github.com/mveril/RustiQ/pull/322),
+  [#325](https://github.com/mveril/RustiQ/pull/325),
+  [#327](https://github.com/mveril/RustiQ/pull/327),
+  [#330](https://github.com/mveril/RustiQ/pull/330))
+- Add native and WebAssembly regression coverage for cancellation, resource
+  admission, and portable input and execution APIs.
+  ([#299](https://github.com/mveril/RustiQ/pull/299),
+  [#301](https://github.com/mveril/RustiQ/pull/301),
+  [#314](https://github.com/mveril/RustiQ/pull/314),
+  [#347](https://github.com/mveril/RustiQ/pull/347),
+  [#353](https://github.com/mveril/RustiQ/pull/353),
+  [#355](https://github.com/mveril/RustiQ/pull/355))
+- Validate spherical f and g Molden exports against PySCF orbital and density
+  reconstruction, and the spherical h extension with IOData and independent
+  numerical reconstruction. Verify that standard Molden rejects spherical h.
+  ([#374](https://github.com/mveril/RustiQ/pull/374))
+- Selected develop-based DF-JK comparisons are documented in
+  [#312](https://github.com/mveril/RustiQ/issues/312). Both reported
+  chorismic-acid cases converged with DF-JK; these measurements are not
+  qualification of a final release binary or validation in Molchanica.
+
+### Known Limitations
+
+- DF-JK requires a suitable explicit auxiliary basis and introduces a
+  fitting approximation. Portable bundles do not persist fitting factors;
+  these are regenerated when needed. MP2 after fitted HF uses conventional
+  on-demand integrals.
+- The experimental stored integral engine is not included in standard
+  binaries. Memory budgets are estimates, not process-wide RSS limits.
+- Standard Molden export supports Cartesian s through g and real spherical d
+  through g shells. Spherical h requires `molden-extended` and a compatible
+  reader; general Molden reader compatibility is not guaranteed for this
+  nonstandard extension. Cartesian h and higher, spherical i and higher,
+  and mixed Cartesian/spherical conventions for angular momentum d and above
+  remain unsupported by the exporter. Numerical reference coverage does not
+  extend to every angular momentum supported by the scientific engine.
+- WebAssembly work establishes partial core and input compatibility. A
+  browser application, JavaScript public bindings, native-style filesystem
+  persistence and WebAssembly multithreading are not shipped.
+- Nickel evaluation is intended for trusted inputs with filesystem access;
+  the standalone scientific core can be used without Nickel.
+- RustiQ remains experimental scientific software; independently validate
+  results. Strong correlation and small MP2 denominators can limit accuracy.
+
 ## [0.1.0-beta.2] - 2026-12-01
 
 ### Added
@@ -115,6 +318,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The MP2 workspace budget does not bound total process memory; AO integral
   storage can still grow rapidly with basis size.
 
-[Unreleased]: https://github.com/mveril/RustiQ/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/mveril/RustiQ/compare/v0.1.0-beta.3...HEAD
+[0.1.0-beta.3]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.3
 [0.1.0-beta.1]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.1
 [0.1.0-beta.2]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.2

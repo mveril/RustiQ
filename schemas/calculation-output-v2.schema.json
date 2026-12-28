@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mveril/RustiQ/schemas/calculation-output-v2.schema.json",
+  "title": "RustiQ calculation output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "calculation"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "calculation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hf"],
+      "properties": {
+        "hf": { "$ref": "#/$defs/hf" },
+        "mp2": { "$ref": "#/$defs/mp2" }
+      }
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "decision", "origin"],
+      "properties": {
+        "name": { "const": "ao_eri" },
+        "decision": { "enum": ["reused", "missing", "incompatible", "ignored"] },
+        "origin": { "enum": ["archive", "cache", "computation"] },
+        "source_index": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "converged", "iterations", "integral_backend", "integral_representation", "integral_strategy", "requested_integral_representation", "requested_integral_strategy", "auxiliary_basis", "electronic_energy", "nuclear_repulsion_energy", "total_energy", "delta_energy", "residual_norm", "orthogonalization"],
+      "properties": {
+        "method": { "enum": ["RHF", "UHF"] },
+        "converged": { "type": "boolean" },
+        "iterations": { "type": "integer", "minimum": 0 },
+        "integral_backend": { "const": "density-fitting" },
+        "integral_representation": { "const": "density-fitting" },
+        "integral_strategy": { "const": "stored" },
+        "requested_integral_representation": { "const": "density-fitting" },
+        "requested_integral_strategy": { "enum": ["auto", "stored"] },
+        "auxiliary_basis": { "type": "string", "minLength": 1 },
+        "electronic_energy": { "type": "number" },
+        "nuclear_repulsion_energy": { "type": "number" },
+        "total_energy": { "type": "number" },
+        "delta_energy": { "type": "number" },
+        "residual_norm": { "type": "number" },
+        "spin": { "$ref": "#/$defs/spin" },
+        "orthogonalization": { "$ref": "#/$defs/orthogonalization" }
+      }
+    },
+    "spin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["s_squared", "ideal_s_squared", "spin_contamination"],
+      "properties": {
+        "s_squared": { "type": "number" },
+        "ideal_s_squared": { "type": "number" },
+        "spin_contamination": { "type": "number" }
+      }
+    },
+    "orthogonalization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ao_basis_dimension", "effective_rank", "discarded_directions", "relative_linear_dependency_threshold"],
+      "properties": {
+        "ao_basis_dimension": { "type": "integer", "minimum": 0 },
+        "effective_rank": { "type": "integer", "minimum": 0 },
+        "discarded_directions": { "type": "integer", "minimum": 0 },
+        "relative_linear_dependency_threshold": { "type": "number" }
+      }
+    },
+    "mp2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "correlation_energy", "electronic_energy", "total_energy"],
+      "properties": {
+        "method": { "enum": ["RHF-MP2", "UHF-MP2"] },
+        "correlation_energy": { "type": "number" },
+        "electronic_energy": { "type": "number" },
+        "total_energy": { "type": "number" }
+      }
+    }
+  }
+}

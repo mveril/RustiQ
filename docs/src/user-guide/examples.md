@@ -62,3 +62,5 @@ Report scientific discrepancies through the [issue tracker](https://github.com/m
 Include the RustiQ version, input and geometry, basis source, observed and
 expected results, comparison method, and units. Use the same tracker for
 feature requests and workflow feedback.
+
+For integral choices and memory budgets on larger systems, see [Choosing an integral strategy for larger HF calculations](large-molecule-hf.md).

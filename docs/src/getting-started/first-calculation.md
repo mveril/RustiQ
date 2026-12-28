@@ -91,7 +91,7 @@ regression test checks this input, RHF resolution, units, two
 SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.
 
-[CLI test source on GitHub](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
+[CLI test source on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
 
 Run that verification with:
 
@@ -106,9 +106,9 @@ The rounded terminal value above is not that tolerance. See the book's
 for the coverage boundary. The comparison implementation and full reference
 instructions are linked below.
 
-[Comparison source on GitHub](https://github.com/mveril/RustiQ/blob/main/tools/reference/compare_pyscf.py)
+[Comparison source on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/compare_pyscf.py)
 
-[Reference test instructions on GitHub](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md)
+[Reference test instructions on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md)
 
 Reproducing this comparison requires the cloned repository and its Nix
 development environment (or the documented `uv`/PySCF setup); the binary

@@ -44,6 +44,7 @@ pub struct BasisFile {
 
     pub(crate) revision_description: String,
 
+    #[serde(default)]
     pub(crate) role: Role,
 
     pub(crate) tags: Vec<TagElement>,
@@ -185,8 +186,8 @@ pub(crate) struct EcpPotential {
     #[serde(deserialize_with = "deserialize_vec_string_to_vec_f64")]
     pub(crate) gaussian_exponents: Vec<f64>,
     /// General contraction coefficients for this contracted shell
-    #[serde(deserialize_with = "deserialize_vec_string_to_vec_f64")]
-    pub(crate) coefficients: Vec<f64>,
+    #[serde(deserialize_with = "deserialize_vec_vec_string_to_vec_vec_f64")]
+    pub(crate) coefficients: Vec<Vec<f64>>,
 }
 #[derive(Debug, Hash, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -213,9 +214,12 @@ pub(crate) enum SchemaType {
 }
 
 /// Role that this basis plays in a calculation
-#[derive(Debug, Hash, PartialEq, PartialOrd, Deserialize)]
+#[derive(Debug, Default, Hash, PartialEq, PartialOrd, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Role {
+    #[default]
+    Unspecified,
+
     Admmfit,
 
     Dftjfit,
@@ -235,6 +239,23 @@ pub(crate) enum Role {
     Rifit,
 }
 
+impl Role {
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "unspecified",
+            Self::Admmfit => "admmfit",
+            Self::Dftjfit => "dftjfit",
+            Self::Dftxfit => "dftxfit",
+            Self::Guess => "guess",
+            Self::Jfit => "jfit",
+            Self::Jkfit => "jkfit",
+            Self::Optri => "optri",
+            Self::Orbital => "orbital",
+            Self::Rifit => "rifit",
+        }
+    }
+}
+
 /// Feature tags (for internal use/marking)
 #[derive(Debug, Hash, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -246,6 +267,36 @@ pub(crate) enum TagElement {
 mod tests {
     use super::*;
     use std::io::{self, Cursor};
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn mixed_basis_preserves_nested_ecp_coefficients() {
+        let basis =
+            BasisFile::from_reader(include_bytes!("../../tests/data/mixed-ecp.json").as_slice())
+                .unwrap();
+        assert!(basis.elements.contains_key(&1));
+        let rubidium = &basis.elements[&37];
+        assert_eq!(rubidium.ecp_electrons, 28);
+        assert_eq!(rubidium.ecp_potentials.len(), 1);
+        let potential = &rubidium.ecp_potentials[0];
+        assert_eq!(potential.gaussian_exponents, vec![1.25, 0.5]);
+        assert_eq!(
+            potential.coefficients,
+            vec![vec![-3.5, 2.25], vec![0.125, -0.75]]
+        );
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn mixed_basis_rejects_malformed_ecp_coefficients() {
+        let fixture = include_str!("../../tests/data/mixed-ecp.json");
+        for invalid in ["[[\"not-a-number\"]]", "[\"1.0\"]", "[[1.0]]"] {
+            let json = fixture.replace("[[\"-3.5\", \"2.25\"], [\"0.125\", \"-0.75\"]]", invalid);
+            assert_ne!(json, fixture);
+            assert!(
+                BasisFile::from_reader(json.as_bytes()).is_err(),
+                "accepted {invalid}"
+            );
+        }
+    }
 
     struct CountingReader<'a> {
         data: Cursor<&'a [u8]>,
@@ -259,7 +310,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_uses_bulk_reads_and_preserves_shell_data() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         let mut reader = CountingReader {
@@ -287,7 +338,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_accepts_short_reads() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         let mut remaining = data.as_slice();
@@ -298,7 +349,7 @@ mod tests {
         assert_eq!(BasisFile::from_reader(reader).unwrap().name(), "STO-3G");
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_preserves_reader_errors() {
         let reader = ReaderFn(|_: &mut [u8]| {
             Err(io::Error::new(
@@ -311,7 +362,7 @@ mod tests {
         assert_eq!(error.io_error_kind(), Some(io::ErrorKind::PermissionDenied));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn basis_json_rejects_truncated_documents_and_trailing_content() {
         let data = include_bytes!("../../tests/data/sto-3g.json");
         assert!(BasisFile::from_reader(&data[..data.len() / 2])

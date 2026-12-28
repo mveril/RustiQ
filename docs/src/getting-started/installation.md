@@ -102,7 +102,7 @@ for platform prerequisites, but do not follow that page's checkout commands
 unless you intend to contribute.
 
 ```sh
-cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
+cargo install --locked rustiq-chem --version '=0.1.0-beta.3'
 rustiq --help
 ```
 
@@ -183,10 +183,10 @@ The default branch, `main`, is reserved for released versions. Use `develop`
 for an active development checkout; a checkout intended to reproduce a release
 should instead use its release tag.
 
-For example, to reproduce the `0.1.0-beta.1` release source, clone its tag:
+For example, to reproduce the `0.1.0-beta.3` release source, clone its tag:
 
 ```sh
-git clone --branch v0.1.0-beta.1 --single-branch https://github.com/mveril/RustiQ.git
+git clone --branch v0.1.0-beta.3 --single-branch https://github.com/mveril/RustiQ.git
 ```
 
 `cargo build` does not add the executable to `PATH`. To run without installing,

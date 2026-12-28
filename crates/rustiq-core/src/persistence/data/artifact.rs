@@ -23,6 +23,13 @@ pub trait Artifact: private::Sealed {
     #[doc(hidden)]
     fn get(data: &RustiQData) -> Result<Option<Self::Value>, ArtifactError>;
     #[doc(hidden)]
+    fn get_for_calculation(
+        data: &RustiQData,
+        _calculation: &crate::calculation::PreparedCalculation,
+    ) -> Result<Option<Self::Value>, ArtifactError> {
+        Self::get(data)
+    }
+    #[doc(hidden)]
     fn check(data: &RustiQData) -> Result<(), ArtifactError>;
     #[doc(hidden)]
     fn borrow(value: &Self::Value) -> ArtifactRef<'_>;

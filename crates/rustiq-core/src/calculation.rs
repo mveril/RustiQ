@@ -77,8 +77,8 @@ mod setup_error;
 pub use setup_error::HfSetupError;
 mod solution;
 pub use crate::config::{RestrictedMethod, UnrestrictedMethod};
-use crate::hf::scf_result::ScfOutcome;
-pub use crate::hf::{
+use crate::scf::hf::result::ScfOutcome;
+pub use crate::scf::hf::{
     reference::{
         HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
     },
@@ -95,26 +95,30 @@ mod execution;
 mod prepared_calculation;
 mod request;
 use crate::basis::{Basis, BasisError};
+use crate::cancellation::CancellationToken;
 pub use crate::eri::EriError;
-use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
 pub use crate::mp2::Mp2Sector;
+#[cfg(feature = "density-fitting")]
+pub use crate::scf::hf::density_fitting::DensityFittingError;
+use crate::scf::hf::{setup::ScfSetupError, uhf::UhfSetupError};
+pub use crate::scf::iteration::ScfIteration;
 pub use crate::{
-    hf::{
+    mp2::{Mp2Error, Mp2Result},
+    scf::hf::{
         density_guess::DensityGuessError,
         diis::DiisError,
+        energy_details::ScfEnergyDetails,
         numerical_error::NumericalError,
         orthogonalization::OrthogonalizationInfo,
-        scf_energy_details::ScfEnergyDetails,
-        scf_iteration::ScfIteration,
-        scf_result::{ScfResult, ScfSetupTimings, ScfTimings, SpinDiagnostics},
-        scf_setup::ScfSetupStep,
+        result::{ScfResult, ScfSetupTimings, ScfTimings, SpinDiagnostics},
+        setup::ScfSetupStep,
     },
-    mp2::{Mp2Error, Mp2Result},
 };
 pub use builder::CalculationBuilder;
 pub use execution::{
     ArtifactReuseDecision, ArtifactReuseEvent, CalculationEvent, CalculationExecution,
-    CalculationResult, EriCacheAction, EriCacheEvent, HfCalculationResult, Mp2MemoryPlan,
+    CalculationResult, EriCacheAction, EriCacheEvent, EriProgress, ExecutionContext,
+    ExecutionContextBuilder, HfCalculationResult, Mp2MemoryPlan,
 };
 pub use prepared_calculation::PreparedCalculation;
 pub use request::CalculationRequest;
@@ -124,20 +128,37 @@ use crate::{
         HfConfig, HfConfigError, HfMethodResolutionError, IntegralConfig, MoleculeConfigError,
         Mp2Config, ResolvedHfMethod,
     },
-    hf::{
-        scf::ScfCalculation,
-        scf_setup::{prepare_configured_scf_setup, ScfPreparationError},
-        uhf::{alpha_beta_occupied_orbitals, UhfCalculation},
-    },
     molecules::{Molecule, MoleculeError},
     mp2,
     persistence::EriCache,
+    scf::hf::{
+        rhf::RhfCalculation,
+        setup::{prepare_configured_scf_setup, ScfPreparationError},
+        uhf::{alpha_beta_occupied_orbitals, UhfCalculation},
+    },
 };
 
 /// Typed errors with optional input locations, but no source text or renderer.
 #[derive(Debug, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum CalculationError {
+    #[error("an auxiliary basis file can only be supplied for density fitting")]
+    #[diagnostic(code(rustiq::calculation::unexpected_auxiliary_basis))]
+    UnexpectedAuxiliaryBasis,
+    #[error("density fitting requires an auxiliary basis file")]
+    MissingAuxiliaryBasis,
+    #[error("density fitting requires a nonempty auxiliary basis name")]
+    InvalidAuxiliaryBasisName,
+    #[error("direct density fitting is unsupported")]
+    #[diagnostic(code(rustiq::calculation::integral_strategy))]
+    UnsupportedIntegralStrategy {
+        #[label("requested integral strategy")]
+        span: Option<SourceSpan>,
+    },
+    /// A cooperative cancellation request was acknowledged.
+    #[error(transparent)]
+    #[diagnostic(code(rustiq::calculation::cancelled))]
+    Cancelled(#[from] crate::cancellation::Cancelled),
     #[error(transparent)]
     #[diagnostic(code(rustiq::calculation::basis))]
     Basis(#[from] BasisError),
@@ -165,7 +186,7 @@ pub enum CalculationError {
         method: ResolvedHfMethod,
         #[source]
         error: HfSetupError,
-        #[label("SCF configuration")]
+        #[label("{}", error.input_label())]
         span: Option<SourceSpan>,
     },
     #[error(transparent)]
@@ -182,7 +203,7 @@ pub enum CalculationError {
     Mp2 {
         #[source]
         error: Mp2Error,
-        #[label("frozen orbital count")]
+        #[label("{}", error.input_label())]
         span: Option<SourceSpan>,
     },
     #[error(
@@ -190,6 +211,14 @@ pub enum CalculationError {
     )]
     #[diagnostic(code(rustiq::scf::non_convergence))]
     HfNotConverged { iterations: usize },
+}
+
+impl CalculationError {
+    /// Returns whether cooperative cancellation was acknowledged.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self, Self::Cancelled(_))
+    }
 }
 
 impl From<MoleculeConfigError> for CalculationError {
@@ -212,7 +241,7 @@ impl From<HfConfigError> for CalculationError {
 }
 
 enum HfState<'a> {
-    Rhf(ScfCalculation<'a>),
+    Rhf(RhfCalculation<'a>),
     Uhf(UhfCalculation<'a>),
 }
 
@@ -243,12 +272,15 @@ impl<'a> HfCalculation<'a> {
         Self::new_with_progress_and_cache(
             molecule,
             basis,
+            None,
             config,
             integrals,
             eri_cache,
             None,
             progress,
             |_| {},
+            None,
+            CancellationToken::default(),
         )
     }
 
@@ -259,12 +291,15 @@ impl<'a> HfCalculation<'a> {
     pub(crate) fn new_with_progress_and_cache(
         molecule: &'a Molecule,
         basis: &'a Basis,
+        auxiliary_basis: Option<&Basis>,
         config: &HfConfig,
         integrals: &IntegralConfig,
         eri_cache: Option<&'a EriCache>,
         supplied_eri: Option<crate::eri::CompactEri>,
         mut progress: impl FnMut(ScfSetupStep),
         mut cache_event: impl FnMut(EriCacheEvent),
+        eri_progress: Option<&mut dyn FnMut(EriProgress)>,
+        token: CancellationToken<'_>,
     ) -> Result<Self, CalculationError> {
         let method = config.resolve_method(molecule)?;
         let required_occupied_orbitals = match method {
@@ -277,6 +312,7 @@ impl<'a> HfCalculation<'a> {
         let prepared = prepare_configured_scf_setup(
             molecule,
             basis,
+            auxiliary_basis,
             required_occupied_orbitals,
             &config.orthogonalization,
             integrals,
@@ -284,30 +320,44 @@ impl<'a> HfCalculation<'a> {
             supplied_eri,
             &mut progress,
             &mut cache_event,
+            eri_progress,
+            token,
         )
-        .map_err(|error| CalculationError::HfSetup {
-            method,
-            span: match &error {
-                ScfPreparationError::Numerical(
-                    NumericalError::InsufficientOverlapRank { .. }
-                    | NumericalError::InvalidLinearDependencyThreshold { .. },
-                ) => config.orthogonalization.linear_dependency_threshold.span,
-                ScfPreparationError::ElectronRepulsion(_) | ScfPreparationError::Numerical(_) => {
-                    None
-                }
-            },
-            error: match error {
-                ScfPreparationError::ElectronRepulsion(error) => error.into(),
-                ScfPreparationError::Numerical(error) => error.into(),
-            },
+        .map_err(|error| {
+            if let ScfPreparationError::ElectronRepulsion(crate::eri::EriError::Cancelled(
+                cancelled,
+            ))
+            | ScfPreparationError::Numerical(NumericalError::Cancelled(cancelled)) = error
+            {
+                return CalculationError::Cancelled(cancelled);
+            }
+            CalculationError::HfSetup {
+                method,
+                span: match &error {
+                    ScfPreparationError::Numerical(
+                        NumericalError::InsufficientOverlapRank { .. }
+                        | NumericalError::InvalidLinearDependencyThreshold { .. },
+                    ) => config.orthogonalization.linear_dependency_threshold.span,
+                    ScfPreparationError::ElectronRepulsion(
+                        crate::eri::EriError::MemoryDiscovery(_),
+                    ) => integrals.memory_limit.span,
+                    ScfPreparationError::ElectronRepulsion(_)
+                    | ScfPreparationError::Numerical(_) => None,
+                },
+                error: match error {
+                    ScfPreparationError::ElectronRepulsion(error) => error.into(),
+                    ScfPreparationError::Numerical(error) => error.into(),
+                },
+            }
         })?;
+        let controls = crate::scf::driver::ScfControls {
+            max_iterations: config.max_iterations.get(),
+            convergence_threshold: config.convergence_threshold.into_inner(),
+        };
         let state = match method {
             ResolvedHfMethod::Rhf => {
-                let mut scf = ScfCalculation::new_with_prepared(
-                    molecule,
-                    basis,
-                    config.max_iterations.get(),
-                    config.convergence_threshold.into_inner(),
+                let mut scf = RhfCalculation::new_with_prepared(
+                    controls,
                     config.guess.into_inner(),
                     prepared,
                     progress,
@@ -322,10 +372,7 @@ impl<'a> HfCalculation<'a> {
             }
             ResolvedHfMethod::Uhf => {
                 let mut scf = UhfCalculation::new_with_prepared(
-                    molecule,
-                    basis,
-                    config.max_iterations.get(),
-                    config.convergence_threshold.into_inner(),
+                    controls,
                     config.guess.into_inner(),
                     prepared,
                     progress,
@@ -363,11 +410,23 @@ impl<'a> HfCalculation<'a> {
         &mut self,
         mut observer: impl FnMut(&ScfIteration),
     ) -> Result<ScfOutcome, CalculationError> {
+        self.run_with_iterations_cancellable(&mut observer, CancellationToken::default())
+    }
+
+    pub(crate) fn run_with_iterations_cancellable(
+        &mut self,
+        mut observer: impl FnMut(&ScfIteration),
+        token: CancellationToken<'_>,
+    ) -> Result<ScfOutcome, CalculationError> {
         self.result = None;
         let result = match &mut self.state {
-            HfState::Rhf(scf) => scf.run_with_iterations(&mut observer)?,
-            HfState::Uhf(scf) => scf.run_with_iterations(&mut observer)?,
-        };
+            HfState::Rhf(scf) => scf.run_with_iterations_cancellable(&mut observer, token),
+            HfState::Uhf(scf) => scf.run_with_iterations_cancellable(&mut observer, token),
+        }
+        .map_err(|error| match error {
+            NumericalError::Cancelled(cancelled) => CalculationError::Cancelled(cancelled),
+            other => CalculationError::Numerical(other),
+        })?;
         self.result = Some(result.clone());
         Ok(result)
     }
@@ -382,17 +441,22 @@ impl<'a> HfCalculation<'a> {
                     .map_or(0, |result| result.summary().iterations),
             });
         }
+        let budget = config
+            .memory_limit
+            .value
+            .resolve()
+            .map_err(|error| CalculationError::Mp2 {
+                error: error.into(),
+                span: config.memory_limit.span,
+            })?
+            .as_u64();
         match &self.state {
-            HfState::Rhf(scf) => mp2::rhf_closed_shell_with_memory(
-                scf,
-                config.frozen_orbitals.into_inner(),
-                config.memory_limit.value.resolve().as_u64(),
-            ),
-            HfState::Uhf(scf) => mp2::uhf_unrestricted_with_memory(
-                scf,
-                config.frozen_orbitals.into_inner(),
-                config.memory_limit.value.resolve().as_u64(),
-            ),
+            HfState::Rhf(scf) => {
+                mp2::rhf_closed_shell_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
+            }
+            HfState::Uhf(scf) => {
+                mp2::uhf_unrestricted_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
+            }
         }
         .map_err(|error| CalculationError::Mp2 {
             span: match error {

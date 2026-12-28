@@ -5,7 +5,11 @@ use rustiq_core::{
     persistence::{AoEriArtifact, ArtifactRef, CompactEri, PortableError, RustiQData},
 };
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -29,13 +33,19 @@ fn public_api_creates_inspects_and_recovers_a_portable_artifact() {
         (1, 1, 1, 0),
         (1, 1, 1, 1),
     ];
-    let mut eri = CompactEri::Zeroed(2);
-    for (index, value) in indices.into_iter().zip(&values) {
-        eri[index] = *value;
+    let mut eri = CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap();
+    {
+        let mut storage = eri
+            .try_make_mut(rustiq_core::config::MemoryLimit::Auto)
+            .unwrap();
+        for (index, value) in indices.into_iter().zip(&values) {
+            storage[index] = *value;
+        }
     }
     data.set::<AoEriArtifact>(&eri).unwrap();
     // The caller keeps its tensor; later mutations do not change the staged snapshot.
-    eri[(0, 0, 0, 0)] = 9.0;
+    eri.try_set((0, 0, 0, 0), 9.0, rustiq_core::config::MemoryLimit::Auto)
+        .unwrap();
     assert_eq!(
         data.artifact_representations().collect::<Vec<_>>(),
         vec![("ao_eri", "rustiq-compact-eri-v1")]
@@ -75,7 +85,11 @@ fn public_api_creates_inspects_and_recovers_a_portable_artifact() {
     }
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -123,7 +137,9 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
         .add_source("input.ncl", b"opaque input".as_slice())
         .unwrap();
     bundle.calculations_mut()[1]
-        .set::<AoEriArtifact>(&CompactEri::Zeroed(2))
+        .set::<AoEriArtifact>(
+            &CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap(),
+        )
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bundle.rustiq");
@@ -165,7 +181,15 @@ fn public_bundle_api_preserves_restructured_options_for_multiple_calculations() 
         .is_some());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
@@ -186,7 +210,7 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     let mut data = RustiQData::from_calculation(&prepared).unwrap();
     data.add_source("input.xyz", b"provenance".as_slice())
         .unwrap();
-    let tensor = ordinary.hf.ao_eri();
+    let tensor = ordinary.hf.ao_eri().unwrap();
     let pointer = &raw const tensor[(0, 0, 0, 0)];
     data.write_with_eri(&path, tensor).unwrap();
     let general_path = directory.path().join("borrowed-artifacts.rustiq");
@@ -196,7 +220,10 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
         std::fs::read(&path).unwrap(),
         std::fs::read(general_path).unwrap()
     );
-    assert_eq!(pointer, &raw const ordinary.hf.ao_eri()[(0, 0, 0, 0)]);
+    assert_eq!(
+        pointer,
+        &raw const ordinary.hf.ao_eri().unwrap()[(0, 0, 0, 0)]
+    );
     assert!(data.get::<AoEriArtifact>().unwrap().is_none());
     let restored = RustiQData::open(&path).unwrap();
     assert_eq!(restored.sources().len(), 1);
@@ -210,7 +237,10 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
     let eri = restored.take_compatible_eri(&cached).unwrap();
     let pointer = &raw const eri[(0, 0, 0, 0)];
     let supplied = cached.execute_with_eri(eri).unwrap();
-    assert_eq!(pointer, &raw const supplied.hf.ao_eri()[(0, 0, 0, 0)]);
+    assert_eq!(
+        pointer,
+        &raw const supplied.hf.ao_eri().unwrap()[(0, 0, 0, 0)]
+    );
     assert!(!cache_root.exists());
     assert_eq!(
         ordinary.hf.summary().scf.electronic_energy,
@@ -220,13 +250,23 @@ fn borrowed_output_and_owned_input_preserve_eri_and_mp2() {
         ordinary.mp2.unwrap().correlation_energy,
         supplied.mp2.unwrap().correlation_energy
     );
-    assert!(cached.execute_with_eri(CompactEri::Zeroed(3)).is_err());
-    let zero = cached.run_hf_with_eri(CompactEri::Zeroed(2)).unwrap();
-    assert_eq!(zero.ao_eri()[(0, 0, 0, 0)], 0.0);
+    assert!(cached
+        .execute_with_eri(
+            CompactEri::try_zeroed(3, rustiq_core::config::MemoryLimit::Auto).unwrap()
+        )
+        .is_err());
+    let zero = cached
+        .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
+    assert_eq!(zero.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     assert!(!cache_root.exists());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
     use rustiq_core::{
         config::IntegralConfig,
@@ -242,7 +282,8 @@ fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
         data.take_compatible_eri(&prepared),
         Err(PortableError::Artifact(ArtifactError::Missing))
     ));
-    data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    data.set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let changed = CalculationBuilder::new(&geometry, &basis)
         .with_integrals({
             let mut updated_config = IntegralConfig::default();
@@ -265,7 +306,11 @@ fn explicit_input_rejects_missing_incompatible_and_multiple_calculations() {
     assert!(RustiQData::open(path).is_err());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn explicit_input_reports_corrupt_and_unsupported_eri() {
     use rustiq_core::persistence::ArtifactError;
     use std::{
@@ -278,12 +323,12 @@ fn explicit_input_reports_corrupt_and_unsupported_eri() {
     let prepared = CalculationBuilder::new(&geometry, &basis)
         .prepare()
         .unwrap();
-    let hf = prepared.run_hf().unwrap();
+    let eri = CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let original = directory.path().join("original.rustiq");
     RustiQData::from_calculation(&prepared)
         .unwrap()
-        .write_with_eri(&original, hf.ao_eri())
+        .write_with_eri(&original, &eri)
         .unwrap();
     for unsupported in [false, true] {
         let path = directory

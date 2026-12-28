@@ -25,4 +25,7 @@ no-build = true
 default-groups = ["dev", "test", "linting"]
 
 [tool.pytest.ini_options]
-markers = ["requires_rust: test invokes Cargo or the RustiQ executable"]
+markers = [
+    "requires_rust: test invokes Cargo or the RustiQ executable",
+    "direct_mp2_exhaustive: larger direct MP2 scientific comparisons run on Linux",
+]

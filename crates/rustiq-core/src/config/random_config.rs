@@ -63,3 +63,35 @@ impl RandomConfig {
         self.distribution.sample_iter(rng)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use distribution_config::UniformDistributionConfig;
+
+    fn uniform_config() -> RandomConfig {
+        RandomConfig::new(DistributionConfig::Uniform {
+            config: UniformDistributionConfig {
+                min: -1.0,
+                max: 1.0,
+            },
+        })
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn seeded_samples_are_reproducible() {
+        let mut config = uniform_config();
+        config.seed = Some(42);
+        let sample = || config.sample_iter().unwrap().take(16).collect::<Vec<_>>();
+        let samples = sample();
+        assert_eq!(samples.len(), 16);
+        assert_eq!(samples, sample());
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn unseeded_sampling_uses_host_entropy() {
+        let samples: Vec<_> = uniform_config().sample_iter().unwrap().take(16).collect();
+        assert_eq!(samples.len(), 16);
+        assert!(samples.iter().all(|value| (-1.0..1.0).contains(value)));
+    }
+}

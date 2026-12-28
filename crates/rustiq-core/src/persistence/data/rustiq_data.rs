@@ -8,8 +8,8 @@ use relative_path::RelativePath;
 use crate::eri::CompactEri;
 
 use super::super::{
-    validate_storage_path, ArtifactAttributes, ArtifactError, Manifest, ManifestError,
-    ManifestKind, PersistenceReadError, PersistenceWriteError, Producer,
+    validate_storage_path, ArtifactAttributes, ArtifactError, CalculationContext, Manifest,
+    ManifestError, ManifestKind, PersistenceReadError, PersistenceWriteError, Producer,
     ScientificIdentityManifest, Storage, StorageError, AO_ERI_COMPUTATION_VERSION, AO_ERI_PATH,
     COMPACT_ERI_REPRESENTATION, FORMAT_NAME, FORMAT_VERSION, MANIFEST_PATH,
 };
@@ -65,6 +65,16 @@ impl RustiQData {
     /// Returns an error if the artifact cannot be represented by the current metadata or
     /// writing its temporary on-disk payload fails.
     pub fn set<A: Artifact>(&mut self, value: &A::Value) -> Result<(), ArtifactError> {
+        if A::NAME == AO_ERI_ARTIFACT
+            && self
+                .context
+                .as_ref()
+                .is_some_and(CalculationContext::has_density_fitting)
+        {
+            return Err(ArtifactError::InvalidMetadata(
+                "portable density fitting does not store AO ERIs".into(),
+            ));
+        }
         let artifact = ArtifactRef::new::<A>(value);
         artifact.validate(self)?;
         let directory = tempfile::tempdir().map_err(StorageError::from)?;
@@ -195,17 +205,41 @@ impl RustiQData {
     /// # Errors
     /// Returns an error for missing, invalid, corrupt or unreadable artifacts.
     pub fn read_eri(&self) -> Result<CompactEri, ArtifactError> {
-        self.with_checked_eri(super::super::npy::read_checked_compact_eri)
+        self.read_eri_with_memory_limit(crate::config::MemoryLimit::Auto)
     }
 
-    pub(super) fn check_eri(&self) -> Result<(), ArtifactError> {
-        self.with_checked_eri(|reader, basis, size| {
+    /// Reads an AO ERI with a limit on its decoded payload.
+    ///
+    /// # Errors
+    /// Returns an error if the payload exceeds the limit or cannot be read.
+    pub fn read_eri_with_memory_limit(
+        &self,
+        limit: crate::config::MemoryLimit,
+    ) -> Result<CompactEri, ArtifactError> {
+        let bytes = limit
+            .resolve()
+            .map_err(crate::eri::EriError::from)
+            .map_err(crate::persistence::NpyError::EriMemoryLimit)?
+            .as_u64();
+        let mut eri =
+            self.with_checked_eri(Some(bytes), super::super::npy::read_checked_compact_eri)?;
+        if let ArtifactAttributes::AoEri(attributes) =
+            &self.manifest.artifacts[AO_ERI_ARTIFACT].attributes
+        {
+            eri.computation_version = attributes.computation_version;
+        }
+        Ok(eri)
+    }
+
+    pub(crate) fn check_eri(&self) -> Result<(), ArtifactError> {
+        self.with_checked_eri(None, |reader, basis, size| {
             super::super::npy::checked_eri_prefix(reader, basis, size).map(|_| ())
         })
     }
 
     fn with_checked_eri<T>(
         &self,
+        budget: Option<u64>,
         read: impl FnOnce(&mut dyn std::io::Read, usize, u64) -> Result<T, crate::persistence::NpyError>,
     ) -> Result<T, ArtifactError> {
         let artifact = self
@@ -220,11 +254,19 @@ impl RustiQData {
         };
         if artifact.path.as_str() != AO_ERI_PATH
             || artifact.representation != COMPACT_ERI_REPRESENTATION
-            || attributes.computation_version != AO_ERI_COMPUTATION_VERSION
+            || !matches!(
+                attributes.computation_version,
+                AO_ERI_COMPUTATION_VERSION | crate::persistence::EXPERIMENTAL_STORED_ERI_VERSION
+            )
         {
             return Err(ArtifactError::UnsupportedRepresentation(
                 artifact.representation.clone(),
             ));
+        }
+
+        if let Some(limit) = budget {
+            crate::eri::check_eri_budget(attributes.basis_functions, limit)
+                .map_err(crate::persistence::NpyError::EriMemoryLimit)?;
         }
 
         let source = self
@@ -238,6 +280,12 @@ impl RustiQData {
             // Buffer above the hasher so NPY's small reads hash blocks rather than individual values.
             let mut reader = std::io::BufReader::with_capacity(64 * 1024, hashing);
             let value = read(&mut reader, attributes.basis_functions, artifact.size);
+            if matches!(
+                &value,
+                Err(crate::persistence::NpyError::EriAllocationFailed { .. })
+            ) {
+                return value.map_err(Into::into);
+            }
             std::io::copy(&mut reader, &mut std::io::sink()).map_err(StorageError::from)?;
             let (size, digest) = reader.into_inner().finish();
             if size != artifact.size || digest != artifact.digest {
@@ -307,21 +355,22 @@ impl RustiQData {
             )?;
             manifest.calculation = Some(super::super::manifest::SnapshotManifest {
                 path: super::super::calculation::CALCULATION_PATH.into(),
-                version: 1,
+                version: context.0.version(),
                 size: metadata.size,
                 digest: metadata.digest,
             });
         }
 
         if let Some(request) = &self.request {
+            let snapshot = super::super::request::RequestSnapshot::from_request(request)
+                .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?;
             let metadata = destination.write_json(
                 RelativePath::new(super::super::request::REQUEST_PATH),
-                &super::super::request::RequestSnapshot::from_request(request)
-                    .map_err(|error| ArtifactError::InvalidMetadata(error.to_string()))?,
+                &snapshot,
             )?;
             manifest.request = Some(super::super::manifest::SnapshotManifest {
                 path: super::super::request::REQUEST_PATH.into(),
-                version: 1,
+                version: snapshot.version(),
                 size: metadata.size,
                 digest: metadata.digest,
             });
@@ -361,6 +410,7 @@ impl RustiQData {
                 && matches!(
                     artifact.representation.as_str(),
                     super::hf_artifact::HF_REPRESENTATION
+                        | super::hf_artifact::HF_REPRESENTATION_V2
                 )
             {
                 super::hf_artifact::copy_payloads(source, &mut destination)?;
@@ -434,6 +484,30 @@ fn paths_conflict(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn read_eri_obeys_explicit_payload_budget() {
+        use crate::config::MemoryLimit;
+        let mut data = new_data();
+        data.set_eri(
+            &crate::eri::CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
+        )
+        .unwrap();
+        assert!(matches!(
+            data.read_eri_with_memory_limit(MemoryLimit::Fixed(bytesize::ByteSize::b(1))),
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded {
+                        required: 48,
+                        limit: 1
+                    }
+                )
+            ))
+        ));
+    }
     use std::fs;
 
     use super::*;
@@ -452,14 +526,50 @@ mod tests {
         )
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn budget_rejection_precedes_access_to_the_payload() {
+        let root = tempfile::tempdir().unwrap();
+        let entry = root.path().join("entry");
+        fs::create_dir(&entry).unwrap();
+        let mut data = new_data();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
+        data.write_to(Storage::folder(&entry)).unwrap();
+        let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
+        fs::remove_file(entry.join(AO_ERI_PATH)).unwrap();
+
+        assert!(matches!(
+            restored.read_eri_with_memory_limit(crate::config::MemoryLimit::Fixed(
+                bytesize::ByteSize::b(1)
+            )),
+            Err(ArtifactError::Npy(
+                crate::persistence::NpyError::EriMemoryLimit(
+                    crate::eri::EriError::MemoryBudgetExceeded { .. }
+                )
+            ))
+        ));
+        assert!(restored.read_eri().is_err());
+    }
+
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn every_read_checks_storage_and_returns_an_owned_value() {
         let root = tempfile::tempdir().unwrap();
         let entry = root.path().join("entry");
         fs::create_dir(&entry).unwrap();
         let mut data = new_data();
         assert!(data.get::<AoEriArtifact>().unwrap().is_none());
-        data.set::<AoEriArtifact>(&CompactEri::Zeroed(2)).unwrap();
+        data.set::<AoEriArtifact>(
+            &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap(),
+        )
+        .unwrap();
         data.write_to(Storage::folder(&entry)).unwrap();
         let restored = RustiQData::read_from(Storage::folder(&entry)).unwrap();
         let first = restored.get::<AoEriArtifact>().unwrap().unwrap();
@@ -482,10 +592,15 @@ mod tests {
         assert_eq!(first.len(), 6);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn set_stages_immediately_and_cleans_up_on_replacement_and_drop() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let first = data
             .staged
             .get(AO_ERI_ARTIFACT)
@@ -495,10 +610,13 @@ mod tests {
             .to_path_buf();
         assert!(first.join(AO_ERI_PATH).is_file());
         let before = data.manifest.clone();
-        assert!(data.set_eri(&CompactEri::Zeroed(3)).is_err());
+        assert!(data
+            .set_eri(&CompactEri::try_zeroed(3, crate::config::MemoryLimit::Auto).unwrap())
+            .is_err());
         assert_eq!(data.manifest, before);
         assert!(first.exists());
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         assert!(!first.exists());
         let second = data
             .staged
@@ -512,10 +630,15 @@ mod tests {
         assert!(!second.exists());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn clones_share_payload_lifetimes_but_replace_independently() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let original_path = data.staged[AO_ERI_ARTIFACT].0.path().to_path_buf();
         let copy = data.clone();
         let replacement = CompactEri::from_ordered_values(2, vec![2.0; 6]).unwrap();
@@ -534,10 +657,15 @@ mod tests {
         assert!(!original_path.exists());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn staging_io_failure_keeps_the_previous_payload() {
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         let before = data.manifest.clone();
         let previous = data
             .staged
@@ -551,7 +679,9 @@ mod tests {
         fs::write(directory.path().join("arrays"), b"blocks payload directory").unwrap();
         assert!(data
             .stage_artifact(
-                ArtifactRef::new::<AoEriArtifact>(&CompactEri::Zeroed(2)),
+                ArtifactRef::new::<AoEriArtifact>(
+                    &CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap()
+                ),
                 directory
             )
             .is_err());
@@ -561,7 +691,11 @@ mod tests {
         assert_eq!(data.read_eri().unwrap().len(), 6);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unloaded_unknown_artifact_is_copied_without_decoding() {
         let root = tempfile::tempdir().unwrap();
         let first = root.path().join("first");
@@ -570,7 +704,8 @@ mod tests {
         fs::create_dir(&second).unwrap();
 
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         data.write_to(Storage::folder(&first)).unwrap();
 
         let unknown = b"opaque future data";
@@ -611,8 +746,12 @@ mod tests {
             Arc::new((future_directory, future_storage)),
         );
         // Staging or replacing AO ERIs must leave other staged artifacts available.
-        restored.set_eri(&CompactEri::Zeroed(2)).unwrap();
-        restored.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        restored
+            .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
+        restored
+            .set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         assert!(future_root.exists());
         restored.write_to(Storage::folder(&second)).unwrap();
         assert_eq!(
@@ -627,7 +766,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn artifact_paths_are_portable_and_relative() {
         assert!(validate_artifact_path(RelativePath::new("arrays/integrals/ao-eri.npy")).is_ok());
 
@@ -650,7 +789,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn rejects_corrupt_payload_and_conflicting_paths() {
         let root = tempfile::tempdir().unwrap();
         let first = root.path().join("first");
@@ -659,7 +802,8 @@ mod tests {
         fs::create_dir(&second).unwrap();
 
         let mut data = new_data();
-        data.set_eri(&CompactEri::Zeroed(2)).unwrap();
+        data.set_eri(&CompactEri::try_zeroed(2, crate::config::MemoryLimit::Auto).unwrap())
+            .unwrap();
         data.write_to(Storage::folder(&first)).unwrap();
         fs::write(first.join(AO_ERI_PATH), b"bad").unwrap();
 

@@ -15,16 +15,3 @@ macro_rules! serialize_inner {
 serialize_inner!(positive_finite_f64, super::PositiveFiniteF64);
 serialize_inner!(non_negative_finite_f64, super::NonNegativeFiniteF64);
 serialize_inner!(diis_size, super::DiisSize);
-
-pub(crate) mod optional_positive_finite_f64 {
-    #[allow(
-        clippy::ref_option,
-        reason = "Serde serializer callbacks receive references"
-    )]
-    pub(crate) fn serialize<S: serde::Serializer>(
-        value: &Option<super::PositiveFiniteF64>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_f64(value.map_or(0.0, super::PositiveFiniteF64::into_inner))
-    }
-}

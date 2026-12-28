@@ -48,6 +48,32 @@ fn short_version_is_unchanged() {
     }
 }
 
+fn assert_cargo_features(lines: &[&str]) {
+    let feature_line = lines
+        .iter()
+        .find(|line| line.starts_with("  Cargo features"));
+    let features = [
+        ("online", cfg!(feature = "online")),
+        ("manpages", cfg!(feature = "manpages")),
+        ("completions", cfg!(feature = "completions")),
+        ("bench", cfg!(feature = "bench")),
+        (
+            "experimental-stored-integral",
+            cfg!(feature = "experimental-stored-integral"),
+        ),
+    ];
+    assert_eq!(
+        feature_line.is_some(),
+        features.iter().any(|&(_, enabled)| enabled)
+    );
+    if let Some(feature_line) = feature_line {
+        assert!(!feature_line.contains("default"));
+        for (name, enabled) in features {
+            assert_eq!(feature_line.contains(name), enabled, "{feature_line}");
+        }
+    }
+}
+
 #[test]
 fn verbose_version_accepts_both_orders_and_short_flags() {
     let expected = version(&["--version", "--verbose"]);
@@ -125,16 +151,7 @@ fn verbose_version_accepts_both_orders_and_short_flags() {
             .any(|line| line.starts_with("  Target features")),
         has_target_features
     );
-    let feature_line = lines
-        .iter()
-        .find(|line| line.starts_with("  Cargo features"));
-    let expected_any_feature = cfg!(feature = "online") || cfg!(feature = "bench");
-    assert_eq!(feature_line.is_some(), expected_any_feature);
-    if let Some(feature_line) = feature_line {
-        assert!(!feature_line.contains("default"));
-        assert_eq!(feature_line.contains("online"), cfg!(feature = "online"));
-        assert_eq!(feature_line.contains("bench"), cfg!(feature = "bench"));
-    }
+    assert_cargo_features(&lines);
     if let Some(debug_line) = lines
         .iter()
         .find(|line| line.starts_with("  Debug information"))

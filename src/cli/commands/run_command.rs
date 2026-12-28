@@ -1,7 +1,8 @@
 use crate::cli::ux::diagnostics::with_code;
+use rustiq_input::Input;
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, IsTerminal, Read, Write},
     path::PathBuf,
     time::Instant,
 };
@@ -24,8 +25,8 @@ use crate::cli::{
 };
 use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
-    basis::{BasisFile, BasisStore},
-    calculation::{CalculationBuilder, CalculationExecution},
+    basis::{BasisFile, BasisStore, DensityFittingBasis},
+    calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
     molecules::Geometry,
     persistence::{EriCache, RustiQBundle, RustiQData},
 };
@@ -303,6 +304,7 @@ impl RunCommand {
 
 impl Runnable for RunCommand {
     fn run(&self) -> CommandResult {
+        crate::cancellation::install()?;
         if let Some(config) = &self.post_scf {
             return super::post_scf::run(
                 self.input.as_deref(),
@@ -358,8 +360,8 @@ impl Runnable for RunCommand {
                 &artifacts,
             );
         }
-        let resolved = crate::runfile::parser::resolve_nickel(&source_name, &source_content)?;
-        if resolved.calculations().len() == 1 {
+        let resolved = crate::runfile::parser::parse_nickel(&source_name, &source_content)?;
+        if resolved.len() == 1 {
             let calculation = resolved.into_iter().next().ok_or_else(|| {
                 miette!(
                     code = "rustiq::run::empty_study",
@@ -435,6 +437,7 @@ impl RunCommand {
         if json_output {
             json_output::print_calculation(&result, self.pretty)?;
         }
+        crate::cancellation::check()?;
         Self::check_convergence(&result)
     }
 
@@ -479,11 +482,17 @@ impl RunCommand {
         let mut collector = CalculationSummaryCollector::default();
         {
             let stdout = cli::color::stdout();
+            let progress = !json_output && std::io::stderr().is_terminal();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome = prepared.execute_with_events(|event| {
-                collector.on_event(&event);
-                reporter.on_event(event);
-            });
+            let context = ExecutionContext::builder()
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
+                .with_event(|event| {
+                    collector.on_event(&event);
+                    reporter.on_event(event);
+                })
+                .with_progress(progress)
+                .build();
+            let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -491,7 +500,8 @@ impl RunCommand {
                 .map_err(Report::new)
                 .map_err(CalculationExecutionError::recoverable)?
         };
-        let output = collector.finish();
+        let mut output = collector.finish();
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
@@ -522,18 +532,19 @@ impl RunCommand {
             json_output::print_calculation(&result, self.pretty)?;
         }
         publication?;
+        crate::cancellation::check()?;
         Self::check_convergence(&result)
     }
 
     fn execute_batch(
         &self,
-        resolved: crate::runfile::resolved::ResolvedInput,
+        resolved: Input,
         source_name: &str,
         source_content: &str,
         json_output: bool,
         artifacts: &ArtifactSession,
     ) -> CommandResult {
-        let total = resolved.calculations().len();
+        let total = resolved.len();
         let tasks = resolved
             .into_iter()
             .enumerate()
@@ -558,16 +569,19 @@ impl RunCommand {
         I: IntoIterator<Item = Item>,
         Item: Executable<Output = CalculationSummary, Error = CalculationExecutionError>,
     {
-        let campaign = batch_orchestration::execute_batch(tasks)
-            .map_err(CalculationExecutionError::into_report)?;
+        let campaign =
+            batch_orchestration::execute_batch(tasks, crate::cancellation::TOKEN_SOURCE.token())
+                .map_err(CalculationExecutionError::into_report)?;
         let summary = campaign.summary();
-        let publication = if summary.failed == 0 {
+        let publication = if summary.failed == 0 || crate::cancellation::TOKEN_SOURCE.is_cancelled()
+        {
             artifacts.map_or(Ok(()), ArtifactSession::publish)
         } else {
             Ok(())
         };
         self.report_campaign(&campaign, json_output)?;
         publication?;
+        crate::cancellation::check()?;
         if summary.failed + summary.non_converged > 0 {
             let general_errors = campaign.results.iter().filter(|outcome| {
                 matches!(outcome, Err(error) if !exit_status::is_non_convergence(error.report()))
@@ -598,8 +612,13 @@ impl RunCommand {
                 CalculationExecutionError::report,
             );
         }
+        let mut cancelled = 0;
         for (index, outcome) in campaign.results.iter().enumerate() {
             if let Err(error) = outcome {
+                if exit_status::is_cancelled(error.report()) {
+                    cancelled += 1;
+                    continue;
+                }
                 writeln!(
                     io::stderr().lock(),
                     "Calculation {}: {:?}",
@@ -610,14 +629,19 @@ impl RunCommand {
             }
         }
         let summary = campaign.summary();
-        writeln!(
-            cli::color::stdout(),
+        let mut stdout = cli::color::stdout().lock();
+        write!(
+            stdout,
             "\nBatch: {} succeeded, {} non-converged, {} failed",
             summary.succeeded,
             summary.non_converged,
-            summary.failed
+            summary.failed - cancelled
         )
-        .into_diagnostic()
+        .into_diagnostic()?;
+        if cancelled > 0 {
+            write!(stdout, ", {cancelled} cancelled").into_diagnostic()?;
+        }
+        writeln!(stdout).into_diagnostic()
     }
 }
 
@@ -685,12 +709,46 @@ impl RunCommand {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
+        let representation = &parsed.integral_config.representation;
+        let density_fitting = match &representation.value {
+            rustiq_core::config::IntegralRepresentation::DensityFitting(config) => {
+                let file = self
+                    .resolve_basis(&config.auxiliary_basis, parsed.auxiliary_basis_span)
+                    .map_err(CalculationExecutionError::recoverable)?;
+                Some(file)
+            }
+            _ => None,
+        };
+        let auxiliary = density_fitting
+            .as_ref()
+            .map(DensityFittingBasis::for_jk)
+            .transpose()
+            .map_err(Report::new)
+            .map_err(CalculationExecutionError::recoverable)?;
+        if !json_output {
+            if let Some(file) = &density_fitting {
+                writeln!(
+                    cli::color::stdout(),
+                    "Density fitting auxiliary basis: {}",
+                    cli::color::value(file.name()),
+                )
+                .map_err(ReportWriteError)
+                .map_err(CalculationExecutionError::fatal)?;
+            }
+        }
+        let representation_span = representation.span;
         let show_scf = true;
-        let calculation = CalculationBuilder::new(&geom, &basis_file)
+        let mut calculation = CalculationBuilder::new(&geom, &basis_file)
             .with_basis_label(&run.basis.name)
             .with_molecule_config(parsed.molecule_config)
             .with_integrals(parsed.integral_config)
             .with_mp2(parsed.mp2_config);
+        if let Some(value) = auxiliary {
+            calculation.density_fitting(rustiq_core::config::Located {
+                value,
+                span: representation_span,
+            });
+        }
         let calculation = if run.cache.enabled {
             let cache_root = self
                 .cache_dir
@@ -708,7 +766,13 @@ impl RunCommand {
         let prepared = {
             let stdout = cli::color::stdout();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let prepared = calculation.prepare_with_events(|event| reporter.on_event(event));
+            let context = ExecutionContext::builder()
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
+                .with_event(|event| {
+                    reporter.on_event(event);
+                })
+                .build();
+            let prepared = calculation.prepare_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -759,14 +823,20 @@ impl RunCommand {
         let mut collector = CalculationSummaryCollector::default();
         let result = {
             let stdout = cli::color::stdout();
+            let progress = !json_output && std::io::stderr().is_terminal();
             let mut reporter = CalculationReporter::new(stdout.lock(), !json_output, show_scf);
-            let outcome = prepared.execute_with_events(|event| {
-                collector.on_event(&event);
-                if let Some(report) = &mut artifact_report {
-                    report.on_event(&event);
-                }
-                reporter.on_event(event);
-            });
+            let context = ExecutionContext::builder()
+                .with_token(crate::cancellation::TOKEN_SOURCE.token())
+                .with_event(|event| {
+                    collector.on_event(&event);
+                    if let Some(report) = &mut artifact_report {
+                        report.on_event(&event);
+                    }
+                    reporter.on_event(event);
+                })
+                .with_progress(progress)
+                .build();
+            let outcome = prepared.execute_with_context(context);
             if let Some(error) = reporter.take_error() {
                 return Err(CalculationExecutionError::fatal(ReportWriteError(error)));
             }
@@ -775,6 +845,7 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
+        output.set_integral_request(prepared.request());
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
@@ -829,6 +900,33 @@ mod tests {
     use super::*;
     #[cfg(feature = "online")]
     use rstest::rstest;
+
+    #[test]
+    fn memory_discovery_failure_keeps_its_actionable_message_and_span() {
+        use rustiq_core::{
+            calculation::{CalculationError, Mp2Error},
+            config::MemoryDiscoveryError,
+        };
+        let source = "[method.mp2]\nmemory_limit = '75%'\n";
+        let span = (source.find("'75%'").unwrap(), "'75%'".len()).into();
+        let error = CalculationError::Mp2 {
+            error: Mp2Error::MemoryDiscovery(MemoryDiscoveryError { percentage: 75 }),
+            span: Some(span),
+        };
+        let report = with_input_source(error, "input.toml", source);
+        let mut rendered = String::new();
+        miette::GraphicalReportHandler::new_themed(miette::GraphicalTheme::none())
+            .render_report(&mut rendered, report.as_ref())
+            .unwrap();
+        for message in [
+            "75% memory limit",
+            "Set a fixed byte limit",
+            "MP2 memory limit",
+            "input.toml",
+        ] {
+            assert!(rendered.contains(message), "{rendered}");
+        }
+    }
 
     #[test]
     fn test_parse_runfile_reports_toml_span() {

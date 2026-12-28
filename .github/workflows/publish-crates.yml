@@ -54,20 +54,17 @@ jobs:
           version="${RELEASE_TAG#v}"
           check_dir=$(mktemp -d)
           trap 'rm -rf "$check_dir"' EXIT
-          cargo metadata --locked --format-version 1 --no-deps > "$check_dir/metadata.json"
-          jq --exit-status --arg version "$version" '
-            [.packages[] | select(.name == "rustiq-chem")] as $cli
-            | [.packages[] | select(.name == "rustiq-chem-core")] as $core
-            | ($cli | length) == 1
-              and ($core | length) == 1
-              and $cli[0].version == $version
-              and $core[0].version == $version
-              and any($cli[0].dependencies[];
-                .name == "rustiq-chem-core" and .req == ("^" + $version))
-          ' "$check_dir/metadata.json"
+          # check-release.py validates every package and internal dependency version.
+          input_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            https://index.crates.io/ru/st/rustiq-chem-input)
+          case "$input_status" in
+            200) echo 'bootstrap-input=false' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'bootstrap-input=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates.io index returned HTTP $input_status for rustiq-chem-input" >&2; exit 1 ;;
+          esac
 
           excluded=()
-          for package in rustiq-chem-core rustiq-chem; do
+          for package in rustiq-chem-input rustiq-chem-core rustiq-chem; do
             status=$(curl --silent --show-error \
               --user-agent "RustiQ-release-check (https://github.com/mveril/RustiQ)" \
               --header "Accept: application/json" \
@@ -92,9 +89,21 @@ jobs:
           done
 
           printf 'excluded=%s\n' "${excluded[*]}" >> "$GITHUB_OUTPUT"
-          if [[ ${#excluded[@]} -eq 2 ]]; then
+          if [[ ${#excluded[@]} -eq 3 ]]; then
             echo 'all-published=true' >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Publish the first input crate version
+        if: steps.packages.outputs.bootstrap-input == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_INPUT_BOOTSTRAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CARGO_REGISTRY_TOKEN" ]]; then
+            echo "Configure CRATES_IO_INPUT_BOOTSTRAP_TOKEN with publish-new permission for the first input crate release." >&2
+            exit 1
+          fi
+          cargo publish --locked -p rustiq-chem-input
 
       - name: Get a crates.io Trusted Publishing token
         if: steps.packages.outputs.all-published != 'true'
@@ -105,6 +114,7 @@ jobs:
         if: steps.packages.outputs.all-published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
+          BOOTSTRAPPED_INPUT: ${{ steps.packages.outputs.bootstrap-input }}
           EXCLUDED_PACKAGES: ${{ steps.packages.outputs.excluded }}
         run: |
           set -euo pipefail
@@ -112,8 +122,12 @@ jobs:
             echo "The crates.io Trusted Publishing action did not return a token." >&2
             exit 1
           fi
-          exclusions=()
-          for package in $EXCLUDED_PACKAGES; do
-            exclusions+=(--exclude "$package")
+          for package in rustiq-chem-input rustiq-chem-core rustiq-chem; do
+            if [[ "$package" == rustiq-chem-input && "$BOOTSTRAPPED_INPUT" == true ]]; then
+              continue
+            fi
+            case " $EXCLUDED_PACKAGES " in
+              *" $package "*) continue ;;
+            esac
+            cargo publish --locked -p "$package"
           done
-          cargo publish --workspace --locked "${exclusions[@]}"

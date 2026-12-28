@@ -115,10 +115,10 @@ rustiq init samples/h2/molecule.xyz -o calculation.toml
 ```
 
 Run commands from the repository root. The relevant executable checks are in
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
-and [`tests/init_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/init_cli.rs).
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
+and [`tests/init_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs).
 Geometry parsing and the transformations themselves are implemented in
-[`crates/rustiq-core/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/molecules/geometry.rs)
+[`crates/rustiq-core/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/molecules/geometry.rs)
 and `src/cli/commands/geometry_command/`.
 
 The core `Geometry::nucl_repulsion` API returns a dedicated

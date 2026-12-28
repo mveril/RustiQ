@@ -5,7 +5,7 @@ an LLVM CPU name and returning a CPU-specific RustiQ package. See the
 [Nix installation guide](../getting-started/installation-nix.md#optional-cpu-specific-build) for
 commands and portability considerations. The default package remains portable.
 
-The packages below are declared in [`flake.nix`](https://github.com/mveril/RustiQ/blob/main/flake.nix). All four
+The packages below are declared in [`flake.nix`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/flake.nix). All four
 shells share Rust build essentials. `rust` adds Rust development tools;
 `mini-pyscf` adds the Python reference-test environment to the minimal Rust
 shell; `full` combines both extensions. `nix develop` selects `full` by default.

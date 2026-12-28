@@ -8,6 +8,8 @@
 )]
 use std::{fs, path::Path};
 
+use rustiq_input::config::{IntegralRepresentation, IntegralStrategy};
+
 use rustiq_core::{
     config::{DensityGuessConfig, HfMethod, MemoryLimit},
     molecules::Units,
@@ -49,6 +51,7 @@ struct SampleExpectation {
     guess: GuessExpectation,
     mp2: Option<Mp2Expectation>,
     cache_enabled: bool,
+    integral_strategy: IntegralStrategy,
 }
 
 #[derive(Clone, Copy)]
@@ -95,6 +98,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: true,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "benzene/cc-pvdz/calculation.toml",
@@ -112,6 +116,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "cholesterol/sto-3g/calculation.toml",
@@ -132,6 +137,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "ethanol/6-31g/calculation.toml",
@@ -149,6 +155,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "ethanol/cc-pvdz/calculation.toml",
@@ -166,6 +173,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "ethanol/sto-3g/calculation.toml",
@@ -183,6 +191,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/6-31g/calculation.toml",
@@ -200,6 +209,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/cc-pvdz/calculation.toml",
@@ -217,6 +227,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/cc-pvdz/mp2_calculation.toml",
@@ -237,6 +248,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/sto-3g/calculation-cache.toml",
@@ -254,6 +266,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: true,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/sto-3g/calculation.toml",
@@ -271,6 +284,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/sto-3g/mp2_calculation.toml",
@@ -291,6 +305,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2/sto-3g/uhf_h2_plus_calculation.toml",
@@ -308,6 +323,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::OneElectron,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2o/6-31g/calculation.toml",
@@ -325,6 +341,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2o/6-31g/mp2_calculation.toml",
@@ -345,6 +362,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2o/cc-pvdz/calculation.toml",
@@ -362,6 +380,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2o/sto-3g/calculation.toml",
@@ -379,6 +398,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "oh/sto-3g/calculation.toml",
@@ -396,6 +416,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "oh/sto-3g/mp2_calculation.toml",
@@ -416,6 +437,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "lih/6-31g/calculation.toml",
@@ -433,6 +455,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "co/sto-3g/calculation.toml",
@@ -450,6 +473,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "co/sto-3g/mp2_calculation.toml",
@@ -470,6 +494,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "h2o/cc-pvdz/mp2_calculation.toml",
@@ -490,6 +515,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "oh/6-31g/calculation.toml",
@@ -507,6 +533,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::SeededRandom,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "oh/6-31g/mp2_calculation.toml",
@@ -527,6 +554,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             memory_limit: MemoryLimitExpectation::Auto,
         }),
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
         path: "benzene/sto-3g/calculation.toml",
@@ -544,12 +572,110 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         guess: GuessExpectation::CoreHamiltonian,
         mp2: None,
         cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
+        path: "benzene/def2-tzvpd/calculation.toml",
+        geometry: "../benzene.xyz",
+        basis: "def2-tzvpd",
+        hf_method: HfMethod::Rhf,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 150,
+        convergence_threshold: 1e-6,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 10,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: None,
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
+        path: "chorismic-acid/cc-pvdz/calculation.toml",
+        geometry: "molecule.xyz",
+        basis: "cc-pvdz",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: None,
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Stored,
+    },
+    SampleExpectation {
+        path: "chorismic-acid/def2-tzvp/calculation.toml",
+        geometry: "molecule.xyz",
+        basis: "def2-tzvp",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: None,
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Stored,
+    },
+    SampleExpectation {
+        path: "h2/sto-3g/density-fitting.toml",
+        geometry: "../molecule.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: false,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
+        path: "oh/sto-3g/density-fitting.toml",
+        geometry: "../oh.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 2,
+        max_iterations: 100,
+        convergence_threshold: 1e-9,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
     },
 ];
 
 #[rstest::rstest]
 #[case::anthracene(0)]
 #[case::benzene(1)]
+#[case::benzene_def2_tzvpd(26)]
 #[case::cholesterol(2)]
 #[case::ethanol_6_31g(3)]
 #[case::ethanol_cc_pvdz(4)]
@@ -574,6 +700,10 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
 #[case::new_reference_4(23)]
 #[case::new_reference_5(24)]
 #[case::benzene_sto_3g(25)]
+#[case::david_302(27)]
+#[case::david_303(28)]
+#[case::h2_density_fitting(29)]
+#[case::oh_density_fitting(30)]
 fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize) {
     let expected = SAMPLE_EXPECTATIONS[case];
     let file = expected.path;
@@ -648,6 +778,21 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
             .into_inner(),
         1e-12
     );
+    let integrals = &parsed.runfile.integrals;
+    assert_eq!(integrals.strategy, expected.integral_strategy);
+    let auxiliary_basis = match expected.path {
+        "chorismic-acid/cc-pvdz/calculation.toml" => Some("cc-pvdz-jkfit"),
+        "chorismic-acid/def2-tzvp/calculation.toml" => Some("def2-universal-jkfit"),
+        path if path.ends_with("/density-fitting.toml") => Some("6-31g"),
+        _ => None,
+    };
+    let representation = if auxiliary_basis.is_some() {
+        IntegralRepresentation::DensityFitting
+    } else {
+        IntegralRepresentation::Conventional
+    };
+    assert_eq!(integrals.representation, representation);
+    assert_eq!(integrals.auxiliary_basis.as_deref(), auxiliary_basis);
     assert_eq!(parsed.runfile.cache.enabled, expected.cache_enabled);
 }
 
@@ -659,7 +804,7 @@ fn post_scf_sample_has_expected_mp2_configuration() {
         .join("samples")
         .join(POST_SCF_SAMPLE);
     let source = std::fs::read_to_string(path).unwrap();
-    let config = super::parser::resolve_post_scf(POST_SCF_SAMPLE, &source).unwrap();
+    let config = super::parser::parse_post_scf(POST_SCF_SAMPLE, &source).unwrap();
     let mp2 = config.mp2.unwrap();
     assert_eq!(mp2.frozen_orbitals.value, 0);
     assert_eq!(

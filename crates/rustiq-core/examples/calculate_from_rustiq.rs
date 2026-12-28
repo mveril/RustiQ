@@ -14,7 +14,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data = RustiQData::open(&input)?;
     let prepared = data.prepare_calculation()?;
     let result = prepared.execute()?;
-    println!("Retained AO ERI values: {}", result.hf.ao_eri().len());
+    println!(
+        "Retained AO ERI values: {}",
+        result.hf.ao_eri().ok_or("no stored AO ERIs")?.len()
+    );
 
     println!(
         "HF energy: {:.12} Eh",

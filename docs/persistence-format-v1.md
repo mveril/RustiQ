@@ -250,6 +250,14 @@ version changes the fingerprint and causes older ERI artifacts to be reported as
 `invalid`, even when their inputs and storage representation are otherwise
 unchanged.
 
+A portable experimental stored ERI artifact can carry computation version
+`2147483649` for `integral` 0.4.3 with RustiQ stored adapter v1. Its binary
+payload uses the same canonical compact ordering. The calculation snapshot
+retains the native input fingerprint and the artifact attribute records how
+the values were produced. Readers can inspect or decode this payload, and
+scientific reuse and the disposable AO ERI cache require the qualified native
+computation version.
+
 ## Portable `.rustiq` V1
 
 ### Relationship to EZFIO
@@ -332,28 +340,57 @@ there is no migration reader for that unpublished layout.
 
 ### Normalized request and optional source provenance
 
-The normative request schema is
-[`request-snapshot-v1.schema.json`](../schemas/request-snapshot-v1.schema.json),
-with an [H2 golden request](../crates/rustiq-core/tests/data/persistence/request-h2-v1.json).
+The normalized request has its own version, independent of the V1 bundle,
+the resolved calculation, and numerical artifacts:
+[`request-snapshot-v1.schema.json`](../schemas/request-snapshot-v1.schema.json)
+and [`request-snapshot-v2.schema.json`](../schemas/request-snapshot-v2.schema.json).
+See the [H2 golden V1 request](../crates/rustiq-core/tests/data/persistence/request-h2-v1.json).
 `request.json` is constructed from `PreparedCalculation::request()`, not source
-TOML/XYZ or the resolved snapshot. Its `format: "rustiq-request"` and `version: 1`
-identify the independent wire contract. Reopening reconstructs a typed
-`CalculationRequest`, without depending on original input files.
+TOML/XYZ or the resolved snapshot. It uses `format: "rustiq-request"`; its
+`version` must match the request reference in the manifest. Reopening
+reconstructs a typed `CalculationRequest` without original input files.
+
+Writers use request V2 for a non-default integral strategy, an explicit AO ERI
+budget, or a percentage MP2 budget. Otherwise they continue to write request V1.
+Current readers open existing V1 requests, including development snapshots
+with the integral strategy or fixed AO ERI budget fields, but a percentage
+requires request V2. A reader that supports only V1 rejects the V2 request
+reference when opening the bundle, even if the numerical payloads are unchanged.
+Conventional calculations use the V1 resolved calculation reference; density
+fitting uses `calculation-snapshot-v2.schema.json` and the V2 resolved
+calculation reference. Source references remain V1. A fitting request uses
+both `eri_representation: "density-fitting"` and a nonblank
+`eri_auxiliary_basis`; its strategy, when present, is `auto` or `stored`.
+
+The V2 resolved calculation record adds the required `density_fitting` object
+after `ao_eri_computation_version`. It records version 1, the relative metric
+cutoff `1e-10`, the auxiliary basis label, and the orbital and auxiliary shell
+arrays. Each shell records its center, angular momentum, `pure` flag, primitive
+exponents, and contraction coefficients. The stored orbital shells retain the
+grouping needed to reconstruct the integral engine representation; the
+effective normalized AO components in `basis` remain the orbital identity.
+The fitting factors and conventional AO ERIs are not stored in a DF bundle.
 
 The request preserves ordered atoms in the requested `bohr`/`angstrom` units,
 charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf` method,
 defaulted HF settings, and optional MP2 settings. The requested history size
 `diis_size` is required and remains present even when DIIS is disabled.
 `diis` and `diis_size` are independent requested values. The requested MP2 memory limit is tagged
-`{"kind":"auto"}` or `{"kind":"fixed","bytes":...}`; no machine-resolved
-memory budget is stored. A random seed may remain unspecified in the request;
-this deliberately asks preparation to choose a fresh seed. The unresolved request
+`{"kind":"auto"}`, `{"kind":"fixed","bytes":...}`, or
+`{"kind":"percentage","percent":75}`. The percentage is an integer from 1
+through 100. RustiQ resolves memory budgets during execution. If the request
+leaves the random seed unspecified, preparation chooses a fresh seed. The unresolved request
 keeps that state while `calculation.json` records the concrete seed actually used.
 Comments, source
 spans, source paths, cache configuration, and output/UI settings are excluded.
-The V1 wire fields remain independent of Rust struct organization: integral screening
+The wire fields remain independent of Rust struct organization: integral screening
 is encoded as `hf.eri_schwarz_threshold`, orthogonalization as
 `hf.linear_dependency_threshold`, and DIIS as `hf.diis` / `hf.diis_size`.
+The optional `hf.eri_strategy` records a non-default requested integral strategy
+(`"stored"` or `"direct"`). The default is `"auto"`. An explicit AO ERI
+payload budget is encoded in the optional `hf.eri_memory_limit` object using
+the same fixed or percentage representation as MP2. Its absence means
+automatic selection, including in older V1 snapshots.
 The decoder maps these to `IntegralConfig`, `OrthogonalizationConfig`, and
 `DiisConfig`, respectively.
 The basis label is informational; resolved AO contents define scientific identity.
@@ -625,7 +662,7 @@ neither depend on nor manipulate the numeric index.
 let prepared = CalculationBuilder::new(&geometry, &basis_file).prepare()?;
 let hf = prepared.run_hf()?;
 let mut data = RustiQData::from_calculation(&prepared)?;
-data.write_with_eri("water.rustiq", hf.ao_eri())?;
+data.write_with_eri("water.rustiq", hf.ao_eri().ok_or(ArtifactError::Missing)?)?;
 ```
 
 For one publication, prefer `write_with_artifacts`: it streams a slice of typed
@@ -637,9 +674,9 @@ only, while the remaining artifacts are copied as verified streams. The source
 data and caller-owned values remain unchanged.
 
 ```rust,ignore
-use rustiq_core::persistence::{AoEriArtifact, ArtifactRef};
+use rustiq_core::persistence::{AoEriArtifact, ArtifactError, ArtifactRef};
 
-let artifacts = [ArtifactRef::new::<AoEriArtifact>(hf.ao_eri())];
+let artifacts = [ArtifactRef::new::<AoEriArtifact>(hf.ao_eri().ok_or(ArtifactError::Missing)?)];
 data.write_with_artifacts("water.rustiq", &artifacts)?;
 ```
 
@@ -663,7 +700,7 @@ let eri = result.hf.ao_eri();
 `prepare_calculation` consumes the data facade and restores the resolved molecule,
 AO basis, and scientific options. It retains the archive as a read-only artifact
 source. Payloads are decoded lazily when execution needs them. Compatible AO ERIs
-are verified and reused automatically by `execute`, `execute_with_events`, and
+are verified and reused automatically by `execute`, `execute_with_context`, and
 `run_hf`; missing or incompatible artifacts fall back to the enabled local cache
 and then computation. Corrupt or unsupported compatible payloads fail explicitly.
 The source archive is never modified.
@@ -783,7 +820,7 @@ results through `artifact verify --format json` and its
 
 A portable calculation entry may contain `converged_hf`, with representation
 `rustiq-converged-hf-orbitals-v1` and entry-relative path `orbitals/converged-hf.json`.
-Readers accept only this HF representation identifier.
+Readers also accept the HF V2 representation described below.
 The normal artifact manifest records its exact byte size and SHA-256 digest;
 `attributes` is an empty object. This optional addition leaves the outer format
 at V1. Existing archives with no HF artifact remain valid.
@@ -844,6 +881,13 @@ Producer, source paths, presentation, resource budgets, and downstream MP2
 settings are excluded. It identifies compatible inputs, not a unique SCF
 stationary point or a promise of bitwise reproducibility across platforms.
 
+For a density-fitted context, the HF identity instead uses the prefix
+`rustiq-converged-hf-context-v2` followed by a zero byte and the compact JSON
+serialization of the V2 resolved calculation record with `mp2` set to null.
+Its declaration order is the V1 order above followed by `density_fitting`;
+the nested fitting object and shells use the field order described above.
+Thus the identity includes the auxiliary basis and its fitting parameters.
+
 Solutions produced by `PreparedCalculation` retain this identity through typed
 and generic solution conversions. If their context cannot be represented by the
 portable V1 contract, conversion to an HF artifact returns an error. The public
@@ -872,10 +916,11 @@ energy tolerance is changed by this persistence addition.
 
 These structural checks do not recompute energies, overlap orthonormality,
 canonicality, or physical reliability. `RestoreFromRustiQ` reconstructs converged
-RHF/UHF solutions only when the same entry also supplies compatible AO ERIs.
-`RustiQData::restore::<T>()` delegates to this trait. Restoration validates both
-artifacts and the resolved context, rejects a mismatched requested reference,
-and fails on missing or corrupt data without running SCF or computing ERIs.
+RHF/UHF solutions from saved converged orbitals, with compatible AO ERIs when
+present. `RustiQData::restore::<T>()` delegates to this trait. Restoration
+validates the artifacts it reads and the resolved context, rejects a mismatched
+requested reference, and never runs SCF or computes ERIs. MP2 requires stored
+AO ERIs and returns a typed error if the restored reference has none.
 It recomputes one-electron integrals and the occupied-orbital density to recover
 kinetic and nuclear-attraction components; the electron-repulsion component is
 the persisted electronic energy minus these terms. Reconstructed components can
@@ -899,3 +944,19 @@ owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
 RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
+
+## Converged HF artifact V2
+
+The representation `rustiq-converged-hf-orbitals-v2` uses the same path,
+orbital payloads, identity, and validation rules as V1. Its JSON `version` is
+`2` and it adds the required `integral_backend` field: `stored`, `direct`, or
+`density-fitting`, recording the backend actually used during HF. A
+density-fitting context and `density-fitting` backend must occur
+together. The representation
+and JSON version must agree. V1 records have no backend field because they
+predate direct HF; they restore with the stored backend regardless of whether a
+separate AO ERI artifact is present. Creating an artifact from a restored
+solution writes V2 with explicit stored provenance. Forwarding an existing V1
+artifact without recreating it preserves its representation.
+New solutions record the actual backend even when automatic selection chose it.
+Older readers that only understand V1 cannot use the V2 representation.

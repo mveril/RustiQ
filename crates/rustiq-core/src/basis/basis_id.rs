@@ -231,33 +231,33 @@ impl<'de> Deserialize<'de> for OwnedBasisId {
 mod tests {
     use super::*;
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn normalizes_bse_names() {
         assert_eq!(BasisId::new("6-31G*").unwrap().as_str(), "6-31g_st_");
         assert_eq!(BasisId::new("cc-pV/DZ").unwrap().as_str(), "cc-pv_sl_dz");
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn serde_uses_the_normalized_identifier() {
         let id: BasisId<'_> = serde_json::from_str(r#""6-31G*""#).unwrap();
         assert_eq!(serde_json::to_string(&id).unwrap(), r#""6-31g_st_""#);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn serde_borrows_an_already_normalized_identifier() {
         let json = r#""sto-3g""#;
         let id: BasisId<'_> = serde_json::from_str(json).unwrap();
         assert!(matches!(id.0, Cow::Borrowed("sto-3g")));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn owned_deserializer_detaches_the_identifier_from_json() {
         let mut deserializer = serde_json::Deserializer::from_str(r#""sto-3g""#);
         let id = deserialize_owned(&mut deserializer).unwrap();
         assert!(matches!(id.0, Cow::Owned(_)));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn owned_constructor_reuses_an_already_normalized_string() {
         let value = String::from("sto-3g");
         let allocation = value.as_ptr();
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(id.as_str().as_ptr(), allocation);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn borrows_an_already_normalized_identifier() {
         let id = BasisId::new("sto-3g").unwrap();
         assert!(matches!(id.0, Cow::Borrowed("sto-3g")));

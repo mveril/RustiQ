@@ -250,6 +250,7 @@ fn property_config() -> ProptestConfig {
 #[case::translation(translations::default(), Just(Rotation3::identity()))]
 #[case::rotation(Just(Vector3::zeros()), rotations::default())]
 #[case::combined(translations::default(), rotations::default())]
+#[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn scalar_observables_are_rigid_motion_invariant(
     basis: &BasisFile,
     references: &[ReferenceCase; 2],
@@ -270,6 +271,7 @@ fn scalar_observables_are_rigid_motion_invariant(
 #[case::x_180_degrees(Rotation3::from_axis_angle(&Vector3::x_axis(), PI))]
 #[case::y_180_degrees(Rotation3::from_axis_angle(&Vector3::y_axis(), PI))]
 #[case::z_180_degrees(Rotation3::from_axis_angle(&Vector3::z_axis(), PI))]
+#[test_attr(wasm_bindgen_test::wasm_bindgen_test(unsupported = test))]
 fn scalar_observables_are_cardinal_rotation_invariant(
     basis: &BasisFile,
     references: &[ReferenceCase; 2],

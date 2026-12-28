@@ -208,7 +208,7 @@ mod tests {
             .collect()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn total_electrons_supports_large_neutral_molecules() {
         let mut symbols = Vec::new();
         symbols.extend(std::iter::repeat_n("C", 27));
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(molecule.total_electrons(), 216);
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_new_rejects_non_positive_electron_count() {
         let Err(error) = Molecule::try_new(
             Geometry::new("overcharged hydrogen".to_string(), atoms(&["H"])),
@@ -247,7 +247,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_new_rejects_empty_geometry() {
         let result = Molecule::try_new(
             Geometry::new("empty".to_string(), Vec::new()),
@@ -259,7 +259,7 @@ mod tests {
         assert!(matches!(result, Err(MoleculeError::EmptyGeometry)));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_new_rejects_electron_count_subtraction_overflow() {
         let result = Molecule::try_new(
             Geometry::new("hydrogen".to_string(), atoms(&["H"])),
@@ -277,7 +277,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_new_rejects_incompatible_multiplicity() {
         let result = Molecule::try_new(
             Geometry::new("triplet hydrogen".to_string(), atoms(&["H"])),
@@ -295,7 +295,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn try_new_rejects_multiplicity_with_wrong_parity() {
         let result = Molecule::try_new(
             Geometry::new("doublet H2".to_string(), atoms(&["H", "H"])),

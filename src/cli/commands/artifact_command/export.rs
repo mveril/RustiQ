@@ -14,6 +14,7 @@ use crate::cli::commands::{CommandResult, Runnable};
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum CliExportFormat {
     Molden,
+    MoldenExtended,
 }
 
 #[derive(Debug, Args)]
@@ -42,6 +43,7 @@ impl Runnable for ExportCommand {
         let data = &calculations[index];
         let format = match self.format {
             CliExportFormat::Molden => ExportFormat::Molden,
+            CliExportFormat::MoldenExtended => ExportFormat::MoldenExtended,
         };
         let export = data.export(format).map_err(|error| match error {
             ExportError::MissingOrbitals => miette!(

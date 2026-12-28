@@ -26,6 +26,18 @@ impl CalculationExecutionError {
     pub fn cause(&self) -> &CalculationError {
         &self.cause
     }
+    /// Returns whether cooperative cancellation was acknowledged.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.cause.is_cancelled()
+    }
+
+    /// Takes both the scientific error and any retained HF solution.
+    #[must_use]
+    pub fn into_parts(self) -> (CalculationError, Option<HfOutcome>) {
+        (self.cause, self.hf)
+    }
+
     /// Takes the scientific error and releases any retained HF solution.
     #[must_use]
     pub fn into_cause(self) -> CalculationError {

@@ -75,7 +75,7 @@ For example, the grouped output has this shape (unknown optional fields are
 omitted and the values depend on the build):
 
 ```text
-rustiq 0.1.0-beta.1
+rustiq 0.1.0-beta.3
 
 SOURCE
   Git commit          <full commit hash>
@@ -249,7 +249,7 @@ installs the generated assets but disables both generators in its executable.
 | `rustiq cache remove <NAME-OR-FINGERPRINT> [--cache-dir DIR]` / `--all` | Remove selected or all AO ERI cache entries.                                                                                                             |
 | `rustiq artifact inspect <PATH> [--format FORMAT]`                      | Inspect portable `.rustiq` calculation snapshots and artifact metadata.                                                                                  |
 | `rustiq artifact verify <PATH> [--strict] [--format text\|json]`                           | Check hashes and validate supported numerical payloads in a portable `.rustiq` bundle.                                                                     |
-| `rustiq artifact export <PATH> --format molden [--calculation INDEX] [-o FILE]` | Export one calculation's saved converged HF orbitals in Molden format. |
+| `rustiq artifact export <PATH> --format <molden\|molden-extended> [--calculation INDEX] [-o FILE]` | Export one calculation's saved converged HF orbitals in Molden format; `molden-extended` also accepts spherical h shells. |
 | `rustiq geometry info [XYZ]`                                            | Print basic geometry information; read XYZ from standard input when no path is given.                                                                    |
 | `rustiq geometry rotate`, `translate`, `center`, `oriente`, `isometry`  | Transform a geometry and write the result; each subcommand has its own help.                                                                             |
 
@@ -282,6 +282,15 @@ read-only and provides its resolved basis and inputs. Archive reruns do not use
 the local ERI cache or basis-download settings. Text output shows SCF progress;
 JSON output suppresses progress and writes only the result document.
 
+For a fresh build of atomic-orbital electron repulsion integrals (AO ERIs),
+an interactive standard error stream shows the percentage and count of
+processed work. For conventional integrals, the count tracks unique logical
+entries, including those resolved by Schwarz screening. For density fitting,
+it tracks orbital shell pairs as their fitting factors are built. The display ends at 100% on success and clears on interruption.
+Cache hits, portable bundle reuse, JSON mode, and non-interactive standard error
+omit the live display. Redirecting standard output alone leaves the progress bar
+visible when standard error is still attached to a terminal.
+
 Important options:
 
 | Option                                        | Behavior                                                                                                                                                                                                                                                         |
@@ -304,7 +313,7 @@ and rejects HF, geometry and basis overrides in the TOML. The archive rerun
 option restrictions above also apply, with one exception. `--artifact PATH`
 writes successful post-SCF entries with the archived HF inputs and applied
 MP2 settings to a new bundle. Text and JSON both send diagnostics to
-stderr. The [Post-HF JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json)
+stderr. The [Post-HF JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json)
 defines independent `succeeded`, `skipped` and `failed` outcomes under each
 calculation's original `source_index`. Use `--format json --pretty` for
 indented output. See the [bundle example](../user-guide/portable-bundles.md#run-mp2-from-saved-hartreefock).
@@ -324,6 +333,19 @@ directory. Pass the same `--cache-dir` to `cache list` or `cache remove` to
 manage entries from a run that used a custom cache root.
 
 ### Exit status and diagnostics
+
+During `rustiq run`, Ctrl+C requests an orderly stop. The current calculation
+stops at its next cancellation checkpoint and the run exits with status
+`130`. Completed calculations in a batch can still be reported and saved.
+Text batch summaries count acknowledged cancellations separately from failures.
+In JSON output, the interrupted entry has status `error` and diagnostic code
+`rustiq::calculation::cancelled`; entries not started are omitted.
+Press Ctrl+C again to exit immediately with status `130` and skip cleanup.
+An individual matrix operation or cache/archive I/O can finish before the next
+checkpoint, so the first interrupt does not guarantee an immediate exit.
+During density-fitting metric construction, cancellation is checked between
+auxiliary shell-pair blocks; an individual block may finish first.
+
 
 See [Error messages and exit codes](../user-guide/diagnostic-codes.md) for
 troubleshooting steps and the diagnostic code catalog.
@@ -422,14 +444,14 @@ import commands. The relative `./rustiq-cache` directory is resolved from
 the caller's working directory on Windows, Linux, and macOS.
 
 The H₂ TOML and Nickel examples are exercised by
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs),
-[`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs),
-and [`tests/json_output_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs).
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs),
+[`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs),
+and [`tests/json_output_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs).
 The JSON tests also check pretty-printing of Nickel batches. The
 cache-enabled input is `samples/h2/sto-3g/calculation-cache.toml`; its
 store-then-hit behavior is covered by
 `test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile` in
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs),
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs),
 in addition to the Rust core persistence tests.
 
 ## Calculation input contracts
@@ -454,7 +476,7 @@ cross-field validation remain defined by the linked Nickel contract.
 | `[basis]`      | `name`                                                                                                                                                                   |
 | `[method.hf]`  | `method` (`Auto`, `Rhf`, `Uhf`), `max_iterations`, `convergence_threshold`, `guess`, `diis.enabled`, `diis.max_history`, `orthogonalization.linear_dependency_threshold` |
 | `[method.mp2]` | `frozen_orbitals`, `memory_limit`                                                                                                                                        |
-| `[integrals]`  | `schwarz_threshold` for integral screening                                                                                                                               |
+| `[integrals]`  | `representation`, `strategy`, `auxiliary_basis`, `schwarz_threshold`, `memory_limit` for integral backend admission                                                                                                               |
 | `[cache]`      | `enabled` for the disposable local AO ERI cache                                                                                                                          |
 
 The accepted density guesses and their fields are defined in the Nickel
@@ -473,11 +495,11 @@ or incompatible entries are recomputed. The local cache is not a deliverable
 or a portable calculation file.
 
 Portable `.rustiq` bundles use the V1 ZIP/ZIP64 format described by the
-[authoritative persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md).
+[authoritative persistence specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md).
 The format is conceptually inspired by [EZFIO](https://gitlab.com/scemama/EZFIO)
 in [Quantum Package 2 (`qp2`)](https://github.com/QuantumPackage/qp2), but uses
 an independent archive structure and APIs; see the
-[comparison](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio).
+[comparison](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio).
 For a guided create, inspect, and reuse workflow, see the
 [portable bundle guide](../user-guide/portable-bundles.md).
 Bundles are separate from the disposable local AO ERI cache. Reuse opens its source
@@ -522,6 +544,7 @@ Since publication follows scientific execution, JSON for the completed calculati
 or campaign is written before that publication error is returned.
 
 `artifact export PATH --format molden` writes to standard output by default.
+Use `--format molden-extended` for the nonstandard spherical h extension.
 Use `-o FILE` or `--output FILE` to write to a file; existing files are
 preserved unless `--force` is supplied. Geometry transformations likewise
 require `--force` to replace an existing `--output` file. Geometry
@@ -543,14 +566,14 @@ sizes, but does not hash or decode numeric payloads. Use `artifact verify` to
 check supported payloads eagerly; otherwise, execution checks a payload when
 its scientific stage selects and reads it. Inspection does not execute
 calculations or establish scientific validity. JSON output follows the
-[artifact inspection V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json).
+[artifact inspection V1 schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json).
 `artifact verify PATH` checks supported AO ERI and converged HF payloads
 without allocating their numerical arrays. It reports the status of each
 declared artifact. Use `--format json` for the
-[artifact verification V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json).
+[artifact verification V1 schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json).
 The archive captures exact bytes of the main input and geometry files as shared
 provenance; it does not capture Nickel's full import graph. See the
-[persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md)
+[persistence specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md)
 for the archive contract and API details.
 
 ## Output contracts

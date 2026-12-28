@@ -1,14 +1,23 @@
 use crate::{
-    basis::{Basis, BasisFile},
-    config::{HfConfig, IntegralConfig, MoleculeConfig, Mp2Config},
+    basis::{Basis, BasisFile, DensityFittingBasis},
+    config::{
+        DensityFittingConfig, HfConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy,
+        Located, MoleculeConfig, Mp2Config,
+    },
     molecules::{Geometry, Units},
     persistence::EriCache,
 };
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
+
+#[cfg(feature = "input")]
+use rustiq_input::config::{CalculationConfig, ConversionError};
 
 use super::{
     CalculationError, CalculationEvent, CalculationExecution, CalculationExecutionError,
-    CalculationRequest, CalculationResult, PreparedCalculation,
+    CalculationRequest, CalculationResult, ExecutionContext, PreparedCalculation,
 };
 
 /// Configure a calculation from explicitly loaded inputs.
@@ -44,6 +53,7 @@ use super::{
 pub struct CalculationBuilder<'a> {
     geometry: &'a Geometry,
     basis_file: &'a BasisFile,
+    auxiliary_basis_file: Option<&'a BasisFile>,
     basis_label: Option<String>,
     molecule_config: MoleculeConfig,
     hf: HfConfig,
@@ -58,6 +68,7 @@ impl<'a> CalculationBuilder<'a> {
         Self {
             geometry,
             basis_file,
+            auxiliary_basis_file: None,
             basis_label: None,
             molecule_config: MoleculeConfig::default(),
             hf: HfConfig::default(),
@@ -132,14 +143,69 @@ impl<'a> CalculationBuilder<'a> {
         self
     }
 
+    /// Replace the integral settings and clear any previously attached auxiliary file.
+    ///
+    /// For density fitting, attach the matching file with [`Self::density_fitting`]
+    /// after setting the general options.
     pub fn integrals(&mut self, config: IntegralConfig) -> &mut Self {
         self.integrals = config;
+        self.auxiliary_basis_file = None;
         self
     }
 
     #[must_use]
     pub fn with_integrals(mut self, config: IntegralConfig) -> Self {
         self.integrals(config);
+        self
+    }
+
+    /// Select density fitting with a previously validated auxiliary basis.
+    ///
+    /// The auxiliary identifier comes from the file rather than a second
+    /// name supplied by the caller.
+    ///
+    /// The integral strategy and memory settings are unchanged. Replacing the
+    /// integral settings with [`Self::integrals`] clears the attached file.
+    pub fn density_fitting(
+        &mut self,
+        auxiliary: impl Into<Located<DensityFittingBasis<'a>>>,
+    ) -> &mut Self {
+        let Located { value, span } = auxiliary.into();
+        let config = DensityFittingConfig::new(value.id().as_str());
+        self.integrals.representation = Located {
+            value: IntegralRepresentation::DensityFitting(config),
+            span,
+        };
+        self.auxiliary_basis_file = Some(value.file());
+        self
+    }
+
+    /// Consuming counterpart to [`Self::density_fitting`].
+    ///
+    /// There is no standalone auxiliary-basis setter:
+    ///
+    /// ```compile_fail,E0599
+    /// use rustiq_core::{basis::BasisFile, calculation::CalculationBuilder};
+    /// fn attach<'a>(builder: &mut CalculationBuilder<'a>, file: &'a BasisFile) {
+    ///     builder.auxiliary_basis_file(file);
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_density_fitting(
+        mut self,
+        auxiliary: impl Into<Located<DensityFittingBasis<'a>>>,
+    ) -> Self {
+        self.density_fitting(auxiliary);
+        self
+    }
+
+    /// Return to conventional integrals and detach the auxiliary basis.
+    ///
+    /// The integral strategy, memory limit, and screening threshold are unchanged.
+    /// This does not affect a previously prepared calculation.
+    pub fn clear_density_fitting(&mut self) -> &mut Self {
+        self.integrals.representation = IntegralRepresentation::Conventional.into();
+        self.auxiliary_basis_file = None;
         self
     }
 
@@ -181,7 +247,7 @@ impl CalculationBuilder<'_> {
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
     pub fn prepare(&self) -> Result<PreparedCalculation, CalculationError> {
-        self.prepare_with_events(|_| {})
+        self.prepare_with_context(ExecutionContext::default())
     }
 
     /// Prepares reusable scientific inputs while reporting setup events.
@@ -189,10 +255,48 @@ impl CalculationBuilder<'_> {
     /// # Errors
     ///
     /// Returns an error if the molecule, HF method, basis, or scientific setup is invalid.
+    #[deprecated(
+        since = "0.1.0-beta.3",
+        note = "Use prepare_with_context with an ExecutionContext instead. \
+                Scheduled for removal in 0.1.0-beta.4."
+    )]
     pub fn prepare_with_events(
         &self,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        events: impl FnMut(CalculationEvent<'_>),
     ) -> Result<PreparedCalculation, CalculationError> {
+        self.prepare_with_context(ExecutionContext::builder().with_event(events).build())
+    }
+
+    /// Prepares scientific inputs, checking for cancellation around basis construction.
+    ///
+    /// # Errors
+    /// Returns an error if preparation fails or cancellation is acknowledged.
+    pub fn prepare_with_context(
+        &self,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<PreparedCalculation, CalculationError> {
+        let (token, events) = context.split();
+        token.check()?;
+        let auxiliary_basis_file = match (
+            &self.integrals.representation.value,
+            self.auxiliary_basis_file,
+        ) {
+            (IntegralRepresentation::Conventional, None) => None,
+            (IntegralRepresentation::Conventional, Some(_)) => {
+                return Err(CalculationError::UnexpectedAuxiliaryBasis);
+            }
+            (IntegralRepresentation::DensityFitting(config), file) => {
+                if self.integrals.strategy.value == IntegralStrategy::Direct {
+                    return Err(CalculationError::UnsupportedIntegralStrategy {
+                        span: self.integrals.strategy.span,
+                    });
+                }
+                if config.auxiliary_basis.trim().is_empty() {
+                    return Err(CalculationError::InvalidAuxiliaryBasisName);
+                }
+                Some(file.ok_or(CalculationError::MissingAuxiliaryBasis)?)
+            }
+        };
         let request = self.normalized_request();
         let mut requested_geometry = self.geometry.clone();
         requested_geometry.comment.clear();
@@ -203,19 +307,25 @@ impl CalculationBuilder<'_> {
         resolve_random_seeds(&mut execution_hf);
         let hf = (execution_hf, method);
         events(CalculationEvent::BasisStarted);
+        token.check()?;
         let start = Instant::now();
         let basis = Basis::try_load(self.basis_file, &molecule)?;
         events(CalculationEvent::BasisReady {
             basis: &basis,
             elapsed: start.elapsed(),
         });
+        token.check()?;
+        let auxiliary_basis = auxiliary_basis_file
+            .map(|file| Basis::try_load(file, &molecule).map(Into::into))
+            .transpose()?;
         Ok(PreparedCalculation {
+            auxiliary_basis,
             request,
             molecule,
-            basis,
+            basis: basis.into(),
             basis_name: self.basis_file.name().to_owned(),
             hf,
-            integrals: self.integrals,
+            integrals: self.integrals.clone(),
             mp2: self.mp2,
             eri_cache: self.eri_cache.clone(),
             source: super::artifact_reuse::CalculationSource::Configuration,
@@ -248,7 +358,10 @@ impl CalculationBuilder<'_> {
 
 pub(super) fn normalized_integral_config(config: &IntegralConfig) -> IntegralConfig {
     IntegralConfig {
+        representation: config.representation.value.clone().into(),
+        strategy: config.strategy.value.into(),
         schwarz_threshold: config.schwarz_threshold.value.into(),
+        memory_limit: config.memory_limit.value.into(),
     }
 }
 
@@ -295,11 +408,114 @@ pub(super) fn normalized_hf_config(config: &HfConfig) -> HfConfig {
 }
 
 impl CalculationExecution for CalculationBuilder<'_> {
-    fn execute_with_events(
+    fn execute_with_context(
         &self,
-        mut events: impl FnMut(CalculationEvent<'_>),
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
     ) -> Result<CalculationResult, CalculationExecutionError> {
-        self.prepare_with_events(&mut events)?
-            .execute_with_events(events)
+        let progress = context.reports_progress();
+        let (token, events) = context.split();
+        self.prepare_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(&mut *events)
+                .build(),
+        )?
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(token)
+                .with_event(events)
+                .with_progress(progress)
+                .build(),
+        )
+    }
+}
+
+#[cfg(feature = "input")]
+impl CalculationBuilder<'_> {
+    /// Apply a validated runfile record to an existing builder.
+    ///
+    /// Available with the `input` feature. Use [`Self::with_input`] to apply
+    /// a record while consuming the builder instead.
+    ///
+    /// The requested basis label and scientific options replace the builder's
+    /// current settings, including clearing MP2 when it is absent. The caller
+    /// remains responsible for supplying the matching geometry and basis and
+    /// choosing a cache policy. The existing cache is not changed. Applying the
+    /// record clears any previously attached auxiliary file. If the record
+    /// requests density fitting, attach its auxiliary basis using
+    /// [`Self::density_fitting`] after this call.
+    ///
+    /// This accepts only validated frontend records and does not re-evaluate
+    /// Nickel. Use [`Self::prepare`] to check compatibility with loaded resources.
+    ///
+    /// ```compile_fail
+    /// use rustiq_core::{calculation::CalculationBuilder, input::{
+    ///     config::CalculationConfig, Editable,
+    /// }};
+    /// fn apply(builder: &mut CalculationBuilder<'_>, draft: &CalculationConfig<Editable>) {
+    ///     builder.input(draft).unwrap();
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns a conversion error without modifying the builder if an option
+    /// cannot be represented by the scientific core.
+    pub fn input(&mut self, config: &CalculationConfig) -> Result<&mut Self, ConversionError> {
+        let molecule = crate::config::MoleculeConfig::from(&config.molecule);
+        let hf = crate::config::HfConfig::try_from(&config.method.hf)?;
+        let integrals = crate::config::IntegralConfig::try_from(&config.integrals)?;
+        let mp2 = config
+            .method
+            .mp2
+            .as_ref()
+            .map(crate::config::Mp2Config::try_from)
+            .transpose()?;
+
+        self.basis_label(&config.basis.name);
+        self.molecule_config(molecule);
+        self.hf(hf);
+        self.integrals(integrals);
+        self.mp2(mp2);
+        Ok(self)
+    }
+
+    /// Apply a validated runfile record and return the configured builder.
+    ///
+    /// Available with the `input` feature. This is the consuming counterpart
+    /// of [`Self::input`], suitable for chaining builder methods.
+    ///
+    /// The caller loads the geometry and basis independently of the runfile.
+    /// The record supplies scientific options, but does not choose the
+    /// builder's cache policy or trigger execution.
+    ///
+    /// ```no_run
+    /// use rustiq_core::{
+    ///     basis::BasisFile,
+    ///     calculation::CalculationBuilder,
+    ///     input::Input,
+    ///     molecules::Geometry,
+    /// };
+    ///
+    /// fn prepare(
+    ///     source: &str,
+    ///     geometry: &Geometry,
+    ///     basis: &BasisFile,
+    /// ) -> Result<(), Box<dyn std::error::Error>> {
+    ///     let input: Input = source.parse()?;
+    ///     let prepared = CalculationBuilder::new(geometry, basis)
+    ///         .with_input(input.single_calculation()?)?
+    ///         .prepare()?;
+    ///     // Use the prepared calculation or execute it later.
+    ///     let _ = prepared;
+    ///     Ok(())
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns an error if the scientific options cannot be converted.
+    /// See [`Self::input`] for resource ownership and validation semantics.
+    pub fn with_input(mut self, config: &CalculationConfig) -> Result<Self, ConversionError> {
+        self.input(config)?;
+        Ok(self)
     }
 }

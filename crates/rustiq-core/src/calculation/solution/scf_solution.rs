@@ -137,12 +137,12 @@ mod extensibility_tests {
     impl ScfMethod for AlternateMethod {
         type Coefficients = Vec<f64>;
         type OrbitalEnergies = Vec<f64>;
-        type Occupations = crate::hf::spin::Spin<f64>;
+        type Occupations = crate::scf::hf::spin::Spin<f64>;
         type Summary = f64;
         type RetainedData = ();
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn alternate_output_needs_no_hf_data_and_clones_without_copying() {
         struct State;
         let output: ScfSolution<AlternateMethod, State> = ScfSolution(
@@ -151,7 +151,7 @@ mod extensibility_tests {
                 summary: -0.5,
                 coefficients: vec![1.0],
                 energies: vec![-0.5],
-                occupations: crate::hf::spin::Spin::new(0.75, 0.25),
+                occupations: crate::scf::hf::spin::Spin::new(0.75, 0.25),
                 retained_data: (),
             }),
             PhantomData,

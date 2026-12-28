@@ -599,7 +599,11 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_get_returns_none_for_missing_basis_file() {
         let temp_dir = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&temp_dir);
@@ -609,7 +613,11 @@ mod tests {
         assert!(basis.is_none());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_rejects_invalid_basis_names() {
         let directory = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&directory);
@@ -627,13 +635,17 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_storage_id_matches_bse_name_transformation() {
         assert_eq!(BasisId::new("6-31G*").unwrap().as_str(), "6-31g_st_");
         assert_eq!(BasisId::new("cc-pV/DZ").unwrap().as_str(), "cc-pv_sl_dz");
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_get_uses_bse_storage_id() {
         let temp_dir = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&temp_dir);
@@ -650,7 +662,11 @@ mod tests {
         assert!(store.get("6-31g*").unwrap().is_some());
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_list_returns_basis_entries_instead_of_directory_entries() {
         let temp_dir = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&temp_dir);
@@ -669,7 +685,11 @@ mod tests {
         assert_eq!(entries[0].name(), "STO-3G");
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_save_keeps_existing_file_when_reading_fails() {
         let temp_dir = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&temp_dir.path());
@@ -686,7 +706,11 @@ mod tests {
         assert_eq!(fs::read_dir(temp_dir.path()).unwrap().count(), 1);
     }
 
-    #[test]
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Requires native filesystem basis storage (#334)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_import_rejects_an_invalid_basis_name() {
         let temp_dir = tempfile::tempdir().unwrap();
         let store = BasisStore::new(&temp_dir);

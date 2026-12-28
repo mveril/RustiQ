@@ -1,8 +1,11 @@
 //! Method identifiers, prerequisites and typed dispatch for the campaign.
 use miette::miette;
 use rustiq_core::{
+    calculation::{CalculationError, ExecutionContext, Mp2Error},
     config::{Mp2Config, ResolvedHfMethod},
-    persistence::{PortableError, PostScfError, PostScfMp2Result, PostScfSession, RustiQData},
+    persistence::{
+        PortableError, PostScfError, PostScfMp2Error, PostScfMp2Result, PostScfSession, RustiQData,
+    },
 };
 
 use super::{Outcome, RestoreError, Skip};
@@ -95,10 +98,32 @@ impl Request {
 
     pub(super) fn execute(&self, session: &mut PostScfSession<'_>) -> Outcome {
         match self {
-            Self::Mp2(config) => outcome(session.run(config).map(ScientificResult::Mp2)),
+            Self::Mp2(config) => mp2_outcome(
+                session
+                    .run_with_context(
+                        config,
+                        ExecutionContext::builder()
+                            .with_token(crate::cancellation::TOKEN_SOURCE.token())
+                            .build(),
+                    )
+                    .map(ScientificResult::Mp2),
+            ),
             #[cfg(test)]
             Self::RestrictedProbe => outcome(session.run(&RestrictedProbe)),
         }
+    }
+}
+
+fn mp2_outcome(result: Result<ScientificResult, PostScfError<PostScfMp2Error>>) -> Outcome {
+    match result {
+        Err(PostScfError::Execution(PostScfMp2Error::Calculation(CalculationError::Mp2 {
+            error: Mp2Error::MissingAoEri,
+            ..
+        }))) => Outcome::Skipped(Skip {
+            reason: PortableError::MissingArtifact("ao_eri").to_string(),
+            help: "Create a bundle with converged HF and AO ERIs using rustiq run --artifact.",
+        }),
+        result => outcome(result),
     }
 }
 
@@ -118,6 +143,9 @@ where
                 "could not restore the saved HF reference: {error}"
             )),
         },
+        Err(PostScfError::Cancelled(error)) => {
+            Outcome::Failed(miette::Report::new(CalculationError::from(error)))
+        }
         Err(PostScfError::Execution(error)) => Outcome::Failed(miette::Report::new(error)),
     }
 }
@@ -137,7 +165,7 @@ impl rustiq_core::persistence::PostScfMethod for RestrictedProbe {
         reference: ResolvedHfMethod,
     ) -> Option<rustiq_core::persistence::PostScfExecutor<Self>> {
         match reference {
-            ResolvedHfMethod::Rhf => Some(|_, _| Ok(ScientificResult::RestrictedProbe)),
+            ResolvedHfMethod::Rhf => Some(|_, _, _| Ok(ScientificResult::RestrictedProbe)),
             _ => None,
         }
     }

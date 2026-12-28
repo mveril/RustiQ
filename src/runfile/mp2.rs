@@ -1,17 +1,10 @@
-use serde::{Deserialize, Serialize};
-
-pub use crate::config::MemoryLimit;
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub struct Mp2Config {
-    pub frozen_orbitals: usize,
-    pub memory_limit: MemoryLimit,
-}
+pub use rustiq_input::config::Mp2Config;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use bytesize::ByteSize;
+    use rustiq_input::MemoryLimit;
 
     fn parse_mp2(source: &str) -> miette::Result<Mp2Config> {
         super::super::parse_section("method.mp2", source).map(|runfile| runfile.method.mp2.unwrap())
@@ -28,25 +21,26 @@ mod tests {
             ("9007199254740993 B", 9_007_199_254_740_993),
             ("513 B", 513),
         ] {
-            let value = MemoryLimit::parse(text).unwrap();
+            let value = text.parse::<MemoryLimit>().unwrap();
             assert_eq!(value, MemoryLimit::Fixed(ByteSize::b(bytes)));
-            assert_eq!(MemoryLimit::parse(&value.exact()).unwrap(), value);
+            assert_eq!(value.to_string().parse::<MemoryLimit>().unwrap(), value);
             let json = serde_json::to_string(&value).unwrap();
             assert_eq!(serde_json::from_str::<MemoryLimit>(&json).unwrap(), value);
             let source = format!("memory_limit = {text:?}");
             let parsed: Mp2Config = parse_mp2(&source).unwrap();
             assert_eq!(parsed.memory_limit, value);
-            let serialized = crate::runfile::output::to_string(&parsed).unwrap();
+            let serialized =
+                crate::runfile::output::render_unvalidated_toml_fragment(&parsed).unwrap();
             let restored: Mp2Config = parse_mp2(&serialized).unwrap();
             assert_eq!(restored.memory_limit, value);
         }
         let config: Mp2Config = parse_mp2("").unwrap();
         assert_eq!(config.memory_limit, MemoryLimit::default());
         for text in ["auto", "AUTO", " Auto "] {
-            assert_eq!(MemoryLimit::parse(text).unwrap(), MemoryLimit::Auto);
+            assert_eq!(text.parse::<MemoryLimit>().unwrap(), MemoryLimit::Auto);
         }
-        assert_eq!(MemoryLimit::Auto.exact(), "auto");
-        let serialized = crate::runfile::output::to_string(&config).unwrap();
+        assert_eq!(MemoryLimit::Auto.to_string(), "auto");
+        let serialized = crate::runfile::output::render_unvalidated_toml_fragment(&config).unwrap();
         assert_eq!(
             parse_mp2(&serialized).unwrap().memory_limit,
             MemoryLimit::Auto
@@ -70,7 +64,7 @@ mod tests {
             "18446744073709551616 GiB",
             "999999999999999999999999999999999999999999 B",
         ] {
-            assert!(MemoryLimit::parse(text).is_err(), "{text}");
+            assert!(text.parse::<MemoryLimit>().is_err(), "{text}");
             let source = format!("memory_limit = {text:?}");
             assert!(parse_mp2(&source).is_err(), "{text}");
         }

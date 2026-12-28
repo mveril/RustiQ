@@ -29,16 +29,22 @@ potential accuracy cost; setting it to zero disables Schwarz screening.
 The authoritative default is in the [Nickel schema](reference/index.md).
 
 Gaussian Cartesian and spherical functions are implemented, including spherical
-d functions. Spherical angular momentum above d and effective core potentials
+functions through angular momentum 10. Higher spherical angular momentum and effective core potentials
 (ECPs) are rejected by the current basis loader. The relevant implementation
 is linked below for inspection.
 
-[Basis loader source on GitHub](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs)
+[Basis loader source on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/gaussian/basis.rs)
 Downloading a basis file does not guarantee that its contents are supported or
 numerically validated. Geometry inspection and coordinate transformations are
 available; these operations do not optimize the geometry's energy.
 See the [glossary](glossary.md) for terminology and the
 [workflow notes](reference/existing-workflows.md) for preserved usage guidance.
+
+Density fitting is available for RHF and UHF. It approximates both the
+Coulomb and exchange contributions to the Fock matrix using a user supplied
+auxiliary basis. The choice of auxiliary basis affects the energy even
+when SCF converges. See [integral configuration](user-guide/configuration.md)
+for the metric cutoff and supported workflows.
 
 ## Reference comparisons
 
@@ -125,8 +131,8 @@ and issues, which own future plans. Detailed method derivations and broader
 validation methodology belong to later scientific documentation; this page
 describes current boundaries.
 
-[Reference comparison instructions on GitHub](https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md)
+[Reference comparison instructions on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md)
 
-[Reference case definitions on GitHub](https://github.com/mveril/RustiQ/blob/main/tools/reference/compare_pyscf.py)
+[Reference case definitions on GitHub](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/compare_pyscf.py)
 
 [Project roadmap on GitHub](https://github.com/mveril/RustiQ/blob/main/ROADMAP.md)

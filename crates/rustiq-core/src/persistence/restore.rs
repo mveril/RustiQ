@@ -4,8 +4,9 @@ use super::{PortableError, RustiQData};
 /// Reconstructs an owned object from a RustiQ calculation entry.
 ///
 /// Implementations define their required artifacts and validate them before returning.
-/// HF restoration requires converged orbitals and compatible AO ERIs. It never runs
-/// SCF or computes missing ERIs, but recomputes one-electron energy components.
+/// HF restoration requires converged orbitals and validated calculation context.
+/// It loads compatible AO ERIs for stored HF when present and recomputes
+/// one-electron energy components.
 /// Persisted HF energies and convergence diagnostics are retained. Reconstructed
 /// components use the final orbital density, which can differ from the retained
 /// SCF density within the convergence tolerance. Unpersisted execution timings

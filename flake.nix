@@ -145,7 +145,8 @@
               || inProjectTree "third-party"
               || inProjectTree "samples"
               || inProjectTree "schemas"
-              || inProjectTree "src/runfile/nickel"
+              || inProjectTree "crates/rustiq-input/src/nickel"
+              || inProjectTree "crates/rustiq-input/tests/data"
               || inProjectTree "crates/rustiq-core/build"
               || inProjectTree "tests/data"
               || inProjectTree "crates/rustiq-core/tests/data";
@@ -406,6 +407,7 @@
                   fileset = pkgs.lib.fileset.unions [
                     ./DATA_SOURCES.md
                     ./DISTRIBUTION.md
+                    ./crates/rustiq-core/examples/embedding.rs
                     ./crates/rustiq-core/examples/resume_mp2.rs
                     ./docs/book.toml
                     ./docs/src

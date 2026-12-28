@@ -1,5 +1,5 @@
 use super::{DensityGuessError, EriError, NumericalError};
-use crate::hf::{scf::ScfSetupError, uhf::UhfSetupError};
+use crate::scf::hf::{setup::ScfSetupError, uhf::UhfSetupError};
 use thiserror::Error;
 
 /// Scientific setup error shared by RHF and UHF.
@@ -12,6 +12,15 @@ pub enum HfSetupError {
     Numerical(#[from] NumericalError),
     #[error(transparent)]
     ElectronRepulsion(#[from] EriError),
+}
+
+impl HfSetupError {
+    pub(crate) fn input_label(&self) -> &'static str {
+        match self {
+            Self::ElectronRepulsion(EriError::MemoryDiscovery(_)) => "AO ERI memory limit",
+            _ => "SCF configuration",
+        }
+    }
 }
 
 impl From<ScfSetupError<DensityGuessError>> for HfSetupError {

@@ -20,6 +20,7 @@ use crate::{
 
 pub(crate) const REQUEST_PATH: &str = "request.json";
 pub(crate) const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const REQUEST_VERSIONS: &[u32] = &[1, 2];
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,9 +66,31 @@ struct RequestedHf {
     convergence_threshold: f64,
     linear_dependency_threshold: f64,
     eri_schwarz_threshold: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_strategy: Option<RequestedIntegralStrategy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_representation: Option<RequestedIntegralRepresentation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_auxiliary_basis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eri_memory_limit: Option<RequestedMemory>,
     diis: bool,
     diis_size: u64,
     guess: Guess,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum RequestedIntegralStrategy {
+    Auto,
+    Stored,
+    Direct,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum RequestedIntegralRepresentation {
+    DensityFitting,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -77,20 +100,36 @@ struct RequestedMp2 {
     memory_limit: RequestedMemory,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum RequestedMemory {
     Auto,
     Fixed { bytes: u64 },
+    Percentage { percent: u8 },
 }
 
 impl RequestSnapshot {
     pub(crate) fn from_request(request: &CalculationRequest) -> Result<Self, PortableError> {
         let invalid = || PortableError::InvalidRequest("integer exceeds V1 u64 range".into());
         let hf = request.hf();
+        let integrals = request.integrals();
+        let needs_v2 = integrals.representation.value
+            != crate::config::IntegralRepresentation::Conventional
+            || integrals.strategy.value != crate::config::IntegralStrategy::Auto
+            || !matches!(integrals.memory_limit.value, MemoryLimit::Auto)
+            || request
+                .mp2()
+                .is_some_and(|mp2| matches!(mp2.memory_limit.value, MemoryLimit::Percentage(_)));
+        let (eri_representation, eri_auxiliary_basis) = match &integrals.representation.value {
+            crate::config::IntegralRepresentation::Conventional => (None, None),
+            crate::config::IntegralRepresentation::DensityFitting(config) => (
+                Some(RequestedIntegralRepresentation::DensityFitting),
+                Some(config.auxiliary_basis.clone()),
+            ),
+        };
         Ok(Self {
             format: "rustiq-request".into(),
-            version: 1,
+            version: if needs_v2 { 2 } else { 1 },
             units: match request.molecule().units {
                 Units::Bohr => CoordinateUnits::Bohr,
                 Units::Angstrom => CoordinateUnits::Angstrom,
@@ -125,6 +164,26 @@ impl RequestSnapshot {
                     .schwarz_threshold
                     .value
                     .map(crate::config::validated::PositiveFiniteF64::into_inner),
+                eri_strategy: match request.integrals().strategy.value {
+                    crate::config::IntegralStrategy::Auto => None,
+                    crate::config::IntegralStrategy::Stored => {
+                        Some(RequestedIntegralStrategy::Stored)
+                    }
+                    crate::config::IntegralStrategy::Direct => {
+                        Some(RequestedIntegralStrategy::Direct)
+                    }
+                },
+                eri_representation,
+                eri_auxiliary_basis,
+                eri_memory_limit: match request.integrals().memory_limit.value {
+                    MemoryLimit::Auto => None,
+                    MemoryLimit::Percentage(percentage) => Some(RequestedMemory::Percentage {
+                        percent: percentage.get(),
+                    }),
+                    MemoryLimit::Fixed(bytes) => Some(RequestedMemory::Fixed {
+                        bytes: bytes.as_u64(),
+                    }),
+                },
                 diis: hf.diis.enabled,
                 diis_size: u64::try_from(hf.diis.max_history.value.into_inner())
                     .map_err(|_| invalid())?,
@@ -138,6 +197,9 @@ impl RequestSnapshot {
                             .map_err(|_| invalid())?,
                         memory_limit: match mp2.memory_limit.value {
                             MemoryLimit::Auto => RequestedMemory::Auto,
+                            MemoryLimit::Percentage(percentage) => RequestedMemory::Percentage {
+                                percent: percentage.get(),
+                            },
                             MemoryLimit::Fixed(bytes) => RequestedMemory::Fixed {
                                 bytes: bytes.as_u64(),
                             },
@@ -148,13 +210,37 @@ impl RequestSnapshot {
         })
     }
 
+    pub(crate) fn version(&self) -> u32 {
+        self.version
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "Validate and reconstruct each portable request component in one coherent conversion"
     )]
     pub(crate) fn to_request(&self) -> Result<CalculationRequest, PortableError> {
-        if self.format != "rustiq-request" || self.version != 1 {
+        if self.format != "rustiq-request" || !REQUEST_VERSIONS.contains(&self.version) {
             return Err(PortableError::UnsupportedVersion);
+        }
+        if self.version == 1
+            && (self.hf.eri_representation.is_some() || self.hf.eri_auxiliary_basis.is_some())
+        {
+            return Err(PortableError::InvalidRequest(
+                "density fitting requires request V2".into(),
+            ));
+        }
+        if self.version == 1
+            && (matches!(
+                self.hf.eri_memory_limit,
+                Some(RequestedMemory::Percentage { .. })
+            ) || self
+                .mp2
+                .as_ref()
+                .is_some_and(|mp2| matches!(mp2.memory_limit, RequestedMemory::Percentage { .. })))
+        {
+            return Err(PortableError::InvalidRequest(
+                "percentage memory policy requires request V2".into(),
+            ));
         }
         let invalid = || PortableError::InvalidRequest("invalid normalized request".into());
         if self.atoms.is_empty() {
@@ -164,8 +250,9 @@ impl RequestSnapshot {
             .atoms
             .iter()
             .map(|atom| {
+                let index = atom.atomic_number.checked_sub(1).ok_or_else(invalid)?;
                 let element = *Element::list()
-                    .get(usize::try_from(atom.atomic_number - 1).map_err(|_| invalid())?)
+                    .get(usize::try_from(index).map_err(|_| invalid())?)
                     .ok_or_else(invalid)?;
                 if !atom.position.iter().all(|v| v.is_finite()) {
                     return Err(invalid());
@@ -222,6 +309,49 @@ impl RequestSnapshot {
             basis_name: self.basis.clone(),
             hf,
             integrals: IntegralConfig {
+                representation: match (self.hf.eri_representation, &self.hf.eri_auxiliary_basis) {
+                    (
+                        Some(RequestedIntegralRepresentation::DensityFitting),
+                        Some(auxiliary_basis),
+                    ) if !auxiliary_basis.trim().is_empty()
+                        && !matches!(
+                            self.hf.eri_strategy,
+                            Some(RequestedIntegralStrategy::Direct)
+                        ) =>
+                    {
+                        crate::config::IntegralRepresentation::DensityFitting(
+                            crate::config::DensityFittingConfig::new(auxiliary_basis.clone()),
+                        )
+                    }
+                    (None, None) => crate::config::IntegralRepresentation::Conventional,
+                    _ => return Err(invalid()),
+                }
+                .into(),
+                strategy: match self.hf.eri_strategy {
+                    None | Some(RequestedIntegralStrategy::Auto) => {
+                        crate::config::IntegralStrategy::Auto
+                    }
+                    Some(RequestedIntegralStrategy::Stored) => {
+                        crate::config::IntegralStrategy::Stored
+                    }
+                    Some(RequestedIntegralStrategy::Direct) => {
+                        crate::config::IntegralStrategy::Direct
+                    }
+                }
+                .into(),
+                memory_limit: match self.hf.eri_memory_limit {
+                    None | Some(RequestedMemory::Auto) => MemoryLimit::Auto,
+                    Some(RequestedMemory::Percentage { percent }) => MemoryLimit::Percentage(
+                        crate::config::MemoryPercentage::new(percent).ok_or_else(invalid)?,
+                    ),
+                    Some(RequestedMemory::Fixed { bytes }) => {
+                        if bytes == 0 || bytes > isize::MAX as u64 {
+                            return Err(invalid());
+                        }
+                        MemoryLimit::Fixed(bytesize::ByteSize(bytes))
+                    }
+                }
+                .into(),
                 schwarz_threshold: self
                     .hf
                     .eri_schwarz_threshold
@@ -240,6 +370,10 @@ impl RequestSnapshot {
                             .into(),
                         memory_limit: match mp2.memory_limit {
                             RequestedMemory::Auto => MemoryLimit::Auto,
+                            RequestedMemory::Percentage { percent } => MemoryLimit::Percentage(
+                                crate::config::MemoryPercentage::new(percent)
+                                    .ok_or_else(invalid)?,
+                            ),
                             RequestedMemory::Fixed { bytes } => {
                                 MemoryLimit::Fixed(bytesize::ByteSize(bytes))
                             }
@@ -272,14 +406,142 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn eri_strategy_round_trips_and_old_records_default_to_auto() {
+        for (text, expected) in [
+            ("stored", crate::config::IntegralStrategy::Stored),
+            ("direct", crate::config::IntegralStrategy::Direct),
+        ] {
+            let mut value = golden();
+            value["hf"]["eri_strategy"] = json!(text);
+            let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+                .unwrap()
+                .to_request()
+                .unwrap();
+            assert_eq!(request.integrals().strategy.value, expected);
+            // Accept the formerly emitted V1 extension, but do not write it as V1.
+            value["version"] = json!(2);
+            assert_eq!(
+                serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+                value
+            );
+        }
+        let request = serde_json::from_value::<RequestSnapshot>(golden())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().strategy.value,
+            crate::config::IntegralStrategy::Auto
+        );
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn density_fitting_request_round_trips_with_an_explicit_auxiliary_basis() {
+        let mut value = golden();
+        value["version"] = json!(2);
+        value["hf"]["eri_representation"] = json!("density-fitting");
+        let from_json = |value| {
+            serde_json::from_value::<RequestSnapshot>(value)
+                .unwrap()
+                .to_request()
+        };
+        assert!(from_json(value.clone()).is_err());
+        value["hf"]["eri_auxiliary_basis"] = json!("6-31g");
+        let request = from_json(value.clone()).unwrap();
+        assert_eq!(
+            request.integrals().representation.value,
+            crate::config::IntegralRepresentation::DensityFitting(
+                crate::config::DensityFittingConfig::new("6-31g")
+            )
+        );
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value,
+        );
+        value["version"] = json!(1);
+        assert!(from_json(value).is_err());
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn percentage_memory_limits_round_trip_as_unresolved_policies() {
+        let mut value = golden();
+        value["version"] = json!(2);
+        value["hf"]["eri_memory_limit"] = json!({"kind": "percentage", "percent": 75});
+        value["mp2"] = json!({
+            "frozen_orbitals": 0,
+            "memory_limit": {"kind": "percentage", "percent": 25}
+        });
+        let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().memory_limit.value,
+            MemoryLimit::Percentage(crate::config::MemoryPercentage::new(75).unwrap())
+        );
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value
+        );
+
+        let mut mislabeled = value.clone();
+        mislabeled["version"] = json!(1);
+        assert!(serde_json::from_value::<RequestSnapshot>(mislabeled)
+            .unwrap()
+            .to_request()
+            .is_err());
+
+        for path in ["/hf/eri_memory_limit/percent", "/mp2/memory_limit/percent"] {
+            for invalid in [json!(0), json!(101), json!(-1), json!(12.5)] {
+                let mut invalid_value = value.clone();
+                *invalid_value.pointer_mut(path).unwrap() = invalid;
+                assert!(serde_json::from_value::<RequestSnapshot>(invalid_value)
+                    .and_then(|snapshot| snapshot.to_request().map_err(serde::de::Error::custom))
+                    .is_err());
+            }
+        }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn eri_memory_limit_round_trips_and_rejects_zero() {
+        let mut value = golden();
+        value["hf"]["eri_memory_limit"] = json!({"kind": "fixed", "bytes": 513});
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../../schemas/request-snapshot-v1.schema.json"
+        ))
+        .unwrap();
+        assert!(schema["$defs"]["hf"]["properties"]
+            .get("eri_memory_limit")
+            .is_some());
+        let request = serde_json::from_value::<RequestSnapshot>(value.clone())
+            .unwrap()
+            .to_request()
+            .unwrap();
+        assert_eq!(
+            request.integrals().memory_limit.value,
+            MemoryLimit::Fixed(bytesize::ByteSize::b(513))
+        );
+        value["version"] = json!(2);
+        assert_eq!(
+            serde_json::to_value(RequestSnapshot::from_request(&request).unwrap()).unwrap(),
+            value
+        );
+        value["hf"]["eri_memory_limit"]["bytes"] = json!(0);
+        assert!(serde_json::from_value::<RequestSnapshot>(value)
+            .unwrap()
+            .to_request()
+            .is_err());
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn element_list_is_ordered_by_atomic_number() {
         for (index, element) in Element::list().iter().enumerate() {
             assert_eq!(element.atomic_number(), u32::try_from(index + 1).unwrap());
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn schema_and_decoder_require_diis_size_even_when_disabled() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/request-snapshot-v1.schema.json"
@@ -307,7 +569,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn unsigned_wire_limits_and_checked_domain_conversions() {
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../schemas/request-snapshot-v1.schema.json"

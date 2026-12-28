@@ -13,6 +13,8 @@ use molden::MoldenBasis;
 pub enum ExportFormat {
     /// Resolved geometry, AO basis, and converged HF orbitals in Molden format.
     Molden,
+    /// Molden with the nonstandard spherical h-shell extension.
+    MoldenExtended,
 }
 
 /// Failure while preparing a saved calculation for export.
@@ -67,12 +69,13 @@ impl RustiQData {
     /// the requested format cannot represent the basis.
     pub fn export(&self, format: ExportFormat) -> Result<ArtifactExport, ExportError> {
         let data = match format {
-            ExportFormat::Molden => {
+            ExportFormat::Molden | ExportFormat::MoldenExtended => {
                 let context = self.calculation().ok_or(ExportError::MissingContext)?;
                 let hf = self
                     .get::<ConvergedHfArtifact>()?
                     .ok_or(ExportError::MissingOrbitals)?;
-                let basis = MoldenBasis::from_context(context)?;
+                let basis =
+                    MoldenBasis::from_context(context, format == ExportFormat::MoldenExtended)?;
                 ExportData::Molden { basis, hf }
             }
         };

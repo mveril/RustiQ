@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = prepared.execute_with_eri(eri)?;
     let output = RustiQData::from_calculation(&prepared)?;
     let output_path = common::data_path("h2-copy.rustiq")?;
-    output.write_with_eri(&output_path, result.hf.ao_eri())?;
+    output.write_with_eri(&output_path, result.hf.ao_eri().ok_or("no stored AO ERIs")?)?;
     println!(
         "HF energy: {:.12} Eh",
         result.hf.summary().scf.electronic_energy

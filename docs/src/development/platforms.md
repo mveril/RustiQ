@@ -70,3 +70,64 @@ The [scheduled full Nix workflow](https://github.com/mveril/RustiQ/actions/workf
 also runs all native flake checks on the three declared Nix systems. These
 checks validate known configurations; they do not limit the possible
 platforms for the Rust application.
+
+## WebAssembly tests
+
+The core does not discover host or cgroup memory on WebAssembly, including
+WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
+works without discovery, and an explicit percentage reports a memory discovery
+error. These budgets do not reserve or guarantee available browser memory.
+
+CI builds the core and input test suites for `wasm32-unknown-unknown` with all
+features except `online` and `bench`. Node.js and headless Chrome run the
+same registered unit and integration tests using `wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
+and are explicitly ignored with a reason; the runner reports them alongside
+the executed tests. No separate native test inventory is required.
+
+Use the same test attribute for both native and WebAssembly builds:
+
+```rust,ignore
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn portable_test() {
+    assert_eq!(2 + 2, 4);
+}
+```
+
+Keep tests enabled by default. When platform behavior is unavailable or a
+workflow has not yet been qualified, document the reason with a conditional
+ignore before the test attribute:
+
+```rust,ignore
+#[cfg_attr(target_family = "wasm", ignore = "Requires native filesystem")]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn native_filesystem_test() {
+    // Native filesystem assertions.
+}
+```
+
+For parameterized tests, apply the test attribute to the generated cases via
+`rstest` or `proptest`. Remove the conditional ignore when the corresponding
+functionality works on WebAssembly. Feature-gated tests only appear when their
+features are enabled; doctests are outside the WebAssembly runner.
+
+Run the same check from the repository root with Node.js 20 or newer on
+`PATH`:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked --version 0.2.130 wasm-bindgen-cli
+cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
+```
+
+Scientific elapsed-time measurements use `web_time::Instant` only on
+`wasm32-unknown-unknown`; native targets and WASI keep `std::time::Instant`.
+The public timing fields remain standard Rust durations. In-memory scientific
+tests can exercise preparation and SCF without native file access. Browser
+filesystem access, host memory reporting and native thread pools remain
+separate portability concerns.
+
+Cargo uses `wasm-bindgen-test-runner` for this target. The runner's
+`wasm-bindgen` version must match the one in `Cargo.lock`.
+The core tests explicitly request `getrandom`'s `wasm_js` backend as a
+target-specific development dependency, following the [Rand platform
+guidance](https://rust-random.github.io/book/crate-platforms.html).

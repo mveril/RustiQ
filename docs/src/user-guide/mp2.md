@@ -17,6 +17,13 @@ For a fresh calculation, RustiQ solves HF before evaluating MP2. It can also
 [run MP2 from a saved converged reference](portable-bundles.md#run-mp2-from-saved-hartreefock).
 MP2 supports both RHF and UHF references and requires HF convergence.
 
+With a density fitted HF reference, MP2 uses the resulting canonical
+orbitals and orbital energies with conventional four-center integrals.
+It evaluates those integrals on demand with the same shell transformation
+as Direct HF. The denominators use the fitted HF orbital energies. The
+correlation correction includes double excitations and the reported total
+adds it to the density fitted HF energy.
+
 The checked-in H₂ input requests RHF-MP2 with no frozen orbitals:
 
 ```toml
@@ -103,6 +110,36 @@ The calculation reports a UHF-MP2 correlation energy. Existing PySCF
 comparisons cover this specific example within the tolerances documented
 below; they do not establish general chemical accuracy.
 
+## Direct MP2
+
+Set `strategy = "direct"` under `[integrals]`, or let automatic selection resolve to Direct HF. MP2 then
+evaluates shell quartets through the optional `integral` engine and
+contracts them into blocks of occupied orbitals. This avoids allocating the
+full AO ERI tensor. Shell quartets are evaluated sequentially and recomputed
+for each occupied block and spin sector. The first transformation intermediate
+has a size proportional to the block size times the cube of the AO count. The MP2 transform applies no additional Schwarz cutoff.
+The HF Schwarz threshold still applies when solving for the reference
+orbitals.
+
+The MP2 workspace budget includes the transformation buffers and an
+allowance for integral engine setup and shell scratch. An insufficient
+budget produces an error and retains the converged HF solution. The
+standard CLI includes the engine, and Rust applications enable it with
+the `direct-scf` feature. A saved direct reference can run MP2
+from its resolved basis and converged orbitals. Restoration reconstructs the
+normalized Cartesian components in the saved AO order, including the components
+of spherical functions. It does not rerun SCF or load an AO ERI tensor.
+
+The direct OH/STO-3G regression checks the correlation energy against the
+same PySCF reference described below within `5e-9` Hartree. It also compares
+direct and stored results with zero and one frozen orbital per spin within
+`1e-10` Hartree, and compares restored and in-memory direct results within
+`1e-12` Hartree.
+
+```sh
+cargo test -p rustiq-chem-core --features direct-scf --lib direct_blocked_ump2_oh
+```
+
 ## Frozen occupied orbitals
 
 Occupied orbitals contain electrons in the HF reference; virtual orbitals are
@@ -127,14 +164,16 @@ MP2 transforms integrals from the atomic-orbital basis into molecular-orbital
 blocks. RustiQ processes these blocks to avoid storing the full transformed
 four-index tensor at once. `memory_limit` configures the estimated additional
 workspace used for these transformations. `"auto"` selects a budget based on
-available memory; explicit byte sizes such as `"500 MB"` can also be set.
+available memory. You can also use a byte size such as `"500 MB"` or a whole
+percentage such as `"75%"`. The [memory policy](configuration.md) is resolved
+when MP2 begins, using the memory available at that point.
 
 This workspace budget is **not a limit on total process memory**. It excludes
 already resident HF data and atomic-orbital integrals, allocator overhead, and
 other numerical-library scratch space. If one required block cannot fit within
 the budget, the calculation returns an error; it does not exceed the budget to
 allocate that block. See the source for
-[`Mp2MemoryPlan`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs)
+[`Mp2MemoryPlan`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs)
 and the authoritative Nickel defaults in the
 [input contract](../reference/index.md).
 
@@ -157,7 +196,7 @@ These are configuration fragments, not complete runfiles. Do not add a second
 
 If the budget is below the minimum workspace needed for one occupied block,
 that sector cannot be transformed and the MP2 calculation errors. Automatic
-budget resolution follows the shared [resource policy](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs).
+budget resolution follows the shared [resource policy](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs).
 
 The H₂/STO-3G RHF-MP2 comparison checks the HF energy within \\(2\times10^{-10}\\)
 Hartree and MP2 correlation energy within \\(10^{-10}\\) Hartree against PySCF
@@ -166,7 +205,7 @@ correlation energy within \\(5\times10^{-9}\\) Hartree, and spin expectation
 within \\(2\times10^{-5}\\). These are agreement tolerances for those inputs,
 not a measure of general chemical accuracy. See the
 [reference coverage](../scientific-scope.md#reference-comparisons) and the
-[reference test source](https://github.com/mveril/RustiQ/blob/main/tools/reference/test_compare_pyscf.py).
+[reference test source](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/test_compare_pyscf.py).
 Reproduce both selected cases from a cloned repository with Nix, or use the
 documented `uv`/PySCF setup. These reference commands are optional and are not
 included in the release binary:

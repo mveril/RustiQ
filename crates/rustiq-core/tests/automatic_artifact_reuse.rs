@@ -6,6 +6,7 @@ use rustiq_core::{
     basis::BasisFile,
     calculation::{
         ArtifactReuseDecision, CalculationBuilder, CalculationEvent, CalculationExecution,
+        ExecutionContext,
     },
     config::Mp2Config,
     molecules::Geometry,
@@ -22,7 +23,15 @@ fn inputs(distance: f64) -> (Geometry, BasisFile) {
     (geometry, basis)
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -38,7 +47,7 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
     let path = directory.path().join("h2.rustiq");
     RustiQData::from_calculation(&original)
         .unwrap()
-        .write_with_eri(&path, expected.hf.ao_eri())
+        .write_with_eri(&path, expected.hf.ao_eri().unwrap())
         .unwrap();
     let archive_bytes = std::fs::read(&path).unwrap();
     let restored = RustiQData::open(&path)
@@ -46,15 +55,23 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         .prepare_calculation()
         .unwrap();
     let mut decisions = Vec::new();
+    let mut eri_progress = false;
     let result = restored
-        .execute_with_events(|event| {
-            if let CalculationEvent::ArtifactReuse(event) = event {
-                assert_eq!(event.artifact, "ao_eri");
-                decisions.push(event.decision);
-            }
-        })
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| match event {
+                    CalculationEvent::ArtifactReuse(event) => {
+                        assert_eq!(event.artifact, "ao_eri");
+                        decisions.push(event.decision);
+                    }
+                    CalculationEvent::EriProgress(_) => eri_progress = true,
+                    _ => {}
+                })
+                .build(),
+        )
         .unwrap();
     assert_eq!(decisions, [ArtifactReuseDecision::Reused]);
+    assert!(!eri_progress);
     assert_eq!(
         result.hf.summary().scf.total_energy,
         expected.hf.summary().scf.total_energy
@@ -64,8 +81,10 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
         expected.mp2.unwrap().correlation_energy
     );
 
-    let overridden = restored.run_hf_with_eri(CompactEri::Zeroed(2)).unwrap();
-    assert_eq!(overridden.ao_eri()[(0, 0, 0, 0)], 0.0);
+    let overridden = restored
+        .run_hf_with_eri(CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
+    assert_eq!(overridden.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     let repeated = restored.execute().unwrap();
     let hf_only = restored.run_hf().unwrap();
     for indices in 0..16 {
@@ -75,13 +94,97 @@ fn execute_automatically_reuses_portable_eri_and_preserves_mp2_results() {
             (indices >> 2) & 1,
             (indices >> 3) & 1,
         );
-        assert_eq!(result.hf.ao_eri()[index], repeated.hf.ao_eri()[index]);
-        assert_eq!(result.hf.ao_eri()[index], hf_only.ao_eri()[index]);
+        assert_eq!(
+            result.hf.ao_eri().unwrap()[index],
+            repeated.hf.ao_eri().unwrap()[index]
+        );
+        assert_eq!(
+            result.hf.ao_eri().unwrap()[index],
+            hf_only.ao_eri().unwrap()[index]
+        );
     }
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn restored_eri_obeys_the_explicit_and_overridden_memory_budget() {
+    use rustiq_core::{
+        calculation::{CalculationError, EriError, HfSetupError, NumericalError},
+        config::{IntegralConfig, IntegralStrategy, MemoryLimit, ResolvedIntegralBackend},
+        persistence::{ArtifactError, NpyError},
+    };
+
+    let (geometry, basis) = inputs(1.4);
+    let limited = MemoryLimit::Fixed(bytesize::ByteSize::b(1));
+    let sufficient = MemoryLimit::Fixed(bytesize::ByteSize::b(48));
+    for strategy in [IntegralStrategy::Auto, IntegralStrategy::Stored] {
+        let mut integrals = IntegralConfig::default();
+        integrals.strategy = strategy.into();
+        let original = CalculationBuilder::new(&geometry, &basis)
+            .with_integrals(integrals)
+            .prepare()
+            .unwrap()
+            .with_eri_memory_limit(limited);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("limited.rustiq");
+        let eri = CompactEri::try_zeroed(2, MemoryLimit::Auto).unwrap();
+        RustiQData::from_calculation(&original)
+            .unwrap()
+            .write_with_eri(&path, &eri)
+            .unwrap();
+        let restored = RustiQData::open(path)
+            .unwrap()
+            .prepare_calculation()
+            .unwrap();
+        assert_eq!(restored.integral_config().strategy.value, strategy);
+        assert_eq!(restored.integral_config().memory_limit.value, limited);
+        let error = restored.run_hf().unwrap_err();
+        if cfg!(feature = "direct-scf") && strategy == IntegralStrategy::Auto {
+            assert!(matches!(
+                error.cause(),
+                CalculationError::HfSetup {
+                    error: HfSetupError::Numerical(NumericalError::DirectMemoryBudget {
+                        budget: 1,
+                        ..
+                    }),
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(
+                error.cause(),
+                CalculationError::Artifact(ArtifactError::Npy(NpyError::EriMemoryLimit(
+                    EriError::MemoryBudgetExceeded {
+                        required: 48,
+                        limit: 1
+                    }
+                )))
+            ));
+        }
+        let restored = restored.with_eri_memory_limit(sufficient);
+        assert_eq!(
+            restored.request().integrals().memory_limit.value,
+            sufficient
+        );
+        let hf = restored.run_hf().unwrap().into_converged().unwrap();
+        assert_eq!(hf.integral_backend(), ResolvedIntegralBackend::Stored);
+        assert!(hf.ao_eri().is_some());
+    }
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -106,11 +209,15 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
     let mut decisions = Vec::new();
     let mut execute = || {
         restored
-            .execute_with_events(|event| {
-                if let CalculationEvent::ArtifactReuse(event) = event {
-                    decisions.push(event.decision);
-                }
-            })
+            .execute_with_context(
+                ExecutionContext::builder()
+                    .with_event(|event| {
+                        if let CalculationEvent::ArtifactReuse(event) = event {
+                            decisions.push(event.decision);
+                        }
+                    })
+                    .build(),
+            )
             .unwrap()
     };
     let first = execute();
@@ -137,12 +244,23 @@ fn missing_eri_are_recomputed_without_implicit_staging() {
             (indices >> 2) & 1,
             (indices >> 3) & 1,
         );
-        assert_eq!(first.hf.ao_eri()[index], second.hf.ao_eri()[index]);
+        assert_eq!(
+            first.hf.ao_eri().unwrap()[index],
+            second.hf.ao_eri().unwrap()[index]
+        );
     }
     assert_eq!(std::fs::read(path).unwrap(), archive_bytes);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -153,7 +271,9 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
         .prepare()
         .unwrap();
     let mut source = RustiQData::from_calculation(&source_calculation).unwrap();
-    source.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    source
+        .set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let (geometry, _) = inputs(1.6);
     let expected = CalculationBuilder::new(&geometry, &basis)
         .execute()
@@ -169,11 +289,15 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
     let mut decisions = Vec::new();
     let mut cache_events = Vec::new();
     let result = calculation
-        .execute_with_events(|event| match event {
-            CalculationEvent::ArtifactReuse(event) => decisions.push(event.decision),
-            CalculationEvent::EriCache(event) => cache_events.push(event.action),
-            _ => {}
-        })
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_event(|event| match event {
+                    CalculationEvent::ArtifactReuse(event) => decisions.push(event.decision),
+                    CalculationEvent::EriCache(event) => cache_events.push(event.action),
+                    _ => {}
+                })
+                .build(),
+        )
         .unwrap();
     assert_eq!(decisions, [ArtifactReuseDecision::Incompatible]);
     assert_eq!(
@@ -184,10 +308,14 @@ fn incompatible_artifacts_fall_back_to_the_current_calculation_and_local_cache()
         result.hf.summary().scf.total_energy,
         expected.hf.summary().scf.total_energy
     );
-    assert!(result.hf.ao_eri()[(0, 0, 0, 0)] > 0.0);
+    assert!(result.hf.ao_eri().unwrap()[(0, 0, 0, 0)] > 0.0);
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -198,7 +326,9 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
         .prepare()
         .unwrap();
     let mut source = RustiQData::from_calculation(&original).unwrap();
-    source.set_eri(&CompactEri::Zeroed(2)).unwrap();
+    source
+        .set_eri(&CompactEri::try_zeroed(2, rustiq_core::config::MemoryLimit::Auto).unwrap())
+        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let cache_root = directory.path().join("unused-cache");
     let calculation = CalculationBuilder::new(&geometry, &basis)
@@ -208,11 +338,19 @@ fn explicit_portable_eri_take_precedence_over_local_cache_and_computation() {
         .with_reuse_data(source)
         .unwrap();
     let result = calculation.execute().unwrap();
-    assert_eq!(result.hf.ao_eri()[(0, 0, 0, 0)], 0.0);
+    assert_eq!(result.hf.ao_eri().unwrap()[(0, 0, 0, 0)], 0.0);
     assert!(!cache_root.exists());
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -248,7 +386,7 @@ fn restored_open_shell_calculation_preserves_requested_units_and_resolved_method
     let path = directory.path().join("oh.rustiq");
     RustiQData::from_calculation(&original)
         .unwrap()
-        .write_with_eri(&path, expected.hf.ao_eri())
+        .write_with_eri(&path, expected.hf.ao_eri().unwrap())
         .unwrap();
     let restored = RustiQData::open(path)
         .unwrap()
@@ -265,7 +403,15 @@ fn restored_open_shell_calculation_preserves_requested_units_and_resolved_method
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 #[allow(
     clippy::float_cmp,
     reason = "Artifact reuse must preserve identical execution results and stored values exactly"
@@ -309,7 +455,15 @@ fn resolved_spherical_ao_components_are_restored_without_renormalization() {
     );
 }
 
-#[test]
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Calculation or filesystem workflow not yet qualified (#336)"
+)]
+#[cfg_attr(
+    all(not(target_family = "wasm"), feature = "experimental-stored-integral"),
+    ignore = "requires portable reuse of the native stored ERI backend"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn execution_does_not_need_temporary_artifact_storage() {
     const CHILD_ARCHIVE: &str = "RUSTIQ_TEST_READ_ONLY_EXECUTION_ARCHIVE";
     if let Some(path) = std::env::var_os(CHILD_ARCHIVE) {
@@ -329,11 +483,15 @@ fn execution_does_not_need_temporary_artifact_storage() {
         for attempt in 0..2 {
             let mut decisions = Vec::new();
             let result = prepared
-                .execute_with_events(|event| {
-                    if let CalculationEvent::ArtifactReuse(event) = event {
-                        decisions.push(event.decision);
-                    }
-                })
+                .execute_with_context(
+                    ExecutionContext::builder()
+                        .with_event(|event| {
+                            if let CalculationEvent::ArtifactReuse(event) = event {
+                                decisions.push(event.decision);
+                            }
+                        })
+                        .build(),
+                )
                 .unwrap();
             assert!(result.hf.is_converged());
             assert_eq!(decisions, [expected]);
@@ -342,7 +500,9 @@ fn execution_does_not_need_temporary_artifact_storage() {
                 publication
                     .write_with_artifacts(
                         path.with_extension("direct.rustiq"),
-                        &[ArtifactRef::new::<AoEriArtifact>(result.hf.ao_eri())],
+                        &[ArtifactRef::new::<AoEriArtifact>(
+                            result.hf.ao_eri().unwrap(),
+                        )],
                     )
                     .unwrap();
             }
@@ -364,7 +524,7 @@ fn execution_does_not_need_temporary_artifact_storage() {
             .join(format!("source-{include_eri}.rustiq"));
         let mut data = RustiQData::from_calculation(&prepared).unwrap();
         if include_eri {
-            data.write_with_eri(&path, hf.ao_eri()).unwrap();
+            data.write_with_eri(&path, hf.ao_eri().unwrap()).unwrap();
         } else {
             data.write(&path).unwrap();
         }

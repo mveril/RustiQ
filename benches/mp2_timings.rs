@@ -13,7 +13,9 @@ fn mp2_benchmarks(criterion: &mut Criterion) {
     }
     let requested = std::env::var("RUSTIQ_MP2_MEMORY").unwrap_or_else(|_| "auto".into());
     let budget = if requested.eq_ignore_ascii_case("auto") {
-        MemoryLimit::Auto.resolve()
+        MemoryLimit::Auto
+            .resolve()
+            .expect("automatic discovery has a fallback")
     } else {
         requested.parse::<ByteSize>().expect("valid memory budget")
     };

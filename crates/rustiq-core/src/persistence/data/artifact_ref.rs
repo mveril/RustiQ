@@ -5,7 +5,7 @@ use crate::{
     eri::CompactEri,
     persistence::{
         write_compact_eri, AoEriAttributes, ArtifactAttributes, ArtifactError, ArtifactManifest,
-        Storage, AO_ERI_COMPUTATION_VERSION, AO_ERI_PATH, COMPACT_ERI_REPRESENTATION,
+        Storage, AO_ERI_PATH, COMPACT_ERI_REPRESENTATION,
     },
 };
 
@@ -68,7 +68,7 @@ impl<'a> ArtifactRef<'a> {
                     representation: COMPACT_ERI_REPRESENTATION.into(),
                     attributes: ArtifactAttributes::AoEri(AoEriAttributes {
                         basis_functions: data.basis_functions.ok_or(ArtifactError::Missing)?,
-                        computation_version: AO_ERI_COMPUTATION_VERSION,
+                        computation_version: eri.computation_version,
                     }),
                 })
             }

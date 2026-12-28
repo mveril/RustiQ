@@ -2,7 +2,7 @@
 use std::process::ExitCode;
 
 use miette::{Diagnostic, Report};
-use rustiq_core::calculation::CalculationError;
+use rustiq_core::calculation::{CalculationError, CalculationExecutionError};
 use thiserror::Error;
 
 #[derive(Debug, Error, Diagnostic)]
@@ -40,7 +40,29 @@ pub(crate) fn is_non_convergence(error: &Report) -> bool {
     })
 }
 
+pub(crate) fn is_cancelled(error: &Report) -> bool {
+    // Source-code wrappers can hide a transparent root error from downcasts
+    // and its source chain, but still forward its diagnostic code.
+    error
+        .code()
+        .is_some_and(|code| code.to_string() == "rustiq::calculation::cancelled")
+        || error
+            .downcast_ref::<CalculationExecutionError>()
+            .is_some_and(CalculationExecutionError::is_cancelled)
+        || error
+            .downcast_ref::<CalculationError>()
+            .is_some_and(CalculationError::is_cancelled)
+        || error.chain().any(|cause| {
+            cause
+                .downcast_ref::<CalculationError>()
+                .is_some_and(CalculationError::is_cancelled)
+        })
+}
+
 pub(crate) fn for_error(error: &Report) -> ExitCode {
+    if is_cancelled(error) {
+        return ExitCode::from(130);
+    }
     if error.is::<IncompleteVerification>() {
         return ExitCode::from(5);
     }
@@ -108,6 +130,21 @@ mod tests {
             .wrap_err("calculation failed");
         assert!(is_non_convergence(&report));
         assert_eq!(for_error(&report), ExitCode::from(3));
+    }
+
+    #[test]
+    fn cancellation_survives_source_and_context_wrappers() {
+        let report = Report::new(CalculationError::from(rustiq_core::cancellation::Cancelled))
+            .with_source_code(miette::NamedSource::new("batch.ncl", "[]"));
+        assert!(is_cancelled(&report));
+        assert_eq!(for_error(&report), ExitCode::from(130));
+        let report = Report::new(CalculationExecutionError::from(CalculationError::from(
+            rustiq_core::cancellation::Cancelled,
+        )))
+        .with_source_code(miette::NamedSource::new("batch.ncl", "[]"))
+        .wrap_err("calculation failed");
+        assert!(is_cancelled(&report));
+        assert_eq!(for_error(&report), ExitCode::from(130));
     }
 
     #[test]

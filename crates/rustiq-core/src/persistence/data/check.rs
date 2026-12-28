@@ -1,5 +1,6 @@
 use super::{
-    hf_artifact::HF_REPRESENTATION, AoEriArtifact, Artifact, ConvergedHfArtifact, RustiQBundle,
+    hf_artifact::{HF_REPRESENTATION, HF_REPRESENTATION_V2},
+    AoEriArtifact, Artifact, ConvergedHfArtifact, RustiQBundle,
 };
 use crate::persistence::{ArtifactError, PortableError, COMPACT_ERI_REPRESENTATION};
 use std::path::Path;
@@ -59,7 +60,7 @@ impl RustiQBundle {
                     (AoEriArtifact::NAME, COMPACT_ERI_REPRESENTATION) => {
                         checked(data.check::<AoEriArtifact>())
                     }
-                    (ConvergedHfArtifact::NAME, HF_REPRESENTATION) => {
+                    (ConvergedHfArtifact::NAME, HF_REPRESENTATION | HF_REPRESENTATION_V2) => {
                         checked(data.check::<ConvergedHfArtifact>())
                     }
                     (AoEriArtifact::NAME | ConvergedHfArtifact::NAME, _) => {
