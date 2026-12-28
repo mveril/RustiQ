@@ -106,6 +106,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
 
       - name: Clippy
@@ -250,17 +251,25 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
+      - name: Identify Nix cache compatibility
+        id: nix-version
+        shell: bash
+        run: echo "id=$(nix --version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
       - name: Restore bounded Nix cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
-          restore-prefixes-first-match: nix-${{ matrix.system }}-
+          primary-key: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
+          restore-prefixes-first-match: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
           gc-max-store-size-linux: 1G
 
       - name: Evaluate flake outputs
         if: matrix.system == 'x86_64-linux'
         run: nix flake check --no-build
+
+      - name: Run package and documentation checks
+        run: nix build .#checks.${{ matrix.system }}.unit-tests .#checks.${{ matrix.system }}.book --no-link
 
       - name: Check the Python lock
         run: nix develop .#full --command uv lock --check

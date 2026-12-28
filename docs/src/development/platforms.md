@@ -52,11 +52,12 @@ The [regular CI workflow](https://github.com/mveril/RustiQ/actions/workflows/ci.
 provides ongoing evidence for this support:
 
 - Native Cargo checks cover Linux x86_64, Windows x86_64 and ARM64, and macOS
-  Apple Silicon and Intel. They run formatting, Clippy, workspace tests with
-  and without the online feature, and standalone core checks.
+  Apple Silicon and Intel. They run Clippy, workspace tests with and without
+  the online feature, and standalone core checks. Formatting runs once on
+  Linux x86_64.
 - Nix checks cover Linux x86_64 and AArch64 and macOS Apple Silicon. They build
-  RustiQ, exercise the development shells, and compare reference energies
-  against PySCF.
+  RustiQ, execute the Nix unit-test and book checks, exercise the development
+  shells, and compare reference energies against PySCF.
 - The Dev Container is built and tested on Linux x86_64, including Cargo tests
   and PySCF comparisons. Separate Windows and macOS host integrations are not
   exercised by these checks.

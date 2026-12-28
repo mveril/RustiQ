@@ -185,6 +185,8 @@
             commonCargoArgs
             // {
               inherit cargoArtifacts;
+              # Full workspace tests are run by checks.unit-tests in CI.
+              doCheck = false;
               nativeBuildInputs = [
                 pkgs.git
                 pkgs.installShellFiles
@@ -345,7 +347,10 @@
           completeRustPackages =
             minimalRustPackages ++ rustDevelopmentPackages ++ rustDevelopmentPlatformPackages;
 
-          pythonDevelopmentPackages = with pkgs; [ jmol uv ];
+          pythonDevelopmentPackages = with pkgs; [
+            jmol
+            uv
+          ];
 
           commonRustEnv = {
             RUST_BACKTRACE = "1";
@@ -399,7 +404,8 @@
             '';
           };
 
-          book =
+          mkBook =
+            validate:
             pkgs.runCommand "rustiq-book"
               {
                 src = pkgs.lib.fileset.toSource {
@@ -442,11 +448,14 @@
                 test -n "$(find docs/book -maxdepth 1 -name 'mermaid-*.min.js' -print -quit)"
                 test -n "$(find docs/book -maxdepth 1 -name 'mermaid-init-*.js' -print -quit)"
                 grep -q 'class="mermaid"' docs/book/user-guide/calculation-inputs.html
-                mdbook test docs
-                pytest tools/test_book_links.py
-                python tools/check-book-links.py docs/book --config docs/book.toml --offline
+                ${pkgs.lib.optionalString validate ''
+                  mdbook test docs
+                  pytest tools/test_book_links.py
+                  python tools/check-book-links.py docs/book --config docs/book.toml --offline
+                ''}
                 mv docs/book "$out"
               '';
+          book = mkBook false;
         in
         {
           packages = {
@@ -514,7 +523,7 @@
               nativeBuildInputs = [ pkgs.git ];
             }
           );
-          checks.book = book;
+          checks.book = mkBook true;
         };
     };
 }

@@ -49,7 +49,7 @@ jobs:
             exit 1
           fi
       - name: Build offline manual
-        run: nix build .#book
+        run: nix build .#checks.x86_64-linux.book
       - name: Assemble and store site
         env:
           RELEASE_TAG: ${{ github.ref_name }}

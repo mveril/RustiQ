@@ -34,11 +34,16 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
+      - name: Identify Nix cache compatibility
+        id: nix-version
+        shell: bash
+        run: echo "id=$(nix --version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
       - name: Restore bounded Nix cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
-          restore-prefixes-first-match: nix-${{ matrix.system }}-
+          primary-key: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock') }}
+          restore-prefixes-first-match: nix-v2-${{ matrix.system }}-${{ steps.nix-version.outputs.id }}-
           save: ${{ github.ref == 'refs/heads/develop' }}
           gc-max-store-size-linux: 1G
 
