@@ -468,6 +468,11 @@ fn toml_non_finite_numbers_keep_paths_and_spans() {
             "nan",
         ),
         (
+            "[method.hf]\nconvergence_threshold = inf\n",
+            "method.hf.convergence_threshold",
+            "inf",
+        ),
+        (
             "method = { hf = { convergence_threshold = +inf } }\n",
             "method.hf.convergence_threshold",
             "+inf",
