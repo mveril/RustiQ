@@ -125,6 +125,39 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn timed_cancellation_is_observed_by_calculation_execution() {
+    use rustiq_core::cancellation::CancellationTokenSource;
+    use std::time::Duration;
+
+    let geometry =
+        Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
+    let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
+    let calculation = CalculationBuilder::new(&geometry, &basis).with_mp2(Mp2Config::default());
+    let expired = CancellationTokenSource::with_timeout(Duration::ZERO);
+    let error = calculation
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(expired.token())
+                .build(),
+        )
+        .unwrap_err();
+    assert!(error.is_cancelled());
+
+    let future = CancellationTokenSource::with_timeout(Duration::MAX);
+    let result = calculation
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_token(future.token())
+                .build(),
+        )
+        .unwrap();
+    assert!(result.mp2.is_some());
+    future.cancel();
+    assert!(future.is_cancelled());
+    assert!(result.mp2.is_some());
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     use rustiq_core::{
         calculation::{CalculationError, CalculationEvent},
