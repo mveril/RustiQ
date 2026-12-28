@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0-beta.3] - 2026-12-27
+## [0.1.0-beta.3] - 2026-12-28
 
 ### Added
 
@@ -55,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Practical manual guides for choosing integral strategies on larger molecules
   and embedding RustiQ in Rust applications, with runnable input, execution,
   progress, cancellation and timeout examples.
+- Rustdoc feature-availability badges for the public core and input libraries
+  on docs.rs, with API documentation built for all public non-benchmark
+  core features, including direct SCF, density fitting and the experimental
+  stored integral backend. The CLI remains excluded from Rustdoc publication.
+  ([#375](https://github.com/mveril/RustiQ/pull/375),
+  [#376](https://github.com/mveril/RustiQ/pull/376))
 
 ### Changed
 
