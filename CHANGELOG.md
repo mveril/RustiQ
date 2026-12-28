@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-beta.3]
+
 ### Added
 
 - Conventional stored and direct HF with memory-aware strategy selection, and
@@ -14,16 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   supports RHF and UHF with an explicitly chosen auxiliary basis.
 - A standalone `rustiq-chem-input` package for TOML/Nickel resolution and
   validated input, and reusable core progress events and cooperative cancellation.
-- Core and input WebAssembly tests in Node and headless Chrome.
-
+- AO integral construction progress and early memory feasibility diagnostics.
+- Core and input WebAssembly tests in Node.js and headless Chrome; portable
+  timing and test coverage for random sampling. Browser bindings are not
+  shipped.
 - Real spherical Gaussian functions through angular momentum 10. Cartesian
   Gaussian shells remain supported through angular momentum 15.
-
 - Accept integer percentages of available memory for HF integral and MP2
   workspace budgets in TOML, Nickel, and the Rust API.
 
 ### Changed
 
+- Share the SCF iteration driver across RHF and UHF and decouple Fock
+  construction from stored integral representations.
 - Rust API: `rustiq_core::config::MemoryLimit::resolve()` now returns a
   `Result`; handle discovery errors when resolving a percentage. Exhaustive
   matches on `rustiq_input::MemoryLimit` must handle `Percentage`.
@@ -31,6 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   integral strategy, an explicit AO ERI budget, or a percentage MP2 budget
   use request V2 and need a V2-capable reader. Existing V1 requests remain
   readable.
+
+### Fixed
+
+- Correct Basis Set Exchange ECP coefficient deserialization; ECP calculations
+  themselves remain unsupported.
+- Keep native memory discovery out of WebAssembly builds. On unsupported
+  platforms, automatic memory budgeting falls back to 512 MiB and percentages
+  that cannot be resolved return an error.
 
 ### Validation
 
@@ -156,6 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The MP2 workspace budget does not bound total process memory; AO integral
   storage can still grow rapidly with basis size.
 
-[Unreleased]: https://github.com/mveril/RustiQ/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/mveril/RustiQ/compare/v0.1.0-beta.3...HEAD
+[0.1.0-beta.3]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.3
 [0.1.0-beta.1]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.1
 [0.1.0-beta.2]: https://github.com/mveril/RustiQ/releases/tag/v0.1.0-beta.2
