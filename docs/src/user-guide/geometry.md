@@ -164,3 +164,45 @@ geometry API. Dependency-neutral interoperability and the final public API
 dependency policy remain under review in [#296](https://github.com/mveril/RustiQ/issues/296)
 and [#298](https://github.com/mveril/RustiQ/issues/298). This core API does not
 add Z-matrix runfile input or geometry optimization.
+
+
+### Converting XYZ and Z-matrix files
+
+`geometry convert` converts between XYZ and numeric Z-matrix files. Specify
+both formats explicitly; omit the input path to read standard input and omit
+`-o` to write standard output. Existing output files are preserved unless
+`--force` is given. For example, save this as `water.zmat`:
+
+```text
+O
+H 1 1.8
+H 1 1.8 2 104.5
+```
+
+```sh
+rustiq geometry convert --from z-matrix --to xyz water.zmat -o water.xyz
+rustiq geometry convert --from xyz --to z-matrix water.xyz -o converted.zmat
+rustiq geometry convert --from z-matrix --to xyz water.zmat --z-axis 1 0 0 --center 0 0 0
+```
+
+Each Z-matrix line contains an element symbol followed by pairs of a one-based
+reference atom number and a numeric value: bond length, bond angle, then
+dihedral angle. Angles are in degrees; lengths retain the units of the input.
+Blank lines and `#` comments are ignored. Variables, dummy atoms, and named
+parameters are not supported. The core library uses radians and zero-based
+references, unlike this text format.
+
+The default XYZ output uses the canonical frame described above. `--z-axis X Y Z`
+sets its Z direction; the positive X direction is the projection of global X
+onto the plane perpendicular to Z, or global Y when Z is close to global X.
+The axis must be finite and nonzero. `--center X Y Z` moves the **geometric**
+center to the specified coordinates; without it the first atom remains at the
+origin. This axis is a reconstruction convention, not necessarily a principal
+inertia axis. These two options apply only when converting to XYZ.
+
+XYZ to Z-matrix conversion selects earlier reference atoms deterministically.
+It rejects coincident chosen bond references and collinear reference planes;
+for example, four atoms cannot be converted if their first three are collinear.
+Conversion back to XYZ preserves internal geometry and handedness, but uses the
+chosen canonical frame and writes XYZ coordinates at six decimal places; it
+does not preserve the original absolute position or orientation.

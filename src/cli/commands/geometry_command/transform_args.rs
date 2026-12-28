@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, stdin},
+    io::{self, stdin, Write},
     path::{Path, PathBuf},
 };
 
@@ -11,10 +11,10 @@ use rustiq_core::molecules::Geometry;
 
 #[derive(Args, Debug, Clone)]
 pub struct TransformArgs {
-    /// XYZ geometry file to read. Reads from standard input when omitted.
+    /// Geometry file to read. Reads from standard input when omitted.
     #[clap(default_value = None)]
     pub input: Option<PathBuf>,
-    /// XYZ geometry file to write. Writes to standard output when omitted.
+    /// Geometry file to write. Writes to standard output when omitted.
     #[clap(default_value = None, short = 'o', long)]
     pub output: Option<PathBuf>,
     #[command(flatten)]
@@ -32,6 +32,17 @@ impl TransformArgs {
             Geometry::from_reader(stdin().lock())?
         };
         f(&mut geometry)?;
+        self.write_geometry(geometry)
+    }
+
+    pub fn write_geometry(&self, geometry: Geometry) -> miette::Result<()> {
+        self.write_output(|writer| geometry.to_writer(writer))
+    }
+
+    pub fn write_output(
+        &self,
+        write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+    ) -> miette::Result<()> {
         if let Some(output) = &self.output {
             // Resolve an existing alias before replacing its target, not the link.
             let output = match fs::canonicalize(output) {
@@ -63,9 +74,7 @@ impl TransformArgs {
                 .filter(|path| !path.as_os_str().is_empty())
                 .unwrap_or_else(|| Path::new("."));
             let mut temporary = tempfile::NamedTempFile::new_in(parent).into_diagnostic()?;
-            geometry
-                .to_writer(temporary.as_file_mut())
-                .into_diagnostic()?;
+            write(temporary.as_file_mut()).into_diagnostic()?;
             let publication = if self.output_options.force {
                 temporary.persist(&output)
             } else {
@@ -88,7 +97,7 @@ impl TransformArgs {
                 }
             })?;
         } else {
-            geometry.to_writer(io::stdout()).into_diagnostic()?;
+            write(&mut io::stdout().lock()).into_diagnostic()?;
         }
         Ok(())
     }

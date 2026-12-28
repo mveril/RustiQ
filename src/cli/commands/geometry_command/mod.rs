@@ -1,3 +1,4 @@
+mod convert_command;
 mod info_command;
 mod translation;
 use clap::Subcommand;
@@ -14,6 +15,8 @@ use super::{CommandResult, Runnable};
 
 #[derive(Subcommand, Debug)]
 pub enum GeometryCommands {
+    /// Convert between XYZ and a numeric Z-matrix
+    Convert(convert_command::ConvertCommand),
     /// Print basic information about a molecular geometry
     Info(InfoCommand),
     /// Rotate a geometry around an axis by an angle in degrees
@@ -31,6 +34,7 @@ pub enum GeometryCommands {
 impl Runnable for GeometryCommands {
     delegate! {
         to match self {
+            GeometryCommands::Convert(command) => command,
             GeometryCommands::Info(command) => command,
             GeometryCommands::Rotate(command) => command,
             GeometryCommands::Translate(command) => command,

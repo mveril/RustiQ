@@ -1,0 +1,160 @@
+#![allow(
+    clippy::unwrap_used,
+    reason = "Test setup and assertions require successful operations"
+)]
+use rustiq_core::molecules::Geometry;
+use std::{fs, process::Command};
+
+fn run(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_rustiq"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn converts_both_ways_preserving_distances_and_handedness() {
+    let dir = tempfile::tempdir().unwrap();
+    let xyz = dir.path().join("input.xyz");
+    let zmat = dir.path().join("output.zmat");
+    let output = dir.path().join("output.xyz");
+    fs::write(&xyz, "4\nexample\nO 1 2 3\nH 1 2 5\nH 2 2 5\nC 1 1 5\n").unwrap();
+    let result = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "xyz",
+        "--to",
+        "z-matrix",
+        xyz.to_str().unwrap(),
+        "-o",
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let result = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        zmat.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let a = Geometry::from_path(&xyz).unwrap();
+    let b = Geometry::from_path(&output).unwrap();
+    for i in 0..4 {
+        for j in 0..i {
+            assert!(
+                ((a[i].position - a[j].position).norm() - (b[i].position - b[j].position).norm())
+                    .abs()
+                    < 1e-6
+            );
+        }
+    }
+    let handed = |g: &Geometry| {
+        (g[1].position - g[0].position)
+            .cross(&(g[2].position - g[0].position))
+            .dot(&(g[3].position - g[0].position))
+    };
+    assert!((handed(&a) - handed(&b)).abs() < 1e-6);
+    let result = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        zmat.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+    assert!(!result.status.success());
+}
+
+#[test]
+fn rejects_invalid_references_and_collinear_reference_planes() {
+    let dir = tempfile::tempdir().unwrap();
+    let zmat = dir.path().join("invalid.zmat");
+    fs::write(&zmat, "H\nH 0 1\n").unwrap();
+    assert!(!run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        zmat.to_str().unwrap()
+    ])
+    .status
+    .success());
+    let xyz = dir.path().join("linear.xyz");
+    fs::write(&xyz, "4\nlinear\nH 0 0 0\nH 0 0 1\nH 0 0 2\nH 1 0 2\n").unwrap();
+    let result = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "xyz",
+        "--to",
+        "z-matrix",
+        xyz.to_str().unwrap(),
+    ]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("collinear reference plane"));
+}
+
+#[test]
+fn conversion_can_set_axis_and_geometric_center() {
+    let dir = tempfile::tempdir().unwrap();
+    let zmat = dir.path().join("water.zmat");
+    fs::write(&zmat, "O\nH 1 2\nH 1 2 2 90\n").unwrap();
+    let output = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        "--z-axis",
+        "1",
+        "0",
+        "0",
+        "--center",
+        "3",
+        "-2",
+        "1",
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let g = Geometry::from_source("output", &String::from_utf8(output.stdout).unwrap()).unwrap();
+    assert!((g.center() - nalgebra::Point3::new(3.0, -2.0, 1.0)).norm() < 1e-6);
+    assert!((g[1].position - g[0].position - nalgebra::Vector3::new(2.0, 0.0, 0.0)).norm() < 1e-6);
+    let invalid = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        "--z-axis",
+        "0",
+        "0",
+        "0",
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(!invalid.status.success());
+}
