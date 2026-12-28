@@ -194,7 +194,9 @@ mod tests {
             assert!(error.to_string().contains("finite"), "{source}: {error}");
             assert!(error.to_string().contains("non-finite.toml"));
             let label = error.labels().unwrap().next().unwrap();
-            let value = &source[label.offset()..label.offset() + label.len()];
+            let value = source
+                .get(label.offset()..label.offset() + label.len())
+                .expect("diagnostic span must lie on UTF-8 boundaries");
             assert!(["inf", "-inf", "nan"].contains(&value), "{source}: {value}");
         }
     }
