@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -221,9 +221,9 @@ no frozen orbitals. Default-valued settings are omitted from generated TOML
 and restored by the authoritative <a href="index.html">Nickel configuration</a>.</p>
 <p>Initialization needs neither a cached basis nor network access. Running the
 calculation checks basis availability and numerical requirements.
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/init_cli.rs">tests/init_cli.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs">tests/init_cli.rs</a>
 checks that generated HF and MP2 inputs run; unit tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/commands/init_command.rs">init_command.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/commands/init_command.rs">init_command.rs</a>
 check options, paths, defaults, and overwrite protection.</p>
 <p>Geometry paths resolve from the top-level calculation file’s directory,
 including geometry values supplied by Nickel imports. Nickel imports themselves
@@ -246,7 +246,7 @@ CLI, and network access. Offline builds retain local listing and removal.
 <code>--no-auto-download</code> disables it. These flags override <code>RUSTIQ_AUTO_DOWNLOAD</code>,
 which enables downloading for <code>1</code> or <code>true</code> (case-insensitive); otherwise it is
 disabled. Import and store behavior are tested in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs">basis_store.rs</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs">basis_store.rs</a>.</p>
 <p>The CLI uses the platform’s local application data directory, then appends
 <code>basis_sets</code>:</p>
 <div class="table-wrapper">
@@ -273,7 +273,7 @@ the operating system may remove its contents.</p>
 automatic migration or lookup there. Copy existing bases to the current
 location or set <code>RUSTIQ_DATA_BASIS</code> to the old directory. The policy and
 override tests live in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/directories.rs">directories.rs</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/directories.rs">directories.rs</a>.
 The basis store is separate from the disposable integral cache and portable
 scientific bundles described under <a href="index.html">authoritative references</a>.</p>
 <h2 id="json-results-and-nickel-studies"><a class="header" href="#json-results-and-nickel-studies">JSON results and Nickel studies</a></h2>
@@ -303,8 +303,8 @@ still makes the command fail. Empty arrays are rejected.</p>
 <p>Compact JSON has no ANSI styling even with forced color. <code>--pretty</code> requires
 <code>--format json</code> and can add syntax highlighting when colors are enabled;
 use <code>--color never</code> when saving pretty JSON for another program.
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs">JSON tests</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs">Nickel tests</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs">JSON tests</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs">Nickel tests</a>
 verify these contracts and study execution.</p>
 <h2 id="mp2-and-its-memory-budget"><a class="header" href="#mp2-and-its-memory-budget">MP2 and its memory budget</a></h2>
 <p>MP2 estimates a correlation correction using converged HF orbitals; RustiQ
@@ -361,8 +361,8 @@ It does not cap total process memory, allocator overhead, or matrix-kernel
 scratch storage. A budget too small for one occupied block fails before the
 transformation buffers are allocated. The text report shows block size and
 workspace estimates. See the tested
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs">resource policy</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs">blocked implementation</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs">resource policy</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs">blocked implementation</a>.</p>
 <h2 id="terminal-colors"><a class="header" href="#terminal-colors">Terminal colors</a></h2>
 <p><code>--color</code> and <code>RUSTIQ_COLOR</code> accept <code>auto</code>, <code>always</code>, and <code>never</code>, in order of
 precedence: CLI flag, environment setting, automatic detection. In automatic
@@ -373,7 +373,7 @@ Explicit <code>always</code> or <code>never</code> overrides <code>NO_COLOR</cod
 </code></pre>
 <p>Windows output uses adaptive terminal support, including legacy consoles.
 The implementation and focused checks are in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/color.rs">color.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/color.rs">color.rs</a>
 and the JSON integration tests. See the JSON section above for pretty output.</p>
 <p><code>rustiq init samples/h2/molecule.xyz -o calculation.toml</code> creates TOML;
 <code>rustiq init samples/h2/molecule.xyz -o calculation.ncl</code> creates a Nickel list containing one calculation. Run either with <code>rustiq run calculation.toml</code> or

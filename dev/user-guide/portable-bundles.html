@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -279,7 +279,7 @@ individual files. Diagnostics go to stderr. For the H₂ bundle created above:</
 </code></pre>
 <p>Text is the default and can be selected explicitly with <code>--format text</code>.
 Use <code>rustiq artifact verify h2.rustiq --format json</code> for a single
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">versioned JSON summary</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json">versioned JSON summary</a>
 on stdout. It includes the counts and an entry for every declared artifact
 with its calculation index, name, representation, and status. The statuses
 are <code>valid</code>, <code>invalid</code>, <code>unknown_artifact</code>, and <code>unsupported_representation</code>.
@@ -468,7 +468,7 @@ functions, Schwarz screening setting, and integral representation and
 computation versions. A
 matching basis-set label or atom count alone is not enough. HF method and
 convergence settings, and whether MP2 is requested, do not change AO ERI
-compatibility. The <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#scientific-identity-v1">persistence specification</a>
+compatibility. The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#scientific-identity-v1">persistence specification</a>
 defines the complete identity.</p>
 <div class="table-wrapper">
 <table>
@@ -489,7 +489,7 @@ or MP2 results.
 Captured input and geometry bytes are provenance for inspection; they do not
 affect compatibility, and Nickel imports are not captured recursively.
 The same reconstruction is available to Rust callers; see the Rust API
-examples in the <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#single-calculation-execution-apis">persistence specification</a>.</p>
+examples in the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#single-calculation-execution-apis">persistence specification</a>.</p>
 <h2 id="converged-hf-orbitals-through-rust"><a class="header" href="#converged-hf-orbitals-through-rust">Converged HF orbitals through Rust</a></h2>
 <p>The library exposes <code>ConvergedHfArtifact</code> through <code>RustiQData::set</code> and <code>get</code>.
 <code>ConvergedHf::from_solution(&amp;solution)</code> copies orbital data from a converged
@@ -738,8 +738,8 @@ bundle, even with <code>--force</code>.</p>
 <p>JSON for a completed calculation or batch may already have been written when a
 later publication error is reported. See the <a href="../reference/cli.html#cache-and-portable-bundles">CLI reference</a>
 for exact exit and publication behavior and the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">persistence V1 specification</a>
-for the archive contract and the <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio">EZFIO comparison</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">persistence V1 specification</a>
+for the archive contract and the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio">EZFIO comparison</a>.</p>
 <p>The generic SCF persistence entry point is <code>ScfSolution&lt;M, Converged&gt;::to_artifact</code>,
 available when the method descriptor implements <code>PersistScf</code>. Its associated
 <code>Artifact</code> selects the versioned storage contract and value type. Each method

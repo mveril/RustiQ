@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -248,7 +248,7 @@ specialized kernels use additional instructions. RustiQ does not guess
 the concrete build-host CPU.</p>
 <p>For example, the grouped output has this shape (unknown optional fields are
 omitted and the values depend on the build):</p>
-<pre><code class="language-text">rustiq 0.1.0-beta.1
+<pre><code class="language-text">rustiq 0.1.0-beta.3
 
 SOURCE
   Git commit          &lt;full commit hash&gt;
@@ -471,7 +471,7 @@ and rejects HF, geometry and basis overrides in the TOML. The archive rerun
 option restrictions above also apply, with one exception. <code>--artifact PATH</code>
 writes successful post-SCF entries with the archived HF inputs and applied
 MP2 settings to a new bundle. Text and JSON both send diagnostics to
-stderr. The <a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF JSON schema</a>
+stderr. The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json">Post-HF JSON schema</a>
 defines independent <code>succeeded</code>, <code>skipped</code> and <code>failed</code> outcomes under each
 calculation’s original <code>source_index</code>. Use <code>--format json --pretty</code> for
 indented output. See the <a href="../user-guide/portable-bundles.html#run-mp2-from-saved-hartreefock">bundle example</a>.</p>
@@ -592,14 +592,14 @@ The TOML and cache examples require only STO-3G. See the
 import commands. The relative <code>./rustiq-cache</code> directory is resolved from
 the caller’s working directory on Windows, Linux, and macOS.</p>
 <p>The H₂ TOML and Nickel examples are exercised by
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>,
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>,
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
 The JSON tests also check pretty-printing of Nickel batches. The
 cache-enabled input is <code>samples/h2/sto-3g/calculation-cache.toml</code>; its
 store-then-hit behavior is covered by
 <code>test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile</code> in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
 in addition to the Rust core persistence tests.</p>
 <h2 id="calculation-input-contracts"><a class="header" href="#calculation-input-contracts">Calculation input contracts</a></h2>
 <p>TOML and Nickel inputs use the same calculation settings. The embedded Nickel
@@ -642,11 +642,11 @@ disabled by default in the calculation input;
 or incompatible entries are recomputed. The local cache is not a deliverable
 or a portable calculation file.</p>
 <p>Portable <code>.rustiq</code> bundles use the V1 ZIP/ZIP64 format described by the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">authoritative persistence specification</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">authoritative persistence specification</a>.
 The format is conceptually inspired by <a href="https://gitlab.com/scemama/EZFIO">EZFIO</a>
 in <a href="https://github.com/QuantumPackage/qp2">Quantum Package 2 (<code>qp2</code>)</a>, but uses
 an independent archive structure and APIs; see the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio">comparison</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio">comparison</a>.
 For a guided create, inspect, and reuse workflow, see the
 <a href="../user-guide/portable-bundles.html">portable bundle guide</a>.
 Bundles are separate from the disposable local AO ERI cache. Reuse opens its source
@@ -707,14 +707,14 @@ sizes, but does not hash or decode numeric payloads. Use <code>artifact verify</
 check supported payloads eagerly; otherwise, execution checks a payload when
 its scientific stage selects and reads it. Inspection does not execute
 calculations or establish scientific validity. JSON output follows the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json">artifact inspection V1 schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json">artifact inspection V1 schema</a>.
 <code>artifact verify PATH</code> checks supported AO ERI and converged HF payloads
 without allocating their numerical arrays. It reports the status of each
 declared artifact. Use <code>--format json</code> for the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">artifact verification V1 schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json">artifact verification V1 schema</a>.
 The archive captures exact bytes of the main input and geometry files as shared
 provenance; it does not capture Nickel’s full import graph. See the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">persistence specification</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">persistence specification</a>
 for the archive contract and API details.</p>
 <h2 id="output-contracts"><a class="header" href="#output-contracts">Output contracts</a></h2>
 <p><code>run --format json</code> selects one of two versioned contracts: the single

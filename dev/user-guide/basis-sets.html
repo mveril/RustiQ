@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -206,9 +206,9 @@ available at <code>tests/data/sto-3g.json</code>, and the sample calculation is 
 rustiq run samples/h2/sto-3g/calculation.toml
 </code></pre>
 <p>The test suite exercises the fixture using an isolated store in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
 and basis import/storage behavior in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs"><code>crates/rustiq-core/src/basis/basis_store.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs"><code>crates/rustiq-core/src/basis/basis_store.rs</code></a>.</p>
 <p>List, import, or remove locally stored bases with:</p>
 <pre><code class="language-sh">rustiq basis list
 rustiq basis import /path/to/basis.json
@@ -230,7 +230,7 @@ store; automatic downloading can be enabled with <code>--auto-download</code>, d
 with <code>--no-auto-download</code>, or set using <code>RUSTIQ_AUTO_DOWNLOAD</code>. Builds without
 the <code>online</code> feature can import, list local files, and remove bases but cannot
 download or query online listings. The commands reflect the CLI tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>.</p>
 <h2 id="supported-input-features"><a class="header" href="#supported-input-features">Supported input features</a></h2>
 <p>Basis files are imported in the Basis Set Exchange JSON form. A shell groups
 functions with the same center and angular momentum: \(l=0,1,2\) denote
@@ -242,7 +242,7 @@ through \(l=10\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs"><code>basis.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/gaussian/basis.rs"><code>basis.rs</code></a>.</p>
 <p>Spherical s and p functions retain the Cartesian order s and z, y, x. For
 <code>l &gt;= 2</code>, the real solid harmonics follow magnetic quantum numbers
 <code>m = -l, ..., l</code>. Negative values use the imaginary part and positive

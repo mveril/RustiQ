@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b5db8ba4.js"></script>
@@ -315,7 +315,7 @@ checkout is needed. This builds RustiQ from source and requires Rust and Cargo,
 a C/C++ toolchain, and CMake; see <a href="#install-and-build">manual setup</a>
 for platform prerequisites, but do not follow that page’s checkout commands
 unless you intend to contribute.</p>
-<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
+<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.3'
 rustiq --help
 </code></pre>
 <p>Ensure Cargo’s binary directory is on <code>PATH</code>. Cargo-only installations use the
@@ -378,8 +378,8 @@ cargo build --locked
 <p>The default branch, <code>main</code>, is reserved for released versions. Use <code>develop</code>
 for an active development checkout; a checkout intended to reproduce a release
 should instead use its release tag.</p>
-<p>For example, to reproduce the <code>0.1.0-beta.1</code> release source, clone its tag:</p>
-<pre><code class="language-sh">git clone --branch v0.1.0-beta.1 --single-branch https://github.com/mveril/RustiQ.git
+<p>For example, to reproduce the <code>0.1.0-beta.3</code> release source, clone its tag:</p>
+<pre><code class="language-sh">git clone --branch v0.1.0-beta.3 --single-branch https://github.com/mveril/RustiQ.git
 </code></pre>
 <p><code>cargo build</code> does not add the executable to <code>PATH</code>. To run without installing,
 prefix commands with <code>cargo run --locked --</code>, for example
@@ -408,7 +408,7 @@ rustiq --version
 <p>The unqualified <code>github:mveril/RustiQ</code> reference follows GitHub’s default
 branch, <code>main</code>. That branch contains released versions only. To keep a fixed
 version, use a release tag (for example,
-<code>github:mveril/RustiQ/v0.1.0-beta.1</code>) or a commit revision instead.
+<code>github:mveril/RustiQ/v0.1.0-beta.3</code>) or a commit revision instead.
 An unqualified reference is captured only when a consuming configuration’s
 <code>flake.lock</code> is updated; a tag makes the selected release explicit.</p>
 <h2 id="home-manager-without-a-configuration-flake"><a class="header" href="#home-manager-without-a-configuration-flake">Home Manager without a configuration flake</a></h2>
@@ -671,7 +671,7 @@ checkout; they are optional when using only the release binary. The existing CLI
 regression test checks this input, RHF resolution, units, two
 SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs">CLI test source on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs">CLI test source on GitHub</a></p>
 <p>Run that verification with:</p>
 <pre><code class="language-sh">cargo test --locked --test cli_samples test_cli_h2_sample_converges_and_prints_reference_energy
 </code></pre>
@@ -681,8 +681,8 @@ The rounded terminal value above is not that tolerance. See the book’s
 <a href="#reference-comparisons">scientific scope and reference comparisons</a>
 for the coverage boundary. The comparison implementation and full reference
 instructions are linked below.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/compare_pyscf.py">Comparison source on GitHub</a></p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">Reference test instructions on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/compare_pyscf.py">Comparison source on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">Reference test instructions on GitHub</a></p>
 <p>Reproducing this comparison requires the cloned repository and its Nix
 development environment (or the documented <code>uv</code>/PySCF setup); the binary
 archive alone does not include the reference harness.</p>
@@ -1440,10 +1440,10 @@ copying it:</p>
 <pre><code class="language-sh">rustiq init samples/h2/molecule.xyz -o calculation.toml
 </code></pre>
 <p>Run commands from the repository root. The relevant executable checks are in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/init_cli.rs"><code>tests/init_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs"><code>tests/init_cli.rs</code></a>.
 Geometry parsing and the transformations themselves are implemented in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/molecules/geometry.rs"><code>crates/rustiq-core/src/molecules/geometry.rs</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/molecules/geometry.rs"><code>crates/rustiq-core/src/molecules/geometry.rs</code></a>
 and <code>src/cli/commands/geometry_command/</code>.</p>
 <p>The core <code>Geometry::nucl_repulsion</code> API returns a dedicated
 <code>NuclearRepulsionError::CoincidentAtoms</code> for coincident nuclei. It traverses
@@ -1474,9 +1474,9 @@ available at <code>tests/data/sto-3g.json</code>, and the sample calculation is 
 rustiq run samples/h2/sto-3g/calculation.toml
 </code></pre>
 <p>The test suite exercises the fixture using an isolated store in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
 and basis import/storage behavior in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs"><code>crates/rustiq-core/src/basis/basis_store.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs"><code>crates/rustiq-core/src/basis/basis_store.rs</code></a>.</p>
 <p>List, import, or remove locally stored bases with:</p>
 <pre><code class="language-sh">rustiq basis list
 rustiq basis import /path/to/basis.json
@@ -1498,7 +1498,7 @@ store; automatic downloading can be enabled with <code>--auto-download</code>, d
 with <code>--no-auto-download</code>, or set using <code>RUSTIQ_AUTO_DOWNLOAD</code>. Builds without
 the <code>online</code> feature can import, list local files, and remove bases but cannot
 download or query online listings. The commands reflect the CLI tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>.</p>
 <h2 id="supported-input-features"><a class="header" href="#supported-input-features">Supported input features</a></h2>
 <p>Basis files are imported in the Basis Set Exchange JSON form. A shell groups
 functions with the same center and angular momentum: \(l=0,1,2\) denote
@@ -1510,7 +1510,7 @@ through \(l=10\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs"><code>basis.rs</code></a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/gaussian/basis.rs"><code>basis.rs</code></a>.</p>
 <p>Spherical s and p functions retain the Cartesian order s and z, y, x. For
 <code>l &gt;= 2</code>, the real solid harmonics follow magnetic quantum numbers
 <code>m = -l, ..., l</code>. Negative values use the imaginary part and positive
@@ -1799,8 +1799,8 @@ directory. Geometry file structure and coordinate units are explained in the
 <p>The CLI reports diagnostics for malformed TOML, unknown or invalid fields,
 unavailable bases, and invalid molecular states. Tests cover valid examples
 and grouped diagnostics in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>.
 Successful validation means the requested input is internally acceptable; it
 does not validate the scientific choice of state or method.
 See the <a href="#glossary">glossary</a> for shared configuration and scientific
@@ -1984,12 +1984,12 @@ small bases and strongly correlated systems need particular care. Read the
 <a href="#scientific-scope-and-limitations">scientific limitations</a> before interpreting results.
 See the <a href="#glossary">glossary</a> for shared terms.</p>
 <p>The shared SCF iteration and convergence logic lives in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/driver.rs"><code>driver.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/scf/driver.rs"><code>driver.rs</code></a>.
 The restricted and unrestricted HF models are implemented in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/rhf.rs"><code>rhf.rs</code></a> and
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/uhf.rs"><code>uhf.rs</code></a>, respectively.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/scf/hf/rhf.rs"><code>rhf.rs</code></a> and
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/scf/hf/uhf.rs"><code>uhf.rs</code></a>, respectively.
 Overlap rank handling is shared in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/scf/hf/orthogonalization.rs"><code>orthogonalization.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/scf/hf/orthogonalization.rs"><code>orthogonalization.rs</code></a>.
 The checked-in H₂ and OH CLI/reference cases provide reproducible examples.</p>
 <p>Next: <a href="#mp2-calculations">MP2</a>.</p>
 <p>For integral choices and memory budgets on larger systems, see <a href="#choosing-an-integral-strategy-for-larger-hf-calculations">Choosing an integral strategy for larger HF calculations</a>.</p>
@@ -2059,7 +2059,7 @@ hartree. Total HF includes electronic and nuclear repulsion energies; MP2
 correlation is the additional correction. Terminal output is rounded. A successful calculation exits with status
 zero; inspect the SCF convergence report before interpreting its energy.</p>
 <h2 id="a-larger-example"><a class="header" href="#a-larger-example">A larger example</a></h2>
-<p>The checked-in <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/def2-tzvp/calculation.toml">chorismic-acid def2-TZVP input</a>
+<p>The checked-in <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/def2-tzvp/calculation.toml">chorismic-acid def2-TZVP input</a>
 uses <code>def2-universal-jkfit</code>. In the recorded development run, the 556-function
 orbital basis gave a converged DF-JK total HF energy of approximately
 −833.92322641 hartree after 33 SCF iterations. The energy differed from the
@@ -2084,7 +2084,7 @@ rustiq run samples/chorismic-acid/def2-tzvp/calculation.toml
 <p>The input’s <code>schwarz_threshold = 1e-12</code> applies to conventional integrals.
 DF-JK uses a separate Coulomb-metric cutoff described in the
 <a href="#toml-calculation-configuration">configuration reference</a>.</p>
-<p>The <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/README.md">sample instructions</a>
+<p>The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/README.md">sample instructions</a>
 also explain how to import PySCF’s <code>cc-pvdz-jkfit</code> for the separate cc-pVDZ
 case. Do not substitute an unrelated auxiliary basis. The develop-based
 measurements and their reference methodology are recorded in
@@ -2292,7 +2292,7 @@ already resident HF data and atomic-orbital integrals, allocator overhead, and
 other numerical-library scratch space. If one required block cannot fit within
 the budget, the calculation returns an error; it does not exceed the budget to
 allocate that block. See the source for
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs"><code>Mp2MemoryPlan</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs"><code>Mp2MemoryPlan</code></a>
 and the authoritative Nickel defaults in the
 <a href="#authoritative-references">input contract</a>.</p>
 <p>For example, the existing Nickel default is <code>auto</code>. To set an explicit byte-size
@@ -2307,7 +2307,7 @@ memory_limit = "500 MB"
 <code>[method.mp2]</code> table or redefine an existing <code>memory_limit</code> key.</p>
 <p>If the budget is below the minimum workspace needed for one occupied block,
 that sector cannot be transformed and the MP2 calculation errors. Automatic
-budget resolution follows the shared <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs">resource policy</a>.</p>
+budget resolution follows the shared <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs">resource policy</a>.</p>
 <p>The H₂/STO-3G RHF-MP2 comparison checks the HF energy within \(2\times10^{-10}\)
 Hartree and MP2 correlation energy within \(10^{-10}\) Hartree against PySCF
 2.15.0. The OH/STO-3G UHF-MP2 case checks HF energy within \(5\times10^{-8}\),
@@ -2315,7 +2315,7 @@ correlation energy within \(5\times10^{-9}\) Hartree, and spin expectation
 within \(2\times10^{-5}\). These are agreement tolerances for those inputs,
 not a measure of general chemical accuracy. See the
 <a href="#reference-comparisons">reference coverage</a> and the
-<a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/test_compare_pyscf.py">reference test source</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/test_compare_pyscf.py">reference test source</a>.
 Reproduce both selected cases from a cloned repository with Nix, or use the
 documented <code>uv</code>/PySCF setup. These reference commands are optional and are not
 included in the release binary:</p>
@@ -2466,8 +2466,8 @@ succeeds and at least one has another error. Fatal infrastructure errors return
 <code>1</code> regardless of earlier successes. A configuration error prevents execution
 of the batch and returns <code>1</code>. See the <a href="#command-line-reference">CLI exit-code contract</a>.</p>
 <p>The integration coverage is in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
 For structured outcomes, see <a href="#json-output">JSON output</a>.
 To save a study’s calculation entries and reusable AO ERIs in one portable
 bundle, see <a href="#portable-calculation-bundles">portable calculation bundles</a>.
@@ -2762,21 +2762,21 @@ and <code>1</code> when none succeed and any entry has another error. Fatal infr
 errors always return <code>1</code>. See the <a href="#command-line-reference">CLI exit-code contract</a>
 and <a href="#nickel-studies">Nickel studies guide</a> for details.</p>
 <p>Post-HF campaigns activated with <code>--post-scf</code> use the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF output schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json">Post-HF output schema</a>.
 The report groups method outcomes under each original archive index and counts
 succeeded, skipped and failed pairs. Pretty Post-HF JSON is unstyled. Warnings
 and errors go to stderr. For
 campaign examples and exit codes, see
 <a href="#run-mp2-from-saved-hartreefock">Run MP2 from saved Hartree–Fock</a>.</p>
 <p>Results include <code>schema_version</code>. Conventional calculations still emit the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json">calculation V1 schema</a>;
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json">calculation V1 schema</a>;
 density-fitted calculations emit
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json">calculation V2</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json">calculation V2</a>
 with the additional integral metadata.
 A batch with only V1 results uses the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch V1 schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json">batch V1 schema</a>.
 A batch containing a V2 result uses
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json">batch V2</a>;
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json">batch V2</a>;
 its individual results retain their own versions.
 Use the version on each result to choose its schema. The linked schemas are authoritative.</p>
 <p>When <code>run</code> uses <code>--reuse</code> or <code>--artifact</code>, calculation results add an optional
@@ -2814,7 +2814,7 @@ comparison and downstream processing, while terminal tables round energies
 for readability. Do not compare a rounded terminal value against a tight
 numerical tolerance. The JSON CLI tests validate versioned outputs and
 full-precision H₂ output in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
 The checked-in reference tests compare JSON values against PySCF 2.15.0 for
 selected systems; see <a href="#reference-comparisons">scientific scope</a>.
 For terminology used in result fields, see the <a href="#glossary">glossary</a>.</p>
@@ -2921,7 +2921,7 @@ individual files. Diagnostics go to stderr. For the H₂ bundle created above:</
 </code></pre>
 <p>Text is the default and can be selected explicitly with <code>--format text</code>.
 Use <code>rustiq artifact verify h2.rustiq --format json</code> for a single
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">versioned JSON summary</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json">versioned JSON summary</a>
 on stdout. It includes the counts and an entry for every declared artifact
 with its calculation index, name, representation, and status. The statuses
 are <code>valid</code>, <code>invalid</code>, <code>unknown_artifact</code>, and <code>unsupported_representation</code>.
@@ -3110,7 +3110,7 @@ functions, Schwarz screening setting, and integral representation and
 computation versions. A
 matching basis-set label or atom count alone is not enough. HF method and
 convergence settings, and whether MP2 is requested, do not change AO ERI
-compatibility. The <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#scientific-identity-v1">persistence specification</a>
+compatibility. The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#scientific-identity-v1">persistence specification</a>
 defines the complete identity.</p>
 <div class="table-wrapper">
 <table>
@@ -3131,7 +3131,7 @@ or MP2 results.
 Captured input and geometry bytes are provenance for inspection; they do not
 affect compatibility, and Nickel imports are not captured recursively.
 The same reconstruction is available to Rust callers; see the Rust API
-examples in the <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#single-calculation-execution-apis">persistence specification</a>.</p>
+examples in the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#single-calculation-execution-apis">persistence specification</a>.</p>
 <h2 id="converged-hf-orbitals-through-rust"><a class="header" href="#converged-hf-orbitals-through-rust">Converged HF orbitals through Rust</a></h2>
 <p>The library exposes <code>ConvergedHfArtifact</code> through <code>RustiQData::set</code> and <code>get</code>.
 <code>ConvergedHf::from_solution(&amp;solution)</code> copies orbital data from a converged
@@ -3380,8 +3380,8 @@ bundle, even with <code>--force</code>.</p>
 <p>JSON for a completed calculation or batch may already have been written when a
 later publication error is reported. See the <a href="#cache-and-portable-bundles">CLI reference</a>
 for exact exit and publication behavior and the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">persistence V1 specification</a>
-for the archive contract and the <a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio">EZFIO comparison</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">persistence V1 specification</a>
+for the archive contract and the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio">EZFIO comparison</a>.</p>
 <p>The generic SCF persistence entry point is <code>ScfSolution&lt;M, Converged&gt;::to_artifact</code>,
 available when the method descriptor implements <code>PersistScf</code>. Its associated
 <code>Artifact</code> selects the versioned storage contract and value type. Each method
@@ -3427,7 +3427,7 @@ The authoritative default is in the <a href="#authoritative-references">Nickel s
 functions through angular momentum 10. Higher spherical angular momentum and effective core potentials
 (ECPs) are rejected by the current basis loader. The relevant implementation
 is linked below for inspection.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs">Basis loader source on GitHub</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/gaussian/basis.rs">Basis loader source on GitHub</a>
 Downloading a basis file does not guarantee that its contents are supported or
 numerically validated. Geometry inspection and coordinate transformations are
 available; these operations do not optimize the geometry’s energy.
@@ -3512,8 +3512,8 @@ of robust or competitive performance at scale.</p>
 and issues, which own future plans. Detailed method derivations and broader
 validation methodology belong to later scientific documentation; this page
 describes current boundaries.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">Reference comparison instructions on GitHub</a></p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/compare_pyscf.py">Reference case definitions on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">Reference comparison instructions on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/compare_pyscf.py">Reference case definitions on GitHub</a></p>
 <p><a href="https://github.com/mveril/RustiQ/blob/main/ROADMAP.md">Project roadmap on GitHub</a></p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="glossary"><a class="header" href="#glossary">Glossary</a></h1>
@@ -3639,7 +3639,7 @@ specialized kernels use additional instructions. RustiQ does not guess
 the concrete build-host CPU.</p>
 <p>For example, the grouped output has this shape (unknown optional fields are
 omitted and the values depend on the build):</p>
-<pre><code class="language-text">rustiq 0.1.0-beta.1
+<pre><code class="language-text">rustiq 0.1.0-beta.3
 
 SOURCE
   Git commit          &lt;full commit hash&gt;
@@ -3862,7 +3862,7 @@ and rejects HF, geometry and basis overrides in the TOML. The archive rerun
 option restrictions above also apply, with one exception. <code>--artifact PATH</code>
 writes successful post-SCF entries with the archived HF inputs and applied
 MP2 settings to a new bundle. Text and JSON both send diagnostics to
-stderr. The <a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF JSON schema</a>
+stderr. The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json">Post-HF JSON schema</a>
 defines independent <code>succeeded</code>, <code>skipped</code> and <code>failed</code> outcomes under each
 calculation’s original <code>source_index</code>. Use <code>--format json --pretty</code> for
 indented output. See the <a href="#run-mp2-from-saved-hartreefock">bundle example</a>.</p>
@@ -3983,14 +3983,14 @@ The TOML and cache examples require only STO-3G. See the
 import commands. The relative <code>./rustiq-cache</code> directory is resolved from
 the caller’s working directory on Windows, Linux, and macOS.</p>
 <p>The H₂ TOML and Nickel examples are exercised by
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>,
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs"><code>tests/nickel_cli.rs</code></a>,
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs"><code>tests/json_output_cli.rs</code></a>.
 The JSON tests also check pretty-printing of Nickel batches. The
 cache-enabled input is <code>samples/h2/sto-3g/calculation-cache.toml</code>; its
 store-then-hit behavior is covered by
 <code>test_cli_h2_sample_uses_eri_cache_when_enabled_in_runfile</code> in
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs"><code>tests/cli_samples.rs</code></a>,
 in addition to the Rust core persistence tests.</p>
 <h2 id="calculation-input-contracts"><a class="header" href="#calculation-input-contracts">Calculation input contracts</a></h2>
 <p>TOML and Nickel inputs use the same calculation settings. The embedded Nickel
@@ -4033,11 +4033,11 @@ disabled by default in the calculation input;
 or incompatible entries are recomputed. The local cache is not a deliverable
 or a portable calculation file.</p>
 <p>Portable <code>.rustiq</code> bundles use the V1 ZIP/ZIP64 format described by the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">authoritative persistence specification</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">authoritative persistence specification</a>.
 The format is conceptually inspired by <a href="https://gitlab.com/scemama/EZFIO">EZFIO</a>
 in <a href="https://github.com/QuantumPackage/qp2">Quantum Package 2 (<code>qp2</code>)</a>, but uses
 an independent archive structure and APIs; see the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio">comparison</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio">comparison</a>.
 For a guided create, inspect, and reuse workflow, see the
 <a href="#portable-calculation-bundles">portable bundle guide</a>.
 Bundles are separate from the disposable local AO ERI cache. Reuse opens its source
@@ -4098,14 +4098,14 @@ sizes, but does not hash or decode numeric payloads. Use <code>artifact verify</
 check supported payloads eagerly; otherwise, execution checks a payload when
 its scientific stage selects and reads it. Inspection does not execute
 calculations or establish scientific validity. JSON output follows the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json">artifact inspection V1 schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json">artifact inspection V1 schema</a>.
 <code>artifact verify PATH</code> checks supported AO ERI and converged HF payloads
 without allocating their numerical arrays. It reports the status of each
 declared artifact. Use <code>--format json</code> for the
-<a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">artifact verification V1 schema</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json">artifact verification V1 schema</a>.
 The archive captures exact bytes of the main input and geometry files as shared
 provenance; it does not capture Nickel’s full import graph. See the
-<a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">persistence specification</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">persistence specification</a>
 for the archive contract and API details.</p>
 <h2 id="output-contracts"><a class="header" href="#output-contracts">Output contracts</a></h2>
 <p><code>run --format json</code> selects one of two versioned contracts: the single
@@ -4169,9 +4169,9 @@ no frozen orbitals. Default-valued settings are omitted from generated TOML
 and restored by the authoritative <a href="#authoritative-references">Nickel configuration</a>.</p>
 <p>Initialization needs neither a cached basis nor network access. Running the
 calculation checks basis availability and numerical requirements.
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/init_cli.rs">tests/init_cli.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs">tests/init_cli.rs</a>
 checks that generated HF and MP2 inputs run; unit tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/commands/init_command.rs">init_command.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/commands/init_command.rs">init_command.rs</a>
 check options, paths, defaults, and overwrite protection.</p>
 <p>Geometry paths resolve from the top-level calculation file’s directory,
 including geometry values supplied by Nickel imports. Nickel imports themselves
@@ -4194,7 +4194,7 @@ CLI, and network access. Offline builds retain local listing and removal.
 <code>--no-auto-download</code> disables it. These flags override <code>RUSTIQ_AUTO_DOWNLOAD</code>,
 which enables downloading for <code>1</code> or <code>true</code> (case-insensitive); otherwise it is
 disabled. Import and store behavior are tested in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs">basis_store.rs</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs">basis_store.rs</a>.</p>
 <p>The CLI uses the platform’s local application data directory, then appends
 <code>basis_sets</code>:</p>
 <div class="table-wrapper">
@@ -4221,7 +4221,7 @@ the operating system may remove its contents.</p>
 automatic migration or lookup there. Copy existing bases to the current
 location or set <code>RUSTIQ_DATA_BASIS</code> to the old directory. The policy and
 override tests live in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/directories.rs">directories.rs</a>.
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/directories.rs">directories.rs</a>.
 The basis store is separate from the disposable integral cache and portable
 scientific bundles described under <a href="#authoritative-references">authoritative references</a>.</p>
 <h2 id="json-results-and-nickel-studies"><a class="header" href="#json-results-and-nickel-studies">JSON results and Nickel studies</a></h2>
@@ -4251,8 +4251,8 @@ still makes the command fail. Empty arrays are rejected.</p>
 <p>Compact JSON has no ANSI styling even with forced color. <code>--pretty</code> requires
 <code>--format json</code> and can add syntax highlighting when colors are enabled;
 use <code>--color never</code> when saving pretty JSON for another program.
-<a href="https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs">JSON tests</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs">Nickel tests</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs">JSON tests</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs">Nickel tests</a>
 verify these contracts and study execution.</p>
 <h2 id="mp2-and-its-memory-budget"><a class="header" href="#mp2-and-its-memory-budget">MP2 and its memory budget</a></h2>
 <p>MP2 estimates a correlation correction using converged HF orbitals; RustiQ
@@ -4309,8 +4309,8 @@ It does not cap total process memory, allocator overhead, or matrix-kernel
 scratch storage. A budget too small for one occupied block fails before the
 transformation buffers are allocated. The text report shows block size and
 workspace estimates. See the tested
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/resources.rs">resource policy</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/mp2/blocked.rs">blocked implementation</a>.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/resources.rs">resource policy</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/mp2/blocked.rs">blocked implementation</a>.</p>
 <h2 id="terminal-colors"><a class="header" href="#terminal-colors">Terminal colors</a></h2>
 <p><code>--color</code> and <code>RUSTIQ_COLOR</code> accept <code>auto</code>, <code>always</code>, and <code>never</code>, in order of
 precedence: CLI flag, environment setting, automatic detection. In automatic
@@ -4321,7 +4321,7 @@ Explicit <code>always</code> or <code>never</code> overrides <code>NO_COLOR</cod
 </code></pre>
 <p>Windows output uses adaptive terminal support, including legacy consoles.
 The implementation and focused checks are in
-<a href="https://github.com/mveril/RustiQ/blob/main/src/cli/color.rs">color.rs</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/src/cli/color.rs">color.rs</a>
 and the JSON integration tests. See the JSON section above for pretty output.</p>
 <p><code>rustiq init samples/h2/molecule.xyz -o calculation.toml</code> creates TOML;
 <code>rustiq init samples/h2/molecule.xyz -o calculation.ncl</code> creates a Nickel list containing one calculation. Run either with <code>rustiq run calculation.toml</code> or
@@ -4350,37 +4350,37 @@ output behavior, and availability boundaries.</p>
 the authoritative Nickel defaults and validation below.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md">Persistence V1 specification</a>:
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md">Persistence V1 specification</a>:
 the portable ZIP/ZIP64 <code>.rustiq</code> contract.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json">Calculation JSON schema</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json">batch JSON schema</a> (V1).
-See also <a href="https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json">calculation V2</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json">batch V2</a>.</p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json">Calculation JSON schema</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json">batch JSON schema</a> (V1).
+See also <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json">calculation V2</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json">batch V2</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json">Post-HF campaign JSON schema</a>.</p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json">Post-HF campaign JSON schema</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json">Artifact inspection JSON schema</a>.</p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json">Artifact inspection JSON schema</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json">Artifact verification JSON schema</a>.</p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json">Artifact verification JSON schema</a>.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/tree/main/crates/rustiq-input/src/nickel">Embedded Nickel schema</a>:
+<p><a href="https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-input/src/nickel">Embedded Nickel schema</a>:
 input defaults and validation.</p>
 </li>
 <li>
 <p><a href="#contributing-and-the-rust-api">Rustdoc</a>: public Rust API reference.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>:
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CONTRIBUTING.md">CONTRIBUTING.md</a>:
 contribution requirements.</p>
 </li>
 <li>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/CITATION.cff">CITATION.cff</a>:
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CITATION.cff">CITATION.cff</a>:
 project citation metadata.</p>
 </li>
 <li>
@@ -4935,7 +4935,7 @@ directory is on <code>PATH</code>. Keep the checkout for the tutorial’s sample
 an LLVM CPU name and returning a CPU-specific RustiQ package. See the
 <a href="#optional-cpu-specific-build">Nix installation guide</a> for
 commands and portability considerations. The default package remains portable.</p>
-<p>The packages below are declared in <a href="https://github.com/mveril/RustiQ/blob/main/flake.nix"><code>flake.nix</code></a>. All four
+<p>The packages below are declared in <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/flake.nix"><code>flake.nix</code></a>. All four
 shells share Rust build essentials. <code>rust</code> adds Rust development tools;
 <code>mini-pyscf</code> adds the Python reference-test environment to the minimal Rust
 shell; <code>full</code> combines both extensions. <code>nix develop</code> selects <code>full</code> by default.</p>
@@ -5208,13 +5208,16 @@ promoted, a registry publishing failure does not block the binary workflow.
 Neither workflow creates a release from a GitHub Release event; both are
 explicitly dispatched by promotion after a merge into <code>main</code>, and crates.io publication can also be
 started manually for an existing tag.</p>
-<h2 id="beta2-review"><a class="header" href="#beta2-review">Beta.2 review</a></h2>
+<h2 id="beta3-review"><a class="header" href="#beta3-review">Beta.3 review</a></h2>
 <p>Rehearse the integrated candidate after the scientific workflow, diagnostic,
-and onboarding changes have been reviewed. Exercise water HF followed by MP2
-from a saved bundle, along with an OH Molden export. Inspect the archive and
-its checksum and run the executable from a clean directory with an imported
-basis. Use the six-target release rehearsal to verify relocated offline
-manuals and platform archives before promotion.</p>
+and onboarding changes have been reviewed. In addition to the portable-bundle,
+MP2 and Molden smoke tests, repeat the DF-JK checks for the two large HF cases
+in <a href="https://github.com/mveril/RustiQ/issues/312">issue #312</a> with the final
+candidate. Record the version, settings, runtime, memory usage and comparison
+against the corresponding density-fitted reference. These are separate from
+the six-target release rehearsal and do not establish validation in Molchanica.
+Inspect each archive and its checksum, and verify relocated offline manuals and
+platform executables before promotion.</p>
 <h2 id="binary-releases"><a class="header" href="#binary-releases">Binary releases</a></h2>
 <p>The repository-root <code>dist-workspace.toml</code> pins dist 0.34.0, selects only the
 <code>rustiq-chem</code> CLI package, and lists the six supported targets. Pull requests
@@ -5393,34 +5396,38 @@ preparation should still finalize a dated version section. The existing
 workflow passes dist’s <code>announcement_github_body</code> to <code>gh release create</code>;
 no separate release-note generator or workflow change is needed.</p>
 <h2 id="preparing-a-release"><a class="header" href="#preparing-a-release">Preparing a release</a></h2>
-<p>Start from <code>develop</code> on a task branch:</p>
+<p>Start from <code>develop</code> on a dedicated release preparation branch:</p>
 <pre><code class="language-sh">git switch -c chore/prepare-version develop
 </code></pre>
-<p>From the repository root, update the version in both package manifests and
-update the CLI’s <code>rustiq-chem-core</code> dependency requirement to that same
-version:</p>
+<p>From the repository root, synchronize all three package versions, their internal
+dependency requirements and the citation metadata:</p>
 <ul>
 <li><code>Cargo.toml</code> (<code>rustiq-chem</code>)</li>
 <li><code>crates/rustiq-core/Cargo.toml</code> (<code>rustiq-chem-core</code>)</li>
-<li><code>Cargo.toml</code>’s <code>rustiq-core</code> dependency</li>
+<li><code>crates/rustiq-input/Cargo.toml</code> (<code>rustiq-chem-input</code>)</li>
+<li><code>Cargo.toml</code>’s <code>rustiq-core</code> and <code>rustiq-input</code> dependencies</li>
+<li><code>crates/rustiq-core/Cargo.toml</code>’s <code>rustiq-input</code> dependency</li>
+<li><code>CITATION.cff</code></li>
 </ul>
+<p>Update the installation examples in <code>README.md</code> and the installation chapter.</p>
 <p>After editing the manifests, regenerate <code>Cargo.lock</code> and the corresponding
 notices. The distribution script needs Python with <code>tarfile</code> extraction filters:
 Python 3.12 or later, or the backported filters in Python 3.10.12+/3.11.4+.
 This is independent of the optional PySCF environment. Enter the Nix <code>rust</code> or
 <code>full</code> shell for the pinned notice generator, or install cargo-about 0.9.2
 outside Nix, then run:</p>
-<pre><code class="language-sh">cargo check --workspace
-cargo install cargo-about --version 0.9.2 --locked
+<pre><code class="language-sh">cargo update --workspace
+cargo check --workspace --locked
+cargo install cargo-about --version 0.9.2 --locked --features cli
 python3 tools/distribution.py notices
 python3 tools/distribution.py check
 cargo deny --locked --workspace --all-features check
-git add CHANGELOG.md Cargo.toml crates/rustiq-core/Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
+git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crates/rustiq-input/Cargo.toml Cargo.lock README.md docs/src/getting-started/installation.md THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
 git commit -m "Prepare release X.Y.Z"
 </code></pre>
-<p>The publishing workflow checks both package versions and the CLI dependency
-requirement against the tag using Cargo metadata. After committing the version
-change, build the workspace:</p>
+<p>The publishing workflow checks all three package versions, internal dependency
+requirements and the citation version against the version tag. After committing
+the version change, build the workspace:</p>
 <pre><code class="language-sh">cargo check --workspace --locked
 </code></pre>
 <p>Promotion requires registry availability and a successful workspace build and package rehearsal.
@@ -5459,8 +5466,9 @@ if the Nixpkgs package differs:</p>
 </code></pre>
 <p>Development takes place on the <code>develop</code> branch. Use a version ending
 in <code>.dev</code>, keeping all crate versions and internal dependencies synchronized.
-Prepare a release on a <code>chore/*</code> task branch from <code>develop</code>: remove the development
-identifier, finalize the dated changelog, and update <code>Cargo.lock</code>.</p>
+Prepare a release on a dedicated branch from <code>develop</code>: remove the development
+identifier, finalize the dated changelog, and update <code>Cargo.lock</code>. Integrate the
+latest approved <code>develop</code> changes before final qualification.</p>
 <p>Push the task branch and open a pull request targeting <code>main</code>:</p>
 <pre><code class="language-sh">git push -u origin chore/prepare-version
 gh pr create --base main --head chore/prepare-version
@@ -5482,7 +5490,7 @@ crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
 The three publications run independently; inspect each workflow for completion.</p>
 <p>Resume development with the next intended version ending in <code>.dev</code> on <code>develop</code>.
-No <code>release/*</code> branches are used. Check the matching <code>/RustiQ/vVERSION/</code> manual
+Check the matching <code>/RustiQ/vVERSION/</code> manual
 and <code>versions.json</code> after publication. Versioned manuals remain immutable.
 The documentation homepage opens the latest stable version, otherwise the latest
 prerelease, otherwise <code>/dev/</code>. Pushes to <code>develop</code> update only <code>/dev/</code>.</p>
@@ -5698,17 +5706,12 @@ the process permissions. Core can be used without the input crate or Nickel. Ena
 <code>input</code> feature to apply a validated input to a calculation builder. The CLI
 owns terminal presentation and input-resource handling.</p>
 <h2 id="add-dependencies"><a class="header" href="#add-dependencies">Add dependencies</a></h2>
-<p>The beta 3 development checkout uses <code>0.1.0-beta.3.dev</code> for all three packages.
-For an external project while developing against this checkout, substitute its
-absolute path in the manifest:</p>
+<p>This guide targets RustiQ <code>0.1.0-beta.3</code>. Use the matching crates.io versions
+in an external project’s manifest:</p>
 <pre><code class="language-toml">[dependencies]
-rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core" }
+rustiq-chem-core = { version = "=0.1.0-beta.3" }
 </code></pre>
 <p>To parse input and apply it through core, enable its <code>input</code> feature:</p>
-<pre><code class="language-toml">[dependencies]
-rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
-</code></pre>
-<p>After beta 3 is published, use the matching crates.io versions:</p>
 <pre><code class="language-toml">[dependencies]
 rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
 </code></pre>
@@ -5717,8 +5720,7 @@ runfiles without linking the scientific engine, depend on the input crate alone:
 <pre><code class="language-toml">[dependencies]
 rustiq-chem-input = { version = "=0.1.0-beta.3" }
 </code></pre>
-<p>Before publication, use the corresponding local path, <code>crates/rustiq-input</code>,
-instead. The <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-input/examples/round_trip.rs">standalone input example</a>
+<p>The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-input/examples/round_trip.rs">standalone input example</a>
 parses TOML, inspects the resolved calculation, and exports Nickel. Run it from
 this repository with <code>cargo run --locked -p rustiq-chem-input --example round_trip</code>.</p>
 <p>Core has no default features. Enable <code>direct-scf</code> for conventional direct HF and
@@ -5775,11 +5777,11 @@ fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 <p>For the checked-in H₂ geometry (0.74 Å) and STO-3G basis, the total conventional
 HF energy is approximately <code>-1.116759307506</code> Eh and the MP2 correlation energy
 is approximately <code>-0.013138073590</code> Eh. The
-<a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/tests/public_api.rs">public API regression</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/public_api.rs">public API regression</a>
 checks the same energies with an absolute tolerance of <code>1e-10</code> Eh. See the
 <a href="#first-h₂-calculation">first calculation</a> for interpretation.</p>
-<p>For a standalone application, copy the <a href="https://github.com/mveril/RustiQ/blob/develop/samples/h2/molecule.xyz">H₂ geometry</a>
-and <a href="https://github.com/mveril/RustiQ/blob/develop/tests/data/sto-3g.json">STO-3G basis</a>
+<p>For a standalone application, copy the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/h2/molecule.xyz">H₂ geometry</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/data/sto-3g.json">STO-3G basis</a>
 to your project root as <code>molecule.xyz</code> and <code>sto-3g.json</code>. Put the example in
 <code>src/main.rs</code> and run the following command from the project root.</p>
 <pre><code class="language-sh">cargo run -- molecule.xyz sto-3g.json
@@ -5794,7 +5796,7 @@ let prepared = builder.prepare()?;</code></pre>
 <p>The application supplies <code>source</code>, <code>geometry</code> and <code>basis</code>. <code>with_input</code> applies
 validated scientific options; it does not load geometry or basis data, resolve
 resource paths, choose a cache policy or execute the calculation. The runnable
-<a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/parse_input.rs">parse_input example</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/parse_input.rs">parse_input example</a>
 provides these resources from checked-in fixtures:</p>
 <pre><code class="language-sh">cargo run -p rustiq-chem-core --features input --example parse_input
 </code></pre>
@@ -5859,7 +5861,7 @@ cancellation is cooperative at engine checkpoints, not immediate interruption.
 Check <code>CalculationExecutionError::is_cancelled()</code> before handling other errors.
 Molchanica’s beta 2 adapter used stack unwinding to cancel from preparation and
 HF progress callbacks. When adapting to beta 3, use the cancellation token.
-The runnable <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_calculation.rs">cancellation example</a>
+The runnable <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_calculation.rs">cancellation example</a>
 shows a controller thread, an SCF iteration observer and typed cancellation.
 The following pattern assumes an existing <code>calculation</code> and a controller that
 retains <code>source</code> and can call <code>source.cancel()</code>:</p>
@@ -5892,7 +5894,7 @@ cancellation when the wait expires. There is no async runtime or external
 dependency. The example uses <code>std::thread</code>, <code>std::sync::mpsc</code>, and a
 <code>std::time::Duration</code> named <code>timeout</code>:</p>
 <pre><code class="language-rust ignore">{{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}</code></pre>
-<p>Run the <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_on_timeout.rs">complete example</a>
+<p>Run the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_on_timeout.rs">complete example</a>
 with a timeout in milliseconds (default: 5000):</p>
 <pre><code class="language-sh">cargo run -p rustiq-chem-core --example cancel_on_timeout
 cargo run -p rustiq-chem-core --example cancel_on_timeout -- 0
@@ -5912,7 +5914,7 @@ Scientific results should be independently validated as described in the
 <a href="#scientific-scope-and-limitations">scientific scope</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="contributing-and-the-rust-api"><a class="header" href="#contributing-and-the-rust-api">Contributing and the Rust API</a></h1>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CONTRIBUTING.md">CONTRIBUTING.md</a>
 owns branch naming, lint policy, and verification commands.
 See <a href="#development-environments">development environments</a> for setup.</p>
 <p>Run <code>cargo deny check</code> from the workspace root to check dependency advisories,
@@ -5950,8 +5952,8 @@ continuation line with Markdown syntax such as <code>+</code>, which can split a
 equation into a list. Build the book and inspect the generated HTML and a
 browser-rendered equation, including multiline equations. MathJax requires
 JavaScript in the browser.</p>
-<p><a href="https://github.com/mveril/RustiQ/tree/main/crates/rustiq-core/examples">Runnable API examples</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/public_api.rs">public API tests</a>
+<p><a href="https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-core/examples">Runnable API examples</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/public_api.rs">public API tests</a>
 provide executable workflows and verification. Link to these sources instead
 of duplicating item-level documentation in the book.</p>
 <h2 id="public-api-imports"><a class="header" href="#public-api-imports">Public API imports</a></h2>
@@ -6006,7 +6008,7 @@ checked-in H2 geometry and STO-3G basis fixture, so no download is required:</p>
 <pre><code class="language-sh">cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
 cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs">The controller-thread example</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_calculation.rs">The controller-thread example</a>
 passes a read-only token to execution and retains the source in a scoped
 controller thread. At the first SCF iteration, a channel handshake asks that
 thread to cancel and waits for acknowledgement. This makes the demonstration
@@ -6014,7 +6016,7 @@ independent of machine speed. In an application, a UI action or another
 external request can trigger the controller instead. Expected output:</p>
 <pre><code class="language-text">Calculation cancelled by controller thread.
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs">The MP2 recovery example</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_mp2.rs">The MP2 recovery example</a>
 requests cancellation in the MP2 planning callback, distinguishes cancellation
 from scientific errors, and recovers the completed HF through <code>into_parts()</code>.
 It then retries standalone MP2 using the retained orbitals and AO integrals.
@@ -6076,7 +6078,7 @@ choice.</p>
 <code>ArtifactReuseEvent</code> from <code>rustiq_core::calculation</code>; these advanced types
 require explicit imports. The portable examples linked above demonstrate the
 persistence imports, and the
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/prelude_portable.rs">portable prelude test</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/prelude_portable.rs">portable prelude test</a>
 shows how to combine them with the calculation prelude.</p>
 <h2 id="architecture-and-calculation-lifecycle"><a class="header" href="#architecture-and-calculation-lifecycle">Architecture and calculation lifecycle</a></h2>
 <p>The root CLI package owns terminal reports, application directories, and
@@ -6276,8 +6278,8 @@ the seeded alpha sequence is preserved across references.</p>
 <p>Only converged solutions expose MP2. Method dispatch is exhaustive, so each
 supported reference has an explicit correlation implementation. An MP2 error
 retains the completed HF result for inspection or retry. See the
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/hf_solution.rs"><code>hf_solution</code> example</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/hf_solution.rs">API tests</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/hf_solution.rs"><code>hf_solution</code> example</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/hf_solution.rs">API tests</a>
 for executable workflows.</p>
 <p>The complete offline example in <code>crates/rustiq-core/examples/hf_solution.rs</code>
 is also included directly in the <code>HfOutcome</code> API documentation. Run it from the
@@ -6375,10 +6377,10 @@ to seed the highest order, followed by downward recurrence; larger arguments
 retain the gamma-function seed. An order-zero cache uses the error-function
 expression. This changes numerical evaluation rather than the integral
 definition or screening policy. The unit tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/math_utils/boys.rs"><code>boys.rs</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/math_utils/boys.rs"><code>boys.rs</code></a>
 compare the cache against independent quadrature, including the series boundary.
 Run <code>cargo test -p rustiq-chem-core math_utils::boys</code> and the affected
-<a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
 <p>The basis construction, <code>eri_timings</code>, and <code>mp2_timings</code> benchmarks use Criterion and require
 <code>bench</code>:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench
@@ -6459,8 +6461,8 @@ the revision under test:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench -- --save-baseline before
 cargo bench --bench mp2_timings --features bench -- --baseline before
 </code></pre>
-<p>See the <a href="https://github.com/mveril/RustiQ/blob/main/benches/mp2_timings.rs">MP2 benchmark source</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/benches/eri_timings.rs">ERI benchmark source</a>.
+<p>See the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/mp2_timings.rs">MP2 benchmark source</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/eri_timings.rs">ERI benchmark source</a>.
 Benchmarks provide performance measurements, not scientific validation.</p>
 <h3 id="generate-reproducible-reports"><a class="header" href="#generate-reproducible-reports">Generate reproducible reports</a></h3>
 <p>From the repository root, the scientific report reuses the canonical PySCF
@@ -6589,7 +6591,7 @@ agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.</p>
 <h2 id="synthetic-f-and-g-integral-comparisons"><a class="header" href="#synthetic-f-and-g-integral-comparisons">Synthetic f and g integral comparisons</a></h2>
-<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">reference README</a>,
+<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">reference README</a>,
 the reference suite compares single-center helium f and g primitive shells with
 PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
 repulsion integrals with absolute tolerance <code>10^-10</code>. It also compares AO

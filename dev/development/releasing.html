@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -190,13 +190,16 @@ promoted, a registry publishing failure does not block the binary workflow.
 Neither workflow creates a release from a GitHub Release event; both are
 explicitly dispatched by promotion after a merge into <code>main</code>, and crates.io publication can also be
 started manually for an existing tag.</p>
-<h2 id="beta2-review"><a class="header" href="#beta2-review">Beta.2 review</a></h2>
+<h2 id="beta3-review"><a class="header" href="#beta3-review">Beta.3 review</a></h2>
 <p>Rehearse the integrated candidate after the scientific workflow, diagnostic,
-and onboarding changes have been reviewed. Exercise water HF followed by MP2
-from a saved bundle, along with an OH Molden export. Inspect the archive and
-its checksum and run the executable from a clean directory with an imported
-basis. Use the six-target release rehearsal to verify relocated offline
-manuals and platform archives before promotion.</p>
+and onboarding changes have been reviewed. In addition to the portable-bundle,
+MP2 and Molden smoke tests, repeat the DF-JK checks for the two large HF cases
+in <a href="https://github.com/mveril/RustiQ/issues/312">issue #312</a> with the final
+candidate. Record the version, settings, runtime, memory usage and comparison
+against the corresponding density-fitted reference. These are separate from
+the six-target release rehearsal and do not establish validation in Molchanica.
+Inspect each archive and its checksum, and verify relocated offline manuals and
+platform executables before promotion.</p>
 <h2 id="binary-releases"><a class="header" href="#binary-releases">Binary releases</a></h2>
 <p>The repository-root <code>dist-workspace.toml</code> pins dist 0.34.0, selects only the
 <code>rustiq-chem</code> CLI package, and lists the six supported targets. Pull requests
@@ -375,34 +378,38 @@ preparation should still finalize a dated version section. The existing
 workflow passes dist’s <code>announcement_github_body</code> to <code>gh release create</code>;
 no separate release-note generator or workflow change is needed.</p>
 <h2 id="preparing-a-release"><a class="header" href="#preparing-a-release">Preparing a release</a></h2>
-<p>Start from <code>develop</code> on a task branch:</p>
+<p>Start from <code>develop</code> on a dedicated release preparation branch:</p>
 <pre><code class="language-sh">git switch -c chore/prepare-version develop
 </code></pre>
-<p>From the repository root, update the version in both package manifests and
-update the CLI’s <code>rustiq-chem-core</code> dependency requirement to that same
-version:</p>
+<p>From the repository root, synchronize all three package versions, their internal
+dependency requirements and the citation metadata:</p>
 <ul>
 <li><code>Cargo.toml</code> (<code>rustiq-chem</code>)</li>
 <li><code>crates/rustiq-core/Cargo.toml</code> (<code>rustiq-chem-core</code>)</li>
-<li><code>Cargo.toml</code>’s <code>rustiq-core</code> dependency</li>
+<li><code>crates/rustiq-input/Cargo.toml</code> (<code>rustiq-chem-input</code>)</li>
+<li><code>Cargo.toml</code>’s <code>rustiq-core</code> and <code>rustiq-input</code> dependencies</li>
+<li><code>crates/rustiq-core/Cargo.toml</code>’s <code>rustiq-input</code> dependency</li>
+<li><code>CITATION.cff</code></li>
 </ul>
+<p>Update the installation examples in <code>README.md</code> and the installation chapter.</p>
 <p>After editing the manifests, regenerate <code>Cargo.lock</code> and the corresponding
 notices. The distribution script needs Python with <code>tarfile</code> extraction filters:
 Python 3.12 or later, or the backported filters in Python 3.10.12+/3.11.4+.
 This is independent of the optional PySCF environment. Enter the Nix <code>rust</code> or
 <code>full</code> shell for the pinned notice generator, or install cargo-about 0.9.2
 outside Nix, then run:</p>
-<pre><code class="language-sh">cargo check --workspace
-cargo install cargo-about --version 0.9.2 --locked
+<pre><code class="language-sh">cargo update --workspace
+cargo check --workspace --locked
+cargo install cargo-about --version 0.9.2 --locked --features cli
 python3 tools/distribution.py notices
 python3 tools/distribution.py check
 cargo deny --locked --workspace --all-features check
-git add CHANGELOG.md Cargo.toml crates/rustiq-core/Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
+git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crates/rustiq-input/Cargo.toml Cargo.lock README.md docs/src/getting-started/installation.md THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
 git commit -m "Prepare release X.Y.Z"
 </code></pre>
-<p>The publishing workflow checks both package versions and the CLI dependency
-requirement against the tag using Cargo metadata. After committing the version
-change, build the workspace:</p>
+<p>The publishing workflow checks all three package versions, internal dependency
+requirements and the citation version against the version tag. After committing
+the version change, build the workspace:</p>
 <pre><code class="language-sh">cargo check --workspace --locked
 </code></pre>
 <p>Promotion requires registry availability and a successful workspace build and package rehearsal.
@@ -441,8 +448,9 @@ if the Nixpkgs package differs:</p>
 </code></pre>
 <p>Development takes place on the <code>develop</code> branch. Use a version ending
 in <code>.dev</code>, keeping all crate versions and internal dependencies synchronized.
-Prepare a release on a <code>chore/*</code> task branch from <code>develop</code>: remove the development
-identifier, finalize the dated changelog, and update <code>Cargo.lock</code>.</p>
+Prepare a release on a dedicated branch from <code>develop</code>: remove the development
+identifier, finalize the dated changelog, and update <code>Cargo.lock</code>. Integrate the
+latest approved <code>develop</code> changes before final qualification.</p>
 <p>Push the task branch and open a pull request targeting <code>main</code>:</p>
 <pre><code class="language-sh">git push -u origin chore/prepare-version
 gh pr create --base main --head chore/prepare-version
@@ -464,7 +472,7 @@ crates.io, and documentation workflows at that tag. Do not create or push tags
 manually. Tag creation with the Actions token does not itself start push workflows.
 The three publications run independently; inspect each workflow for completion.</p>
 <p>Resume development with the next intended version ending in <code>.dev</code> on <code>develop</code>.
-No <code>release/*</code> branches are used. Check the matching <code>/RustiQ/vVERSION/</code> manual
+Check the matching <code>/RustiQ/vVERSION/</code> manual
 and <code>versions.json</code> after publication. Versioned manuals remain immutable.
 The documentation homepage opens the latest stable version, otherwise the latest
 prerelease, otherwise <code>/dev/</code>. Pushes to <code>develop</code> update only <code>/dev/</code>.</p>

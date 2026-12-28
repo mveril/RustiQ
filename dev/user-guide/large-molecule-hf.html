@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -247,7 +247,7 @@ hartree. Total HF includes electronic and nuclear repulsion energies; MP2
 correlation is the additional correction. Terminal output is rounded. A successful calculation exits with status
 zero; inspect the SCF convergence report before interpreting its energy.</p>
 <h2 id="a-larger-example"><a class="header" href="#a-larger-example">A larger example</a></h2>
-<p>The checked-in <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/def2-tzvp/calculation.toml">chorismic-acid def2-TZVP input</a>
+<p>The checked-in <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/def2-tzvp/calculation.toml">chorismic-acid def2-TZVP input</a>
 uses <code>def2-universal-jkfit</code>. In the recorded development run, the 556-function
 orbital basis gave a converged DF-JK total HF energy of approximately
 −833.92322641 hartree after 33 SCF iterations. The energy differed from the
@@ -272,7 +272,7 @@ rustiq run samples/chorismic-acid/def2-tzvp/calculation.toml
 <p>The input’s <code>schwarz_threshold = 1e-12</code> applies to conventional integrals.
 DF-JK uses a separate Coulomb-metric cutoff described in the
 <a href="configuration.html">configuration reference</a>.</p>
-<p>The <a href="https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/README.md">sample instructions</a>
+<p>The <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/README.md">sample instructions</a>
 also explain how to import PySCF’s <code>cc-pvdz-jkfit</code> for the separate cc-pVDZ
 case. Do not substitute an unrelated auxiliary basis. The develop-based
 measurements and their reference methodology are recorded in

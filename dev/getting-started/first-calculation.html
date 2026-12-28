@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -246,7 +246,7 @@ checkout; they are optional when using only the release binary. The existing CLI
 regression test checks this input, RHF resolution, units, two
 SCF iterations, and these selected output lines. Its reproducible command is
 below; the test source is linked for readers who want to inspect its assertions.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs">CLI test source on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs">CLI test source on GitHub</a></p>
 <p>Run that verification with:</p>
 <pre><code class="language-sh">cargo test --locked --test cli_samples test_cli_h2_sample_converges_and_prints_reference_energy
 </code></pre>
@@ -256,8 +256,8 @@ The rounded terminal value above is not that tolerance. See the book’s
 <a href="../scientific-scope.html#reference-comparisons">scientific scope and reference comparisons</a>
 for the coverage boundary. The comparison implementation and full reference
 instructions are linked below.</p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/compare_pyscf.py">Comparison source on GitHub</a></p>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">Reference test instructions on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/compare_pyscf.py">Comparison source on GitHub</a></p>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">Reference test instructions on GitHub</a></p>
 <p>Reproducing this comparison requires the cloned repository and its Nix
 development environment (or the documented <code>uv</code>/PySCF setup); the binary
 archive alone does not include the reference harness.</p>

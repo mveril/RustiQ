@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -263,7 +263,7 @@ checkout is needed. This builds RustiQ from source and requires Rust and Cargo,
 a C/C++ toolchain, and CMake; see <a href="../development/manual-setup.html#install-and-build">manual setup</a>
 for platform prerequisites, but do not follow that page’s checkout commands
 unless you intend to contribute.</p>
-<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.2'
+<pre><code class="language-sh">cargo install --locked rustiq-chem --version '=0.1.0-beta.3'
 rustiq --help
 </code></pre>
 <p>Ensure Cargo’s binary directory is on <code>PATH</code>. Cargo-only installations use the
@@ -326,8 +326,8 @@ cargo build --locked
 <p>The default branch, <code>main</code>, is reserved for released versions. Use <code>develop</code>
 for an active development checkout; a checkout intended to reproduce a release
 should instead use its release tag.</p>
-<p>For example, to reproduce the <code>0.1.0-beta.1</code> release source, clone its tag:</p>
-<pre><code class="language-sh">git clone --branch v0.1.0-beta.1 --single-branch https://github.com/mveril/RustiQ.git
+<p>For example, to reproduce the <code>0.1.0-beta.3</code> release source, clone its tag:</p>
+<pre><code class="language-sh">git clone --branch v0.1.0-beta.3 --single-branch https://github.com/mveril/RustiQ.git
 </code></pre>
 <p><code>cargo build</code> does not add the executable to <code>PATH</code>. To run without installing,
 prefix commands with <code>cargo run --locked --</code>, for example

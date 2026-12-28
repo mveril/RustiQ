@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-cbd972e9.js";
+            window.path_to_searchindex_js = "../searchindex-e8b13ab1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -183,7 +183,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="contributing-and-the-rust-api"><a class="header" href="#contributing-and-the-rust-api">Contributing and the Rust API</a></h1>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CONTRIBUTING.md">CONTRIBUTING.md</a>
 owns branch naming, lint policy, and verification commands.
 See <a href="environments.html">development environments</a> for setup.</p>
 <p>Run <code>cargo deny check</code> from the workspace root to check dependency advisories,
@@ -221,8 +221,8 @@ continuation line with Markdown syntax such as <code>+</code>, which can split a
 equation into a list. Build the book and inspect the generated HTML and a
 browser-rendered equation, including multiline equations. MathJax requires
 JavaScript in the browser.</p>
-<p><a href="https://github.com/mveril/RustiQ/tree/main/crates/rustiq-core/examples">Runnable API examples</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/public_api.rs">public API tests</a>
+<p><a href="https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-core/examples">Runnable API examples</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/public_api.rs">public API tests</a>
 provide executable workflows and verification. Link to these sources instead
 of duplicating item-level documentation in the book.</p>
 <h2 id="public-api-imports"><a class="header" href="#public-api-imports">Public API imports</a></h2>
@@ -277,7 +277,7 @@ checked-in H2 geometry and STO-3G basis fixture, so no download is required:</p>
 <pre><code class="language-sh">cargo run -p rustiq-chem-core --no-default-features --example cancel_calculation
 cargo run -p rustiq-chem-core --no-default-features --example cancel_mp2
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_calculation.rs">The controller-thread example</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_calculation.rs">The controller-thread example</a>
 passes a read-only token to execution and retains the source in a scoped
 controller thread. At the first SCF iteration, a channel handshake asks that
 thread to cancel and waits for acknowledgement. This makes the demonstration
@@ -285,7 +285,7 @@ independent of machine speed. In an application, a UI action or another
 external request can trigger the controller instead. Expected output:</p>
 <pre><code class="language-text">Calculation cancelled by controller thread.
 </code></pre>
-<p><a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/cancel_mp2.rs">The MP2 recovery example</a>
+<p><a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/cancel_mp2.rs">The MP2 recovery example</a>
 requests cancellation in the MP2 planning callback, distinguishes cancellation
 from scientific errors, and recovers the completed HF through <code>into_parts()</code>.
 It then retries standalone MP2 using the retained orbitals and AO integrals.
@@ -347,7 +347,7 @@ choice.</p>
 <code>ArtifactReuseEvent</code> from <code>rustiq_core::calculation</code>; these advanced types
 require explicit imports. The portable examples linked above demonstrate the
 persistence imports, and the
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/prelude_portable.rs">portable prelude test</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/prelude_portable.rs">portable prelude test</a>
 shows how to combine them with the calculation prelude.</p>
 <h2 id="architecture-and-calculation-lifecycle"><a class="header" href="#architecture-and-calculation-lifecycle">Architecture and calculation lifecycle</a></h2>
 <p>The root CLI package owns terminal reports, application directories, and
@@ -547,8 +547,8 @@ the seeded alpha sequence is preserved across references.</p>
 <p>Only converged solutions expose MP2. Method dispatch is exhaustive, so each
 supported reference has an explicit correlation implementation. An MP2 error
 retains the completed HF result for inspection or retry. See the
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/examples/hf_solution.rs"><code>hf_solution</code> example</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/tests/hf_solution.rs">API tests</a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/examples/hf_solution.rs"><code>hf_solution</code> example</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/tests/hf_solution.rs">API tests</a>
 for executable workflows.</p>
 <p>The complete offline example in <code>crates/rustiq-core/examples/hf_solution.rs</code>
 is also included directly in the <code>HfOutcome</code> API documentation. Run it from the
@@ -646,10 +646,10 @@ to seed the highest order, followed by downward recurrence; larger arguments
 retain the gamma-function seed. An order-zero cache uses the error-function
 expression. This changes numerical evaluation rather than the integral
 definition or screening policy. The unit tests in
-<a href="https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/math_utils/boys.rs"><code>boys.rs</code></a>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/math_utils/boys.rs"><code>boys.rs</code></a>
 compare the cache against independent quadrature, including the series boundary.
 Run <code>cargo test -p rustiq-chem-core math_utils::boys</code> and the affected
-<a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
+<a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">PySCF comparisons</a> after changing this path.</p>
 <p>The basis construction, <code>eri_timings</code>, and <code>mp2_timings</code> benchmarks use Criterion and require
 <code>bench</code>:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench
@@ -730,8 +730,8 @@ the revision under test:</p>
 <pre><code class="language-sh">cargo bench --bench mp2_timings --features bench -- --save-baseline before
 cargo bench --bench mp2_timings --features bench -- --baseline before
 </code></pre>
-<p>See the <a href="https://github.com/mveril/RustiQ/blob/main/benches/mp2_timings.rs">MP2 benchmark source</a>
-and <a href="https://github.com/mveril/RustiQ/blob/main/benches/eri_timings.rs">ERI benchmark source</a>.
+<p>See the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/mp2_timings.rs">MP2 benchmark source</a>
+and <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/benches/eri_timings.rs">ERI benchmark source</a>.
 Benchmarks provide performance measurements, not scientific validation.</p>
 <h3 id="generate-reproducible-reports"><a class="header" href="#generate-reproducible-reports">Generate reproducible reports</a></h3>
 <p>From the repository root, the scientific report reuses the canonical PySCF
@@ -860,7 +860,7 @@ agreement only for these geometries, contractions, s/p functions, and spherical
 and Cartesian d functions. They do not establish correctness for higher angular
 momenta, extreme exponents, arbitrary geometries, or basis completeness.</p>
 <h2 id="synthetic-f-and-g-integral-comparisons"><a class="header" href="#synthetic-f-and-g-integral-comparisons">Synthetic f and g integral comparisons</a></h2>
-<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/main/tools/reference/README.md">reference README</a>,
+<p>In the PySCF development environment described in the <a href="https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tools/reference/README.md">reference README</a>,
 the reference suite compares single-center helium f and g primitive shells with
 PySCF. It checks all overlap, kinetic, nuclear attraction, and electron
 repulsion integrals with absolute tolerance <code>10^-10</code>. It also compares AO
