@@ -303,21 +303,41 @@ mod tests {
         assert!(!CancellationToken::never().is_cancelled());
     }
 
+    // Keep the assertions identical while each host uses its own timer.
+    macro_rules! timeout_expiration_checks {
+        ($wait:expr) => {{
+            let zero = CancellationTokenSource::with_timeout(Duration::ZERO);
+            assert_eq!(zero.token().check(), Err(Cancelled));
+            let source = CancellationTokenSource::with_timeout(Duration::from_millis(20));
+            let token = source.token();
+            let copy = token;
+            $wait;
+            assert!(zero.token().is_cancelled());
+            assert_eq!(token.check(), Err(Cancelled));
+            assert!(copy.is_cancelled());
+            assert!(source.is_cancelled());
+        }};
+    }
+
     #[cfg(not(target_family = "wasm"))]
     #[test]
     fn zero_and_nonzero_timeouts_expire() {
-        let zero = CancellationTokenSource::with_timeout(Duration::ZERO);
-        assert_eq!(zero.token().check(), Err(Cancelled));
-        std::thread::sleep(Duration::from_millis(20));
-        assert!(zero.token().is_cancelled());
+        timeout_expiration_checks!(std::thread::sleep(Duration::from_millis(60)));
+    }
 
-        let source = CancellationTokenSource::with_timeout(Duration::from_millis(20));
-        let token = source.token();
-        let copy = token;
-        std::thread::sleep(Duration::from_millis(60));
-        assert_eq!(token.check(), Err(Cancelled));
-        assert!(copy.is_cancelled());
-        assert!(source.is_cancelled());
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn zero_and_nonzero_timeouts_expire() {
+        use wasm_bindgen::JsCast;
+        let timer = js_sys::Promise::new(&mut |resolve, _reject| {
+            let global = js_sys::global();
+            let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
+                .unwrap()
+                .dyn_into::<js_sys::Function>()
+                .unwrap();
+            set_timeout.call2(&global, &resolve, &60.into()).unwrap();
+        });
+        timeout_expiration_checks!(wasm_bindgen_futures::JsFuture::from(timer).await.unwrap());
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
