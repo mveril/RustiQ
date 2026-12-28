@@ -8,14 +8,17 @@ Neither workflow creates a release from a GitHub Release event; both are
 explicitly dispatched by promotion after a merge into `main`, and crates.io publication can also be
 started manually for an existing tag.
 
-## Beta.2 review
+## Beta.3 review
 
 Rehearse the integrated candidate after the scientific workflow, diagnostic,
-and onboarding changes have been reviewed. Exercise water HF followed by MP2
-from a saved bundle, along with an OH Molden export. Inspect the archive and
-its checksum and run the executable from a clean directory with an imported
-basis. Use the six-target release rehearsal to verify relocated offline
-manuals and platform archives before promotion.
+and onboarding changes have been reviewed. In addition to the portable-bundle,
+MP2 and Molden smoke tests, repeat the DF-JK checks for the two large HF cases
+in [issue #312](https://github.com/mveril/RustiQ/issues/312) with the final
+candidate. Record the version, settings, runtime, memory usage and comparison
+against the corresponding density-fitted reference. These are separate from
+the six-target release rehearsal and do not establish validation in Molchanica.
+Inspect each archive and its checksum, and verify relocated offline manuals and
+platform executables before promotion.
 
 ## Binary releases
 
@@ -221,20 +224,24 @@ no separate release-note generator or workflow change is needed.
 
 ## Preparing a release
 
-Start from `develop` on a task branch:
+Start from `develop` on a dedicated release preparation branch:
 
 ```sh
 git switch -c chore/prepare-version develop
 ```
 
 
-From the repository root, update the version in both package manifests and
-update the CLI's `rustiq-chem-core` dependency requirement to that same
-version:
+From the repository root, synchronize all three package versions, their internal
+dependency requirements and the citation metadata:
 
 - `Cargo.toml` (`rustiq-chem`)
 - `crates/rustiq-core/Cargo.toml` (`rustiq-chem-core`)
-- `Cargo.toml`'s `rustiq-core` dependency
+- `crates/rustiq-input/Cargo.toml` (`rustiq-chem-input`)
+- `Cargo.toml`'s `rustiq-core` and `rustiq-input` dependencies
+- `crates/rustiq-core/Cargo.toml`'s `rustiq-input` dependency
+- `CITATION.cff`
+
+Update the installation examples in `README.md` and the installation chapter.
 
 After editing the manifests, regenerate `Cargo.lock` and the corresponding
 notices. The distribution script needs Python with `tarfile` extraction filters:
@@ -244,18 +251,19 @@ This is independent of the optional PySCF environment. Enter the Nix `rust` or
 outside Nix, then run:
 
 ```sh
-cargo check --workspace
-cargo install cargo-about --version 0.9.2 --locked
+cargo update --workspace
+cargo check --workspace --locked
+cargo install cargo-about --version 0.9.2 --locked --features cli
 python3 tools/distribution.py notices
 python3 tools/distribution.py check
 cargo deny --locked --workspace --all-features check
-git add CHANGELOG.md Cargo.toml crates/rustiq-core/Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
+git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crates/rustiq-input/Cargo.toml Cargo.lock README.md docs/src/getting-started/installation.md THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
 git commit -m "Prepare release X.Y.Z"
 ```
 
-The publishing workflow checks both package versions and the CLI dependency
-requirement against the tag using Cargo metadata. After committing the version
-change, build the workspace:
+The publishing workflow checks all three package versions, internal dependency
+requirements and the citation version against the version tag. After committing
+the version change, build the workspace:
 
 ```sh
 cargo check --workspace --locked
@@ -308,8 +316,9 @@ cargo install cargo-dist --version 0.34.0 --locked
 
 Development takes place on the `develop` branch. Use a version ending
 in `.dev`, keeping all crate versions and internal dependencies synchronized.
-Prepare a release on a `chore/*` task branch from `develop`: remove the development
-identifier, finalize the dated changelog, and update `Cargo.lock`.
+Prepare a release on a dedicated branch from `develop`: remove the development
+identifier, finalize the dated changelog, and update `Cargo.lock`. Integrate the
+latest approved `develop` changes before final qualification.
 
 Push the task branch and open a pull request targeting `main`:
 
@@ -340,7 +349,7 @@ manually. Tag creation with the Actions token does not itself start push workflo
 The three publications run independently; inspect each workflow for completion.
 
 Resume development with the next intended version ending in `.dev` on `develop`.
-No `release/*` branches are used. Check the matching `/RustiQ/vVERSION/` manual
+Check the matching `/RustiQ/vVERSION/` manual
 and `versions.json` after publication. Versioned manuals remain immutable.
 The documentation homepage opens the latest stable version, otherwise the latest
 prerelease, otherwise `/dev/`. Pushes to `develop` update only `/dev/`.

@@ -31,9 +31,9 @@ rustiq run samples/h2/sto-3g/calculation.toml
 ```
 
 The test suite exercises the fixture using an isolated store in
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
 and basis import/storage behavior in
-[`crates/rustiq-core/src/basis/basis_store.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/basis_store.rs).
+[`crates/rustiq-core/src/basis/basis_store.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/basis_store.rs).
 
 List, import, or remove locally stored bases with:
 
@@ -64,7 +64,7 @@ store; automatic downloading can be enabled with `--auto-download`, disabled
 with `--no-auto-download`, or set using `RUSTIQ_AUTO_DOWNLOAD`. Builds without
 the `online` feature can import, list local files, and remove bases but cannot
 download or query online listings. The commands reflect the CLI tests in
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs).
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs).
 
 ## Supported input features
 
@@ -78,7 +78,7 @@ through \\(l=10\\). It rejects Slater-type shells and effective core
 potentials (ECPs). Higher angular momentum or other basis-file features should
 not be assumed to work just because a basis is downloadable. This describes
 loader support, not numerical validation of all those cases. The checks are in
-[`basis.rs`](https://github.com/mveril/RustiQ/blob/main/crates/rustiq-core/src/basis/gaussian/basis.rs).
+[`basis.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/basis/gaussian/basis.rs).
 
 Spherical s and p functions retain the Cartesian order s and z, y, x. For
 `l >= 2`, the real solid harmonics follow magnetic quantum numbers

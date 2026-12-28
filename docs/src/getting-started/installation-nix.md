@@ -20,7 +20,7 @@ rustiq --version
 The unqualified `github:mveril/RustiQ` reference follows GitHub's default
 branch, `main`. That branch contains released versions only. To keep a fixed
 version, use a release tag (for example,
-`github:mveril/RustiQ/v0.1.0-beta.1`) or a commit revision instead.
+`github:mveril/RustiQ/v0.1.0-beta.3`) or a commit revision instead.
 An unqualified reference is captured only when a consuming configuration's
 `flake.lock` is updated; a tag makes the selected release explicit.
 

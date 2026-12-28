@@ -76,7 +76,7 @@ zero; inspect the SCF convergence report before interpreting its energy.
 
 ## A larger example
 
-The checked-in [chorismic-acid def2-TZVP input](https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/def2-tzvp/calculation.toml)
+The checked-in [chorismic-acid def2-TZVP input](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/def2-tzvp/calculation.toml)
 uses `def2-universal-jkfit`. In the recorded development run, the 556-function
 orbital basis gave a converged DF-JK total HF energy of approximately
 −833.92322641 hartree after 33 SCF iterations. The energy differed from the
@@ -106,7 +106,7 @@ The input's `schwarz_threshold = 1e-12` applies to conventional integrals.
 DF-JK uses a separate Coulomb-metric cutoff described in the
 [configuration reference](configuration.md).
 
-The [sample instructions](https://github.com/mveril/RustiQ/blob/develop/samples/chorismic-acid/README.md)
+The [sample instructions](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/samples/chorismic-acid/README.md)
 also explain how to import PySCF's `cc-pvdz-jkfit` for the separate cc-pVDZ
 case. Do not substitute an unrelated auxiliary basis. The develop-based
 measurements and their reference methodology are recorded in

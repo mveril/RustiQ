@@ -54,7 +54,7 @@ errors always return `1`. See the [CLI exit-code contract](../reference/cli.md)
 and [Nickel studies guide](nickel-studies.md) for details.
 
 Post-HF campaigns activated with `--post-scf` use the
-[Post-HF output schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json).
+[Post-HF output schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json).
 The report groups method outcomes under each original archive index and counts
 succeeded, skipped and failed pairs. Pretty Post-HF JSON is unstyled. Warnings
 and errors go to stderr. For
@@ -62,14 +62,14 @@ campaign examples and exit codes, see
 [Run MP2 from saved Hartree–Fock](portable-bundles.md#run-mp2-from-saved-hartreefock).
 
 Results include `schema_version`. Conventional calculations still emit the
-[calculation V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json);
+[calculation V1 schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json);
 density-fitted calculations emit
-[calculation V2](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json)
+[calculation V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json)
 with the additional integral metadata.
 A batch with only V1 results uses the
-[batch V1 schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json).
+[batch V1 schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json).
 A batch containing a V2 result uses
-[batch V2](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json);
+[batch V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json);
 its individual results retain their own versions.
 Use the version on each result to choose its schema. The linked schemas are authoritative.
 
@@ -118,7 +118,7 @@ comparison and downstream processing, while terminal tables round energies
 for readability. Do not compare a rounded terminal value against a tight
 numerical tolerance. The JSON CLI tests validate versioned outputs and
 full-precision H₂ output in
-[`tests/json_output_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/json_output_cli.rs).
+[`tests/json_output_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/json_output_cli.rs).
 The checked-in reference tests compare JSON values against PySCF 2.15.0 for
 selected systems; see [scientific scope](../scientific-scope.md#reference-comparisons).
 For terminology used in result fields, see the [glossary](../glossary.md).

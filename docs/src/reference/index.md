@@ -11,21 +11,21 @@ These documents remain the sources of truth:
   [Nickel studies](../user-guide/nickel-studies.md): runnable inputs linked to
   the authoritative Nickel defaults and validation below.
 
-- [Persistence V1 specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md):
+- [Persistence V1 specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md):
   the portable ZIP/ZIP64 `.rustiq` contract.
-- [Calculation JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v1.schema.json)
-  and [batch JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v1.schema.json) (V1).
-  See also [calculation V2](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v2.schema.json)
-  and [batch V2](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v2.schema.json).
-- [Post-HF campaign JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v1.schema.json).
-- [Artifact inspection JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v1.schema.json).
-- [Artifact verification JSON schema](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json).
-- [Embedded Nickel schema](https://github.com/mveril/RustiQ/tree/main/crates/rustiq-input/src/nickel):
+- [Calculation JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json)
+  and [batch JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json) (V1).
+  See also [calculation V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json)
+  and [batch V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json).
+- [Post-HF campaign JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json).
+- [Artifact inspection JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json).
+- [Artifact verification JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json).
+- [Embedded Nickel schema](https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-input/src/nickel):
   input defaults and validation.
 - [Rustdoc](../development/contributing.md): public Rust API reference.
-- [CONTRIBUTING.md](https://github.com/mveril/RustiQ/blob/main/CONTRIBUTING.md):
+- [CONTRIBUTING.md](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CONTRIBUTING.md):
   contribution requirements.
-- [CITATION.cff](https://github.com/mveril/RustiQ/blob/main/CITATION.cff):
+- [CITATION.cff](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/CITATION.cff):
   project citation metadata.
 - [ROADMAP.md](https://github.com/mveril/RustiQ/blob/main/ROADMAP.md)
   and [issues](https://github.com/mveril/RustiQ/issues): future work.

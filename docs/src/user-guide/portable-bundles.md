@@ -115,7 +115,7 @@ Verification successful
 
 Text is the default and can be selected explicitly with `--format text`.
 Use `rustiq artifact verify h2.rustiq --format json` for a single
-[versioned JSON summary](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-verification-v1.schema.json)
+[versioned JSON summary](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json)
 on stdout. It includes the counts and an entry for every declared artifact
 with its calculation index, name, representation, and status. The statuses
 are `valid`, `invalid`, `unknown_artifact`, and `unsupported_representation`.
@@ -349,7 +349,7 @@ functions, Schwarz screening setting, and integral representation and
 computation versions. A
 matching basis-set label or atom count alone is not enough. HF method and
 convergence settings, and whether MP2 is requested, do not change AO ERI
-compatibility. The [persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#scientific-identity-v1)
+compatibility. The [persistence specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#scientific-identity-v1)
 defines the complete identity.
 
 | Change to the new input | AO ERI compatibility |
@@ -365,7 +365,7 @@ or MP2 results.
 Captured input and geometry bytes are provenance for inspection; they do not
 affect compatibility, and Nickel imports are not captured recursively.
 The same reconstruction is available to Rust callers; see the Rust API
-examples in the [persistence specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#single-calculation-execution-apis).
+examples in the [persistence specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#single-calculation-execution-apis).
 
 ## Converged HF orbitals through Rust
 
@@ -623,8 +623,8 @@ bundle, even with `--force`.
 JSON for a completed calculation or batch may already have been written when a
 later publication error is reported. See the [CLI reference](../reference/cli.md#cache-and-portable-bundles)
 for exact exit and publication behavior and the
-[persistence V1 specification](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md)
-for the archive contract and the [EZFIO comparison](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v1.md#relationship-to-ezfio).
+[persistence V1 specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md)
+for the archive contract and the [EZFIO comparison](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio).
 
 
 The generic SCF persistence entry point is `ScfSolution<M, Converged>::to_artifact`,

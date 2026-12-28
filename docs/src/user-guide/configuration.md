@@ -249,8 +249,8 @@ directory. Geometry file structure and coordinate units are explained in the
 The CLI reports diagnostics for malformed TOML, unknown or invalid fields,
 unavailable bases, and invalid molecular states. Tests cover valid examples
 and grouped diagnostics in
-[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/main/tests/cli_samples.rs)
-and [`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/main/tests/nickel_cli.rs).
+[`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
+and [`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs).
 Successful validation means the requested input is internally acceptable; it
 does not validate the scientific choice of state or method.
 See the [glossary](../glossary.md) for shared configuration and scientific

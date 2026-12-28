@@ -67,7 +67,7 @@ tokio = { version = "1", default-features = false }
 name = "rustiq-chem"
 description = "A modern command-line application for quantum chemistry, written in Rust"
 authors.workspace = true
-version = "0.1.0-beta.3.dev"
+version = "0.1.0-beta.4.dev"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -92,8 +92,8 @@ completions = ["dep:clap_complete", "dep:clap_complete_nushell", "dep:sysinfo"]
 
 [dependencies]
 bytesize.workspace = true
-rustiq-input = { package = "rustiq-chem-input", path = "crates/rustiq-input", version = "0.1.0-beta.3.dev" }
-rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.3.dev", default-features = false, features = ["input", "direct-scf", "density-fitting"] }
+rustiq-input = { package = "rustiq-chem-input", path = "crates/rustiq-input", version = "0.1.0-beta.4.dev" }
+rustiq-core = { package = "rustiq-chem-core", path = "crates/rustiq-core", version = "0.1.0-beta.4.dev", default-features = false, features = ["input", "direct-scf", "density-fitting"] }
 directories = "6"
 miette = { workspace = true, features = ["fancy"] }
 clap = { version = "4.6", features = ["cargo", "derive", "env"] }
