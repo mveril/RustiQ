@@ -88,9 +88,14 @@ WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
 works without discovery, and an explicit percentage reports a memory discovery
 error. These budgets do not reserve or guarantee available browser memory.
 
-CI builds the core and input test suites for `wasm32-unknown-unknown` with all
-features except `online` and `bench`. Node.js and headless Chrome run the
-same registered unit and integration tests using `wasm-bindgen-test`. Tests that cannot run on WebAssembly remain registered
+CI builds the core and input test suites for `wasm32-unknown-unknown` once with
+all features except `online` and `bench`. The build job collects Cargo's
+test executables and the checksum-verified, pinned wasm-bindgen runner in a
+single artifact. The test profile retains debug assertions and overflow checks
+but omits debug information to keep the shared artifact small. Independent
+Node.js and headless Chrome jobs then execute the
+identical registered unit and integration tests using `wasm-bindgen-test`;
+they fail if the compilation job fails. Tests that cannot run on WebAssembly remain registered
 and are explicitly ignored with a reason; the runner reports them alongside
 the executed tests. No separate native test inventory is required.
 
