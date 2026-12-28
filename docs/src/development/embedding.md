@@ -26,13 +26,6 @@ To parse input and apply it through core, enable its `input` feature:
 rustiq-chem-core = { version = "=0.1.0-beta.3", features = ["input"] }
 ```
 
-Alternatively, use a local checkout of the `v0.1.0-beta.3` tag:
-
-```toml
-[dependencies]
-rustiq-chem-core = { path = "/path/to/RustiQ/crates/rustiq-core", features = ["input"] }
-```
-
 For core without input parsing, omit the `input` feature. To validate or convert
 runfiles without linking the scientific engine, depend on the input crate alone:
 
@@ -41,7 +34,7 @@ runfiles without linking the scientific engine, depend on the input crate alone:
 rustiq-chem-input = { version = "=0.1.0-beta.3" }
 ```
 
-For a local checkout, use the corresponding path, `crates/rustiq-input`, instead. The [standalone input example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-input/examples/round_trip.rs)
+The [standalone input example](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-input/examples/round_trip.rs)
 parses TOML, inspects the resolved calculation, and exports Nickel. Run it from
 this repository with `cargo run --locked -p rustiq-chem-input --example round_trip`.
 
