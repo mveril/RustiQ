@@ -57,6 +57,10 @@ jobs:
       - name: Build RustiQ release package for PySCF
         run: nix build .#default --out-link result-pyscf-rustiq
 
+      - name: Check the pyscf-check application
+        if: matrix.system == 'x86_64-linux'
+        run: nix run .#pyscf-check -- -k "test_rustiq_matches_pyscf and h2-sto-3g-rhf and not mp2"
+
       - name: Check reference energies against PySCF on Linux
         if: runner.os == 'Linux'
         run: >-

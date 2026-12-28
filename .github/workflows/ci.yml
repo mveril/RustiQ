@@ -286,17 +286,11 @@ jobs:
       - name: Check the minimal PySCF shell
         run: nix develop .#mini-pyscf --command python -c "import pyscf; print('PySCF', pyscf.__version__)"
 
-      - name: Build RustiQ release package for PySCF
-        run: nix build .#default --out-link result-pyscf-rustiq
+      - name: Build installable RustiQ package
+        run: nix build .#default --out-link result-rustiq
 
-      # Exercise the actual Nix package and app on every declared system.
-      # Dedicated native jobs retain the full reference suites; scheduled
-      # full Nix checks retain the extended Nix-specific coverage.
-      - name: Smoke test packaged RHF and MP2 against PySCF
-        run: >-
-          nix run .#pyscf-check --
-          -k "test_rustiq_matches_pyscf and ((h2-sto-3g-rhf and not mp2) or h2o-6-31g-rhf-mp2 or oh-sto-3g-uhf-mp2)"
-          --durations=3
+      - name: Smoke test the packaged executable offline
+        run: python3 tools/ci_cli_smoke.py result-rustiq/bin/rustiq
 
       - name: Keep Crane artifacts for the cache
         run: nix build .#cargo-artifacts --out-link result-cargo-artifacts
@@ -352,9 +346,5 @@ jobs:
               uv --version
               cargo metadata --no-deps --format-version 1 > /dev/null
               cargo build --locked --release --bin rustiq
-              RUSTIQ_BIN="$PWD/target/release/rustiq" pytest \
-                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[h2-sto-3g-rhf]" \
-                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[h2o-6-31g-rhf-mp2]" \
-                "tools/reference/test_compare_pyscf.py::test_rustiq_matches_pyscf[oh-sto-3g-uhf-mp2]" \
-                --durations=3
+              python tools/ci_cli_smoke.py target/release/rustiq
             '

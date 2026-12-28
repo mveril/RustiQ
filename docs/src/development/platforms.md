@@ -57,12 +57,12 @@ provides ongoing evidence for this support:
   Linux x86_64.
 - Nix checks cover Linux x86_64 and AArch64 and macOS Apple Silicon. They build
   the installable RustiQ package, exercise the development shells, and run
-  three focused PySCF comparisons (RHF, RHF-MP2 and UHF-MP2) against the
-  packaged executable. Linux AArch64 also runs all-feature workspace tests
-  through Nix because it has no dedicated native Cargo unit-test job.
+  an offline H₂ RHF-MP2 smoke test against the packaged executable. Linux
+  AArch64 also runs all-feature workspace tests through Nix because it has
+  no dedicated native Cargo unit-test job.
 - The Dev Container is built and tested on Linux x86_64. It checks the
   development tools and Python imports, compiles the release CLI once, and runs
-  the same three representative PySCF comparisons against that binary.
+  the same offline smoke test against that binary.
   Separate Windows and macOS host integrations are not exercised by these
   checks. The complete native Cargo and scientific suites are not repeated
   in the container.
@@ -74,7 +74,9 @@ provides ongoing evidence for this support:
 
 The [scheduled full Nix workflow](https://github.com/mveril/RustiQ/actions/workflows/nix-full.yml)
 runs all native flake checks on the three declared Nix systems and retains
-the extended PySCF comparisons (complete on Linux, representative on macOS).
+the extended PySCF comparisons (complete on Linux, representative on macOS)
+and the PySCF application integration check. Regular CI runs live scientific
+comparisons only in the dedicated native PySCF jobs.
 The dedicated documentation workflow validates the manual, Rust snippets
 and local rendering. These checks validate known configurations; they do not
 limit the possible platforms for the Rust application.
