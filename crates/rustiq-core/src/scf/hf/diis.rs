@@ -1,9 +1,11 @@
-use bounded_vec_deque::BoundedVecDeque;
-use nalgebra::{DMatrix, DVector};
+use nalgebra::DMatrix;
 use rayon::prelude::*;
 use thiserror::Error;
 
-use crate::config::validated::DiisSize;
+use crate::{
+    config::validated::DiisSize,
+    diis::{DiisSpace, Pulay},
+};
 
 use super::spin::Spin;
 
@@ -14,20 +16,45 @@ pub enum DiisError {
     HistoryTooSmall(usize),
 }
 #[derive(Debug, Clone)]
-struct DiisEntry {
-    fock_matrix: DMatrix<f64>,
-    error_matrix: DMatrix<f64>,
+struct MatrixSpace;
+
+impl DiisSpace for MatrixSpace {
+    type Value = DMatrix<f64>;
+    type Residual = DMatrix<f64>;
+
+    fn dot(left: &Self::Residual, right: &Self::Residual) -> f64 {
+        left.dot(right)
+    }
+
+    fn combine(entries: &[(&Self::Value, f64)]) -> Option<Self::Value> {
+        let (nrows, ncols) = entries[0].0.shape();
+        let values = (0..nrows * ncols)
+            .into_par_iter()
+            .map(|index| {
+                let mu = index % nrows;
+                let nu = index / nrows;
+                entries
+                    .iter()
+                    .map(|(matrix, coefficient)| matrix[(mu, nu)] * coefficient)
+                    .sum()
+            })
+            .collect::<Vec<f64>>();
+        values
+            .iter()
+            .all(|value| value.is_finite())
+            .then(|| DMatrix::from_column_slice(nrows, ncols, &values))
+    }
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct DiisAccelerator {
-    history: BoundedVecDeque<DiisEntry>,
+    engine: Pulay<MatrixSpace>,
 }
 
 impl DiisAccelerator {
     pub(crate) fn new(max_history: DiisSize) -> Self {
         Self {
-            history: BoundedVecDeque::new(max_history.into_inner()),
+            engine: Pulay::new(max_history.into_inner()),
         }
     }
 
@@ -38,7 +65,7 @@ impl DiisAccelerator {
     }
 
     pub(crate) fn clear(&mut self) {
-        self.history.clear();
+        self.engine.clear();
     }
 
     pub(crate) fn extrapolate(
@@ -100,74 +127,18 @@ impl DiisAccelerator {
     }
 
     fn push_history(&mut self, fock_matrix: DMatrix<f64>, error_matrix: DMatrix<f64>) {
-        self.history.push_back(DiisEntry {
-            fock_matrix,
-            error_matrix,
-        });
+        self.engine.push(fock_matrix, error_matrix);
     }
 
     fn extrapolated_fock_matrix(&self) -> Option<DMatrix<f64>> {
-        // Nearly dependent residuals can give enormous DIIS weights. Discard
-        // older entries until the solve gives bounded, finite coefficients.
-        for history_size in (2..=self.history.len()).rev() {
-            let start = self.history.len() - history_size;
-            let b_size = history_size + 1;
-            let b_values = (0..b_size.pow(2))
-                .into_par_iter()
-                .map(|index| {
-                    let i = index % b_size;
-                    let j = index / b_size;
-                    match (i == history_size, j == history_size) {
-                        (false, false) => self.history[start + i]
-                            .error_matrix
-                            .dot(&self.history[start + j].error_matrix),
-                        (true, true) => 0.0,
-                        _ => -1.0,
-                    }
-                })
-                .collect::<Vec<_>>();
-            let b_matrix = DMatrix::from_column_slice(b_size, b_size, &b_values);
-
-            let mut rhs = DVector::zeros(b_size);
-            rhs[history_size] = -1.0;
-            let Some(coefficients) = b_matrix.lu().solve(&rhs) else {
-                continue;
-            };
-            if !coefficients
-                .iter()
-                .all(|coefficient| coefficient.is_finite())
-                || coefficients
-                    .rows(0, history_size)
-                    .iter()
-                    .map(|c| c.abs())
-                    .sum::<f64>()
-                    > 10.0
-            {
-                continue;
-            }
-
-            let (nrows, ncols) = self.history[start].fock_matrix.shape();
-            let fock_values = (0..nrows * ncols)
-                .into_par_iter()
-                .map(|index| {
-                    let mu = index % nrows;
-                    let nu = index / nrows;
-                    (0..history_size)
-                        .map(|i| self.history[start + i].fock_matrix[(mu, nu)] * coefficients[i])
-                        .sum()
-                })
-                .collect::<Vec<_>>();
-            if fock_values.iter().all(|value: &f64| value.is_finite()) {
-                return Some(DMatrix::from_column_slice(nrows, ncols, &fock_values));
-            }
-        }
-        None
+        self.engine.extrapolate()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nalgebra::DVector;
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn test_joint_spin_residuals_use_common_weights() {
@@ -223,9 +194,9 @@ mod tests {
         diis.push_history(DMatrix::from_element(1, 1, 2.0), error.clone());
         diis.push_history(DMatrix::from_element(1, 1, 3.0), error);
 
-        assert_eq!(diis.history.len(), 2);
-        assert_eq!(diis.history[0].fock_matrix[(0, 0)], 2.0);
-        assert_eq!(diis.history[1].fock_matrix[(0, 0)], 3.0);
+        assert_eq!(diis.engine.history.len(), 2);
+        assert_eq!(diis.engine.history[0].value[(0, 0)], 2.0);
+        assert_eq!(diis.engine.history[1].value[(0, 0)], 3.0);
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

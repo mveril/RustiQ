@@ -376,3 +376,5 @@ pub use rustiq_input as input;
 
 #[cfg(feature = "input")]
 mod input_conversions;
+
+mod diis;
