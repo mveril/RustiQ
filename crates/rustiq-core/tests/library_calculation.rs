@@ -216,20 +216,34 @@ fn cancellation_at_mp2_plan_retains_completed_hf() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-#[allow(
-    deprecated,
-    reason = "Verify the legacy observer entry points remain compatible"
-)]
-fn legacy_observer_api_still_executes() {
+fn context_observer_api_executes() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
     let builder = CalculationBuilder::new(&geometry, &basis);
     let mut events = 0;
-    let prepared = builder.prepare_with_events(|_| events += 1).unwrap();
+    let prepared = builder
+        .prepare_with_context(
+            ExecutionContext::builder()
+                .with_event(|_| events += 1)
+                .build(),
+        )
+        .unwrap();
     assert!(events > 0);
-    prepared.run_hf_with_events(|_| events += 1).unwrap();
-    prepared.execute_with_events(|_| events += 1).unwrap();
+    prepared
+        .run_hf_with_context(
+            ExecutionContext::builder()
+                .with_event(|_| events += 1)
+                .build(),
+        )
+        .unwrap();
+    prepared
+        .execute_with_context(
+            ExecutionContext::builder()
+                .with_event(|_| events += 1)
+                .build(),
+        )
+        .unwrap();
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

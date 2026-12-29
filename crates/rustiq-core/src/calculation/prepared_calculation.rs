@@ -223,23 +223,6 @@ impl PreparedCalculation {
         self.run_hf_with_context(ExecutionContext::default())
     }
 
-    /// Runs HF while reporting setup, iteration, and completion events.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if HF setup fails or a non-finite numerical value is encountered.
-    #[deprecated(
-        since = "0.1.0-beta.3",
-        note = "Use run_hf_with_context with an ExecutionContext instead. \
-                Scheduled for removal in 0.1.0-beta.4."
-    )]
-    pub fn run_hf_with_events(
-        &self,
-        events: impl FnMut(CalculationEvent<'_>),
-    ) -> Result<HfOutcome, CalculationExecutionError> {
-        self.run_hf_with_context(ExecutionContext::builder().with_event(events).build())
-    }
-
     /// Runs HF with progress notifications and a cooperative cancellation flag.
     ///
     /// # Errors
