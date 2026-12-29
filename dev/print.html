@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-2cb819a9.js";
+            window.path_to_searchindex_js = "searchindex-8b86d00f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b5db8ba4.js"></script>
@@ -5989,8 +5989,8 @@ call those methods. The builder supports mutable setters such as <code>hf(...)</
 accessors such as <code>get_hf()</code>, and consuming <code>with_hf(...)</code> variants.</p>
 <p>Use <code>ExecutionContext::builder().with_token(source.token()).with_event(observer).build()</code>
 with <code>execute_with_context()</code> to share a read-only <code>CancellationToken</code> and observe
-progress. <code>ExecutionContext::builder().with_event(observer).build()</code> is the migration
-path for the deprecated <code>execute_with_events()</code> convenience method. Without an
+progress. <code>ExecutionContext::builder().with_event(observer).build()</code> installs an
+observer. Without an
 explicit token, the context uses a non-cancellable token. <code>split()</code> returns a
 <code>CancellationToken</code> that can be forwarded to another context; to request cancellation,
 retain the original <code>CancellationTokenSource</code>. The token is opaque and can only be
@@ -6011,11 +6011,7 @@ a calculation completion event. Applications can inspect
 <code>CalculationExecutionError::is_cancelled()</code> to distinguish cancellation from
 scientific failures, and <code>into_parts()</code> to recover both the cause and any HF
 outcome. Use <code>prepare_with_context()</code> to share the same token
-with basis preparation, or <code>run_hf_with_context()</code> to run HF alone.
-The legacy <code>prepare_with_events()</code> and <code>run_hf_with_events()</code> methods also
-construct a context internally and are deprecated.
-All three legacy observer entry points are deprecated since <code>0.1.0-beta.3</code>
-and are scheduled for removal in <code>0.1.0-beta.4</code>.</p>
+with basis preparation, or <code>run_hf_with_context()</code> to run HF alone.</p>
 <p>When HF constructs atomic-orbital electron repulsion integrals (AO ERIs), the
 observer receives <code>CalculationEvent::EriProgress</code> on the calling thread. The
 first event gives the total work count. Conventional builds count unique
