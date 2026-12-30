@@ -12,10 +12,13 @@ packages before drawing chemical conclusions.
 
 Hartree–Fock (HF) is available as restricted HF (RHF) for closed shells and
 unrestricted HF (UHF) with separate alpha and beta orbitals for open shells.
+Explicit high-spin ROHF uses shared spatial orbitals and separate integer spin
+occupations. It does not describe general low-spin open-shell coupling.
 Automatic selection resolves the method from the molecular state. DIIS
 accelerates the iterative SCF solution; core-Hamiltonian and randomized density
 guesses are available. MP2 adds a correlation correction to converged RHF or
-UHF orbitals, with optional frozen occupied orbitals and a blocked
+UHF orbitals, or ROHF-MBPT(2) with conventional stored AO integrals,
+with optional frozen occupied orbitals and a blocked
 transformation governed by a workspace budget.
 
 Calculations use XYZ geometries with Angstrom or Bohr input, charge and spin
@@ -40,7 +43,7 @@ available; these operations do not optimize the geometry's energy.
 See the [glossary](glossary.md) for terminology and the
 [workflow notes](reference/existing-workflows.md) for preserved usage guidance.
 
-Density fitting is available for RHF and UHF. It approximates both the
+Density fitting is available for RHF, UHF and ROHF HF calculations. It approximates both the
 Coulomb and exchange contributions to the Fock matrix using a user supplied
 auxiliary basis. The choice of auxiliary basis affects the energy even
 when SCF converges. See [integral configuration](user-guide/configuration.md)
@@ -55,7 +58,7 @@ linked below. The release binary user can inspect these checked-in comparisons
 and their tolerances, but reproducing them requires a source checkout plus the
 Nix development shell or the documented `uv`/PySCF setup. They cover
 H₂ and water in STO-3G, 6-31G, and cc-pVDZ, open-shell H₂⁺ and OH, and selected
-RHF/UHF MP2 cases. The expanded independent energy matrix adds LiH/6-31G
+RHF/UHF MP2 cases. The ROHF qualification adds H, Li, OH, CH₃, O₂ triplet, N quartet and the H₂O closed-shell limit, and OH ROHF-MBPT(2) with and without a frozen orbital. The expanded independent energy matrix adds LiH/6-31G
 RHF, CO/STO-3G RHF and RHF-MP2, H₂O/cc-pVDZ RHF-MP2 with spherical d
 functions, and OH/6-31G UHF and UHF-MP2. Geometry provenance and reuse notes
 are in [Molecular and basis-set data sources](reference/data-sources.md).

@@ -79,7 +79,7 @@ fn cancellable_and_default_contexts_produce_the_same_hf_and_mp2_energies() {
     let geometry =
         Geometry::from_reader(&include_bytes!("data/samples/h2/molecule.xyz")[..]).unwrap();
     let basis = BasisFile::from_reader(&include_bytes!("data/sto-3g.json")[..]).unwrap();
-    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+    for method in [HfMethod::Rhf, HfMethod::Uhf, HfMethod::Rohf] {
         let mut hf = HfConfig::default();
         hf.method = method.into();
         let calculation = CalculationBuilder::new(&geometry, &basis)
@@ -183,7 +183,7 @@ fn cancellation_is_reported_before_work_and_after_an_iteration_event() {
     assert!(matches!(error.cause(), CalculationError::Cancelled(_)));
     assert_eq!(events, 0);
 
-    for method in [HfMethod::Rhf, HfMethod::Uhf] {
+    for method in [HfMethod::Rhf, HfMethod::Uhf, HfMethod::Rohf] {
         let mut hf = HfConfig::default();
         hf.method = method.into();
         let builder = CalculationBuilder::new(&geometry, &basis).with_hf(hf);

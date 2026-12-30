@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cooperative cancellation deadlines through `CancellationTokenSource::with_timeout`,
   without a controller thread, on native and JavaScript-hosted WebAssembly.
   ([#387](https://github.com/mveril/RustiQ/pull/387))
+- High-spin ROHF with the shared SCF driver, typed shared-orbital solutions,
+  TOML/Nickel configuration, portable bundles and Molden export. Add conventional
+  stored-integral ROHF-MBPT(2) with semicanonical spin orbitals and singles.
+  ([#393](https://github.com/mveril/RustiQ/pull/393))
 
 ### Changed
 

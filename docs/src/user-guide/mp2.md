@@ -240,9 +240,11 @@ terms contribute to the reported correlation energy in hartree.
 The conventional stored AO integral backend is required. A restored
 reference needs compatible AO integrals in its bundle. Frozen orbitals
 select the same leading closed spatial columns for both spins. The
-semicanonical rotations preserve this frozen subspace. The MP2
-contraction budget covers the blocked doubles transform separately from
-the matrices used to prepare the semicanonical orbitals.
+semicanonical rotations preserve this frozen subspace. The same workspace budget is checked for the semicanonical preparation
+phase and the subsequent blocked doubles transform separately. The preparation
+estimate bounds the explicitly allocated matrix payloads, not allocator or
+eigensolver overhead, retained AO ERIs, or total process RSS. A too-small budget
+returns a typed memory error before the preparation allocations.
 
 Run `cargo run -- run samples/oh/sto-3g/rohf.toml` for OH. The independent
 PySCF and NumPy calculation in `tools/reference/rohf_mbpt2.py` reproduces

@@ -253,7 +253,8 @@
           "enum": [
             "auto",
             "rhf",
-            "uhf"
+            "uhf",
+            "rohf"
           ]
         },
         "max_iterations": {

@@ -15,7 +15,7 @@ A `.rustiq` bundle is a portable snapshot of RustiQ calculation inputs and
 optional scientific artifacts, including atomic-orbital electron-repulsion
 integrals (AO ERIs) and converged Hartree–Fock orbitals. Use it to rerun a
 calculation, reuse compatible AO ERIs in a new calculation, or run MP2 from
-a saved RHF or UHF reference.
+a saved RHF, UHF or ROHF reference.
 
 ## Create and inspect a bundle
 
@@ -428,7 +428,7 @@ byte-size ceiling; readers check their dimensions against the HF record.
 The read-only `HfOrbitals` enum carries distinct `RhfOrbitals` and
 `UhfOrbitals` types for shared spatial orbitals and separate alpha/beta channels.
 `UhfOrbitals::channels` uses `Spin<C>` and its shared payload save/load operations.
-Their serialized descriptor layout is unchanged; only RHF and UHF are supported. Coefficients use column-major storage: rows retain the
+ROHF has a separate reference tag with shared arrays and two occupation counts. Existing RHF and UHF descriptor layouts are unchanged. Older consumers must reject the new ROHF tag if they do not recognize it. Coefficients use column-major storage: rows retain the
 original AO order, columns match orbital energies in Hartree, and occupied
 orbitals form a prefix. The number of columns is the retained overlap rank,
 which can be smaller than the AO row count. RHF occupied spatial orbitals carry
@@ -632,7 +632,7 @@ available when the method descriptor implements `PersistScf`. Its associated
 `Artifact` selects the versioned storage contract and value type. Each method
 owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
-RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
+RHF, UHF, and ROHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
 
 The generic NPY conversion handles owned nalgebra matrices with static or

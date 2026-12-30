@@ -20,7 +20,9 @@ fn semicanonicalize(
     fock: DMatrix<f64>,
     occupied: usize,
     frozen: usize,
+    token: CancellationToken<'_>,
 ) -> Result<Semicanonical, Mp2Error> {
+    token.check()?;
     let n = coefficients.ncols();
     let fock = coefficients.transpose() * fock * coefficients;
     if !fock.iter().all(|value| value.is_finite()) {
@@ -33,6 +35,7 @@ fn semicanonicalize(
     let mut energies = DVector::zeros(n);
     // Keep the selected frozen subspace invariant.
     for (start, end) in [(0, frozen), (frozen, occupied), (occupied, n)] {
+        token.check()?;
         let size = end - start;
         if size != 0 {
             let eigen = SymmetricEigen::new(fock.view((start, start), (size, size)).into_owned());
@@ -45,6 +48,7 @@ fn semicanonicalize(
     let coupling = rotation.transpose() * fock * &rotation;
     let mut singles = 0.0;
     for i in frozen..occupied {
+        token.check()?;
         for a in occupied..n {
             let numerator = coupling[(i, a)].powi(2);
             let denominator = energies[i] - energies[a];
@@ -52,6 +56,7 @@ fn semicanonicalize(
             singles += numerator / denominator;
         }
     }
+    token.check()?;
     Ok(Semicanonical {
         coefficients: coefficients * rotation,
         energies,
@@ -84,11 +89,18 @@ pub(crate) fn energy(
             occupied: occupations.beta,
         });
     }
-    let eri = match source {
-        Source::Stored(eri) => eri,
-        #[cfg(feature = "direct-scf")]
-        Source::Direct(_) => return Err(Mp2Error::RohfRequiresStoredIntegrals),
+    #[cfg(feature = "direct-scf")]
+    let Source::Stored(eri) = source
+    else {
+        return Err(Mp2Error::RohfRequiresStoredIntegrals);
     };
+    #[cfg(not(feature = "direct-scf"))]
+    let Source::Stored(eri) = source;
+    // Conservative peak of the explicit matrix payloads in the preparation
+    // phase, including spin densities/Focks, projected and rotated Focks, the
+    // eigensolver blocks and both transformed coefficient matrices. This is
+    // not a process-RSS guarantee; the stored AO ERIs are resident input.
+    check_preparation_budget(coefficients.nrows(), coefficients.ncols(), budget)?;
     let density = occupations.map(|n| {
         let occupied = coefficients.columns(0, n);
         occupied * occupied.transpose()
@@ -99,9 +111,10 @@ pub(crate) fn energy(
         }
         CancellationKind::Cancellable(source) => fock::spin_resolved(core, eri, &density, source)?,
     };
-    let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen)?;
+    drop(density);
+    let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen, token)?;
     token.check()?;
-    let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen)?;
+    let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen, token)?;
     let doubles = uhf_correlation_energy_with_memory_cancellable(
         input(&alpha, occupations.alpha, frozen),
         input(&beta, occupations.beta, frozen),
@@ -113,4 +126,66 @@ pub(crate) fn energy(
     let correlation = doubles + alpha.singles + beta.singles;
     super::ensure_finite_value(correlation, "ROHF-MBPT(2) correlation energy")?;
     Ok(correlation)
+}
+
+/// Budget check for the separate semicanonical preparation phase. Use checked
+/// arithmetic before allocation, including on 32-bit WebAssembly.
+fn check_preparation_budget(ao: usize, rank: usize, budget: u64) -> Result<(), Mp2Error> {
+    if budget == 0 {
+        return Err(Mp2Error::InvalidMemoryLimit);
+    }
+    let elements = |a: usize, b: usize, count: usize| {
+        a.checked_mul(b)
+            .and_then(|n| n.checked_mul(count))
+            .ok_or(Mp2Error::SizeOverflow)
+    };
+    let required = elements(ao, ao, 8)?
+        .checked_add(elements(rank, rank, 12)?)
+        .and_then(|n| n.checked_add(elements(ao, rank, 4).ok()?))
+        .and_then(|n| n.checked_add(rank.checked_mul(4)?))
+        .and_then(|n| n.checked_mul(size_of::<f64>()))
+        .filter(|&n| isize::try_from(n).is_ok())
+        .ok_or(Mp2Error::SizeOverflow)? as u64;
+    if required > budget {
+        return Err(Mp2Error::InsufficientMemory { required, budget });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cancellation::CancellationTokenSource;
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn preparation_budget_is_checked_before_allocating() {
+        assert!(matches!(
+            check_preparation_budget(10, 10, 1),
+            Err(Mp2Error::InsufficientMemory { .. })
+        ));
+        assert!(matches!(
+            check_preparation_budget(usize::MAX, usize::MAX, u64::MAX),
+            Err(Mp2Error::SizeOverflow)
+        ));
+        assert!(check_preparation_budget(10, 10, 100_000).is_ok());
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn singles_validate_denominators_and_cancellation() {
+        let c = DMatrix::identity(2, 2);
+        let fock = DMatrix::from_row_slice(2, 2, &[0.0, 0.1, 0.1, 0.0]);
+        assert!(matches!(
+            semicanonicalize(&c, fock.clone(), 1, 0, CancellationToken::default()),
+            Err(Mp2Error::NearZeroDenominator { .. })
+        ));
+        let token = CancellationTokenSource::new();
+        token.cancel();
+        assert!(matches!(
+            semicanonicalize(&c, fock, 1, 0, token.token()),
+            Err(Mp2Error::Cancelled(_))
+        ));
+        let fock = DMatrix::from_row_slice(2, 2, &[-1.0, 0.1, 0.1, 1.0]);
+        let result = semicanonicalize(&c, fock, 1, 0, CancellationToken::default()).unwrap();
+        assert!((result.singles + 0.005).abs() < 1e-14);
+    }
 }
