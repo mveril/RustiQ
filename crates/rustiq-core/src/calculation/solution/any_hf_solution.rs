@@ -32,11 +32,13 @@ use crate::{
 pub enum AnyHfSolution<State = Converged> {
     Restricted(RhfSolution<State>),
     Unrestricted(UhfSolution<State>),
+    RestrictedOpenShell(super::RohfSolution<State>),
 }
 
 impl<State> Clone for AnyHfSolution<State> {
     fn clone(&self) -> Self {
         match self {
+            Self::RestrictedOpenShell(solution) => Self::RestrictedOpenShell(solution.clone()),
             Self::Restricted(solution) => Self::Restricted(solution.clone()),
             Self::Unrestricted(solution) => Self::Unrestricted(solution.clone()),
         }
@@ -48,6 +50,7 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn ao_eri(&self) -> Option<&CompactEri> {
         match self {
+            Self::RestrictedOpenShell(hf) => hf.ao_eri(),
             Self::Restricted(hf) => hf.ao_eri(),
             Self::Unrestricted(hf) => hf.ao_eri(),
         }
@@ -56,6 +59,7 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn summary(&self) -> &HfCalculationResult {
         match self {
+            Self::RestrictedOpenShell(hf) => hf.summary(),
             Self::Restricted(hf) => hf.summary(),
             Self::Unrestricted(hf) => hf.summary(),
         }
@@ -64,6 +68,7 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn method(&self) -> ResolvedHfMethod {
         match self {
+            Self::RestrictedOpenShell(_) => ResolvedHfMethod::Rohf,
             Self::Restricted(hf) => hf.method().into(),
             Self::Unrestricted(hf) => hf.method().into(),
         }
@@ -73,6 +78,7 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn integral_backend(&self) -> crate::config::ResolvedIntegralBackend {
         match self {
+            Self::RestrictedOpenShell(hf) => hf.integral_backend(),
             Self::Restricted(hf) => hf.integral_backend(),
             Self::Unrestricted(hf) => hf.integral_backend(),
         }
@@ -85,7 +91,7 @@ impl<State> AnyHfSolution<State> {
     pub fn as_restricted(&self) -> Option<&RhfSolution<State>> {
         match self {
             Self::Restricted(hf) => Some(hf),
-            Self::Unrestricted(_) => None,
+            _ => None,
         }
     }
 
@@ -93,9 +99,28 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn as_unrestricted(&self) -> Option<&UhfSolution<State>> {
         match self {
-            Self::Restricted(_) => None,
+            Self::Restricted(_) | Self::RestrictedOpenShell(_) => None,
             Self::Unrestricted(hf) => Some(hf),
         }
+    }
+
+    /// Borrows the shared orbitals and spin occupations of a ROHF solution.
+    #[must_use]
+    pub fn as_restricted_open_shell(&self) -> Option<&super::RohfSolution<State>> {
+        match self {
+            Self::RestrictedOpenShell(solution) => Some(solution),
+            Self::Restricted(_) | Self::Unrestricted(_) => None,
+        }
+    }
+
+    /// Takes the ROHF solution without copying its scientific data.
+    ///
+    /// # Errors
+    /// Returns the original solution inside a reference mismatch error for RHF or UHF.
+    pub fn into_restricted_open_shell(
+        self,
+    ) -> Result<super::RohfSolution<State>, HfReferenceMismatch<State>> {
+        self.try_into()
     }
 
     /// Takes the restricted solution without cloning its scientific data.
@@ -123,6 +148,19 @@ impl<State> AnyHfSolution<State> {
         ),
     ) -> Self {
         match state {
+            HfState::Rohf(s) => {
+                let (coefficients, energies, occupations, backend) = s.into_solution_parts();
+                let backend_kind = backend.integral_backend();
+                Self::RestrictedOpenShell(HfSolution::new(
+                    (crate::scf::hf::reference::RohfMethod, backend_kind, basis),
+                    identity,
+                    scf,
+                    coefficients,
+                    energies,
+                    occupations,
+                    backend.into_stored_eri(),
+                ))
+            }
             HfState::Rhf(s) => {
                 let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();
@@ -160,6 +198,11 @@ impl<State> TryFrom<AnyHfSolution<State>> for RhfSolution<State> {
     fn try_from(hf: AnyHfSolution<State>) -> Result<Self, Self::Error> {
         match hf {
             AnyHfSolution::Restricted(hf) => Ok(hf),
+            other @ AnyHfSolution::RestrictedOpenShell(_) => Err(HfReferenceMismatch::new(
+                HfReferenceKind::Restricted,
+                HfReferenceKind::RestrictedOpenShell,
+                other,
+            )),
             other @ AnyHfSolution::Unrestricted(_) => Err(HfReferenceMismatch::new(
                 HfReferenceKind::Restricted,
                 HfReferenceKind::Unrestricted,
@@ -181,6 +224,11 @@ impl<State> TryFrom<AnyHfSolution<State>> for UhfSolution<State> {
                 other,
             )),
             AnyHfSolution::Unrestricted(hf) => Ok(hf),
+            other @ AnyHfSolution::RestrictedOpenShell(_) => Err(HfReferenceMismatch::new(
+                HfReferenceKind::Unrestricted,
+                HfReferenceKind::RestrictedOpenShell,
+                other,
+            )),
         }
     }
 }
@@ -231,5 +279,52 @@ impl<State> TryFrom<AnyHfSolution<State>> for ScfSolution<HfMethodDescriptor<Unr
 
     fn try_from(value: AnyHfSolution<State>) -> Result<Self, Self::Error> {
         UhfSolution::<State>::try_from(value).map(Into::into)
+    }
+}
+
+impl<State> From<super::RohfSolution<State>> for AnyHfSolution<State> {
+    fn from(solution: super::RohfSolution<State>) -> Self {
+        Self::RestrictedOpenShell(solution)
+    }
+}
+
+impl<State> From<ScfSolution<HfMethodDescriptor<crate::calculation::RestrictedOpenShell>, State>>
+    for AnyHfSolution<State>
+{
+    fn from(
+        solution: ScfSolution<HfMethodDescriptor<crate::calculation::RestrictedOpenShell>, State>,
+    ) -> Self {
+        super::RohfSolution::from(solution).into()
+    }
+}
+
+impl<State> TryFrom<AnyHfSolution<State>> for super::RohfSolution<State> {
+    type Error = HfReferenceMismatch<State>;
+
+    fn try_from(solution: AnyHfSolution<State>) -> Result<Self, Self::Error> {
+        match solution {
+            AnyHfSolution::RestrictedOpenShell(solution) => Ok(solution),
+            other => {
+                let actual = match other {
+                    AnyHfSolution::Restricted(_) => HfReferenceKind::Restricted,
+                    _ => HfReferenceKind::Unrestricted,
+                };
+                Err(HfReferenceMismatch::new(
+                    HfReferenceKind::RestrictedOpenShell,
+                    actual,
+                    other,
+                ))
+            }
+        }
+    }
+}
+
+impl<State> TryFrom<AnyHfSolution<State>>
+    for ScfSolution<HfMethodDescriptor<crate::calculation::RestrictedOpenShell>, State>
+{
+    type Error = HfReferenceMismatch<State>;
+
+    fn try_from(solution: AnyHfSolution<State>) -> Result<Self, Self::Error> {
+        super::RohfSolution::<State>::try_from(solution).map(Into::into)
     }
 }

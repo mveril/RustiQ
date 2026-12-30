@@ -56,6 +56,7 @@ enum RequestedMethod {
     Auto,
     Rhf,
     Uhf,
+    Rohf,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -151,6 +152,7 @@ impl RequestSnapshot {
                     HfMethod::Auto => RequestedMethod::Auto,
                     HfMethod::Rhf => RequestedMethod::Rhf,
                     HfMethod::Uhf => RequestedMethod::Uhf,
+                    HfMethod::Rohf => RequestedMethod::Rohf,
                 },
                 max_iterations: u64::try_from(hf.max_iterations.get()).map_err(|_| invalid())?,
                 convergence_threshold: hf.convergence_threshold.into_inner(),
@@ -269,6 +271,7 @@ impl RequestSnapshot {
                 RequestedMethod::Auto => HfMethod::Auto,
                 RequestedMethod::Rhf => HfMethod::Rhf,
                 RequestedMethod::Uhf => HfMethod::Uhf,
+                RequestedMethod::Rohf => HfMethod::Rohf,
             }
             .into(),
             max_iterations: NonZeroUsize::new(

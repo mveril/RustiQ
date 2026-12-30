@@ -644,3 +644,9 @@ Nalgebra `Vector` and `RowVector` types additionally accept one-dimensional
 NPY arrays `(n,)`, taking their orientation from the target type. Two-dimensional
 input must match the requested orientation exactly. General matrices, including
 `DMatrix` with one row or column, always require an exact two-dimensional shape.
+
+A converged ROHF artifact stores a shared coefficient matrix and effective
+orbital energies with separate alpha and beta occupied counts. Restoring
+the artifact yields a `RohfSolution` with the original convergence metrics.
+The shared array payloads use the same coefficient and energy paths as RHF,
+with a distinct `rohf` reference tag and a `beta_occupied` field.

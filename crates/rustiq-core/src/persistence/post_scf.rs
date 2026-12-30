@@ -194,6 +194,7 @@ impl PostScfMethod for Mp2Config {
     fn executor(&self, reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
         match reference {
             ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Some(execute_mp2),
+            ResolvedHfMethod::Rohf => None,
         }
     }
 
@@ -225,6 +226,13 @@ fn execute_mp2(
     let result = match reference {
         AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, mp2_context),
         AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, mp2_context),
+        AnyHfSolution::RestrictedOpenShell(_) => {
+            return Err(CalculationError::Mp2 {
+                error: crate::mp2::Mp2Error::UnsupportedRohf,
+                span: None,
+            }
+            .into())
+        }
     }
     .map_err(crate::calculation::CalculationExecutionError::into_cause)?;
     let nuclear_repulsion_energy = reference.summary().scf.nuclear_repulsion_energy;

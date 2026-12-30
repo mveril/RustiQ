@@ -40,8 +40,9 @@ pub use crate::{
         CalculationExecution, CalculationExecutionError, CalculationResult, Converged, EriProgress,
         ExecutionContext, HfMethodDescriptor, HfOutcome, HfReference, HfReferenceKind,
         HfReferenceMismatch, HfSolution, MoCoefficients, Mp2Calculation, Occupations,
-        OrbitalEnergies, PreparedCalculation, Restricted, RestrictedMethod, RhfSolution, ScfMethod,
-        ScfSolution, Spin, UhfSolution, Unconverged, Unrestricted, UnrestrictedMethod,
+        OrbitalEnergies, PreparedCalculation, Restricted, RestrictedMethod, RestrictedOpenShell,
+        RhfSolution, RohfMethod, RohfSolution, ScfMethod, ScfSolution, Spin, UhfSolution,
+        Unconverged, Unrestricted, UnrestrictedMethod,
     },
     cancellation::{CancellationToken, CancellationTokenSource, Cancelled},
     config::{

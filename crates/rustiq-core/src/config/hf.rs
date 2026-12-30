@@ -79,6 +79,7 @@ pub enum HfMethod {
     Auto,
     Rhf,
     Uhf,
+    Rohf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,7 @@ pub enum HfMethod {
 pub enum ResolvedHfMethod {
     Rhf,
     Uhf,
+    Rohf,
 }
 
 /// Methods supported with restricted orbitals.
@@ -143,7 +145,9 @@ impl TryFrom<HfMethod> for RestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Rhf => Ok(Self::Rhf),
-            HfMethod::Auto | HfMethod::Uhf => Err(HfMethodConversionError::Restricted { method }),
+            HfMethod::Auto | HfMethod::Uhf | HfMethod::Rohf => {
+                Err(HfMethodConversionError::Restricted { method })
+            }
         }
     }
 }
@@ -152,7 +156,9 @@ impl TryFrom<HfMethod> for UnrestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Uhf => Ok(Self::Uhf),
-            HfMethod::Auto | HfMethod::Rhf => Err(HfMethodConversionError::Unrestricted { method }),
+            HfMethod::Auto | HfMethod::Rhf | HfMethod::Rohf => {
+                Err(HfMethodConversionError::Unrestricted { method })
+            }
         }
     }
 }
@@ -161,6 +167,9 @@ impl TryFrom<ResolvedHfMethod> for RestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Rhf => Ok(Self::Rhf),
+            ResolvedHfMethod::Rohf => Err(HfMethodConversionError::Restricted {
+                method: HfMethod::Rohf,
+            }),
             ResolvedHfMethod::Uhf => Err(HfMethodConversionError::Restricted {
                 method: HfMethod::Uhf,
             }),
@@ -172,9 +181,23 @@ impl TryFrom<ResolvedHfMethod> for UnrestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Uhf => Ok(Self::Uhf),
+            ResolvedHfMethod::Rohf => Err(HfMethodConversionError::Unrestricted {
+                method: HfMethod::Rohf,
+            }),
             ResolvedHfMethod::Rhf => Err(HfMethodConversionError::Unrestricted {
                 method: HfMethod::Rhf,
             }),
+        }
+    }
+}
+
+impl std::fmt::Display for HfMethod {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Auto => f.write_str("Auto"),
+            Self::Rhf => ResolvedHfMethod::Rhf.fmt(f),
+            Self::Uhf => ResolvedHfMethod::Uhf.fmt(f),
+            Self::Rohf => ResolvedHfMethod::Rohf.fmt(f),
         }
     }
 }
@@ -183,6 +206,7 @@ impl std::fmt::Display for ResolvedHfMethod {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Rhf => write!(f, "RHF"),
+            Self::Rohf => write!(f, "ROHF"),
             Self::Uhf => write!(f, "UHF"),
         }
     }
@@ -244,6 +268,7 @@ impl HfMethod {
                 }
                 ResolvedHfMethod::Rhf
             }
+            Self::Rohf => ResolvedHfMethod::Rohf,
             Self::Uhf => ResolvedHfMethod::Uhf,
             Self::Auto => {
                 if is_closed_shell_singlet(molecule) {

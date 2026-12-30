@@ -194,6 +194,7 @@ fn direct_hf_roundtrips_and_runs_blocked_mp2() {
         };
         let error = match &restored {
             AnyHfSolution::Restricted(hf) => hf.mp2(config),
+            AnyHfSolution::RestrictedOpenShell(_) => panic!("expected an RHF or UHF fixture"),
             AnyHfSolution::Unrestricted(hf) => hf.mp2(config),
         }
         .unwrap_err();
@@ -480,7 +481,7 @@ fn open_shell_occupations_match_solution_and_context() {
                 assert_eq!(beta.occupied(), solution.occupied_orbitals().beta as u64);
                 assert_ne!(alpha.occupied(), beta.occupied());
             }
-            HfOrbitals::Rhf(RhfOrbitals { .. }) => panic!("expected UHF"),
+            _ => panic!("expected UHF"),
         }
         data.set::<ConvergedHfArtifact>(&value).unwrap();
         assert!(data.hf_is_compatible(&prepared));
@@ -766,6 +767,7 @@ fn mp2_energy(solution: &AnyHfSolution) -> f64 {
     use crate::config::Mp2Config;
     match solution {
         AnyHfSolution::Restricted(hf) => hf.mp2(Mp2Config::default()).unwrap().correlation_energy,
+        AnyHfSolution::RestrictedOpenShell(_) => panic!("expected an RHF or UHF fixture"),
         AnyHfSolution::Unrestricted(hf) => hf.mp2(Mp2Config::default()).unwrap().correlation_energy,
     }
 }
@@ -849,6 +851,7 @@ fn restore_hf_roundtrip_retains_mp2_and_summary() {
                         Err(crate::persistence::PortableError::HfReferenceMismatch { .. })
                     ));
                 }
+                AnyHfSolution::RestrictedOpenShell(_) => panic!("expected an RHF or UHF fixture"),
                 AnyHfSolution::Unrestricted(hf) => {
                     let typed: UhfSolution = data.restore().unwrap();
                     assert_eq!(typed.mo_coefficients(), hf.mo_coefficients());
@@ -946,6 +949,7 @@ fn restored_hf_without_eri_retains_reference_on_mp2_failure() {
                 .build();
             let error = match &restored {
                 AnyHfSolution::Restricted(hf) => hf.mp2_with_context(Mp2Config::default(), context),
+                AnyHfSolution::RestrictedOpenShell(_) => panic!("expected an RHF or UHF fixture"),
                 AnyHfSolution::Unrestricted(hf) => {
                     hf.mp2_with_context(Mp2Config::default(), context)
                 }
@@ -1161,4 +1165,24 @@ fn direct_blocked_ump2_oh_matches_stored_with_frozen_core() {
             );
         }
     }
+}
+
+#[test]
+#[cfg(not(target_family = "wasm"))]
+fn rohf_builder_and_bundle_preserve_shared_orbitals() {
+    let prepared = calculation(HfMethod::Rohf, 1, 2, false);
+    let solution = prepared.run_hf().unwrap().into_converged().unwrap();
+    let rohf = solution.as_restricted_open_shell().unwrap();
+    assert_eq!(*rohf.occupied_orbitals(), Spin::new(1, 0));
+    let mut data = RustiQData::from_calculation(&prepared).unwrap();
+    data.set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
+        .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("rohf.rustiq");
+    data.write(&path).unwrap();
+    let restored: AnyHfSolution = RustiQData::open(&path).unwrap().restore().unwrap();
+    let restored = restored.as_restricted_open_shell().unwrap();
+    assert_eq!(restored.occupied_orbitals(), rohf.occupied_orbitals());
+    assert_eq!(restored.mo_coefficients(), rohf.mo_coefficients());
+    assert_eq!(restored.orbital_energies(), rohf.orbital_energies());
 }

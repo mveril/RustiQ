@@ -79,7 +79,7 @@ fn edited_guesses_and_special_paths_round_trip() {
             distribution: uniform,
         },
     ] {
-        for method in [HfMethod::Rhf, HfMethod::Uhf] {
+        for method in [HfMethod::Rhf, HfMethod::Uhf, HfMethod::Rohf] {
             let mut record = defaults
                 .single_calculation()
                 .unwrap()

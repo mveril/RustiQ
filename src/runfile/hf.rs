@@ -1,9 +1,6 @@
 use std::num::NonZeroUsize;
 
-use serde::{Deserialize, Serialize};
-
 use crate::runfile::validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64};
-use rustiq_core::molecules::Molecule;
 
 mod density_guess_config;
 mod guess_perturbation_config;
@@ -67,24 +64,7 @@ impl Default for OrthogonalizationConfig {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum HfMethod {
-    #[default]
-    Auto,
-    Rhf,
-    Uhf,
-}
-
-pub use rustiq_core::config::{HfMethodResolutionError, ResolvedHfMethod};
-
-impl HfMethod {
-    pub fn resolve(
-        &self,
-        molecule: &Molecule,
-    ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
-        rustiq_core::config::HfMethod::from(self).resolve(molecule)
-    }
-}
+pub use rustiq_core::config::HfMethod;
 
 fn default_conv_threshold() -> PositiveFiniteF64 {
     PositiveFiniteF64::try_new(1e-8).expect("default convergence threshold is positive and finite")

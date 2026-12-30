@@ -197,3 +197,43 @@ The checked-in H₂ and OH CLI/reference cases provide reproducible examples.
 Next: [MP2](mp2.md).
 
 For integral choices and memory budgets on larger systems, see [Choosing an integral strategy for larger HF calculations](large-molecule-hf.md).
+
+## High-spin ROHF
+
+Select `method = "Rohf"` under `[method.hf]` in TOML, or set
+`method.hf.method = "Rohf"` in Nickel. In Rust, set
+`HfConfig::method` to `HfMethod::Rohf` and prepare the calculation with
+`CalculationBuilder`. The converged case of `HfOutcome` carries a
+`RohfSolution` in its `RestrictedOpenShell` variant. The solution uses
+the same `HfSolution` API as RHF and UHF. Call `as_scf()` or
+`into_scf()` to access the generic `ScfSolution`. ROHF exposes one coefficient matrix,
+one set of effective orbital energies and separate alpha and beta
+occupations. Portable bundles store the shared orbitals and both
+occupation counts. MP2 requests on this reference return an unsupported
+reference error.
+
+Run the hydroxyl radical example from the repository root with
+`cargo run -- run samples/oh/sto-3g/rohf.toml`. Its total HF energy
+rounds to `-74.361562` hartree.
+
+ROHF places beta electrons in the closed subspace and fills the open subspace
+with alpha electrons. Both spin densities contribute to the ordinary
+Hartree–Fock trace energy, reported in hartree. The effective Fock uses the
+average of the two spin Focks except for closed–open couplings, which use
+the beta Fock, and open–virtual couplings, which use the alpha Fock. This
+follows the [PySCF Roothaan convention](https://pyscf.org/_modules/pyscf/scf/rohf.html).
+
+The residual is the Frobenius norm of the effective Fock commutator with
+the total density in the orthonormal retained space. Each intersubspace
+element is weighted by the difference in occupations, giving the sum of
+the spin Focks for closed–virtual rotations. These elements represent
+the allowed orbital rotation gradients up to the common factor from
+varying both sides of each real density matrix. DIIS extrapolates the
+effective Fock in that fixed orthonormal space. Final orbital energies
+are eigenvalues of the effective operator and depend on its convention.
+
+From the repository root, run
+`cargo test -p rustiq-chem-core --lib hf::rohf::tests` to check the
+STO-3G hydrogen molecular cation and the hydroxyl radical. The OH test
+uses the geometry in `samples/oh/oh.xyz` and compares its total energy
+against PySCF ROHF within \\(5\\times10^{-8}\\) hartree.

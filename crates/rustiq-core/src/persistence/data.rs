@@ -1,6 +1,7 @@
 mod hf_artifact;
 pub use hf_artifact::{
-    ConvergedHf, ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, UhfOrbitals,
+    ConvergedHf, ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, RohfOrbitals,
+    UhfOrbitals,
 };
 mod ao_eri_artifact;
 mod artifact;
