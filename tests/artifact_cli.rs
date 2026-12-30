@@ -43,6 +43,60 @@ fn request_v2_schema_enforces_density_fitting_fields() {
     assert!(!validator.is_valid(&hf));
 }
 
+#[test]
+fn rohf_snapshot_method_is_valid_in_both_schema_versions() {
+    for source in [
+        include_str!("../schemas/request-snapshot-v1.schema.json"),
+        include_str!("../schemas/request-snapshot-v2.schema.json"),
+        include_str!("../schemas/calculation-snapshot-v1.schema.json"),
+        include_str!("../schemas/calculation-snapshot-v2.schema.json"),
+    ] {
+        let schema: Value = serde_json::from_str(source).unwrap();
+        let method = &schema["$defs"]["hf"]["properties"]["method"];
+        let validator = jsonschema::validator_for(method).unwrap();
+        for method in ["rhf", "uhf", "rohf"] {
+            assert!(validator.is_valid(&json!(method)));
+        }
+        assert!(!validator.is_valid(&json!("unsupported")));
+    }
+}
+
+#[test]
+fn rohf_bundle_matches_snapshot_schemas() {
+    use std::io::Read;
+    let directory = fixture();
+    let root = directory.path();
+    fs::write(root.join("run.toml"), "[molecule]\ngeometry = 'molecule.xyz'\ncharge = 1\nmultiplicity = 2\n[basis]\nname = 'sto-3g'\n[method.hf]\nmethod = 'Rohf'\n").unwrap();
+    let output = calculate(root, &["--artifact", "rohf.rustiq"]);
+    assert_eq!(output["calculation"]["hf"]["method"], "ROHF");
+    let mut archive =
+        zip::ZipArchive::new(fs::File::open(root.join("rohf.rustiq")).unwrap()).unwrap();
+    for (name, source) in [
+        (
+            "calculations/calculation-0/request.json",
+            include_str!("../schemas/request-snapshot-v1.schema.json"),
+        ),
+        (
+            "calculations/calculation-0/calculation.json",
+            include_str!("../schemas/calculation-snapshot-v1.schema.json"),
+        ),
+    ] {
+        let mut bytes = vec![];
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        let document: Value = serde_json::from_slice(&bytes).unwrap();
+        let schema: Value = serde_json::from_str(source).unwrap();
+        assert_eq!(document["hf"]["method"], "rohf");
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .validate(&document)
+            .unwrap();
+    }
+}
+
 fn fixture() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

@@ -1,6 +1,11 @@
 //! High-spin restricted open-shell Hartree–Fock.
 use nalgebra::{DMatrix, DVector, SymmetricEigen};
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
+
 use crate::{cancellation::CancellationToken, config::hf::HfConfig, molecules::Molecule};
 
 use crate::scf::driver::{run_iterations_cancellable, MeanFieldModel, ScfControls, ScfStep};
@@ -34,6 +39,7 @@ pub(crate) struct Model<'a> {
     h: DMatrix<f64>,
     backend: FockBackend,
     effective: DMatrix<f64>,
+    alpha_fock: Option<DMatrix<f64>>,
     gradient: DMatrix<f64>,
     orbitals: DMatrix<f64>,
     energies: DVector<f64>,
@@ -83,6 +89,7 @@ impl<'a> Model<'a> {
             h,
             backend: parts.fock_backend,
             effective,
+            alpha_fock: None,
             gradient: DMatrix::zeros(rank, rank),
             orbitals: DMatrix::identity(rank, rank),
             energies: DVector::zeros(rank),
@@ -147,12 +154,12 @@ impl<'a> Model<'a> {
         mut observer: impl FnMut(&ScfIteration),
         token: CancellationToken<'_>,
     ) -> Result<ScfOutcome, NumericalError> {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let controls = self.controls;
         let report = run_iterations_cancellable(self, controls, &mut observer, token)
             .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rohf))?;
         self.timings.iterations = start.elapsed();
-        self.timings.total = self.timings.setup.total + self.timings.iterations;
+        let details_start = Instant::now();
         let nuclear = self.molecule.geometry().nucl_repulsion()?;
         let spin = (self.occupations.alpha - self.occupations.beta) as f64 * 0.5;
         let s_squared = spin * (spin + 1.0);
@@ -160,6 +167,8 @@ impl<'a> Model<'a> {
             self.density.alpha.dot(&self.kinetic) + self.density.beta.dot(&self.kinetic);
         let nuclear_attraction_energy =
             self.density.alpha.dot(&self.attraction) + self.density.beta.dot(&self.attraction);
+        self.timings.final_energy_details = details_start.elapsed();
+        self.timings.total = self.timings.setup.total + start.elapsed();
         Ok(ScfOutcome::from_termination(
             report.termination,
             ScfResult {
@@ -194,8 +203,26 @@ impl<'a> Model<'a> {
             });
         }
         let eigen = SymmetricEigen::new(operator);
-        let mut order: Vec<_> = (0..eigen.eigenvalues.len()).collect();
-        order.sort_by(|&i, &j| eigen.eigenvalues[i].total_cmp(&eigen.eigenvalues[j]));
+        super::numerical_error::ensure_finite_values(&eigen.eigenvalues, "ROHF orbital energies")?;
+        let alpha_energies = self.alpha_fock.as_ref().map(|fock| {
+            let product = fock * &eigen.eigenvectors;
+            DVector::from_iterator(
+                eigen.eigenvalues.len(),
+                eigen
+                    .eigenvectors
+                    .column_iter()
+                    .zip(product.column_iter())
+                    .map(|(orbital, applied)| orbital.dot(&applied)),
+            )
+        });
+        if let Some(energies) = &alpha_energies {
+            super::numerical_error::ensure_finite_values(energies, "ROHF alpha orbital energies")?;
+        }
+        let order = occupation_order(
+            &eigen.eigenvalues,
+            alpha_energies.as_ref(),
+            self.occupations,
+        );
         self.orbitals = eigen.eigenvectors.select_columns(&order);
         self.energies =
             DVector::from_iterator(order.len(), order.iter().map(|&i| eigen.eigenvalues[i]));
@@ -205,6 +232,31 @@ impl<'a> Model<'a> {
             occupied * occupied.transpose()
         }))
     }
+}
+
+/// Rank closed orbitals by effective energy and select the open orbitals
+/// from the remainder by physical alpha energy (Roothaan/PySCF convention).
+/// Keep the returned closed/open/virtual blocks contiguous, each in effective
+/// energy order. At startup the effective spectrum is the only one available.
+fn occupation_order(
+    effective: &DVector<f64>,
+    alpha: Option<&DVector<f64>>,
+    occupations: Spin<usize>,
+) -> Vec<usize> {
+    let mut order: Vec<_> = (0..effective.len()).collect();
+    order.sort_by(|&i, &j| effective[i].total_cmp(&effective[j]));
+    if let Some(alpha) = alpha {
+        let remaining = &mut order[occupations.beta..];
+        remaining.sort_by(|&i, &j| {
+            alpha[i]
+                .total_cmp(&alpha[j])
+                .then_with(|| effective[i].total_cmp(&effective[j]))
+        });
+        order[occupations.beta..occupations.alpha]
+            .sort_by(|&i, &j| effective[i].total_cmp(&effective[j]));
+        order[occupations.alpha..].sort_by(|&i, &j| effective[i].total_cmp(&effective[j]));
+    }
+    order
 }
 
 impl MeanFieldModel for Model<'_> {
@@ -254,8 +306,10 @@ impl MeanFieldModel for Model<'_> {
         let beta_energy = density.beta.dot(&(&self.h + &fock.beta));
         self.energy = alpha_energy.midpoint(beta_energy);
         let coefficients = &self.x * &self.orbitals;
-        let alpha = coefficients.transpose() * fock.alpha * &coefficients;
+        let alpha_fock = self.x.transpose() * fock.alpha * &self.x;
+        let alpha = self.orbitals.transpose() * &alpha_fock * &self.orbitals;
         let beta = coefficients.transpose() * fock.beta * &coefficients;
+        self.alpha_fock = Some(alpha_fock);
         let occupation = |i| {
             if i < self.occupations.beta {
                 2.0
@@ -288,57 +342,4 @@ impl MeanFieldModel for Model<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{molecules::Units, test_utils};
-    use std::num::NonZeroU8;
-
-    fn reference_case(path: &str, charge: i32, diis: bool) -> (Spin<usize>, f64) {
-        use crate::{
-            calculation::CalculationBuilder,
-            config::{HfMethod, MoleculeConfig},
-        };
-        let geometry = test_utils::load_sample_geometry_in_bohr(path);
-        let basis = test_utils::load_minimal_basis_file();
-        let molecule = MoleculeConfig {
-            units: Units::Bohr,
-            charge: charge.into(),
-            multiplicity: NonZeroU8::new(2).unwrap().into(),
-            ..MoleculeConfig::default()
-        };
-        let mut config = HfConfig {
-            method: HfMethod::Rohf.into(),
-            ..HfConfig::default()
-        };
-        config.diis.enabled = diis;
-        let result = CalculationBuilder::new(&geometry, &basis)
-            .with_molecule_config(molecule)
-            .with_hf(config)
-            .prepare()
-            .unwrap()
-            .run_hf()
-            .unwrap()
-            .into_converged()
-            .unwrap()
-            .into_restricted_open_shell()
-            .unwrap();
-        (
-            *result.occupied_orbitals(),
-            result.summary().scf.total_energy,
-        )
-    }
-
-    #[test]
-    fn one_electron_matches_pyscf() {
-        let (occupations, energy) = reference_case("samples/h2/molecule.xyz", 1, false);
-        assert_eq!(occupations, Spin::new(1, 0));
-        assert!((energy - (-0.538_205_448_344_553_5)).abs() < 1e-8);
-    }
-
-    #[test]
-    fn hydroxyl_matches_pyscf_rohf() {
-        let (occupations, energy) = reference_case("samples/oh/oh.xyz", 0, true);
-        assert_eq!(occupations, Spin::new(5, 4));
-        assert!((energy - (-74.361_561_957_932_8)).abs() < 5e-8, "{energy}");
-    }
-}
+mod tests;
