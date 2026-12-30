@@ -120,14 +120,16 @@ fn restore_hf(
                 record.electronic_energy,
                 &(density(&coefficients, alpha) + density(&coefficients, beta)),
             )?;
-            AnyHfSolution::RestrictedOpenShell(HfSolution::new(
+            let (kinetic, attraction) =
+                core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
+            AnyHfSolution::RestrictedOpenShell(HfSolution::new_with_core(
                 (RohfMethod, backend, prepared.shared_basis()),
                 Some(record.identity),
                 summary,
                 coefficients,
                 energies,
                 Spin::new(alpha, beta),
-                integrals,
+                (integrals, Some(kinetic + attraction)),
             ))
         }
         HfOrbitals::Uhf(UhfOrbitals { channels }) => {

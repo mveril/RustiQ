@@ -1,6 +1,6 @@
 use super::{
     Converged, HfMethodDescriptor, HfReferenceKind, HfReferenceMismatch, HfSolution, RhfSolution,
-    ScfSolution, UhfSolution,
+    RohfSolution, ScfSolution, UhfSolution,
 };
 use crate::{
     calculation::{HfCalculationResult, HfState, ScfResult},
@@ -32,7 +32,7 @@ use crate::{
 pub enum AnyHfSolution<State = Converged> {
     Restricted(RhfSolution<State>),
     Unrestricted(UhfSolution<State>),
-    RestrictedOpenShell(super::RohfSolution<State>),
+    RestrictedOpenShell(RohfSolution<State>),
 }
 
 impl<State> Clone for AnyHfSolution<State> {
@@ -99,8 +99,8 @@ impl<State> AnyHfSolution<State> {
     #[must_use]
     pub fn as_unrestricted(&self) -> Option<&UhfSolution<State>> {
         match self {
-            Self::Restricted(_) | Self::RestrictedOpenShell(_) => None,
             Self::Unrestricted(hf) => Some(hf),
+            _ => None,
         }
     }
 
@@ -109,7 +109,7 @@ impl<State> AnyHfSolution<State> {
     pub fn as_restricted_open_shell(&self) -> Option<&super::RohfSolution<State>> {
         match self {
             Self::RestrictedOpenShell(solution) => Some(solution),
-            Self::Restricted(_) | Self::Unrestricted(_) => None,
+            _ => None,
         }
     }
 
@@ -149,16 +149,16 @@ impl<State> AnyHfSolution<State> {
     ) -> Self {
         match state {
             HfState::Rohf(s) => {
-                let (coefficients, energies, occupations, backend) = s.into_solution_parts();
+                let (coefficients, energies, occupations, backend, core) = s.into_solution_parts();
                 let backend_kind = backend.integral_backend();
-                Self::RestrictedOpenShell(HfSolution::new(
+                Self::RestrictedOpenShell(HfSolution::new_with_core(
                     (crate::scf::hf::reference::RohfMethod, backend_kind, basis),
                     identity,
                     scf,
                     coefficients,
                     energies,
                     occupations,
-                    backend.into_stored_eri(),
+                    (backend.into_stored_eri(), Some(core)),
                 ))
             }
             HfState::Rhf(s) => {

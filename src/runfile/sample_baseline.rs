@@ -432,7 +432,10 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,
-        mp2: None,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
         cache_enabled: false,
         integral_strategy: IntegralStrategy::Auto,
     },

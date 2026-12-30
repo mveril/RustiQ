@@ -267,8 +267,9 @@ Follow `MeanFieldModel::accept_density` in `hf/rohf.rs` to see how
 the spin Focks become one effective operator and a constrained
 residual. Then follow `AnyHfSolution::from_state` to see how the owned
 orbitals move into a `ScfSolution` with the `RestrictedOpenShell`
-profile and the convergence state selected by the driver. This path
-also illustrates why adding a reference does not grant it MP2 support.
+profile and the convergence state selected by the driver. The separate
+`Mp2Calculation` implementation supplies ROHF-MBPT(2) on converged
+ROHF references.
 
 The model contract and iteration function are internal. Generalized HF
 would require spinor densities and operators, and its general complex

@@ -76,7 +76,7 @@
       "additionalProperties": false,
       "required": ["method", "correlation_energy", "electronic_energy", "total_energy"],
       "properties": {
-        "method": { "enum": ["RHF-MP2", "UHF-MP2"] },
+        "method": { "enum": ["RHF-MP2", "UHF-MP2", "ROHF-MP2"] },
         "correlation_energy": { "type": "number" },
         "electronic_energy": { "type": "number" },
         "total_energy": { "type": "number" }

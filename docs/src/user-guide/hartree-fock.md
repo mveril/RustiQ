@@ -209,12 +209,13 @@ the same `HfSolution` API as RHF and UHF. Call `as_scf()` or
 `into_scf()` to access the generic `ScfSolution`. ROHF exposes one coefficient matrix,
 one set of effective orbital energies and separate alpha and beta
 occupations. Portable bundles store the shared orbitals and both
-occupation counts. MP2 requests on this reference return an unsupported
-reference error.
+occupation counts. Add an empty `[method.mp2]` section to request
+ROHF-MBPT(2) with the conventional stored AO integral backend.
 
 Run the hydroxyl radical example from the repository root with
 `cargo run -- run samples/oh/sto-3g/rohf.toml`. Its total HF energy
-rounds to `-74.361562` hartree.
+rounds to `-74.361562` hartree and the MP2 correlation correction
+rounds to `-0.016576` hartree.
 
 ROHF places beta electrons in the closed subspace and fills the open subspace
 with alpha electrons. Both spin densities contribute to the ordinary
@@ -233,7 +234,7 @@ effective Fock in that fixed orthonormal space. Final orbital energies
 are eigenvalues of the effective operator and depend on its convention.
 
 From the repository root, run
-`cargo test -p rustiq-chem-core --lib hf::rohf::tests` to check the
+`cargo test -p rustiq-chem-core --lib scf::hf::rohf::tests` to check the
 STO-3G hydrogen molecular cation and the hydroxyl radical. The OH test
 uses the geometry in `samples/oh/oh.xyz` and compares its total energy
 against PySCF ROHF within \\(5\\times10^{-8}\\) hartree.

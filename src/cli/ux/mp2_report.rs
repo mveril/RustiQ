@@ -2,16 +2,16 @@ use std::io::{self, Write};
 
 use rustiq_core::calculation::{Mp2Result, ScfResult};
 
-pub(crate) struct Mp2Reporter<W> {
+pub(crate) struct Mp2Reporter<'a, W> {
     writer: W,
-    label: &'static str,
+    label: &'a str,
 }
 
-impl<W> Mp2Reporter<W>
+impl<'a, W> Mp2Reporter<'a, W>
 where
     W: Write,
 {
-    pub(crate) fn new(writer: W, label: &'static str) -> Self {
+    pub(crate) fn new(writer: W, label: &'a str) -> Self {
         Self { writer, label }
     }
 

@@ -360,9 +360,13 @@ impl<'a> HfCalculation<'a> {
         let state = match method {
             ResolvedHfMethod::Rohf => {
                 progress(ScfSetupStep::InitialDensityGuess);
-                HfState::Rohf(crate::scf::hf::rohf::Model::new(prepared, config).map_err(|error| CalculationError::HfSetup {
-                    method, span: config.guess.span, error: ScfSetupError::DensityGuess(error).into(),
-                })?)
+                HfState::Rohf(crate::scf::hf::rohf::Model::new(prepared, config).map_err(
+                    |error| CalculationError::HfSetup {
+                        method,
+                        span: config.guess.span,
+                        error: ScfSetupError::DensityGuess(error).into(),
+                    },
+                )?)
             }
             ResolvedHfMethod::Rhf => {
                 let mut scf = RhfCalculation::new_with_prepared(
@@ -462,7 +466,7 @@ impl<'a> HfCalculation<'a> {
             })?
             .as_u64();
         match &self.state {
-            HfState::Rohf(_) => Err(Mp2Error::UnsupportedRohf),
+            HfState::Rohf(scf) => scf.mp2(config.frozen_orbitals.value, budget),
             HfState::Rhf(scf) => {
                 mp2::rhf_closed_shell_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
             }
