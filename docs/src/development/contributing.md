@@ -252,7 +252,10 @@ densities.
 
 The driver takes a resolved iteration limit and convergence threshold.
 Preparation handles the initial guess and orthogonalization settings, and
-each HF model makes its own DIIS and optimal damping decisions. The driver
+each HF model makes its own DIIS and optimal damping decisions. The shared
+Pulay engine accepts model-provided residual inner products and weighted value
+combinations; the HF adapter constructs the commutator residual and combines
+spin channels using common coefficients. The driver
 works with the model's density type and supplied energy and residual. A model
 can therefore define shared orbitals with separate spin densities, canonicalize
 within occupation subspaces, or evaluate a nonlinear energy with a fallible
