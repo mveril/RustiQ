@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3054a851.js";
+            window.path_to_searchindex_js = "searchindex-270ecea2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b5db8ba4.js"></script>
@@ -5612,9 +5612,8 @@ Preserve these steps when regenerating the workflow.</p>
 <p>RustiQ-authored source files are available under <strong>MIT OR Apache-2.0</strong>.
 Third-party files keep their upstream licenses and copyrights. The package
 manifests describe the RustiQ-authored source; they do not relicense dependencies.</p>
-<p>The executable uses <strong>Malachite under LGPL-3.0-only</strong> through Nickel and
-<strong>ansi_colours under LGPL-3.0-or-later</strong> through bat. These libraries and their
-use are covered by the LGPL. RustiQ’s own code remains MIT OR Apache-2.0;
+<p>The executable uses <strong>ansi_colours under LGPL-3.0-or-later</strong> through bat.
+This library and its use are covered by the LGPL. RustiQ’s own code remains MIT OR Apache-2.0;
 the libraries are not relicensed. The GPLv3 text in <code>COPYING</code> accompanies the
 LGPL terms, which supplement GPLv3; it does not declare RustiQ as a whole GPL.
 <code>THIRD-PARTY-NOTICES.txt</code> supplies the LGPL, MPL, data-license and other texts
@@ -5644,12 +5643,12 @@ adds <code>--no-default-features</code>; the build itself stays offline in both 
 This is a reconstruction procedure, not a guarantee of byte-identical binaries.
 <code>SOURCE-INFO.txt</code> identifies the repository commit and lockfile.</p>
 <p>To replace an LGPL component, copy its directory from <code>vendor</code> to an editable
-directory. For example, copy <code>vendor/malachite-base-0.9.2</code> to
-<code>modified/malachite-base</code> and make your changes there. Create a
+directory. For example, copy <code>vendor/ansi_colours-1.2.3</code> to
+<code>modified/ansi_colours</code> and make your changes there. Create a
 <code>[patch.crates-io]</code> section in the extracted source archive’s root
 <code>Cargo.toml</code> (or add an entry to that section if it already exists):</p>
 <pre><code class="language-toml">[patch.crates-io]
-malachite-base = { path = "modified/malachite-base" }
+ansi_colours = { path = "modified/ansi_colours" }
 </code></pre>
 <p>Then rebuild with <code>cargo build --offline --profile dist --bin rustiq</code>.
 Omit <code>--locked</code> because Cargo may need to update the lockfile for the local
@@ -5657,7 +5656,7 @@ replacement. The replacement must satisfy the required package version and
 API, or you must adjust its dependents too. Keep the upstream license and
 document your modifications. Vendored files have integrity checks, so use
 a path patch rather than editing them in place. This changes only the local
-reconstruction: RustiQ does not modify or fork Nickel upstream.</p>
+reconstruction: RustiQ does not modify or fork this dependency upstream.</p>
 <h2 id="redistributing-or-packaging-rustiq"><a class="header" href="#redistributing-or-packaging-rustiq">Redistributing or packaging RustiQ</a></h2>
 <p>Include <code>COPYING</code>, <code>LICENSE-MIT</code>, <code>LICENSE-APACHE</code>, <code>DISTRIBUTION.md</code> and
 <code>THIRD-PARTY-NOTICES.txt</code> with each executable archive or installed package.
