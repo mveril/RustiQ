@@ -717,6 +717,34 @@ fn both_frontends_accept_whitespace_in_memory_percentages() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn finite_toml_numbers_survive_nickel_resolution() {
+    for (literal, expected) in [("1e-300", 1e-300_f64), ("1e300", 1e300_f64)] {
+        let source =
+            format!("[basis]\nname = 'sto-3g'\n[method.hf]\nconvergence_threshold = {literal}\n");
+        let input = parse_toml("finite.toml", &source).unwrap();
+        let actual = input
+            .single_calculation()
+            .unwrap()
+            .method
+            .hf
+            .convergence_threshold;
+        assert_eq!(actual.to_bits(), expected.to_bits(), "{literal}");
+        let exported = input.to_toml().unwrap();
+        assert_eq!(parse_toml("export.toml", &exported).unwrap(), input);
+    }
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn imported_non_finite_numbers_fail_scientific_contracts() {
+    for literal in ["nan", "inf", "-inf"] {
+        let source = format!(
+            "std.deserialize 'Toml \"[basis]\\nname = 'sto-3g'\\n[method.hf]\\nconvergence_threshold = {literal}\\n\""
+        );
+        assert!(parse_nickel("import.ncl", &source).is_err(), "{literal}");
+    }
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn both_frontends_reject_invalid_memory_percentages() {
     for invalid in [
         "0%", "101%", "-1%", "1.5%", "foo%", "12%%", "+25%", "25% MiB", "7 5 %",

@@ -3,6 +3,7 @@ use miette::SourceSpan;
 use nickel_lang_core::{
     eval::value::{Container, NickelValue},
     position::PosTable,
+    term::Term,
 };
 use std::collections::BTreeMap;
 
@@ -34,6 +35,10 @@ impl TomlSourceMap {
             if let Some(span) = positions.get(value.pos_idx()).into_opt() {
                 let start = span.start.to_usize();
                 locations.insert(path.join("."), (start, span.end.to_usize() - start).into());
+            }
+            if let Some(Term::Closurize(inner)) = value.as_term() {
+                visit(inner, positions, path, locations);
+                return;
             }
             if let Some(record) = value.as_record().and_then(Container::into_opt) {
                 for (name, field) in &record.fields {
@@ -107,6 +112,16 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn nested_table_locations_are_preserved() {
+        let source = "[method.hf]\nmethod = 'Rhf'\n[method.hf.diis]\nenabled = true\n";
+        let map = TomlSourceMap::parse(source).unwrap();
+        assert!(map.span(&["method", "hf"]).is_some());
+        assert!(map.span(&["method", "hf", "diis"]).is_some());
+        let span = map.span(&["method", "hf", "method"]).unwrap();
+        assert_eq!(&source[span.offset()..span.offset() + span.len()], "'Rhf'");
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

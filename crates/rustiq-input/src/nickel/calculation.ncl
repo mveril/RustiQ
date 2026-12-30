@@ -70,7 +70,7 @@ let Integrals = std.contract.custom (fun label value =>
     strategy | Choice ["auto", "stored", "direct"] | default = "auto",
     auxiliary_basis | Nullable NonBlank | default = null,
     schwarz_threshold | NonNegative | default = 0.000000000001,
-    memory_limit | (import "memory-limit.ncl") | default = "auto",
+    memory_limit | (import "nickelfs:memory-limit.ncl") | default = "auto",
   } label value in
   if checked.representation == "density-fitting" && checked.auxiliary_basis == null then
     'Error { message = "density fitting requires integrals.auxiliary_basis" }
@@ -90,7 +90,7 @@ let Integrals = std.contract.custom (fun label value =>
   method | {
     # HF is always materialized after resolution, even when omitted by input.
     hf | Hf | default = {},
-    mp2 | Nullable (import "mp2.ncl") | default = null,
+    mp2 | Nullable (import "nickelfs:mp2.ncl") | default = null,
   } | default = {},
   integrals | Integrals | default = {},
   cache | { enabled | Bool | default = false } | default = {},

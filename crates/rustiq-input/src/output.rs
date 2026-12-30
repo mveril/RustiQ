@@ -272,7 +272,17 @@ fn remove_field(item: &mut serde_json::Value, path: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::format_floats;
+    use super::{format_floats, render_unvalidated_toml_fragment};
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn toml_export_preserves_json_strings_and_integers() {
+        let text = "quote \" slash \\ tab\t interpolation %{literal} snow 雪";
+        let data = serde_json::json!({"value": text, "seed": i64::MAX});
+        let rendered = render_unvalidated_toml_fragment(&data).unwrap();
+        let parsed = rendered.parse::<toml_edit::DocumentMut>().unwrap();
+        assert_eq!(parsed["value"].as_str(), Some(text));
+        assert_eq!(parsed["seed"].as_integer(), Some(i64::MAX));
+    }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn scientific_notation_preserves_toml_layout_and_non_float_values() {

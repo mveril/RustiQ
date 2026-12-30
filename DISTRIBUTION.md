@@ -4,9 +4,8 @@ RustiQ-authored source files are available under **MIT OR Apache-2.0**.
 Third-party files keep their upstream licenses and copyrights. The package
 manifests describe the RustiQ-authored source; they do not relicense dependencies.
 
-The executable uses **Malachite under LGPL-3.0-only** through Nickel and
-**ansi_colours under LGPL-3.0-or-later** through bat. These libraries and their
-use are covered by the LGPL. RustiQ's own code remains MIT OR Apache-2.0;
+The executable uses **ansi_colours under LGPL-3.0-or-later** through bat.
+This library and its use are covered by the LGPL. RustiQ's own code remains MIT OR Apache-2.0;
 the libraries are not relicensed. The GPLv3 text in `COPYING` accompanies the
 LGPL terms, which supplement GPLv3; it does not declare RustiQ as a whole GPL.
 `THIRD-PARTY-NOTICES.txt` supplies the LGPL, MPL, data-license and other texts
@@ -46,14 +45,14 @@ This is a reconstruction procedure, not a guarantee of byte-identical binaries.
 `SOURCE-INFO.txt` identifies the repository commit and lockfile.
 
 To replace an LGPL component, copy its directory from `vendor` to an editable
-directory. For example, copy `vendor/malachite-base-0.9.2` to
-`modified/malachite-base` and make your changes there. Create a
+directory. For example, copy `vendor/ansi_colours-1.2.3` to
+`modified/ansi_colours` and make your changes there. Create a
 `[patch.crates-io]` section in the extracted source archive's root
 `Cargo.toml` (or add an entry to that section if it already exists):
 
 ```toml
 [patch.crates-io]
-malachite-base = { path = "modified/malachite-base" }
+ansi_colours = { path = "modified/ansi_colours" }
 ```
 
 Then rebuild with `cargo build --offline --profile dist --bin rustiq`.
@@ -62,7 +61,7 @@ replacement. The replacement must satisfy the required package version and
 API, or you must adjust its dependents too. Keep the upstream license and
 document your modifications. Vendored files have integrity checks, so use
 a path patch rather than editing them in place. This changes only the local
-reconstruction: RustiQ does not modify or fork Nickel upstream.
+reconstruction: RustiQ does not modify or fork this dependency upstream.
 
 ## Redistributing or packaging RustiQ
 

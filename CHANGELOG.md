@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generalize the internal Pulay DIIS extrapolation engine for reuse by future
   SCF models while keeping the Hartree–Fock residual and spin-channel
   combination conventions. ([#382](https://github.com/mveril/RustiQ/pull/382))
+- Upgrade the embedded Nickel frontend to 0.20.0, replacing Malachite with
+  Dashu. The CLI continues to include LGPL-licensed `ansi_colours`.
+  ([#358](https://github.com/mveril/RustiQ/issues/358))
 
 ## [0.1.0-beta.3] - 2026-12-28
 

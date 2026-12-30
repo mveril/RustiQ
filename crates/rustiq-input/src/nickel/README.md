@@ -8,12 +8,14 @@ Canonical rendering and `init` export TOML through Nickel. Default omission
 resolves one minimal configuration through Nickel, then compares the serialized
 fields with Nickel’s resolved defaults. Required basis names and explicit method
 sections stay in the output.
+The TOML exporter registers intermediate JSON as an in-memory Nickel input,
+so Nickel parses it directly without constructing a Nickel string expression.
 Direct `toml` and `toml-spanner` dependencies were removed. `toml_edit` remains
 only as a post-export formatting layer for canonical TOML; it is not a
-configuration schema authority. It also provides a narrow parser-safety check
-for non-finite TOML floats that Nickel's importer cannot represent.
+configuration schema authority. Nickel imports non-finite TOML floats as special enum tags; the frontend
+rejects these values using the already parsed Nickel representation.
 
-The private frontend pins `nickel-lang-core` to 0.19.0 because the stable
+The private frontend pins `nickel-lang-core` to 0.20.0 because the stable
 `nickel-lang` interface does not expose native in-memory imports or structured
 diagnostic locations. Core API changes must remain isolated in this frontend.
 
@@ -25,18 +27,12 @@ diagnostics. Native Nickel labels, source files, and notes are retained as
 related miette details, including TOML syntax errors. A failed parent contract
 is reported once, since its children cannot be validated until the parent is corrected. Successful inputs keep a
 single evaluation pass.
-`calculation.ncl` owns the intended defaults and closed contracts, `resolve.ncl`
-normalizes a record or a non-empty array, and `rebuild-data.ncl` is a private
-migration workaround. No external Nickel executable is needed.
-
-The Nickel 2.2.0 / nickel-lang-core 0.18.0 migration exposed an assertion on `value.is_constant()` in
-`eval/fixpoint.rs` when a nested deserialized record receives a record contract.
-Recursive mapping rebuilds records and arrays into deferred computations before
-contract application, avoiding the assertion without patching dependencies or
-disabling debug assertions. Imported TOML compatibility tests and nested JSON
-regression tests must remain while this workaround is needed. Replace it after
-an upstream fix has been verified against those tests. It is not part of the
-public input schema. See exploratory POC #96 for the diagnosis.
+`calculation.ncl` owns the intended defaults and closed contracts, and
+`resolve.ncl` normalizes a record or a non-empty array. Nickel virtual files
+register the embedded contracts in memory and preserve their source identities.
+No external Nickel executable is needed. The former recursive rebuilding
+workaround is no longer needed with Nickel 0.20; nested data regression tests
+remain in place.
 
 Native `.ncl` inputs use the same contracts and normalization. Input sources
 are registered under their real paths and prepared with Nickel's import

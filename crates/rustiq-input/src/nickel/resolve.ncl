@@ -1,5 +1,5 @@
 # Normalize one calculation or an array to the final Rust boundary directly.
-let Calculation = import "calculation.ncl" in
+let Calculation = import "nickelfs:calculation.ncl" in
 let NonEmptyCalculations = std.contract.custom (fun label value =>
   let calculations = if std.is_array value then value else [value] in
   if std.array.length calculations == 0 then
