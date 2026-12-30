@@ -64,6 +64,12 @@ Outside Nix, run the same reference tooling with the locked Python environment:
 uv run --locked pytest tools/reference
 ```
 
+### Nix CI cache
+
+The Nix workflows use GitHub Actions' repository cache for the Crane dependency output. Nix exports and imports its own binary cache with `nix copy`; the workflows never copy the Nix store database. The cache is keyed by system and dependency output path, capped at 2 GiB per entry, and populated only by trusted pushes to `develop` and scheduled full Nix checks. Cache misses or failures do not waive any CI checks. No external service or additional credentials are required.
+
+For cache performance qualification, compare `nix eval --raw .#cargo-artifacts.drvPath` between two clean source-only commits and verify a substitution on a fresh runner. Dependency changes may legitimately change that path. The installed binary must still report the revision it was built from.
+
 If a change affects numerical behavior, include the affected input files,
 reference values, and tolerance rationale.
 
