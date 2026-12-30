@@ -152,12 +152,17 @@
               || inProjectTree "crates/rustiq-core/tests/data";
           };
 
-          commonCargoArgs = {
+          dependencyCargoArgs = {
             pname = "rustiq";
             version = cargoToml.package.version;
             src = cargoSource;
             strictDeps = true;
             cargoExtraArgs = "--locked --workspace --no-default-features --features online";
+          };
+
+          commonCargoArgs = dependencyCargoArgs // {
+            # Keep commit-specific provenance out of buildDepsOnly, so the
+            # dependency derivation remains reusable across source revisions.
             # Crane builds from a filtered source tree without .git. Supply
             # the same flake provenance used by the installed package so
             # vergen-gix does not warn or emit placeholder Git metadata.
@@ -167,7 +172,7 @@
             VERGEN_GIT_DIRTY = if inputs.self ? rev then "false" else "true";
           };
 
-          cargoArtifacts = craneLib.buildDepsOnly commonCargoArgs;
+          cargoArtifacts = craneLib.buildDepsOnly dependencyCargoArgs;
 
           # Generate installed assets with a separate executable so the shipped
           # CLI does not retain the optional generator code or dependencies.
@@ -488,7 +493,7 @@
             cpu:
             let
               cpuFlags = "-C target-cpu=${cpu}";
-              cpuArtifacts = craneLib.buildDepsOnly (commonCargoArgs // { RUSTFLAGS = cpuFlags; });
+              cpuArtifacts = craneLib.buildDepsOnly (dependencyCargoArgs // { RUSTFLAGS = cpuFlags; });
             in
             rustiq.overrideAttrs (_: {
               RUSTFLAGS = cpuFlags;

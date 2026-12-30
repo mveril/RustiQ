@@ -64,6 +64,18 @@ Outside Nix, run the same reference tooling with the locked Python environment:
 uv run --locked pytest tools/reference
 ```
 
+### Nix CI cache
+
+The GitHub Actions Nix jobs can use a public, signed [Cachix](https://docs.cachix.org/continuous-integration-setup/) binary cache. Maintainer setup:
+
+1. Create a public cache with a managed signing key.
+2. Set the Actions repository variable `CACHIX_CACHE_NAME` to its name.
+3. Set the Actions repository secret `CACHIX_AUTH_TOKEN` to a per-cache write token.
+
+Pull requests only read the cache; trusted pushes to `develop` and scheduled full Nix checks upload the Crane dependency closure. Without the configuration, Nix uses its normal substituters and builds missing paths locally. Cache access never replaces the CI checks.
+
+For cache performance qualification, compare `nix eval --raw .#cargo-artifacts.drvPath` between two clean source-only commits and verify a substitution on a fresh runner. Dependency changes may legitimately change that path. The installed binary must still report the revision it was built from.
+
 If a change affects numerical behavior, include the affected input files,
 reference values, and tolerance rationale.
 
