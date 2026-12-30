@@ -78,16 +78,31 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
-      # A public, signed binary cache is optional until the owner configures it.
-      # Pull requests never receive a cache write token.
-      - name: Configure Cachix binary cache
-        id: cachix
-        if: vars.CACHIX_CACHE_NAME != ''
+      - name: Identify Crane dependency output
+        id: crane
+        shell: bash
+        run: |
+          out=$(nix eval --raw .#cargo-artifacts.outPath)
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          echo "key=$(basename "$out")" >> "$GITHUB_OUTPUT"
+
+      # Cache Nix's binary objects, not /nix/store or its SQLite database.
+      - name: Restore Crane binary cache
+        id: nix-cache
         continue-on-error: true
-        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          name: ${{ vars.CACHIX_CACHE_NAME }}
-          skipPush: true
+          path: ${{ runner.temp }}/rustiq-nix-cache
+          key: nix-crane-v1-${{ matrix.system }}-${{ steps.crane.outputs.key }}
+
+      - name: Import cached Crane dependencies
+        if: steps.nix-cache.outputs.cache-hit == 'true'
+        continue-on-error: true
+        env:
+          CRANE_OUTPUT: ${{ steps.crane.outputs.path }}
+        # The repository cache is written only by trusted workflows; do not
+        # change the system-wide signature policy for ordinary substituters.
+        run: nix copy --from "file://$RUNNER_TEMP/rustiq-nix-cache" --no-check-sigs "$CRANE_OUTPUT"
 
       - name: Evaluate every declared system
         if: matrix.system == 'x86_64-linux'
@@ -120,19 +135,27 @@ jobs:
       - name: Build all native Nix checks
         run: nix flake check
 
-      # Push only the reusable dependency closure, rather than filling the
-      # public cache with every test and development-shell output.
-      - name: Publish Crane dependencies to Cachix
-        if: steps.cachix.outcome == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'schedule')
+      # Only trusted builds populate the shared cache. Use an exact key, so
+      # source-only changes reuse it and dependency changes cannot mix paths.
+      - name: Export Crane binary cache
+        id: export-cache
+        if: steps.nix-cache.outcome == 'success' && steps.nix-cache.outputs.cache-hit != 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'schedule')
         continue-on-error: true
-        env:
-          CACHIX_CACHE_NAME: ${{ vars.CACHIX_CACHE_NAME }}
-          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         shell: bash
         run: |
-          if [[ -z "$CACHIX_AUTH_TOKEN" ]]; then
-            echo "::notice::Cachix write token is not configured; skipping upload."
-            exit 0
+          out=$(nix build .#cargo-artifacts --no-link --print-out-paths)
+          cache="$RUNNER_TEMP/rustiq-nix-cache"
+          nix copy --to "file://$cache?compression=zstd" "$out"
+          if [[ $(du -sk "$cache" | cut -f1) -le 2097152 ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Crane binary cache exceeds 2 GiB; skipping upload."
           fi
-          artifacts=$(nix build .#cargo-artifacts --no-link --print-out-paths)
-          cachix push "$CACHIX_CACHE_NAME" "$artifacts"
+
+      - name: Save Crane binary cache
+        if: steps.export-cache.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/rustiq-nix-cache
+          key: ${{ steps.nix-cache.outputs.cache-primary-key }}

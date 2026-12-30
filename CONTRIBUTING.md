@@ -66,13 +66,7 @@ uv run --locked pytest tools/reference
 
 ### Nix CI cache
 
-The GitHub Actions Nix jobs can use a public, signed [Cachix](https://docs.cachix.org/continuous-integration-setup/) binary cache. Maintainer setup:
-
-1. Create a public cache with a managed signing key.
-2. Set the Actions repository variable `CACHIX_CACHE_NAME` to its name.
-3. Set the Actions repository secret `CACHIX_AUTH_TOKEN` to a per-cache write token.
-
-Pull requests only read the cache; trusted pushes to `develop` and scheduled full Nix checks upload the Crane dependency closure. Without the configuration, Nix uses its normal substituters and builds missing paths locally. Cache access never replaces the CI checks.
+The Nix workflows use GitHub Actions' repository cache for the Crane dependency output. Nix exports and imports its own binary cache with `nix copy`; the workflows never copy the Nix store database. The cache is keyed by system and dependency output path, capped at 2 GiB per entry, and populated only by trusted pushes to `develop` and scheduled full Nix checks. Cache misses or failures do not waive any CI checks. No external service or additional credentials are required.
 
 For cache performance qualification, compare `nix eval --raw .#cargo-artifacts.drvPath` between two clean source-only commits and verify a substitution on a fresh runner. Dependency changes may legitimately change that path. The installed binary must still report the revision it was built from.
 
