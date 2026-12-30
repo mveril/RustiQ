@@ -15,7 +15,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let basis = BasisFile::from_reader(&include_bytes!("../tests/data/sto-3g.json")[..])?;
+    let basis =
+        BasisFile::from_reader(&include_bytes!("../tests/data/cancellation-sto-3g.json")[..])?;
     let cases: [(&str, &[u8], usize); 2] = [
         (
             "water",
