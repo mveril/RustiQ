@@ -447,7 +447,10 @@ fn assert_v1_shape(output: &serde_json::Value) {
     }
     if let Some(mp2) = calculation.get("mp2") {
         let mp2 = mp2.as_object().expect("MP2 object");
-        assert!(mp2["method"] == "RHF-MP2" || mp2["method"] == "UHF-MP2");
+        assert!(matches!(
+            mp2["method"].as_str(),
+            Some("RHF-MP2" | "UHF-MP2" | "ROHF-MP2")
+        ));
         for key in ["correlation_energy", "electronic_energy", "total_energy"] {
             assert!(mp2[key].is_number(), "missing MP2 field {key}");
         }
@@ -659,6 +662,13 @@ fn json_rohf_reports_the_open_shell_reference() {
     assert_abs_diff_eq!(
         hf["total_energy"].as_f64().unwrap(),
         -74.361_561_957_932_8,
+        epsilon = 5e-8
+    );
+    let mp2 = &output["calculation"]["mp2"];
+    assert_eq!(mp2["method"], "ROHF-MP2");
+    assert_abs_diff_eq!(
+        mp2["correlation_energy"].as_f64().unwrap(),
+        -0.016_575_689_345_176_014,
         epsilon = 5e-8
     );
 }

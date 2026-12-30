@@ -15,7 +15,7 @@ Second-order Møller–Plesset perturbation theory (MP2) estimates an electron
 correlation correction using molecular orbitals from a converged HF reference.
 For a fresh calculation, RustiQ solves HF before evaluating MP2. It can also
 [run MP2 from a saved converged reference](portable-bundles.md#run-mp2-from-saved-hartreefock).
-MP2 supports both RHF and UHF references and requires HF convergence.
+MP2 requires a converged RHF, UHF, or ROHF reference.
 
 With a density fitted HF reference, MP2 uses the resulting canonical
 orbitals and orbital energies with conventional four-center integrals.
@@ -226,3 +226,25 @@ For a post-SCF campaign, the report contains the numerical MP2 energies.
 The exported portable bundle records the applied MP2 settings with the
 saved HF reference and AO integrals. Keep the campaign report to retain
 the energies and original calculation indices.
+
+## MP2 on a ROHF reference
+
+RustiQ uses the [ROHF-MBPT(2) partition](https://psi4.github.io/psi4docs/master/dfmp2.html).
+It reconstructs the physical alpha and beta Fock matrices from the ROHF
+density and diagonalizes each spin's occupied and virtual blocks
+separately. The resulting spin orbitals and energies define the doubles
+term. The singles term sums the squared occupied–virtual Fock couplings
+divided by the corresponding occupied-minus-virtual energy gaps. Both
+terms contribute to the reported correlation energy in hartree.
+
+The conventional stored AO integral backend is required. A restored
+reference needs compatible AO integrals in its bundle. Frozen orbitals
+select the same leading closed spatial columns for both spins. The
+semicanonical rotations preserve this frozen subspace. The MP2
+contraction budget covers the blocked doubles transform separately from
+the matrices used to prepare the semicanonical orbitals.
+
+Run `cargo run -- run samples/oh/sto-3g/rohf.toml` for OH. The independent
+PySCF and NumPy calculation in `tools/reference/rohf_mbpt2.py` reproduces
+the ROHF-MBPT(2) reference used by the CLI regression test. Run it from
+the repository root with `uv run --locked python tools/reference/rohf_mbpt2.py`.

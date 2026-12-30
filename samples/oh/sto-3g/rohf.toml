@@ -16,3 +16,5 @@ type = "CoreHamiltonian"
 [method.hf.diis]
 enabled = true
 max_history = 6
+
+[method.mp2]

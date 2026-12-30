@@ -10,11 +10,11 @@ use crate::scf::iteration::ScfIteration;
 use super::{
     density_guess::{DensityGuess, DensityGuessError, OrbitalGuess},
     diis::DiisAccelerator,
+    energy_details::ScfEnergyDetails,
     fock::FockBackend,
     numerical_error::NumericalError,
     orthogonalization::OrthogonalizationInfo,
     reference::RestrictedOpenShell,
-    energy_details::ScfEnergyDetails,
     result::{ScfOutcome, ScfResult, ScfTimings, SpinDiagnostics},
     setup::PreparedScfSetup,
     spin::{Spin, SpinMatrices},
@@ -95,6 +95,31 @@ impl<'a> Model<'a> {
         })
     }
 
+    pub(crate) fn mp2(
+        &self,
+        frozen: usize,
+        budget: u64,
+    ) -> Result<crate::mp2::Mp2Result, crate::mp2::Mp2Error> {
+        use crate::mp2::{self, Mp2Error};
+        let eri = self
+            .backend
+            .stored_eri()
+            .ok_or(Mp2Error::RohfRequiresStoredIntegrals)?;
+        let correlation_energy = mp2::rohf::energy(
+            &(&self.x * &self.orbitals),
+            &self.h,
+            (self.occupations, frozen),
+            mp2::Source::Stored(eri),
+            budget,
+            &mut |_| {},
+            CancellationToken::default(),
+        )?;
+        Ok(mp2::Mp2Result {
+            correlation_energy,
+            electronic_energy: self.energy + correlation_energy,
+        })
+    }
+
     pub(crate) fn into_solution_parts(
         self,
     ) -> (
@@ -102,12 +127,14 @@ impl<'a> Model<'a> {
         DVector<f64>,
         Spin<usize>,
         super::fock::FockBackend,
+        DMatrix<f64>,
     ) {
         (
             self.x * self.orbitals,
             self.energies,
             self.occupations,
             self.backend,
+            self.h,
         )
     }
 
@@ -133,26 +160,31 @@ impl<'a> Model<'a> {
             self.density.alpha.dot(&self.kinetic) + self.density.beta.dot(&self.kinetic);
         let nuclear_attraction_energy =
             self.density.alpha.dot(&self.attraction) + self.density.beta.dot(&self.attraction);
-        Ok(ScfOutcome::from_termination(report.termination, ScfResult {
-            iterations: report.iterations,
-            electronic_energy: self.energy,
-            nuclear_repulsion_energy: nuclear,
-            total_energy: self.energy + nuclear,
-            delta_energy: report.delta_energy,
-            residual_norm: self.gradient.norm(),
-            spin: Some(SpinDiagnostics {
-                s_squared,
-                ideal_s_squared: s_squared,
-                spin_contamination: 0.0,
-            }),
-            energy_details: ScfEnergyDetails {
-                kinetic_energy,
-                nuclear_attraction_energy,
-                electron_repulsion_energy: self.energy - kinetic_energy - nuclear_attraction_energy,
+        Ok(ScfOutcome::from_termination(
+            report.termination,
+            ScfResult {
+                iterations: report.iterations,
+                electronic_energy: self.energy,
+                nuclear_repulsion_energy: nuclear,
+                total_energy: self.energy + nuclear,
+                delta_energy: report.delta_energy,
+                residual_norm: self.gradient.norm(),
+                spin: Some(SpinDiagnostics {
+                    s_squared,
+                    ideal_s_squared: s_squared,
+                    spin_contamination: 0.0,
+                }),
+                energy_details: ScfEnergyDetails {
+                    kinetic_energy,
+                    nuclear_attraction_energy,
+                    electron_repulsion_energy: self.energy
+                        - kinetic_energy
+                        - nuclear_attraction_energy,
+                },
+                orthogonalization: self.orthogonalization,
+                timings: self.timings.clone(),
             },
-            orthogonalization: self.orthogonalization,
-            timings: self.timings.clone(),
-        }))
+        ))
     }
 
     fn diagonalize(&mut self, operator: DMatrix<f64>) -> Result<SpinMatrices, NumericalError> {

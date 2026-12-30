@@ -1185,4 +1185,24 @@ fn rohf_builder_and_bundle_preserve_shared_orbitals() {
     assert_eq!(restored.occupied_orbitals(), rohf.occupied_orbitals());
     assert_eq!(restored.mo_coefficients(), rohf.mo_coefficients());
     assert_eq!(restored.orbital_energies(), rohf.orbital_energies());
+    let config = crate::config::Mp2Config::default();
+    let error = restored.mp2(config).unwrap_err();
+    assert!(matches!(
+        error.cause(),
+        crate::calculation::CalculationError::Mp2 {
+            error: crate::mp2::Mp2Error::MissingAoEri,
+            ..
+        }
+    ));
+    let native = rohf.mp2(config).unwrap();
+    assert!(native.correlation_energy.abs() < 1e-12);
+    if !cfg!(feature = "experimental-stored-integral") {
+        let path = directory.path().join("rohf-with-eri.rustiq");
+        data.write_with_eri(&path, solution.ao_eri().unwrap())
+            .unwrap();
+        let restored: crate::calculation::RohfSolution =
+            RustiQData::open(&path).unwrap().restore().unwrap();
+        let archived = restored.mp2(config).unwrap();
+        assert!((archived.correlation_energy - native.correlation_energy).abs() < 1e-12);
+    }
 }

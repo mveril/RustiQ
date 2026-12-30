@@ -19,6 +19,7 @@
 //! rejected to prevent numerically singular perturbative contributions.
 
 mod blocked;
+pub(crate) mod rohf;
 pub(crate) use blocked::Source;
 #[cfg(feature = "direct-scf")]
 pub(crate) mod direct;
@@ -91,8 +92,8 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
-    #[error("MP2 is not implemented for the ROHF reference")]
-    UnsupportedRohf,
+    #[error("ROHF-MBPT(2) requires the conventional stored AO integral backend")]
+    RohfRequiresStoredIntegrals,
     /// The available memory needed to resolve a percentage budget is unknown.
     #[error(transparent)]
     MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),

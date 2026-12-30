@@ -11,7 +11,8 @@ use crate::{
     eri::CompactEri,
     mp2::{self, Mp2Result, Mp2SpinInput},
     scf::hf::reference::{
-        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, RestrictedOpenShell, Unrestricted,
+        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, RestrictedOpenShell,
+        Unrestricted,
     },
 };
 
@@ -129,11 +130,36 @@ impl<R: HfReference, State> HfSolution<R, State> {
         occupations: Occupations<R>,
         integrals: Option<CompactEri>,
     ) -> Self {
+        Self::new_with_core(
+            (method, backend, basis),
+            persistence_identity,
+            scf,
+            coefficients,
+            energies,
+            occupations,
+            (integrals, None),
+        )
+    }
+
+    pub(crate) fn new_with_core(
+        (method, backend, basis): (
+            R::Method,
+            crate::config::ResolvedIntegralBackend,
+            std::sync::Arc<crate::basis::Basis>,
+        ),
+        persistence_identity: Option<crate::persistence::Sha256Digest>,
+        scf: ScfResult,
+        coefficients: MoCoefficients<R>,
+        energies: OrbitalEnergies<R>,
+        occupations: Occupations<R>,
+        (integrals, core): (Option<CompactEri>, Option<nalgebra::DMatrix<f64>>),
+    ) -> Self {
         Self(ScfSolution::new(
             HfMethodDescriptor(
                 method,
                 backend,
                 (backend != crate::config::ResolvedIntegralBackend::Stored).then_some(basis),
+                core,
             ),
             HfCalculationResult {
                 persistence_identity,
@@ -411,6 +437,92 @@ impl Mp2Calculation for HfSolution<Restricted, Converged> {
 }
 
 impl Mp2Calculation for HfSolution<Unrestricted, Converged> {
+    fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        mut context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        let (token, events) = context.split();
+        let result = self.mp2_with_report(
+            config,
+            &mut |plan| events(CalculationEvent::Mp2Planned(plan)),
+            token,
+        )?;
+        events(CalculationEvent::Mp2Completed {
+            hf: self.summary(),
+            result: &result,
+        });
+        Ok(result)
+    }
+}
+
+impl HfSolution<RestrictedOpenShell, Converged> {
+    /// Evaluates MP2 using this converged reference without rerunning HF.
+    ///
+    /// # Errors
+    /// Returns an error retaining HF if AO ERIs are absent or MP2 fails.
+    pub fn mp2(&self, config: Mp2Config) -> Result<Mp2Result, CalculationExecutionError> {
+        Mp2Calculation::mp2(self, config)
+    }
+
+    /// Evaluates MP2 with runtime controls and MP2 progress events.
+    ///
+    /// # Errors
+    /// Returns an error retaining HF if MP2 fails or is cancelled.
+    pub fn mp2_with_context(
+        &self,
+        config: Mp2Config,
+        context: ExecutionContext<'_, impl FnMut(CalculationEvent<'_>)>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        Mp2Calculation::mp2_with_context(self, config, context)
+    }
+
+    fn mp2_with_report(
+        &self,
+        config: Mp2Config,
+        report: &mut impl FnMut(crate::mp2::Mp2MemoryPlan),
+        token: crate::cancellation::CancellationToken<'_>,
+    ) -> Result<Mp2Result, CalculationExecutionError> {
+        let correlation = (|| {
+            token.check()?;
+            if self.integral_backend() != crate::config::ResolvedIntegralBackend::Stored {
+                return Err(mp2::Mp2Error::RohfRequiresStoredIntegrals);
+            }
+            let budget = config.memory_limit.value.resolve()?.as_u64();
+            let core = self
+                .as_scf()
+                .method_descriptor()
+                .3
+                .as_ref()
+                .expect("ROHF core Hamiltonian");
+            self.with_mp2_source(budget, token, |source| {
+                mp2::rohf::energy(
+                    self.mo_coefficients(),
+                    core,
+                    (*self.occupied_orbitals(), config.frozen_orbitals.value),
+                    source,
+                    budget,
+                    report,
+                    token,
+                )
+            })
+        })();
+        finish_mp2(
+            self.summary().scf.electronic_energy,
+            config,
+            correlation,
+            token,
+            |cause| {
+                CalculationExecutionError::with_hf(
+                    cause,
+                    HfOutcome::from(AnyHfSolution::from(self.clone())),
+                )
+            },
+        )
+    }
+}
+
+impl Mp2Calculation for HfSolution<RestrictedOpenShell, Converged> {
     fn mp2_with_context(
         &self,
         config: Mp2Config,

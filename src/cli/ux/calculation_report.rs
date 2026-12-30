@@ -214,12 +214,8 @@ impl<W: Write> CalculationReporter<W> {
 
     fn on_mp2_complete(&mut self, hf: &HfCalculationResult, result: &Mp2Result) {
         self.report(|scf| {
-            let label = match hf.method {
-                ResolvedHfMethod::Rhf => "RHF MP2",
-                ResolvedHfMethod::Uhf => "UHF MP2",
-                _ => "HF MP2",
-            };
-            Mp2Reporter::new(scf.writer_mut(), label).write_summary(result, &hf.scf)
+            let label = format!("{} MP2", hf.method);
+            Mp2Reporter::new(scf.writer_mut(), &label).write_summary(result, &hf.scf)
         });
     }
 }

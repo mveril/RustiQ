@@ -427,12 +427,7 @@ impl PreparedCalculation {
                 match converged {
                     AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
                     AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
-                    AnyHfSolution::RestrictedOpenShell(_) => {
-                        Err(hf.clone().execution_error(CalculationError::Mp2 {
-                            error: crate::mp2::Mp2Error::UnsupportedRohf,
-                            span: None,
-                        }))
-                    }
+                    AnyHfSolution::RestrictedOpenShell(hf) => hf.mp2_with_context(*config, context),
                 }
             })
             .transpose()?;

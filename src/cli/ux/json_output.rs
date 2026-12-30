@@ -104,16 +104,7 @@ fn serialize_mp2_method<S: serde::Serializer>(
     method: &ResolvedHfMethod,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    let label = match method {
-        ResolvedHfMethod::Rhf => "RHF-MP2",
-        ResolvedHfMethod::Uhf => "UHF-MP2",
-        _ => {
-            return Err(serde::ser::Error::custom(
-                "unsupported MP2 reference in JSON schema v1",
-            ))
-        }
-    };
-    serializer.serialize_str(label)
+    serializer.collect_str(&format_args!("{method}-MP2"))
 }
 
 /// Versioned machine-readable calculation output.
