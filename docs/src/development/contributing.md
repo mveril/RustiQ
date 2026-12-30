@@ -552,6 +552,21 @@ cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 ```
 
+Measure the cancellation checkpoint itself without doing any chemistry:
+
+```sh
+cargo bench -p rustiq-chem-core --features bench --bench cancellation_token
+```
+
+This benchmark reports nanoseconds per `check()` over nine rounds of one
+million calls for each token mode. It distinguishes the specialized
+never-cancellable type, the public runtime-selected token, manual and timed
+sources, and already cancelled or expired tokens. The timed source uses
+`Duration::MAX` so its clock is read without expiring; the expired source is
+latched before measurement. The empty loop reports a timing floor, not a
+value to subtract. No controller thread, allocation or scientific work is
+inside the measured loops.
+
 Measure cooperative cancellation overhead on the same stored RHF workloads
 (water and benzene, STO-3G) with a never-cancellable token, a manual source,
 and a timed source. Use the same thread count and profile for comparisons:

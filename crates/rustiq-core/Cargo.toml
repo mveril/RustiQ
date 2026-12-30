@@ -81,6 +81,11 @@ rstest.workspace = true
 wasm-bindgen-test = "0.3.80"
 
 [[bench]]
+name = "cancellation_token"
+harness = false
+required-features = ["bench"]
+
+[[bench]]
 name = "cancellation_timings"
 harness = false
 required-features = ["bench"]

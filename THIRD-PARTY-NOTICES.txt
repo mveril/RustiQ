@@ -1,5 +1,5 @@
 Cargo.lock SHA-256: c6d8d5b6a6ed9b2d9800c2c16bbd797bdfc688514314c624ad4e339adf5b083f
-Notice inputs SHA-256: 85b15d968d67ce9d3fae3e6755ebffe9eef65398d9d08c6342e3de09f7f1c582
+Notice inputs SHA-256: 330637531aef756f482207877d0f6b7c3382f7e08096e81b144771ffee4dd9b9
 Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.4.dev/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
