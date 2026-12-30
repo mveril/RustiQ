@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-270ecea2.js";
+            window.path_to_searchindex_js = "../searchindex-50b6a337.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -657,6 +657,25 @@ cargo bench --bench basis_construction --features bench
 cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 </code></pre>
+<p>Measure the cancellation checkpoint itself without doing any chemistry:</p>
+<pre><code class="language-sh">cargo bench -p rustiq-chem-core --features bench --bench cancellation_token
+</code></pre>
+<p>This benchmark reports nanoseconds per <code>check()</code> over nine rounds of one
+million calls for each token mode. It distinguishes the specialized
+never-cancellable type, the public runtime-selected token, manual and timed
+sources, and already cancelled or expired tokens. The timed source uses
+<code>Duration::MAX</code> so its clock is read without expiring; the expired source is
+latched before measurement. The empty loop reports a timing floor, not a
+value to subtract. No controller thread, allocation or scientific work is
+inside the measured loops.</p>
+<p>Measure cooperative cancellation overhead on the same stored RHF workloads
+(water and benzene, STO-3G) with a never-cancellable token, a manual source,
+and a timed source. Use the same thread count and profile for comparisons:</p>
+<pre><code class="language-sh">RAYON_NUM_THREADS=2 cargo bench -p rustiq-chem-core --features bench --bench cancellation_timings
+</code></pre>
+<p>The benchmark prints per-round CSV timings for the calculation, ERI
+construction and SCF iterations, and checks convergence, energy and iteration
+count. Compare repeated medians; timings are not unit-test assertions.</p>
 <p>To estimate the number of ERIs retained by the default Schwarz threshold without
 allocating the ERI tensor, pass a basis-store directory, basis name, and XYZ file:</p>
 <pre><code class="language-sh">cargo bench --bench eri_screening_estimate --features bench -- tests/data/reference/RustiQ/basis_sets cc-pvdz samples/h2o/h2o.xyz
