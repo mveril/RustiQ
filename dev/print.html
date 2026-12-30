@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8b86d00f.js";
+            window.path_to_searchindex_js = "searchindex-3054a851.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b5db8ba4.js"></script>
@@ -6148,7 +6148,10 @@ That consistency can include fractional occupations and non-idempotent
 densities.</p>
 <p>The driver takes a resolved iteration limit and convergence threshold.
 Preparation handles the initial guess and orthogonalization settings, and
-each HF model makes its own DIIS and optimal damping decisions. The driver
+each HF model makes its own DIIS and optimal damping decisions. The shared
+Pulay engine accepts model-provided residual inner products and weighted value
+combinations; the HF adapter constructs the commutator residual and combines
+spin channels using common coefficients. The driver
 works with the model’s density type and supplied energy and residual. A model
 can therefore define shared orbitals with separate spin densities, canonicalize
 within occupation subspaces, or evaluate a nonlinear energy with a fallible
