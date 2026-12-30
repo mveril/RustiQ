@@ -210,6 +210,7 @@ Create a timed cancellation source with a `std::time::Duration` named
 `timeout`. Its monotonic timeout starts when the source is created and is
 shared by all its tokens. It requires no controller thread or async runtime.
 Manual cancellation remains available, and a fresh source gives a fresh timeout:
+
 ```rust,ignore
 {{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}
 ```

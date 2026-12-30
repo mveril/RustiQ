@@ -80,6 +80,11 @@ ndarray = "0.17"
 rstest.workspace = true
 wasm-bindgen-test = "0.3.80"
 
+[[bench]]
+name = "cancellation_timings"
+harness = false
+required-features = ["bench"]
+
 [[example]]
 name = "parse_input"
 required-features = ["input"]

@@ -552,6 +552,18 @@ cargo bench --bench eri_storage_allocation --features bench
 cargo bench --bench eri_storage_memory --features bench
 ```
 
+Measure cooperative cancellation overhead on the same stored RHF workloads
+(water and benzene, STO-3G) with a never-cancellable token, a manual source,
+and a timed source. Use the same thread count and profile for comparisons:
+
+```sh
+RAYON_NUM_THREADS=2 cargo bench -p rustiq-chem-core --features bench --bench cancellation_timings
+```
+
+The benchmark prints per-round CSV timings for the calculation, ERI
+construction and SCF iterations, and checks convergence, energy and iteration
+count. Compare repeated medians; timings are not unit-test assertions.
+
 To estimate the number of ERIs retained by the default Schwarz threshold without
 allocating the ERI tensor, pass a basis-store directory, basis name, and XYZ file:
 

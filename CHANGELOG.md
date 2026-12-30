@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Cooperative cancellation deadlines through `CancellationTokenSource::with_timeout`,
+  without a controller thread, on native and JavaScript-hosted WebAssembly.
+  ([#387](https://github.com/mveril/RustiQ/pull/387))
+
 ### Changed
 
 - Generalize the internal Pulay DIIS extrapolation engine for reuse by future

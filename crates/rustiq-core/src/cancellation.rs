@@ -329,15 +329,18 @@ mod tests {
     #[wasm_bindgen_test::wasm_bindgen_test]
     async fn zero_and_nonzero_timeouts_expire() {
         use wasm_bindgen::JsCast;
-        let timer = js_sys::Promise::new(&mut |resolve, _reject| {
-            let global = js_sys::global();
-            let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
-                .unwrap()
-                .dyn_into::<js_sys::Function>()
-                .unwrap();
-            set_timeout.call2(&global, &resolve, &60.into()).unwrap();
+        timeout_expiration_checks!({
+            // Start the host timer only after creating the cancellation source.
+            let timer = js_sys::Promise::new(&mut |resolve, _reject| {
+                let global = js_sys::global();
+                let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
+                    .unwrap()
+                    .dyn_into::<js_sys::Function>()
+                    .unwrap();
+                set_timeout.call2(&global, &resolve, &60.into()).unwrap();
+            });
+            wasm_bindgen_futures::JsFuture::from(timer).await.unwrap();
         });
-        timeout_expiration_checks!(wasm_bindgen_futures::JsFuture::from(timer).await.unwrap());
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
