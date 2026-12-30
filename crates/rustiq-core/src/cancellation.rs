@@ -3,7 +3,13 @@
 use std::{
     convert::Infallible,
     sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::time::Instant;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::Instant;
 
 /// A zero-sized token that never requests cancellation.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +83,7 @@ impl NeverCancellationToken {
 #[derive(Debug, Default)]
 pub struct CancellationTokenSource {
     cancelled: AtomicBool,
+    timeout: Option<(Instant, Duration)>,
 }
 
 /// A read-only, runtime-selected cancellation token.
@@ -177,8 +184,31 @@ impl CancellationTokenSource {
     pub const fn new() -> Self {
         Self {
             cancelled: AtomicBool::new(false),
+            timeout: None,
         }
     }
+    /// Creates a source whose timeout starts immediately.
+    ///
+    /// Expiry is checked cooperatively, without a background thread. A zero
+    /// duration is already expired. Use a fresh source for a new deadline.
+    /// Manual cancellation can request cancellation sooner. A completed result
+    /// is not revoked when the deadline subsequently expires; other errors are
+    /// preserved by the operation that produced them.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use rustiq_core::cancellation::CancellationTokenSource;
+    /// let source = CancellationTokenSource::with_timeout(Duration::ZERO);
+    /// assert!(source.token().is_cancelled());
+    /// ```
+    #[must_use]
+    pub fn with_timeout(timeout: Duration) -> Self {
+        Self {
+            cancelled: AtomicBool::new(false),
+            timeout: Some((Instant::now(), timeout)),
+        }
+    }
+
     /// Returns a read-only token borrowing this source.
     #[must_use]
     pub const fn token(&self) -> CancellationToken<'_> {
@@ -195,7 +225,18 @@ impl CancellationTokenSource {
     #[inline]
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        if self.cancelled.load(Ordering::Relaxed) {
+            return true;
+        }
+        if self
+            .timeout
+            .as_ref()
+            .is_some_and(|(start, duration)| start.elapsed() >= *duration)
+        {
+            self.cancel();
+            return true;
+        }
+        false
     }
 
     /// Checks for a cancellation request.
@@ -244,6 +285,62 @@ mod tests {
         assert!(token.is_cancelled());
         assert!(!CancellationToken::default().can_be_cancelled());
         assert!(!CancellationToken::from(NeverCancellationToken).can_be_cancelled());
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn timed_sources_share_irreversible_cancellation() {
+        let source = CancellationTokenSource::with_timeout(Duration::ZERO);
+        let first = source.token();
+        let copy = first;
+        assert!(first.can_be_cancelled());
+        assert_eq!(copy.check(), Err(Cancelled));
+        assert!(first.is_cancelled());
+        let future = CancellationTokenSource::with_timeout(Duration::MAX);
+        assert!(!future.is_cancelled());
+        future.cancel();
+        assert!(future.token().is_cancelled());
+        assert!(!CancellationTokenSource::default().is_cancelled());
+        assert!(!CancellationToken::never().is_cancelled());
+    }
+
+    // Keep the assertions identical while each host uses its own timer.
+    macro_rules! timeout_expiration_checks {
+        ($wait:expr) => {{
+            let zero = CancellationTokenSource::with_timeout(Duration::ZERO);
+            assert_eq!(zero.token().check(), Err(Cancelled));
+            let source = CancellationTokenSource::with_timeout(Duration::from_millis(20));
+            let token = source.token();
+            let copy = token;
+            $wait;
+            assert!(zero.token().is_cancelled());
+            assert_eq!(token.check(), Err(Cancelled));
+            assert!(copy.is_cancelled());
+            assert!(source.is_cancelled());
+        }};
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn zero_and_nonzero_timeouts_expire() {
+        timeout_expiration_checks!(std::thread::sleep(Duration::from_millis(60)));
+    }
+
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn zero_and_nonzero_timeouts_expire() {
+        use wasm_bindgen::JsCast;
+        timeout_expiration_checks!({
+            // Start the host timer only after creating the cancellation source.
+            let timer = js_sys::Promise::new(&mut |resolve, _reject| {
+                let global = js_sys::global();
+                let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
+                    .unwrap()
+                    .dyn_into::<js_sys::Function>()
+                    .unwrap();
+                set_timeout.call2(&global, &resolve, &60.into()).unwrap();
+            });
+            wasm_bindgen_futures::JsFuture::from(timer).await.unwrap();
+        });
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

@@ -2,7 +2,7 @@
 mod common;
 
 use rustiq_core::prelude::*;
-use std::{sync::mpsc, thread, time::Duration};
+use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (geometry, basis) = common::h2_inputs()?;
@@ -17,25 +17,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let timeout = Duration::from_millis(milliseconds);
 
     // ANCHOR: timeout
-    let source = CancellationTokenSource::new();
-    let result = thread::scope(|scope| {
-        let (finished, completion) = mpsc::channel::<()>();
-        let controller_source = &source;
-        scope.spawn(move || {
-            if completion.recv_timeout(timeout) == Err(mpsc::RecvTimeoutError::Timeout) {
-                controller_source.cancel();
-            }
-        });
-
-        let result = calculation.execute_with_context(
-            ExecutionContext::builder()
-                .with_token(source.token())
-                .build(),
-        );
-        // Close the channel to wake the controller on success or error.
-        drop(finished);
-        result
-    });
+    let source = CancellationTokenSource::with_timeout(timeout);
+    let result = calculation.execute_with_context(
+        ExecutionContext::builder()
+            .with_token(source.token())
+            .build(),
+    );
 
     match result {
         Err(error) if error.is_cancelled() => println!("Calculation cancelled."),
