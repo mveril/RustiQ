@@ -93,16 +93,7 @@ fn serialize_hf_method<S: serde::Serializer>(
     method: &ResolvedHfMethod,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    let label = match method {
-        ResolvedHfMethod::Rhf => "RHF",
-        ResolvedHfMethod::Uhf => "UHF",
-        _ => {
-            return Err(serde::ser::Error::custom(
-                "unsupported HF method in JSON schema v1",
-            ))
-        }
-    };
-    serializer.serialize_str(label)
+    serializer.collect_str(method)
 }
 
 #[allow(

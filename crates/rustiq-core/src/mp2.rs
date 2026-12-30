@@ -91,6 +91,8 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
+    #[error("MP2 is not implemented for the ROHF reference")]
+    UnsupportedRohf,
     /// The available memory needed to resolve a percentage budget is unknown.
     #[error(transparent)]
     MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),

@@ -61,6 +61,7 @@ impl HfOrbitalChannel {
 pub enum HfOrbitals<C = HfOrbitalChannel> {
     Rhf(RhfOrbitals<C>),
     Uhf(UhfOrbitals<C>),
+    Rohf(RohfOrbitals<C>),
 }
 
 /// Shared spatial orbitals whose occupied columns each hold two electrons.
@@ -68,6 +69,15 @@ pub enum HfOrbitals<C = HfOrbitalChannel> {
 #[serde(deny_unknown_fields)]
 pub struct RhfOrbitals<C = HfOrbitalChannel> {
     pub shared: C,
+}
+
+/// Shared orbitals with separate alpha and beta occupation counts.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RohfOrbitals<C = HfOrbitalChannel> {
+    /// Shared orbital data, including the alpha occupation count.
+    pub shared: C,
+    pub beta_occupied: u64,
 }
 
 /// Independent spin channels whose occupied columns each hold one electron.
@@ -135,6 +145,7 @@ impl ConvergedHf {
     /// Returns an error if the solution lacks a portable scientific identity.
     pub fn from_solution(solution: &AnyHfSolution) -> Result<Self, ArtifactError> {
         match solution {
+            AnyHfSolution::RestrictedOpenShell(hf) => hf.as_scf().to_artifact(),
             AnyHfSolution::Restricted(hf) => hf.as_scf().to_artifact(),
             AnyHfSolution::Unrestricted(hf) => hf.as_scf().to_artifact(),
         }
@@ -143,6 +154,14 @@ impl ConvergedHf {
     fn from_runtime(solution: &AnyHfSolution) -> Result<Self, ArtifactError> {
         let s = &solution.summary().scf;
         let orbitals = match solution {
+            AnyHfSolution::RestrictedOpenShell(hf) => HfOrbitals::Rohf(RohfOrbitals {
+                shared: HfOrbitalChannel::from_solution(
+                    hf.mo_coefficients(),
+                    hf.orbital_energies(),
+                    hf.occupied_orbitals().alpha,
+                ),
+                beta_occupied: hf.occupied_orbitals().beta as u64,
+            }),
             AnyHfSolution::Restricted(hf) => HfOrbitals::Rhf(RhfOrbitals {
                 shared: HfOrbitalChannel::from_solution(
                     hf.mo_coefficients(),
@@ -361,6 +380,13 @@ impl<C> HfRecord<HfOrbitals<C>> {
                 check(a, alpha)?;
                 check(b, beta)
             }
+            (
+                HfOrbitals::Rohf(RohfOrbitals {
+                    shared,
+                    beta_occupied,
+                }),
+                ResolvedHfMethod::Rohf,
+            ) if r.spin.is_some() && *beta_occupied == beta => check(shared, alpha),
             _ => Err(invalid("HF reference disagrees with context")),
         }
     }
@@ -531,12 +557,14 @@ pub(super) fn copy_payloads(
         channel.energies.copy_to(source, destination, energy_stem)
     };
     match &record.orbitals {
-        HfOrbitals::Rhf(RhfOrbitals { shared }) => copy(
-            shared,
-            "orbitals/coefficients",
-            "orbitals/energies",
-            destination,
-        ),
+        HfOrbitals::Rhf(RhfOrbitals { shared }) | HfOrbitals::Rohf(RohfOrbitals { shared, .. }) => {
+            copy(
+                shared,
+                "orbitals/coefficients",
+                "orbitals/energies",
+                destination,
+            )
+        }
         HfOrbitals::Uhf(UhfOrbitals {
             channels: Spin { alpha, beta },
         }) => {
@@ -576,6 +604,7 @@ macro_rules! persist_hf {
 }
 persist_hf!(crate::calculation::Restricted);
 persist_hf!(crate::calculation::Unrestricted);
+persist_hf!(crate::calculation::RestrictedOpenShell);
 
 use crate::calculation::Spin;
 use crate::persistence::payload::{CheckedNpy, MatrixSlice, Payload, PayloadRef, PayloadWrite};
@@ -645,6 +674,13 @@ impl HfRecord {
             HfOrbitals::Rhf(RhfOrbitals { shared }) => HfOrbitals::Rhf(RhfOrbitals {
                 shared: channel(storage, shared, "orbitals")?,
             }),
+            HfOrbitals::Rohf(RohfOrbitals {
+                shared,
+                beta_occupied,
+            }) => HfOrbitals::Rohf(RohfOrbitals {
+                shared: channel(storage, shared, "orbitals")?,
+                beta_occupied: *beta_occupied,
+            }),
             HfOrbitals::Uhf(UhfOrbitals { channels }) => {
                 let rows = usize::try_from(self.basis_dimension)
                     .map_err(|_| invalid("HF dimension overflow"))?;
@@ -704,6 +740,22 @@ impl StoredHfRecord {
                     V::load(storage, "orbitals/energies", shared.energies, (cols, 1))?,
                     shared.occupied,
                 ),
+            }),
+            HfOrbitals::Rohf(RohfOrbitals {
+                shared,
+                beta_occupied,
+            }) => HfOrbitals::Rohf(RohfOrbitals {
+                shared: channel(
+                    M::load(
+                        storage,
+                        "orbitals/coefficients",
+                        shared.coefficients,
+                        (rows, cols),
+                    )?,
+                    V::load(storage, "orbitals/energies", shared.energies, (cols, 1))?,
+                    shared.occupied,
+                ),
+                beta_occupied,
             }),
             HfOrbitals::Uhf(UhfOrbitals {
                 channels: Spin { alpha, beta },

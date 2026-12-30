@@ -62,6 +62,11 @@ impl ScfDriverError<NumericalError> {
                 "SCF delta energy",
                 "SCF residual norm",
             ),
+            ResolvedHfMethod::Rohf => (
+                "ROHF electronic energy",
+                "ROHF delta energy",
+                "ROHF residual norm",
+            ),
             ResolvedHfMethod::Uhf => (
                 "UHF electronic energy",
                 "UHF delta energy",

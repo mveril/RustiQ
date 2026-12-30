@@ -27,7 +27,7 @@ pub use checksum::{sha256, sha256_reader, verify_sha256, Sha256Digest, Sha256Dig
 pub use data::{
     AoEriArtifact, AoEriReuse, Artifact, ArtifactCheck, ArtifactCheckStatus, ArtifactCheckSummary,
     ArtifactRef, ConvergedHf, ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals,
-    RustiQBundle, RustiQData, UhfOrbitals,
+    RohfOrbitals, RustiQBundle, RustiQData, UhfOrbitals,
 };
 pub use eri_cache::{EriCache, EriCacheEntry};
 pub use error::{ArtifactError, NpyError, PortableError};

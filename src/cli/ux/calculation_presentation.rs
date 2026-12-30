@@ -12,7 +12,6 @@ use std::{
 
 use rustiq_core::{
     calculation::{CalculationRequest, PreparedCalculation},
-    config,
     molecules::{Geometry, Units},
 };
 
@@ -179,12 +178,7 @@ pub(crate) struct ResolvedCalculation {
 pub(crate) fn calculation_summary(prepared: &PreparedCalculation, geometry_path: &Path) -> String {
     let request = prepared.request();
     let molecule = prepared.get_molecule();
-    let requested_method = match request.hf().method.value {
-        config::HfMethod::Auto => "Auto",
-        config::HfMethod::Rhf => "RHF",
-        config::HfMethod::Uhf => "UHF",
-        _ => "Unknown",
-    };
+    let requested_method = request.hf().method.value.to_string();
     let method = prepared.hf_method().to_string();
     let method = if requested_method == "Auto" {
         format!("{method} (requested: {requested_method})")

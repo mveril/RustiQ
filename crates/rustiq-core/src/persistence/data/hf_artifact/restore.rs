@@ -1,8 +1,10 @@
-use super::{ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, UhfOrbitals};
+use super::{
+    ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, RohfOrbitals, UhfOrbitals,
+};
 use crate::{
     calculation::{
         AnyHfSolution, HfSolution, OrthogonalizationInfo, PreparedCalculation, RhfSolution,
-        ScfEnergyDetails, ScfResult, ScfTimings, Spin, SpinDiagnostics, UhfSolution,
+        RohfSolution, ScfEnergyDetails, ScfResult, ScfTimings, Spin, SpinDiagnostics, UhfSolution,
     },
     config::{ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod},
     persistence::{AoEriArtifact, Artifact, PortableError, RestoreFromRustiQ, RustiQData},
@@ -17,6 +19,10 @@ impl RestoreFromRustiQ for AnyHfSolution {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Shared record validation precedes reference-specific restoration"
+)]
 fn restore_hf(
     data: &RustiQData,
     prepared: &PreparedCalculation,
@@ -101,6 +107,29 @@ fn restore_hf(
                 integrals,
             ))
         }
+        HfOrbitals::Rohf(RohfOrbitals {
+            shared,
+            beta_occupied,
+        }) => {
+            use crate::calculation::RohfMethod;
+            let (coefficients, energies, alpha) = channel(shared);
+            let beta = usize::try_from(beta_occupied)
+                .expect("validated beta count fits the basis dimension");
+            summary.energy_details = energy_details(
+                prepared,
+                record.electronic_energy,
+                &(density(&coefficients, alpha) + density(&coefficients, beta)),
+            )?;
+            AnyHfSolution::RestrictedOpenShell(HfSolution::new(
+                (RohfMethod, backend, prepared.shared_basis()),
+                Some(record.identity),
+                summary,
+                coefficients,
+                energies,
+                Spin::new(alpha, beta),
+                integrals,
+            ))
+        }
         HfOrbitals::Uhf(UhfOrbitals { channels }) => {
             let (alpha_c, alpha_e, alpha_n) = channel(channels.alpha);
             let (beta_c, beta_e, beta_n) = channel(channels.beta);
@@ -172,3 +201,5 @@ macro_rules! restore_typed_hf {
 }
 restore_typed_hf!(RhfSolution, Rhf, into_restricted);
 restore_typed_hf!(UhfSolution, Uhf, into_unrestricted);
+
+restore_typed_hf!(RohfSolution, Rohf, into_restricted_open_shell);

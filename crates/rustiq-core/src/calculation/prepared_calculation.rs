@@ -79,6 +79,7 @@ impl PreparedCalculation {
             method: match context.hf_method() {
                 ResolvedHfMethod::Rhf => HfMethod::Rhf,
                 ResolvedHfMethod::Uhf => HfMethod::Uhf,
+                ResolvedHfMethod::Rohf => HfMethod::Rohf,
             }
             .into(),
             max_iterations: NonZeroUsize::new(context.max_iterations())
@@ -197,6 +198,7 @@ impl PreparedCalculation {
         config.method.value = match self.hf.1 {
             ResolvedHfMethod::Rhf => crate::config::HfMethod::Rhf,
             ResolvedHfMethod::Uhf => crate::config::HfMethod::Uhf,
+            ResolvedHfMethod::Rohf => crate::config::HfMethod::Rohf,
         };
         config
     }
@@ -425,6 +427,12 @@ impl PreparedCalculation {
                 match converged {
                     AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
                     AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
+                    AnyHfSolution::RestrictedOpenShell(_) => {
+                        Err(hf.clone().execution_error(CalculationError::Mp2 {
+                            error: crate::mp2::Mp2Error::UnsupportedRohf,
+                            span: None,
+                        }))
+                    }
                 }
             })
             .transpose()?;

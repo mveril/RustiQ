@@ -128,6 +128,7 @@ impl From<HfMethod> for crate::config::HfMethod {
             HfMethod::Auto => Self::Auto,
             HfMethod::Rhf => Self::Rhf,
             HfMethod::Uhf => Self::Uhf,
+            HfMethod::Rohf => Self::Rohf,
         }
     }
 }
@@ -139,6 +140,7 @@ impl From<crate::config::HfMethod> for HfMethod {
             CoreMethod::Auto => Self::Auto,
             CoreMethod::Rhf => Self::Rhf,
             CoreMethod::Uhf => Self::Uhf,
+            CoreMethod::Rohf => Self::Rohf,
         }
     }
 }

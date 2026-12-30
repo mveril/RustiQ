@@ -19,4 +19,5 @@ pub enum HfMethod {
     Auto,
     Rhf,
     Uhf,
+    Rohf,
 }

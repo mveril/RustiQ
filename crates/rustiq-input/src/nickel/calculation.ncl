@@ -52,7 +52,7 @@ let Guess = std.contract.custom (fun label value =>
     else 'Error { message = "random density guess requires a distribution" }
   else 'Error { message = "unknown density guess type" }) in
 let Hf = {
-  method | Choice ["Auto", "Rhf", "Uhf"] | default = "Auto",
+  method | Choice ["Auto", "Rhf", "Uhf", "Rohf"] | default = "Auto",
   max_iterations | IntegerBetween 1 9223372036854775807 | default = 100,
   convergence_threshold | Positive | default = 0.00000001,
   guess | Guess | default = {},

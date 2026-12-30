@@ -418,7 +418,10 @@ fn assert_v1_shape(output: &serde_json::Value) {
     ] {
         assert!(hf.contains_key(key), "missing HF field {key}");
     }
-    assert!(hf["method"] == "RHF" || hf["method"] == "UHF");
+    assert!(matches!(
+        hf["method"].as_str(),
+        Some("RHF" | "UHF" | "ROHF")
+    ));
     assert!(hf["converged"].is_boolean());
     assert!(hf["iterations"].is_u64());
     let orthogonalization = hf["orthogonalization"].as_object().unwrap();
@@ -433,8 +436,8 @@ fn assert_v1_shape(output: &serde_json::Value) {
             "missing orthogonalization field {key}"
         );
     }
-    if hf["method"] == "UHF" {
-        let spin = hf["spin"].as_object().expect("UHF spin object");
+    if matches!(hf["method"].as_str(), Some("UHF" | "ROHF")) {
+        let spin = hf["spin"].as_object().expect("spin diagnostics object");
         for key in ["s_squared", "ideal_s_squared", "spin_contamination"] {
             assert!(spin[key].is_number(), "missing spin field {key}");
             assert!(schema["$defs"]["spin"]["properties"].get(key).is_some());
@@ -639,5 +642,23 @@ fn density_fitted_open_shell_hf_matches_pyscf() {
             .unwrap(),
         -0.016_507_593_311_827,
         epsilon = 1e-8
+    );
+}
+
+#[test]
+fn json_rohf_reports_the_open_shell_reference() {
+    let output = json_output("samples/oh/sto-3g/rohf.toml");
+    assert_v1_shape(&output);
+    let hf = &output["calculation"]["hf"];
+    assert_eq!(hf["method"], "ROHF");
+    assert_abs_diff_eq!(
+        hf["spin"]["s_squared"].as_f64().unwrap(),
+        0.75,
+        epsilon = 1e-12
+    );
+    assert_abs_diff_eq!(
+        hf["total_energy"].as_f64().unwrap(),
+        -74.361_561_957_932_8,
+        epsilon = 5e-8
     );
 }

@@ -142,10 +142,15 @@ impl MoldenBasis {
         }
         writeln!(output, "[MO]")?;
         match hf.orbitals() {
-            HfOrbitals::Rhf(rhf) => self.write_channel(&rhf.shared, "Alpha", 2, &mut output)?,
+            HfOrbitals::Rhf(rhf) => {
+                self.write_channel(&rhf.shared, "Alpha", rhf.shared.occupied(), &mut output)?;
+            }
+            HfOrbitals::Rohf(rohf) => {
+                self.write_channel(&rohf.shared, "Alpha", rohf.beta_occupied, &mut output)?;
+            }
             HfOrbitals::Uhf(uhf) => {
-                self.write_channel(uhf.channels.alpha(), "Alpha", 1, &mut output)?;
-                self.write_channel(uhf.channels.beta(), "Beta", 1, &mut output)?;
+                self.write_channel(uhf.channels.alpha(), "Alpha", 0, &mut output)?;
+                self.write_channel(uhf.channels.beta(), "Beta", 0, &mut output)?;
             }
         }
         output.flush()
@@ -155,13 +160,13 @@ impl MoldenBasis {
         &self,
         channel: &HfOrbitalChannel,
         spin: &str,
-        occupied_electrons: u8,
+        doubly_occupied: u64,
         mut output: impl Write,
     ) -> io::Result<()> {
         let columns = channel.coefficients().chunks_exact(self.ao_order.len());
         for (index, (&energy, coefficients)) in channel.energies().iter().zip(columns).enumerate() {
             let occupation = if (index as u64) < channel.occupied() {
-                occupied_electrons
+                1 + u8::from((index as u64) < doubly_occupied)
             } else {
                 0
             };

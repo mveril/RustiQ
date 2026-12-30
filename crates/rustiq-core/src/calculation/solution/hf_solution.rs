@@ -11,7 +11,7 @@ use crate::{
     eri::CompactEri,
     mp2::{self, Mp2Result, Mp2SpinInput},
     scf::hf::reference::{
-        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
+        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, RestrictedOpenShell, Unrestricted,
     },
 };
 
@@ -42,6 +42,9 @@ pub type RhfSolution<State = Converged> = HfSolution<Restricted, State>;
 
 /// Unrestricted HF solution, converged by default.
 pub type UhfSolution<State = Converged> = HfSolution<Unrestricted, State>;
+
+/// Restricted open-shell HF solution, converged by default.
+pub type RohfSolution<State = Converged> = HfSolution<RestrictedOpenShell, State>;
 
 impl<R: HfReference, State> HfSolution<R, State> {
     /// Borrows the method-independent owned output via [`AsRef`].

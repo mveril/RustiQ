@@ -80,14 +80,15 @@ pub use crate::config::{RestrictedMethod, UnrestrictedMethod};
 use crate::scf::hf::result::ScfOutcome;
 pub use crate::scf::hf::{
     reference::{
-        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, Unrestricted,
+        HfReference, MoCoefficients, Occupations, OrbitalEnergies, Restricted, RestrictedOpenShell,
+        RohfMethod, Unrestricted,
     },
     spin::Spin,
 };
 pub use solution::{
     AnyHfSolution, CalculationExecutionError, Converged, HfMethodDescriptor, HfOutcome,
-    HfReferenceKind, HfReferenceMismatch, HfSolution, Mp2Calculation, RhfSolution, ScfMethod,
-    ScfSolution, UhfSolution, Unconverged,
+    HfReferenceKind, HfReferenceMismatch, HfSolution, Mp2Calculation, RhfSolution, RohfSolution,
+    ScfMethod, ScfSolution, UhfSolution, Unconverged,
 };
 mod artifact_reuse;
 mod builder;
@@ -243,6 +244,7 @@ impl From<HfConfigError> for CalculationError {
 enum HfState<'a> {
     Rhf(RhfCalculation<'a>),
     Uhf(UhfCalculation<'a>),
+    Rohf(crate::scf::hf::rohf::Model<'a>),
 }
 
 /// A configured RHF or UHF calculation using the canonical scientific engine.
@@ -286,7 +288,8 @@ impl<'a> HfCalculation<'a> {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "Scientific setup requires these distinct inputs; preserve the existing interface"
+        clippy::too_many_lines,
+        reason = "Keep shared integral preparation and reference dispatch together"
     )]
     pub(crate) fn new_with_progress_and_cache(
         molecule: &'a Molecule,
@@ -304,7 +307,7 @@ impl<'a> HfCalculation<'a> {
         let method = config.resolve_method(molecule)?;
         let required_occupied_orbitals = match method {
             ResolvedHfMethod::Rhf => molecule.occupied_orbitals(),
-            ResolvedHfMethod::Uhf => {
+            ResolvedHfMethod::Uhf | ResolvedHfMethod::Rohf => {
                 let occupied = alpha_beta_occupied_orbitals(molecule);
                 occupied.alpha.max(occupied.beta)
             }
@@ -355,6 +358,12 @@ impl<'a> HfCalculation<'a> {
             convergence_threshold: config.convergence_threshold.into_inner(),
         };
         let state = match method {
+            ResolvedHfMethod::Rohf => {
+                progress(ScfSetupStep::InitialDensityGuess);
+                HfState::Rohf(crate::scf::hf::rohf::Model::new(prepared, config).map_err(|error| CalculationError::HfSetup {
+                    method, span: config.guess.span, error: ScfSetupError::DensityGuess(error).into(),
+                })?)
+            }
             ResolvedHfMethod::Rhf => {
                 let mut scf = RhfCalculation::new_with_prepared(
                     controls,
@@ -399,6 +408,7 @@ impl<'a> HfCalculation<'a> {
         match &self.state {
             HfState::Rhf(_) => ResolvedHfMethod::Rhf,
             HfState::Uhf(_) => ResolvedHfMethod::Uhf,
+            HfState::Rohf(_) => ResolvedHfMethod::Rohf,
         }
     }
 
@@ -422,6 +432,7 @@ impl<'a> HfCalculation<'a> {
         let result = match &mut self.state {
             HfState::Rhf(scf) => scf.run_with_iterations_cancellable(&mut observer, token),
             HfState::Uhf(scf) => scf.run_with_iterations_cancellable(&mut observer, token),
+            HfState::Rohf(scf) => scf.run(&mut observer, token),
         }
         .map_err(|error| match error {
             NumericalError::Cancelled(cancelled) => CalculationError::Cancelled(cancelled),
@@ -451,6 +462,7 @@ impl<'a> HfCalculation<'a> {
             })?
             .as_u64();
         match &self.state {
+            HfState::Rohf(_) => Err(Mp2Error::UnsupportedRohf),
             HfState::Rhf(scf) => {
                 mp2::rhf_closed_shell_with_memory(scf, config.frozen_orbitals.into_inner(), budget)
             }

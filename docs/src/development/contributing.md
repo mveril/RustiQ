@@ -229,7 +229,7 @@ dependency locking, feature selection, and tests into one workflow. These
 engineering tools help make assumptions inspectable; they do not establish
 numerical correctness or a performance advantage over other languages.
 
-RHF and UHF use the same internal SCF driver. Each mean-field model
+RHF, UHF, and ROHF use the same internal SCF driver. Each mean-field model
 initializes and updates its effective operator, owns its scientific state,
 and supplies the electronic energy and residual norm of the physical state.
 The driver checks convergence and publishes progress only after validating
@@ -255,20 +255,24 @@ Preparation handles the initial guess and orthogonalization settings, and
 each HF model makes its own DIIS and optimal damping decisions. The shared
 Pulay engine accepts model-provided residual inner products and weighted value
 combinations; the HF adapter constructs the commutator residual and combines
-spin channels using common coefficients. The driver
-works with the model's density type and supplied energy and residual. A model
-can therefore define shared orbitals with separate spin densities, canonicalize
-within occupation subspaces, or evaluate a nonlinear energy with a fallible
-operator build. These boundaries accommodate requirements of future ROHF and
-molecular Kohn–Sham implementations. The implemented methods here are RHF and
-UHF.
+spin channels using common coefficients for UHF. ROHF provides a single
+effective Fock and its occupation-weighted residual in the retained
+orthonormal space. It uses Pulay extrapolation without density damping.
 
-This model contract and iteration function are internal, not an external
-plugin interface. The scalar nonlinear-energy test exercises the driver but
-does not validate another molecular method. A production ROHF implementation
-still needs its own occupation and canonicalization validation; generalized
-HF needs spinor densities and operators, and its general complex form needs
-complex arithmetic. The current real-valued HF models provide neither.
+To follow the ROHF execution path, start with the checked-in
+[hydroxyl example](../user-guide/hartree-fock.md#high-spin-rohf) and run
+`cargo test -p rustiq-chem-core --lib rohf`. The builder prepares the
+integrals and overlap space before dispatching to the ROHF model.
+Follow `MeanFieldModel::accept_density` in `hf/rohf.rs` to see how
+the spin Focks become one effective operator and a constrained
+residual. Then follow `AnyHfSolution::from_state` to see how the owned
+orbitals move into a `ScfSolution` with the `RestrictedOpenShell`
+profile and the convergence state selected by the driver. This path
+also illustrates why adding a reference does not grant it MP2 support.
+
+The model contract and iteration function are internal. Generalized HF
+would require spinor densities and operators, and its general complex
+form would require complex arithmetic.
 Kohn–Sham calculations would additionally need a
 validated exchange-correlation energy and potential, including appropriate
 integration machinery. None of these methods follows automatically from the
