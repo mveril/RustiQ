@@ -10,6 +10,8 @@ type = "CoreHamiltonian"
 [method.mp2]
 frozen_orbitals = 0
 
+# ANCHOR: df-jk-integrals
 [integrals]
 representation = "density-fitting"
 auxiliary_basis = "6-31g"
+# ANCHOR_END: df-jk-integrals

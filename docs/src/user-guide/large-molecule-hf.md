@@ -59,9 +59,7 @@ fitting recommendation. It includes an MP2 calculation. Its integral settings
 are:
 
 ```toml
-[integrals]
-representation = "density-fitting"
-auxiliary_basis = "6-31g"
+{{#include ../../../samples/h2/sto-3g/density-fitting.toml:df-jk-integrals}}
 ```
 
 The automated `cargo test --test json_output_cli density_fitted` comparison

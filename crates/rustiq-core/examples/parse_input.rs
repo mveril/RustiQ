@@ -11,7 +11,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // This example supplies the checked-in H2 geometry and STO-3G basis.
     let geometry: Geometry = include_str!("../tests/data/samples/h2/molecule.xyz").parse()?;
     let basis = BasisFile::from_reader(&include_bytes!("../tests/data/sto-3g.json")[..])?;
+    // ANCHOR: prepare-input
     let builder = CalculationBuilder::new(&geometry, &basis).with_input(config)?;
     let _prepared = builder.prepare()?;
+    // ANCHOR_END: prepare-input
     Ok(())
 }
