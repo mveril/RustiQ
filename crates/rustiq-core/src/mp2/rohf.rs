@@ -50,10 +50,13 @@ fn semicanonicalize(
     for i in frozen..occupied {
         token.check()?;
         for a in occupied..n {
-            let numerator = coupling[(i, a)].powi(2);
+            let coupling = coupling[(i, a)];
+            if coupling == 0.0 {
+                continue;
+            }
             let denominator = energies[i] - energies[a];
             validate_denominator(denominator)?;
-            singles += numerator / denominator;
+            singles += coupling.powi(2) / denominator;
         }
     }
     token.check()?;
@@ -115,14 +118,26 @@ pub(crate) fn energy(
     let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen, token)?;
     token.check()?;
     let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen, token)?;
+    // Both spin orbital sets remain live through every doubles sector.
+    // The checked preparation estimate already bounds these payloads.
+    let orbital_bytes =
+        ((alpha.coefficients.len() + alpha.energies.len()) * 2 * size_of::<f64>()) as u64;
     let doubles = uhf_correlation_energy_with_memory_cancellable(
         input(&alpha, occupations.alpha, frozen),
         input(&beta, occupations.beta, frozen),
         source,
-        budget,
+        budget - orbital_bytes,
         report,
         token,
-    )?;
+    )
+    .map_err(|error| match error {
+        Mp2Error::InsufficientMemory { required, .. } => required
+            .checked_add(orbital_bytes)
+            .map_or(Mp2Error::SizeOverflow, |required| {
+                Mp2Error::InsufficientMemory { required, budget }
+            }),
+        other => other,
+    })?;
     let correlation = doubles + alpha.singles + beta.singles;
     super::ensure_finite_value(correlation, "ROHF-MBPT(2) correlation energy")?;
     Ok(correlation)
@@ -173,6 +188,9 @@ mod tests {
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn singles_validate_denominators_and_cancellation() {
         let c = DMatrix::identity(2, 2);
+        let uncoupled =
+            semicanonicalize(&c, DMatrix::zeros(2, 2), 1, 0, CancellationToken::default()).unwrap();
+        assert_eq!(uncoupled.singles, 0.0);
         let fock = DMatrix::from_row_slice(2, 2, &[0.0, 0.1, 0.1, 0.0]);
         assert!(matches!(
             semicanonicalize(&c, fock.clone(), 1, 0, CancellationToken::default()),
@@ -187,5 +205,45 @@ mod tests {
         let fock = DMatrix::from_row_slice(2, 2, &[-1.0, 0.1, 0.1, 1.0]);
         let result = semicanonicalize(&c, fock, 1, 0, CancellationToken::default()).unwrap();
         assert!((result.singles + 0.005).abs() < 1e-14);
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn doubles_budget_includes_both_semicanonical_orbital_sets() {
+        use crate::eri::CompactEri;
+
+        let n = 32;
+        let coefficients = DMatrix::identity(n, n);
+        let core = DMatrix::from_diagonal(&DVector::from_fn(n, |i, _| match i {
+            0..=6 => -2.0,
+            7 => -1.0,
+            _ => 1.0,
+        }));
+        let eri = CompactEri::from_ordered_values_iter(
+            n,
+            std::iter::repeat_n(0.0, CompactEri::storage_len(n)),
+        )
+        .unwrap();
+        // The largest one-orbital block is alpha-alpha: two live tensors
+        // (N³ and 8N²) and staged coefficients N(1 + 8 + 24 + 24).
+        let contraction =
+            ((n.pow(3) + 8 * n.pow(2) + n * (1 + 8 + 24 + 24)) * size_of::<f64>()) as u64;
+        let minimum = contraction + (2 * (n * n + n) * size_of::<f64>()) as u64;
+        let run = |budget| {
+            energy(
+                &coefficients,
+                &core,
+                (Spin::new(8, 7), 0),
+                Source::Stored(&eri),
+                budget,
+                &mut |_| {},
+                CancellationToken::default(),
+            )
+        };
+        assert!(matches!(
+            run(minimum - 1),
+            Err(Mp2Error::InsufficientMemory { required, budget })
+                if required == minimum && budget == minimum - 1
+        ));
+        assert_eq!(run(minimum).unwrap(), 0.0);
     }
 }

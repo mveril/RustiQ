@@ -234,14 +234,17 @@ It reconstructs the physical alpha and beta Fock matrices from the ROHF
 density and diagonalizes each spin's occupied and virtual blocks
 separately. The resulting spin orbitals and energies define the doubles
 term. The singles term sums the squared occupied–virtual Fock couplings
-divided by the corresponding occupied-minus-virtual energy gaps. Both
+divided by the corresponding occupied-minus-virtual energy gaps. The singles
+sum skips exactly zero couplings and checks the gaps for nonzero couplings. Both
 terms contribute to the reported correlation energy in hartree.
 
 The conventional stored AO integral backend is required. A restored
 reference needs compatible AO integrals in its bundle. Frozen orbitals
 select the same leading closed spatial columns for both spins. The
-semicanonical rotations preserve this frozen subspace. The same workspace budget is checked for the semicanonical preparation
-phase and the subsequent blocked doubles transform separately. The preparation
+semicanonical rotations preserve this frozen subspace. The workspace budget
+covers semicanonical preparation. During the blocked doubles transform, the
+two semicanonical coefficient matrices and energy vectors count against the
+budget, and the block planner uses the remaining bytes. The preparation
 estimate bounds the explicitly allocated matrix payloads, not allocator or
 eigensolver overhead, retained AO ERIs, or total process RSS. A too-small budget
 returns a typed memory error before the preparation allocations.
