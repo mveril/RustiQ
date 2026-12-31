@@ -81,11 +81,8 @@ To resolve a conventional input, use the re-exported input crate and select a
 single calculation:
 
 ```rust,ignore
-let input: rustiq_core::input::Input = source.parse()?;
-let config = input.single_calculation()?;
-let builder = rustiq_core::calculation::CalculationBuilder::new(&geometry, &basis)
-    .with_input(config)?;
-let prepared = builder.prepare()?;
+{{#include ../../../crates/rustiq-core/examples/parse_input.rs:parse-input}}
+{{#include ../../../crates/rustiq-core/examples/parse_input.rs:prepare-input}}
 ```
 
 The application supplies `source`, `geometry` and `basis`. `with_input` applies
