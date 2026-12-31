@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-50b6a337.js";
+            window.path_to_searchindex_js = "../searchindex-21f40c88.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b5db8ba4.js"></script>
@@ -274,11 +274,10 @@ to your project root as <code>molecule.xyz</code> and <code>sto-3g.json</code>. 
 </code></pre>
 <p>To resolve a conventional input, use the re-exported input crate and select a
 single calculation:</p>
-<pre><code class="language-rust ignore">let input: rustiq_core::input::Input = source.parse()?;
-let config = input.single_calculation()?;
-let builder = rustiq_core::calculation::CalculationBuilder::new(&amp;geometry, &amp;basis)
-    .with_input(config)?;
-let prepared = builder.prepare()?;</code></pre>
+<pre><code class="language-rust ignore">    let resolved: Input = source.parse()?;
+    let config = resolved.single_calculation()?;
+    let builder = CalculationBuilder::new(&amp;geometry, &amp;basis).with_input(config)?;
+    let _prepared = builder.prepare()?;</code></pre>
 <p>The application supplies <code>source</code>, <code>geometry</code> and <code>basis</code>. <code>with_input</code> applies
 validated scientific options; it does not load geometry or basis data, resolve
 resource paths, choose a cache policy or execute the calculation. The runnable
@@ -378,7 +377,18 @@ match result {
 <code>timeout</code>. Its monotonic timeout starts when the source is created and is
 shared by all its tokens. It requires no controller thread or async runtime.
 Manual cancellation remains available, and a fresh source gives a fresh timeout:</p>
-<pre><code class="language-rust ignore">{{#include ../../../crates/rustiq-core/examples/cancel_on_timeout.rs:timeout}}</code></pre>
+<pre><code class="language-rust ignore">    let source = CancellationTokenSource::with_timeout(timeout);
+    let result = calculation.execute_with_context(
+        ExecutionContext::builder()
+            .with_token(source.token())
+            .build(),
+    );
+
+    match result {
+        Err(error) if error.is_cancelled() =&gt; println!("Calculation cancelled."),
+        Err(error) =&gt; return Err(error.into()),
+        Ok(_) =&gt; println!("Calculation completed."),
+    }</code></pre>
 <p>Run the <a href="https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-core/examples/cancel_on_timeout.rs">complete example</a>
 with a timeout in milliseconds (default: 5000):</p>
 <pre><code class="language-sh">cargo run -p rustiq-chem-core --example cancel_on_timeout
