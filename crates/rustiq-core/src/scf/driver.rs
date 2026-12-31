@@ -38,6 +38,7 @@ pub(super) struct ScfIterationReport {
 /// residual, and occupation-aware orbital and density consistency.
 /// The driver passes the same cancellation token to each fallible operation
 /// so a model can stop expensive work before the operation returns.
+// ANCHOR: mean_field_model
 pub(super) trait MeanFieldModel {
     type Density;
     type Error: std::error::Error;
@@ -70,6 +71,7 @@ pub(super) trait MeanFieldModel {
         token: CancellationToken<'_>,
     ) -> Result<ScfStep, Self::Error>;
 }
+// ANCHOR_END: mean_field_model
 
 /// Operation failures retain the model error. The remaining variants report
 /// invalid metrics or exhaustion of the shared finalization budget.

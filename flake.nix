@@ -416,6 +416,13 @@
               ./DISTRIBUTION.md
               ./crates/rustiq-core/examples/embedding.rs
               ./crates/rustiq-core/examples/resume_mp2.rs
+              ./crates/rustiq-core/src/scf/driver.rs
+              ./crates/rustiq-core/src/scf/hf/rohf.rs
+              ./crates/rustiq-core/examples/rohf.rs
+              ./crates/rustiq-core/src/calculation/solution/any_hf_solution.rs
+              ./crates/rustiq-core/src/calculation/solution/hf_solution.rs
+              ./crates/rustiq-core/src/mp2/rohf.rs
+              ./crates/rustiq-core/src/scf/hf/reference.rs
               ./docs/book.toml
               ./docs/src
               ./samples/benzene
