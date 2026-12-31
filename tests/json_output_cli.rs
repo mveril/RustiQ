@@ -212,6 +212,21 @@ fn json_output(sample: &str) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).expect("JSON-only stdout")
 }
 
+#[test]
+fn documented_inline_geometry_matches_xyz() {
+    let inline = json_output("samples/h2/sto-3g/inline.toml");
+    let xyz = json_output("samples/h2/sto-3g/calculation.toml");
+    let inline_hf = &inline["calculation"]["hf"];
+    let xyz_hf = &xyz["calculation"]["hf"];
+    assert_eq!(inline_hf["converged"], true);
+    assert_eq!(xyz_hf["converged"], true);
+    assert_abs_diff_eq!(
+        inline_hf["total_energy"].as_f64().unwrap(),
+        xyz_hf["total_energy"].as_f64().unwrap(),
+        epsilon = 1e-10
+    );
+}
+
 fn batch_validator(version: u32) -> jsonschema::Validator {
     let v1: serde_json::Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();

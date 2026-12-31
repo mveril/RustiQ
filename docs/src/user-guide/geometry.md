@@ -33,21 +33,22 @@ enclosing molecule's units. Each atom can be a four-value row or a record with
 `element` and three-value `position`:
 
 ```toml
-[molecule]
-units = "Angstrom"
-
-[molecule.geometry]
-comment = "H2"
-atoms = [
-    ["H", 0.0, 0.0, -0.37],
-    { element = 1, position = [0.0, 0.0, 0.37] },
-]
+{{#include ../../../samples/h2/sto-3g/inline.toml:inline-geometry}}
 ```
+
+Run the complete sample with `rustiq run samples/h2/sto-3g/inline.toml` after
+importing the STO-3G basis, or compare its energy with the XYZ-based calculation
+in the same directory.
 
 An atom element may be a chemical symbol or a positive integer atomic number.
 Inline coordinates must be finite numbers. The [RHF/UHF H₂ dissociation
 study](nickel-studies.md#h2-dissociation-rhf-uhf) builds this geometry
-at each scan distance with one Nickel file and no generated XYZ files.
+at each scan distance with one Nickel file and no generated XYZ files:
+
+```nickel
+{{#include ../../../samples/h2/dissociation/rhf-uhf.ncl:inline-geometry}}
+```
+
 Existing string-valued geometry paths retain their previous path resolution.
 
 RustiQ treats the coordinates as Angstrom by default; TOML can specify Bohr.
