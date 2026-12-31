@@ -99,7 +99,7 @@ fn default_max_iter() -> NonZeroUsize {
     NonZeroUsize::new(100).expect("default max iterations is non-zero")
 }
 
-fn default_diis_enabled() -> bool {
+const fn default_diis_enabled() -> bool {
     true
 }
 
