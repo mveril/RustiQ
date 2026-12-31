@@ -1,0 +1,5 @@
+# ANCHOR: water-z-matrix
+O
+H 1 1.8
+H 1 1.8 2 104.5
+# ANCHOR_END: water-z-matrix

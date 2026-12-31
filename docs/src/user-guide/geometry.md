@@ -209,12 +209,11 @@ add Z-matrix runfile input or geometry optimization.
 `geometry convert` converts between XYZ and numeric Z-matrix files. Specify
 both formats explicitly; omit the input path to read standard input and omit
 `-o` to write standard output. Existing output files are preserved unless
-`--force` is given. For example, save this as `water.zmat`:
+`--force` is given. For example, save the following as `water.zmat` (also available in
+`samples/h2o/water.zmat` in the repository):
 
 ```text
-O
-H 1 1.8
-H 1 1.8 2 104.5
+{{#include ../../../samples/h2o/water.zmat:water-z-matrix}}
 ```
 
 ```sh

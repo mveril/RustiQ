@@ -205,3 +205,30 @@ fn conversion_can_set_axis_and_geometric_center() {
     ]);
     assert!(!invalid.status.success());
 }
+
+#[test]
+fn documented_water_z_matrix_converts_to_xyz() {
+    let dir = tempfile::tempdir().unwrap();
+    let zmat = dir.path().join("water.zmat");
+    fs::write(&zmat, include_str!("../samples/h2o/water.zmat")).unwrap();
+    let output = run(&[
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        zmat.to_str().unwrap(),
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let g = Geometry::from_source("output", &String::from_utf8(output.stdout).unwrap()).unwrap();
+    let first = g[1].position - g[0].position;
+    let second = g[2].position - g[0].position;
+    assert!((first.norm() - 1.8).abs() < 1e-6);
+    assert!((second.norm() - 1.8).abs() < 1e-6);
+    assert!((first.angle(&second).to_degrees() - 104.5).abs() < 1e-4);
+}
