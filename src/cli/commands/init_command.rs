@@ -289,7 +289,10 @@ mod tests {
         let resolved = crate::runfile::parser::parse_nickel("calculation.ncl", &content).unwrap();
         assert_eq!(resolved.len(), 1);
         let run = &resolved[0];
-        assert_eq!(run.molecule.geometry, Path::new("molecule.xyz"));
+        assert_eq!(
+            run.molecule.geometry.path(),
+            Some(Path::new("molecule.xyz"))
+        );
         assert!(run.method.mp2.is_some());
         assert_eq!(
             content,

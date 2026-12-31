@@ -61,6 +61,8 @@ struct JsonReport<'a> {
 #[derive(Serialize)]
 struct JsonCalculation<'a> {
     source_index: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<&'a serde_json::Value>,
     methods: Vec<JsonMethod<'a>>,
 }
 
@@ -181,6 +183,7 @@ impl Campaign {
                 .iter()
                 .map(|calculation| JsonCalculation {
                     source_index: calculation.source_index,
+                    metadata: calculation.metadata.as_ref(),
                     methods: calculation
                         .methods
                         .iter()

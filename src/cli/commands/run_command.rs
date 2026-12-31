@@ -1,5 +1,5 @@
 use crate::cli::ux::diagnostics::with_code;
-use rustiq_input::Input;
+use rustiq_input::{config::GeometryInput, Input};
 use std::{
     fs,
     io::{self, IsTerminal, Read, Write},
@@ -27,7 +27,7 @@ use crate::runfile::parser::parse_runfile;
 use rustiq_core::{
     basis::{BasisFile, BasisStore, DensityFittingBasis},
     calculation::{CalculationBuilder, CalculationExecution, ExecutionContext},
-    molecules::Geometry,
+    molecules::{Atom, Geometry},
     persistence::{EriCache, RustiQBundle, RustiQData},
 };
 
@@ -140,13 +140,26 @@ struct MissingOfflineBasis {
 
 #[derive(Debug)]
 enum CalculationExecutionError {
-    Recoverable(Report),
+    Recoverable {
+        report: Report,
+        metadata: Option<rustiq_input::config::Metadata>,
+    },
     FatalInfrastructure(Report),
 }
 
 impl ExecutionError for CalculationExecutionError {
     fn is_fatal(&self) -> bool {
         matches!(self, Self::FatalInfrastructure(_))
+    }
+
+    fn metadata(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::Recoverable { metadata, .. } => metadata
+                .as_ref()
+                .filter(|metadata| !metadata.is_empty())
+                .and_then(|metadata| serde_json::to_value(metadata).ok()),
+            Self::FatalInfrastructure(_) => None,
+        }
     }
 }
 
@@ -164,29 +177,56 @@ impl Executable for CalculationTask<'_> {
     type Error = CalculationExecutionError;
 
     fn execute(self) -> Result<Self::Output, Self::Error> {
-        if let Some((position, total)) = self.batch_position {
-            if self.command.format == CalculationOutputFormat::Text {
-                writeln!(cli::color::stdout(), "\nCalculation {position}/{total}")
-                    .map_err(ReportWriteError)
-                    .map_err(CalculationExecutionError::fatal)?;
-            }
-        }
         let parsed = self
             .parsed
             .map_err(CalculationExecutionError::recoverable)?;
+        let metadata = parsed.resolved[0].metadata.clone();
+        if let Some((position, total)) = self.batch_position {
+            if self.command.format == CalculationOutputFormat::Text {
+                let label = display_label(&metadata);
+                let label = label.map_or_else(String::new, |label| format!(" — {label}"));
+                writeln!(
+                    cli::color::stdout(),
+                    "\nCalculation {position}/{total}{label}"
+                )
+                .map_err(ReportWriteError)
+                .map_err(CalculationExecutionError::fatal)?;
+            }
+        }
         let result = self.command.execute_calculation(
             parsed,
             self.source_name,
             self.source_content,
             self.artifacts,
-        )?;
+        );
+        let result = match result {
+            Ok(result) => result,
+            Err(mut error) => {
+                error.set_metadata(Some(metadata));
+                return Err(error);
+            }
+        };
         if self.batch_position.is_some() {
-            result
-                .ensure_finite()
-                .map_err(CalculationExecutionError::recoverable)?;
+            if let Err(error) = result.ensure_finite() {
+                return Err(CalculationExecutionError::recoverable_with_metadata(
+                    error,
+                    result.metadata,
+                ));
+            }
         }
         Ok(result)
     }
+}
+
+fn display_label(metadata: &rustiq_input::config::Metadata) -> Option<String> {
+    let label = metadata.as_map().get("label")?.as_str()?.trim();
+    let label = label
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(120)
+        .collect::<String>();
+    let label = label.trim();
+    (!label.is_empty()).then(|| label.to_owned())
 }
 
 struct PortableCalculationTask<'a> {
@@ -211,26 +251,52 @@ impl Executable for PortableCalculationTask<'_> {
             .map_err(ReportWriteError)
             .map_err(CalculationExecutionError::fatal)?;
         }
-        self.command.execute_portable_calculation(self.data)
+        let metadata = self.data.metadata().cloned();
+        self.command
+            .execute_portable_calculation(self.data)
+            .map_err(|mut error| {
+                if let Some(metadata) = metadata {
+                    error.set_metadata(serde_json::from_value(metadata).ok());
+                }
+                error
+            })
     }
 }
 
 impl CalculationExecutionError {
     fn recoverable(error: impl Into<Report>) -> Self {
-        Self::Recoverable(with_code(error.into(), "rustiq::run::calculation_failed"))
+        Self::Recoverable {
+            report: with_code(error.into(), "rustiq::run::calculation_failed"),
+            metadata: None,
+        }
+    }
+    fn recoverable_with_metadata(
+        error: impl Into<Report>,
+        metadata: rustiq_input::config::Metadata,
+    ) -> Self {
+        Self::Recoverable {
+            report: with_code(error.into(), "rustiq::run::calculation_failed"),
+            metadata: Some(metadata),
+        }
     }
     fn fatal(error: impl Into<Report>) -> Self {
         Self::FatalInfrastructure(error.into())
     }
     fn report(&self) -> &Report {
         match self {
-            Self::Recoverable(error) | Self::FatalInfrastructure(error) => error,
+            Self::Recoverable { report, .. } | Self::FatalInfrastructure(report) => report,
         }
     }
 
     fn into_report(self) -> Report {
         match self {
-            Self::Recoverable(error) | Self::FatalInfrastructure(error) => error,
+            Self::Recoverable { report, .. } | Self::FatalInfrastructure(report) => report,
+        }
+    }
+
+    fn set_metadata(&mut self, value: Option<rustiq_input::config::Metadata>) {
+        if let Self::Recoverable { metadata, .. } = self {
+            *metadata = value;
         }
     }
 }
@@ -472,6 +538,7 @@ impl RunCommand {
         &self,
         data: RustiQData,
     ) -> Result<CalculationSummary, CalculationExecutionError> {
+        let metadata = data.metadata().cloned();
         let prepared = data
             .prepare_calculation()
             .into_diagnostic()
@@ -501,6 +568,11 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
+        if let Some(metadata) = metadata {
+            output.metadata = serde_json::from_value(metadata)
+                .into_diagnostic()
+                .map_err(CalculationExecutionError::recoverable)?;
+        }
         output.set_integral_request(prepared.request());
         output
             .ensure_finite()
@@ -663,15 +735,50 @@ impl RunCommand {
             .single_calculation()
             .into_diagnostic()
             .map_err(CalculationExecutionError::recoverable)?;
-        let molecule_path = run.resource_path(self.input.as_deref());
-        let xyz_content = fs::read_to_string(&molecule_path)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("failed to read geometry {}", molecule_path.display()))
-            .map_err(|report| with_code(report, "rustiq::run::geometry_read_failed"))
-            .map_err(CalculationExecutionError::recoverable)?;
-        let geom = Geometry::from_source(molecule_path.display().to_string(), &xyz_content)
-            .map_err(Report::new)
-            .map_err(CalculationExecutionError::recoverable)?;
+        let (molecule_path, xyz_content, geom) = match &run.molecule.geometry {
+            GeometryInput::Path(_) => {
+                let path = run.resource_path(self.input.as_deref());
+                let source = fs::read_to_string(&path)
+                    .into_diagnostic()
+                    .wrap_err_with(|| format!("failed to read geometry {}", path.display()))
+                    .map_err(|report| with_code(report, "rustiq::run::geometry_read_failed"))
+                    .map_err(CalculationExecutionError::recoverable)?;
+                let geometry = Geometry::from_source(path.display().to_string(), &source)
+                    .map_err(Report::new)
+                    .map_err(CalculationExecutionError::recoverable)?;
+                (path, source, geometry)
+            }
+            GeometryInput::Inline(inline) => {
+                let atoms = inline
+                    .atoms
+                    .iter()
+                    .map(|atom| {
+                        let (element, coordinates) = atom
+                            .components()
+                            .map_err(|error| miette!("invalid inline atom: {error}"))?;
+                        let element = element
+                            .as_str()
+                            .map_or_else(|| element.to_string(), str::to_owned);
+                        let element =
+                            rustiq_core::molecules::element_parser::parse_element(&element)
+                                .into_diagnostic()?;
+                        let coordinate = |index: usize| {
+                            coordinates[index].as_f64().ok_or_else(|| {
+                                miette!("inline atom coordinates must be finite numbers")
+                            })
+                        };
+                        Ok(Atom::new(
+                            element,
+                            nalgebra::Point3::new(coordinate(0)?, coordinate(1)?, coordinate(2)?),
+                        ))
+                    })
+                    .collect::<miette::Result<Vec<_>>>()
+                    .map_err(CalculationExecutionError::recoverable)?;
+                let geometry = Geometry::new(inline.comment.clone(), atoms);
+                let source = geometry.to_string();
+                (PathBuf::from("<inline geometry>"), source, geometry)
+            }
+        };
         if !json_output {
             let mut stdout = cli::color::stdout();
             writeln!(stdout, "{}", cli::color::title("Loading basis set..."))
@@ -845,6 +952,7 @@ impl RunCommand {
                 .map_err(CalculationExecutionError::recoverable)?
         };
         let mut output = collector.finish();
+        output.metadata.clone_from(&run.metadata);
         output.set_integral_request(prepared.request());
         output
             .ensure_finite()
@@ -853,6 +961,7 @@ impl RunCommand {
             .retain(
                 &prepared,
                 &result,
+                &run.metadata,
                 [
                     (source_name, source_content.as_bytes()),
                     (&molecule_path.display().to_string(), xyz_content.as_bytes()),
@@ -900,6 +1009,19 @@ mod tests {
     use super::*;
     #[cfg(feature = "online")]
     use rstest::rstest;
+
+    #[test]
+    fn metadata_label_is_optional_trimmed_and_terminal_safe() {
+        let metadata = rustiq_input::config::Metadata::from_value(serde_json::json!({
+            "label": "  H2\nscan\u{001b}[31m  "
+        }))
+        .unwrap();
+        assert_eq!(display_label(&metadata).as_deref(), Some("H2scan[31m"));
+        assert_eq!(
+            display_label(&rustiq_input::config::Metadata::default()),
+            None
+        );
+    }
 
     #[test]
     fn memory_discovery_failure_keeps_its_actionable_message_and_span() {

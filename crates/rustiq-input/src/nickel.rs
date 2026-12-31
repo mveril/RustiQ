@@ -683,6 +683,54 @@ fn geometry_paths_accept_relative_and_native_absolute_forms() {
 
 #[cfg(test)]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn inline_geometries_and_metadata_are_preserved() {
+    let source = r#"
+        let distances = [0.74, 1.5] in
+        std.array.map (fun r => {
+          molecule = {
+            units = "Angstrom",
+            geometry = {
+              comment = "H2",
+              atoms = [["H", 0, 0, -r / 2], { element = 1, position = [0, 0, r / 2] }],
+            },
+          },
+          basis.name = "sto-3g",
+          metadata = { label = "H2", bond_length = r },
+        }) distances
+    "#;
+    let input = evaluate_input_with_context(source, Context::new()).unwrap_or_else(|errors| {
+        panic!(
+            "{}",
+            errors
+                .iter()
+                .map(|error| error.message.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
+    assert_eq!(input.len(), 2);
+    assert!(matches!(
+        input[0].molecule.geometry,
+        crate::config::GeometryInput::Inline(_)
+    ));
+    assert_eq!(input[0].metadata.as_map()["label"], "H2");
+    assert_eq!(input[1].metadata.as_map()["bond_length"], 1.5);
+    for calculation in &input {
+        let toml = calculation.to_toml().unwrap();
+        assert_eq!(
+            crate::parse_toml("round-trip.toml", &toml).unwrap()[0],
+            *calculation
+        );
+    }
+    let nickel = input.to_nickel().unwrap();
+    assert_eq!(
+        crate::parse_nickel("round-trip.ncl", &nickel).unwrap(),
+        input
+    );
+}
+
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn nickel_rejects_nested_types_ranges_and_tags() {
     for field in [
         "molecule.geometry = 1",

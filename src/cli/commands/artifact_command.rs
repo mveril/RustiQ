@@ -65,6 +65,8 @@ struct Source {
 struct Entry {
     source_index: usize,
     producer: Producer,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<serde_json::Value>,
     requested: Canonical,
     resolved: Canonical,
     artifacts: Vec<Representation>,
@@ -304,6 +306,7 @@ impl InspectCommand {
             .into_iter()
             .enumerate()
             .map(|(source_index, data)| {
+                let metadata = data.metadata().cloned();
                 let (name, version) = data.producer();
                 let producer = Producer {
                     name: name.to_owned(),
@@ -328,6 +331,7 @@ impl InspectCommand {
                 Ok(Entry {
                     source_index,
                     producer,
+                    metadata,
                     artifacts,
                     requested: Canonical {
                         configuration: requested.toml,
@@ -360,7 +364,7 @@ impl Runnable for InspectCommand {
         } else {
             writeln!(
                 io::stdout().lock(),
-                "Portable RustiQ V1: {} calculations",
+                "Portable RustiQ V2: {} calculations",
                 inspection.calculations.len()
             )
             .into_diagnostic()?;

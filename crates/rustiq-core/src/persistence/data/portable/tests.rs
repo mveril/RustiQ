@@ -7,7 +7,7 @@
     reason = "Idiomatic is_empty assertions express the test intent without typed empty collections"
 )]
 
-use super::super::super::{sha256, AoEriArtifact};
+use super::super::super::{sha256, AoEriArtifact, ArtifactError};
 use super::*;
 use crate::{
     calculation::CalculationBuilder,
@@ -38,6 +38,31 @@ fn data() -> RustiQData {
     data.set_eri(&CompactEri::from_ordered_values(2, vec![0.5, 1.5, 2.5, 3.5, 4.5, 5.5]).unwrap())
         .unwrap();
     data
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn calculation_metadata_round_trips_in_portable_format_v2() {
+    let mut data = data();
+    let metadata = serde_json::json!({
+        "label": "H2 stretch",
+        "bond_length": 1.5,
+        "tags": ["scan", {"basis": "sto-3g"}],
+    });
+    data.set_metadata(metadata.clone()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("metadata.rustiq");
+    data.write(&path).unwrap();
+
+    let mut archived = RustiQData::open(path).unwrap();
+    assert_eq!(archived.metadata(), Some(&metadata));
+    assert!(matches!(
+        archived.set_metadata(serde_json::json!({ "invalid": null })),
+        Err(ArtifactError::InvalidMetadata(_))
+    ));
 }
 
 #[cfg_attr(
@@ -232,7 +257,7 @@ fn request_v2_round_trips_and_version_mismatches_are_rejected() {
     };
     let manifest = read("manifest.json");
     let request = read(REQUEST_PATH);
-    assert_eq!(manifest["format_version"], 1);
+    assert_eq!(manifest["format_version"], 2);
     assert_eq!(manifest["calculations"][0]["calculation"]["version"], 1);
     assert_eq!(manifest["calculations"][0]["request"]["version"], 2);
     assert_eq!(request["version"], 2);

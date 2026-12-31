@@ -364,7 +364,10 @@ fn validate_batch(value: &Value) {
         serde_json::from_str(include_str!("../schemas/batch-output-v1.schema.json")).unwrap();
     let calculation: Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
-    schema["$defs"] = json!({"calculation": calculation});
+    schema["$defs"]
+        .as_object_mut()
+        .expect("batch schema definitions are an object")
+        .insert("calculation".into(), calculation);
     schema["properties"]["calculations"]["items"]["oneOf"][0]["properties"]["result"]["$ref"] =
         "#/$defs/calculation".into();
     jsonschema::validator_for(&schema)

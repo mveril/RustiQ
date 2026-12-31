@@ -12,6 +12,7 @@ use super::super::{
     ManifestError, ManifestKind, PersistenceReadError, PersistenceWriteError, Producer,
     ScientificIdentityManifest, Storage, StorageError, AO_ERI_COMPUTATION_VERSION, AO_ERI_PATH,
     COMPACT_ERI_REPRESENTATION, FORMAT_NAME, FORMAT_VERSION, MANIFEST_PATH,
+    PORTABLE_FORMAT_VERSION,
 };
 use super::{artifact::Artifact, AoEriArtifact, ArtifactRef};
 
@@ -86,10 +87,15 @@ impl RustiQData {
         basis_functions: usize,
         kind: ManifestKind,
     ) -> Self {
+        let format_version = if kind == ManifestKind::Portable {
+            PORTABLE_FORMAT_VERSION
+        } else {
+            FORMAT_VERSION
+        };
         Self {
             manifest: Manifest {
                 format: FORMAT_NAME.to_owned(),
-                format_version: FORMAT_VERSION,
+                format_version,
                 kind,
                 producer: Producer {
                     name: "RustiQ".to_owned(),
@@ -99,6 +105,7 @@ impl RustiQData {
                     version: identity.version,
                     digest: identity.digest,
                 },
+                metadata: serde_json::Value::Null,
                 artifacts: BTreeMap::new(),
                 calculation: None,
                 request: None,
@@ -123,8 +130,22 @@ impl RustiQData {
         source: Storage,
         manifest: Manifest,
     ) -> Result<Self, PersistenceReadError> {
-        if manifest.format != FORMAT_NAME || manifest.format_version != FORMAT_VERSION {
+        let version_supported = match &manifest.kind {
+            ManifestKind::Portable => {
+                manifest.format_version == FORMAT_VERSION
+                    || manifest.format_version == PORTABLE_FORMAT_VERSION
+            }
+            ManifestKind::IntegralCache => manifest.format_version == FORMAT_VERSION,
+            // Preserve the generic V1 reader behavior for unknown kinds. V2 is
+            // reserved for portable calculation manifests.
+            ManifestKind::Unknown(_) => manifest.format_version == FORMAT_VERSION,
+        };
+        if manifest.format != FORMAT_NAME || !version_supported {
             return Err(ManifestError::UnsupportedFormat.into());
+        }
+        if !manifest.metadata.is_null() {
+            super::super::manifest::validate_metadata(&manifest.metadata)
+                .map_err(ArtifactError::InvalidMetadata)?;
         }
 
         let mut paths: HashSet<String> = HashSet::new();
@@ -160,6 +181,23 @@ impl RustiQData {
 
     pub(crate) fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Return user metadata retained in this portable calculation, if present.
+    #[must_use]
+    pub fn metadata(&self) -> Option<&serde_json::Value> {
+        (!self.manifest.metadata.is_null()).then_some(&self.manifest.metadata)
+    }
+
+    /// Attach validated user metadata without affecting scientific identity.
+    ///
+    /// # Errors
+    /// Returns an error if the value is outside the portable metadata subset.
+    pub fn set_metadata(&mut self, metadata: serde_json::Value) -> Result<(), ArtifactError> {
+        super::super::manifest::validate_metadata(&metadata)
+            .map_err(ArtifactError::InvalidMetadata)?;
+        self.manifest.metadata = metadata;
+        Ok(())
     }
 
     /// Replaces the AO ERI artifact after checking its compact length.

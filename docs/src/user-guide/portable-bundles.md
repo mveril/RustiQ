@@ -15,7 +15,9 @@ A `.rustiq` bundle is a portable snapshot of RustiQ calculation inputs and
 optional scientific artifacts, including atomic-orbital electron-repulsion
 integrals (AO ERIs) and converged Hartree–Fock orbitals. Use it to rerun a
 calculation, reuse compatible AO ERIs in a new calculation, or run MP2 from
-a saved RHF or UHF reference.
+a saved RHF or UHF reference. Current portable writers use format V2 and retain
+optional calculation metadata; V1 bundles remain readable with empty metadata.
+See the [V2 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v2.md).
 
 ## Create and inspect a bundle
 
@@ -624,7 +626,8 @@ JSON for a completed calculation or batch may already have been written when a
 later publication error is reported. See the [CLI reference](../reference/cli.md#cache-and-portable-bundles)
 for exact exit and publication behavior and the
 [persistence V1 specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md)
-for the archive contract and the [EZFIO comparison](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio).
+for the archive contract, the [V2 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v2.md),
+and the [EZFIO comparison](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md#relationship-to-ezfio).
 
 
 The generic SCF persistence entry point is `ScfSolution<M, Converged>::to_artifact`,

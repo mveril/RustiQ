@@ -40,6 +40,22 @@ pub struct ParsedRunFile {
 pub fn parsed_calculation(
     calculation: super::resolved::CalculationConfig,
 ) -> miette::Result<ParsedRunFile> {
+    if let rustiq_input::config::GeometryInput::Inline(geometry) = &calculation.molecule.geometry {
+        for (index, atom) in geometry.atoms.iter().enumerate() {
+            let (element, _) = atom
+                .components()
+                .map_err(|error| miette::miette!("molecule.geometry.atoms[{index}]: {error}"))?;
+            let element = element
+                .as_str()
+                .map_or_else(|| element.to_string(), str::to_owned);
+            rustiq_core::molecules::element_parser::parse_element(&element).map_err(|error| {
+                miette::miette!(
+                    code = "rustiq::runfile::invalid_geometry_element",
+                    "molecule.geometry.atoms[{index}].element: {error}"
+                )
+            })?;
+        }
+    }
     let hf_config =
         rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?;
     let mp2_config = calculation
@@ -55,7 +71,12 @@ pub fn parsed_calculation(
         let mp2 = calculation.method.mp2;
         super::RunFile {
             molecule: super::molecule::MoleculeConfig {
-                geometry: calculation.molecule.geometry.clone(),
+                geometry: calculation
+                    .molecule
+                    .geometry
+                    .path()
+                    .expect("legacy test runfiles use XYZ paths")
+                    .to_path_buf(),
                 charge: calculation.molecule.charge,
                 multiplicity: calculation.molecule.multiplicity,
                 units: rustiq_core::config::MoleculeConfig::from(&calculation.molecule).units,
@@ -114,7 +135,12 @@ pub fn parse_runfile(
     #[cfg(test)]
     let runfile = RunFile {
         molecule: super::molecule::MoleculeConfig {
-            geometry: calculation.molecule.geometry.clone(),
+            geometry: calculation
+                .molecule
+                .geometry
+                .path()
+                .expect("legacy test runfiles use XYZ paths")
+                .to_path_buf(),
             charge: molecule_config.charge.value,
             multiplicity: molecule_config.multiplicity.value,
             units: molecule_config.units,
@@ -171,6 +197,20 @@ pub fn parse_runfile(
 #[cfg(test)]
 mod tests {
     use super::parse_runfile;
+
+    #[test]
+    fn inline_geometries_reject_unknown_elements_without_panicking() {
+        for element in ["\"Xx\"", "119"] {
+            let source = format!(
+                "{{ basis.name = \"sto-3g\", molecule.geometry = {{ atoms = [[{element}, 0, 0, 0]] }} }}"
+            );
+            let input = super::parse_nickel("input.ncl", &source).unwrap();
+            assert!(
+                super::parsed_calculation(input[0].clone()).is_err(),
+                "{element}"
+            );
+        }
+    }
 
     #[test]
     fn computed_nickel_configuration_has_no_scientific_spans() {

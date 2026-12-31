@@ -139,12 +139,15 @@ impl ArtifactSession {
         &self,
         prepared: &PreparedCalculation,
         result: &CalculationResult,
+        metadata: &rustiq_input::config::Metadata,
         sources: [(&str, &[u8]); 2],
     ) -> miette::Result<()> {
         if self.destination.is_none() {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
+        data.set_metadata(serde_json::to_value(metadata).into_diagnostic()?)
+            .into_diagnostic()?;
         if let Some(eri) = result.hf.ao_eri() {
             data.set::<AoEriArtifact>(eri).into_diagnostic()?;
         }

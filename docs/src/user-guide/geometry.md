@@ -1,11 +1,13 @@
-# Geometry files
+# Geometry inputs
 
 Examples in this chapter that use `samples/` or `tests/data/` require a cloned
 repository and should be run from its root. Release binaries do not include
 those files; the [first-calculation guide](../getting-started/first-calculation.md)
 shows how to create local inputs and obtain a basis.
 
-RustiQ reads molecular coordinates from XYZ files. Each file starts with the
+RustiQ calculations read molecular coordinates from an XYZ file or an inline
+record in a TOML or Nickel runfile. Standalone `rustiq geometry` commands
+continue to operate on XYZ files. Each XYZ file starts with the
 number of atoms, then a comment line, then one line per atom containing an
 element symbol or atomic number and three Cartesian coordinates. See the
 checked-in H₂ example:
@@ -24,6 +26,29 @@ The atom count must not exceed the number of atom lines present in the file.
 RustiQ reports a geometry parse error when the count and available lines do
 not match, including when the count is too large to represent the supplied
 geometry.
+
+For generated studies, define the atoms directly in a runfile. An inline
+geometry has a non-empty `atoms` array, an optional comment, and uses the
+enclosing molecule's units. Each atom can be a four-value row or a record with
+`element` and three-value `position`:
+
+```toml
+[molecule]
+units = "Angstrom"
+
+[molecule.geometry]
+comment = "H2"
+atoms = [
+    ["H", 0.0, 0.0, -0.37],
+    { element = 1, position = [0.0, 0.0, 0.37] },
+]
+```
+
+An atom element may be a chemical symbol or a positive integer atomic number.
+Inline coordinates must be finite numbers. The [RHF/UHF H₂ dissociation
+study](nickel-studies.md#h2-dissociation-rhf-uhf) builds this geometry
+at each scan distance with one Nickel file and no generated XYZ files.
+Existing string-valued geometry paths retain their previous path resolution.
 
 RustiQ treats the coordinates as Angstrom by default; TOML can specify Bohr.
 The coordinates in XYZ do not specify molecular charge, spin multiplicity, or

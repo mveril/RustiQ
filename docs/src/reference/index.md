@@ -13,6 +13,8 @@ These documents remain the sources of truth:
 
 - [Persistence V1 specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md):
   the portable ZIP/ZIP64 `.rustiq` contract.
+- [Persistence V2 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v2.md):
+  per-calculation data-only metadata and V1 archive compatibility.
 - [Calculation JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json)
   and [batch JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json) (V1).
   See also [calculation V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json)

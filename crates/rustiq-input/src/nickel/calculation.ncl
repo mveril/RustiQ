@@ -6,6 +6,14 @@ let NonNegative = std.contract.from_predicate (fun x => std.is_number x && x >= 
 let NonEmpty = std.contract.from_predicate (fun x => std.is_string x && x != "") in
 let NonBlank = std.contract.from_predicate (fun x =>
   std.is_string x && std.string.trim x != "") in
+let GeometryValue = std.contract.custom (fun label value =>
+  if std.is_string value then std.contract.check NonEmpty label value
+  else if std.is_record value then
+    std.contract.check {
+      comment | String | default = "",
+      atoms | (Array Dyn),
+    } label value
+  else 'Error { message = "geometry must be a non-empty path or inline record" }) in
 let Choice = fun choices => std.contract.from_predicate (fun x =>
   std.is_string x && std.array.elem x choices) in
 let Nullable = fun Contract => std.contract.custom (fun label value =>
@@ -81,7 +89,7 @@ let Integrals = std.contract.custom (fun label value =>
   else 'Ok checked) in
 {
   molecule | {
-    geometry | NonEmpty | default = "./molecule.xyz",
+    geometry | GeometryValue | default = "./molecule.xyz",
     charge | IntegerBetween (-2147483648) 2147483647 | default = 0,
     multiplicity | IntegerBetween 1 255 | default = 1,
     units | Choice ["Angstrom", "Bohr"] | default = "Angstrom",
@@ -94,4 +102,5 @@ let Integrals = std.contract.custom (fun label value =>
   } | default = {},
   integrals | Integrals | default = {},
   cache | { enabled | Bool | default = false } | default = {},
+  metadata | Dyn | default = {},
 }

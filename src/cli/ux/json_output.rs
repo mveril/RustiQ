@@ -10,7 +10,7 @@ use rustiq_core::{
 
 use crate::cli::{
     commands::{
-        batch_orchestration::{CampaignResult, ExecutionResult},
+        batch_orchestration::{CampaignResult, ExecutionError, ExecutionResult},
         calculation_result::CalculationSummary,
     },
     ux::bat,
@@ -21,7 +21,7 @@ pub(crate) fn print_calculation(result: &CalculationSummary, pretty: bool) -> mi
     print_json(&output, pretty)
 }
 
-pub(crate) fn print_campaign<E>(
+pub(crate) fn print_campaign<E: ExecutionError>(
     campaign: &CampaignResult<CalculationSummary, E>,
     pretty: bool,
     report: impl Fn(&E) -> &miette::Report,
@@ -54,6 +54,7 @@ impl From<&CalculationSummary> for CalculationOutput {
             hf.auxiliary_basis.clone_from(&result.auxiliary_basis);
         }
         output.artifacts.clone_from(&result.artifacts);
+        output.metadata.clone_from(&result.metadata);
         output
     }
 }
@@ -129,6 +130,8 @@ fn serialize_mp2_method<S: serde::Serializer>(
 #[derive(Debug, Serialize)]
 pub(crate) struct CalculationOutput {
     pub schema_version: u32,
+    #[serde(skip_serializing_if = "rustiq_input::config::Metadata::is_empty")]
+    pub metadata: rustiq_input::config::Metadata,
     pub calculation: CalculationResultOutput,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artifacts: Option<Vec<crate::cli::commands::artifact_session::ArtifactReport>>,
@@ -202,6 +205,7 @@ impl CalculationOutput {
     ) -> Self {
         Self {
             schema_version: 1,
+            metadata: rustiq_input::config::Metadata::default(),
             artifacts: None,
             calculation: CalculationResultOutput {
                 hf: HfResultOutput::from((method, hf, converged)),
@@ -224,7 +228,7 @@ pub(crate) struct BatchOutput {
 }
 
 impl BatchOutput {
-    fn from_campaign<E>(
+    fn from_campaign<E: ExecutionError>(
         campaign: &CampaignResult<CalculationSummary, E>,
         report: impl Fn(&E) -> &miette::Report,
     ) -> serde_json::Result<Self> {
@@ -245,8 +249,10 @@ impl BatchOutput {
                         }
                     }
                     Err(error) => {
+                        let metadata = error.metadata();
                         let error = report(error);
                         BatchOutcome::Error {
+                            metadata,
                             error: BatchError {
                                 code: super::diagnostics::code(error.as_ref()),
                                 message: error.to_string(),
@@ -284,9 +290,17 @@ pub(crate) struct BatchEntry {
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum BatchOutcome {
-    Success { result: CalculationOutput },
-    NonConverged { result: CalculationOutput },
-    Error { error: BatchError },
+    Success {
+        result: CalculationOutput,
+    },
+    NonConverged {
+        result: CalculationOutput,
+    },
+    Error {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        metadata: Option<serde_json::Value>,
+        error: BatchError,
+    },
 }
 
 #[derive(Debug, Serialize)]

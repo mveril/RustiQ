@@ -12,7 +12,7 @@ use crate::persistence::{
     manifest::{PortableCalculation, PortableManifest, SourceManifest},
     AoEriArtifact, Artifact, ArtifactAttributes, ArtifactRef, CompactEri, Manifest, ManifestKind,
     PortableError, Producer, SourceProvenance, Storage, COMPACT_ERI_REPRESENTATION, FORMAT_NAME,
-    FORMAT_VERSION, MANIFEST_PATH,
+    FORMAT_VERSION, MANIFEST_PATH, PORTABLE_FORMAT_VERSION,
 };
 
 /// A portable snapshot containing one or more independently reusable calculations.
@@ -112,7 +112,10 @@ impl RustiQBundle {
             .read_json(RelativePath::new(MANIFEST_PATH), MAX_MANIFEST_BYTES)
             .map_err(crate::persistence::PersistenceReadError::from)?;
         if manifest.format != FORMAT_NAME
-            || manifest.format_version != FORMAT_VERSION
+            || !matches!(
+                manifest.format_version,
+                FORMAT_VERSION | PORTABLE_FORMAT_VERSION
+            )
             || manifest.kind != ManifestKind::Portable
         {
             return Err(PortableError::UnsupportedVersion);
@@ -147,6 +150,7 @@ impl RustiQBundle {
                 kind: ManifestKind::Portable,
                 producer: manifest.producer.clone(),
                 scientific_identity: entry.scientific_identity,
+                metadata: entry.metadata,
                 artifacts,
                 request: Some(request),
                 calculation: Some(calculation),
@@ -422,7 +426,7 @@ fn write_snapshot_inner(
     let storage = Arc::new(Mutex::new(destination));
     let mut manifest = PortableManifest {
         format: FORMAT_NAME.into(),
-        format_version: FORMAT_VERSION,
+        format_version: PORTABLE_FORMAT_VERSION,
         kind: ManifestKind::Portable,
         producer: Producer {
             name: "RustiQ".into(),
@@ -483,6 +487,7 @@ fn write_snapshot_inner(
         manifest.calculations.push(PortableCalculation {
             id,
             scientific_identity: entry.scientific_identity,
+            metadata: entry.metadata,
             request,
             calculation,
             artifacts,
