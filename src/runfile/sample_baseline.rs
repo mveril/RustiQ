@@ -884,8 +884,8 @@ fn omitted_hf_is_resolved_before_core_conversion() {
     assert!(hf.method.span.is_none());
     assert!(parsed.mp2_config.is_none());
     assert_eq!(
-        parsed.runfile.molecule.geometry,
-        Path::new("./molecule.xyz")
+        parsed.runfile.molecule.geometry.path(),
+        Some(Path::new("./molecule.xyz"))
     );
     assert_eq!(parsed.molecule_config.units, Units::Angstrom);
 }

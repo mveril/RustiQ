@@ -71,12 +71,7 @@ pub fn parsed_calculation(
         let mp2 = calculation.method.mp2;
         super::RunFile {
             molecule: super::molecule::MoleculeConfig {
-                geometry: calculation
-                    .molecule
-                    .geometry
-                    .path()
-                    .expect("legacy test runfiles use XYZ paths")
-                    .to_path_buf(),
+                geometry: calculation.molecule.geometry.clone(),
                 charge: calculation.molecule.charge,
                 multiplicity: calculation.molecule.multiplicity,
                 units: rustiq_core::config::MoleculeConfig::from(&calculation.molecule).units,
@@ -135,12 +130,7 @@ pub fn parse_runfile(
     #[cfg(test)]
     let runfile = RunFile {
         molecule: super::molecule::MoleculeConfig {
-            geometry: calculation
-                .molecule
-                .geometry
-                .path()
-                .expect("legacy test runfiles use XYZ paths")
-                .to_path_buf(),
+            geometry: calculation.molecule.geometry.clone(),
             charge: molecule_config.charge.value,
             multiplicity: molecule_config.multiplicity.value,
             units: molecule_config.units,
@@ -210,6 +200,18 @@ mod tests {
                 "{element}"
             );
         }
+    }
+
+    #[test]
+    fn inline_nickel_geometry_survives_cli_conversion() {
+        let input = super::parse_nickel(
+            "input.ncl",
+            r#"{ basis.name = "sto-3g", molecule.geometry = { atoms = [["H", 0, 0, 0], ["H", 0, 0, 1]] } }"#,
+        )
+        .unwrap();
+        let parsed = super::parsed_calculation(input[0].clone()).unwrap();
+        assert_eq!(parsed.runfile.molecule.geometry, input[0].molecule.geometry);
+        assert!(parsed.runfile.molecule.geometry.path().is_none());
     }
 
     #[test]
