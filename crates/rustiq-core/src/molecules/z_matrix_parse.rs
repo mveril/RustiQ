@@ -8,7 +8,7 @@ use std::{
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use thiserror::Error;
 
-use super::{ZMatrix, ZMatrixAtom};
+use super::{GeometryError, ZMatrix, ZMatrixAtom};
 use crate::Element;
 
 /// A source-located Z-matrix input error.
@@ -179,17 +179,12 @@ impl ZMatrix {
             });
             offset += raw.len();
         }
-        if atoms.is_empty() {
-            return Err(ZMatrixParseError {
-                line: 1,
-                kind: ZMatrixParseErrorKind::Empty,
-                source_code: NamedSource::new(source_name, source.to_owned()),
-                span: (0, 0).into(),
-            });
-        }
-        Self::new(String::new(), atoms).map_err(|_| ZMatrixParseError {
+        Self::new(String::new(), atoms).map_err(|error| ZMatrixParseError {
             line: 1,
-            kind: ZMatrixParseErrorKind::ReferenceRange,
+            kind: match error {
+                GeometryError::Empty => ZMatrixParseErrorKind::Empty,
+                _ => ZMatrixParseErrorKind::ReferenceRange,
+            },
             source_code: NamedSource::new(source_name, source.to_owned()),
             span: (0, 0).into(),
         })
@@ -306,6 +301,18 @@ mod tests {
         assert!(
             matches!(reparsed.atoms()[1], ZMatrixAtom::Second { length, .. } if length.value().to_bits() == (1e-20_f64).to_bits())
         );
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn empty_inputs_keep_the_parse_diagnostic() {
+        for source in ["", "  \n# comment\n"] {
+            let error = ZMatrix::from_source("empty.zmat", source).unwrap_err();
+            assert!(matches!(error.kind, ZMatrixParseErrorKind::Empty));
+            assert_eq!(error.line, 1);
+            assert_eq!((error.span.offset(), error.span.len()), (0, 0));
+        }
+        let matrix: ZMatrix = "He\n".parse().unwrap();
+        assert_eq!(matrix.atoms().len(), 1);
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

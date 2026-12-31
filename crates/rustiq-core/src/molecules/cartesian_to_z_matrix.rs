@@ -128,6 +128,19 @@ mod tests {
     use nalgebra::Point3;
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn empty_cartesian_geometry_keeps_the_conversion_error() {
+        let geometry = Geometry::new(String::new(), Vec::new());
+        assert!(matches!(
+            ZMatrix::try_from(&geometry),
+            Err(CartesianToZMatrixError::Empty)
+        ));
+        assert!(matches!(
+            ZMatrix::try_from(geometry),
+            Err(CartesianToZMatrixError::Empty)
+        ));
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn owned_and_borrowed_conversions_preserve_small_geometries() {
         let geometry = Geometry::new(
             "small scale".into(),

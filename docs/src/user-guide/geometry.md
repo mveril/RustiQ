@@ -131,8 +131,10 @@ Continue with [basis sets](basis-sets.md), then [configuration](configuration.md
 
 The core library exposes `ZMatrix`, `ZMatrixAtom`, and `MolecularGeometry` in
 `rustiq_core::molecules`. Z-matrix entries use zero-based references to earlier
-atoms. Lengths use the caller's coordinate unit and angles use radians. The
-first entry has no references; the next two specify a bond and then an angle;
+atoms. A Z-matrix must contain at least one atom; an empty entry list is
+rejected by `ZMatrix::new` with `GeometryError::Empty`. Lengths use the
+caller's coordinate unit and angles use radians. The first entry has no
+references; the next two specify a bond and then an angle;
 subsequent entries also specify a dihedral. Invalid references, nonpositive or
 non-finite lengths, angles outside zero to pi, and degenerate reference planes
 produce typed errors during Cartesian reconstruction. Linear configurations

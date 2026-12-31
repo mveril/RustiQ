@@ -116,6 +116,40 @@ fn rejects_invalid_references_and_collinear_reference_planes() {
 }
 
 #[test]
+fn rejects_empty_z_matrix_but_converts_one_atom() {
+    let dir = tempfile::tempdir().unwrap();
+    let zmat = dir.path().join("input.zmat");
+    let args = [
+        "geometry",
+        "convert",
+        "--from",
+        "z-matrix",
+        "--to",
+        "xyz",
+        zmat.to_str().unwrap(),
+    ];
+    fs::write(&zmat, "# comment only\n").unwrap();
+    let invalid = run(&args);
+    assert!(!invalid.status.success());
+    let stderr = String::from_utf8_lossy(&invalid.stderr);
+    assert!(stderr.contains("rustiq::geometry::z_matrix"));
+    assert!(stderr.contains("expected at least one atom"));
+
+    fs::write(&zmat, "He\n").unwrap();
+    let output = run(&args);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let geometry =
+        Geometry::from_source("output", &String::from_utf8(output.stdout).unwrap()).unwrap();
+    assert_eq!(geometry.atoms.len(), 1);
+    assert_eq!(geometry[0].element, rustiq_core::Element::He);
+    assert_eq!(geometry[0].position, nalgebra::Point3::origin());
+}
+
+#[test]
 fn conversion_can_set_axis_and_geometric_center() {
     let dir = tempfile::tempdir().unwrap();
     let zmat = dir.path().join("water.zmat");

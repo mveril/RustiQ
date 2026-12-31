@@ -49,6 +49,8 @@ impl ZMatrixAtom {
 /// Errors in internal coordinates, reconstruction, or a reference frame.
 #[derive(Debug, thiserror::Error)]
 pub enum GeometryError {
+    #[error("Z-matrix must contain at least one atom")]
+    Empty,
     #[error("invalid Z-matrix entry or reference at atom {0}")]
     InvalidEntry(usize),
     #[error("non-finite reconstructed coordinates at atom {0} (zero-based)")]
@@ -63,7 +65,7 @@ pub enum GeometryError {
     NuclearRepulsion(NuclearRepulsionError),
 }
 
-/// Intrinsic internal coordinates, without a persistent Cartesian frame.
+/// Nonempty intrinsic internal coordinates, without a persistent Cartesian frame.
 #[derive(Debug, Clone)]
 pub struct ZMatrix {
     comment: String,
@@ -71,11 +73,15 @@ pub struct ZMatrix {
 }
 
 impl ZMatrix {
-    /// Creates a matrix after validating entry order and dependency indices.
+    /// Creates a nonempty matrix after validating entry order and dependency indices.
     ///
     /// # Errors
-    /// Returns an error when an entry has invalid, repeated, or forward references.
+    /// Returns an error for an empty matrix or an entry with invalid, repeated,
+    /// or forward references.
     pub fn new(comment: String, atoms: Vec<ZMatrixAtom>) -> Result<Self, GeometryError> {
+        if atoms.is_empty() {
+            return Err(GeometryError::Empty);
+        }
         for (i, atom) in atoms.iter().enumerate() {
             let valid = match *atom {
                 ZMatrixAtom::First { .. } => i == 0,
@@ -341,6 +347,26 @@ mod tests {
     }
     fn close(a: Point3<f64>, b: Point3<f64>) {
         assert!((a - b).norm() < 1e-10, "{a:?} != {b:?}");
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn constructor_rejects_empty_matrix_and_accepts_single_atom() {
+        assert!(matches!(
+            ZMatrix::new(String::new(), Vec::new()),
+            Err(GeometryError::Empty)
+        ));
+        let matrix = ZMatrix::new(
+            "single atom".into(),
+            vec![ZMatrixAtom::First {
+                element: Element::He,
+            }],
+        )
+        .unwrap();
+        assert_eq!(matrix.atom_count(), 1);
+        let geometry = matrix.to_cartesian().unwrap();
+        assert_eq!(geometry.comment, "single atom");
+        assert_eq!(geometry[0].element, Element::He);
+        close(geometry[0].position, Point3::origin());
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
