@@ -89,11 +89,13 @@ fn restore_hf(
         timings: ScfTimings::default(),
     };
     let backend = record.integral_backend();
+    let (kinetic, attraction) =
+        core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
     Ok(match record.orbitals {
         HfOrbitals::Rhf(RhfOrbitals { shared }) => {
             let (coefficients, energies, occupied) = channel(shared);
             summary.energy_details = energy_details(
-                prepared,
+                (&kinetic, &attraction),
                 record.electronic_energy,
                 &(2.0 * density(&coefficients, occupied)),
             )?;
@@ -116,12 +118,10 @@ fn restore_hf(
             let beta = usize::try_from(beta_occupied)
                 .expect("validated beta count fits the basis dimension");
             summary.energy_details = energy_details(
-                prepared,
+                (&kinetic, &attraction),
                 record.electronic_energy,
                 &(density(&coefficients, alpha) + density(&coefficients, beta)),
             )?;
-            let (kinetic, attraction) =
-                core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
             AnyHfSolution::RestrictedOpenShell(HfSolution::new_with_core(
                 (RohfMethod, backend, prepared.shared_basis()),
                 Some(record.identity),
@@ -136,7 +136,7 @@ fn restore_hf(
             let (alpha_c, alpha_e, alpha_n) = channel(channels.alpha);
             let (beta_c, beta_e, beta_n) = channel(channels.beta);
             summary.energy_details = energy_details(
-                prepared,
+                (&kinetic, &attraction),
                 record.electronic_energy,
                 &(density(&alpha_c, alpha_n) + density(&beta_c, beta_n)),
             )?;
@@ -154,14 +154,12 @@ fn restore_hf(
 }
 
 fn energy_details(
-    prepared: &PreparedCalculation,
+    (kinetic, attraction): (&DMatrix<f64>, &DMatrix<f64>),
     electronic_energy: f64,
     density: &DMatrix<f64>,
 ) -> Result<ScfEnergyDetails, PortableError> {
-    let (kinetic, attraction) =
-        core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
-    let kinetic_energy = density.dot(&kinetic);
-    let nuclear_attraction_energy = density.dot(&attraction);
+    let kinetic_energy = density.dot(kinetic);
+    let nuclear_attraction_energy = density.dot(attraction);
     let electron_repulsion_energy = electronic_energy - kinetic_energy - nuclear_attraction_energy;
     if [
         kinetic_energy,
