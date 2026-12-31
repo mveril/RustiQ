@@ -183,7 +183,8 @@
         "reference": {
           "enum": [
             "RHF",
-            "UHF"
+            "UHF",
+            "ROHF"
           ]
         },
         "correlation_energy": {

@@ -1865,7 +1865,7 @@ fn post_scf_artifact_requested_matches_direct_nickel_study() {
 
 #[test]
 fn post_scf_split_run_matches_full_mp2_calculation() {
-    for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF")] {
+    for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF"), ("Rohf", "ROHF")] {
         if !cfg!(feature = "experimental-stored-integral") {
             assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "stored");
         }
@@ -1887,7 +1887,7 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     let root = dir.path();
     let runfile = root.join("run.toml");
     let mut base_config = fs::read_to_string(&runfile).unwrap();
-    if reference == "UHF" {
+    if reference != "RHF" {
         fs::write(
             root.join("molecule.xyz"),
             include_str!("../samples/oh/oh.xyz"),
@@ -1916,6 +1916,12 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     let hf_config =
         format!("{base_config}\n[integrals]\n{integrals}\n[method.hf]\nmethod = '{method}'\n");
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
+    let diis = if reference == "ROHF" {
+        "\n[method.hf.diis]\nenabled = true\n"
+    } else {
+        ""
+    };
+    let hf_config = format!("{hf_config}{diis}");
 
     fs::write(&runfile, format!("{hf_config}\n{mp2_config}")).unwrap();
     let full = calculate(root, &["--artifact", "full.rustiq"]);
@@ -1931,6 +1937,13 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     fs::remove_dir_all(root.join("data")).unwrap();
     if strategy == "density-fitting" {
         assert_density_fitted_archive_rerun(root, &hf);
+    } else if reference == "ROHF" && strategy == "direct" {
+        let verified = command(root, &["artifact", "verify", "hf.rustiq"]);
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
     }
     let source = fs::read(root.join("hf.rustiq")).unwrap();
     let output = post_scf(root, "hf.rustiq", &["--artifact", "resumed.rustiq"]);

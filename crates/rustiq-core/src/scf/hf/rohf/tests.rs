@@ -259,58 +259,102 @@ fn closed_shell_limit_and_invalid_spin_and_mp2_settings() {
 
 #[cfg(feature = "direct-scf")]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-fn direct_rohf_retains_reference_on_unsupported_mp2() {
-    use crate::{
-        calculation::{CalculationBuilder, CalculationError},
-        config::{HfMethod, IntegralConfig, IntegralStrategy, Mp2Config},
-        mp2::Mp2Error,
+fn direct_rohf_mbpt2_matches_stored_for_open_shell() {
+    use crate::config::{IntegralConfig, IntegralStrategy};
+
+    let run = |strategy: IntegralStrategy| {
+        let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+        let basis = test_utils::load_minimal_basis_file();
+        open_shell_builder(&geometry, &basis)
+            .with_integrals(IntegralConfig {
+                strategy: strategy.into(),
+                ..IntegralConfig::default()
+            })
+            .prepare()
+            .unwrap()
+            .run_hf()
+            .unwrap()
+            .into_converged()
+            .unwrap()
+            .into_restricted_open_shell()
+            .unwrap()
     };
-    let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
-    let basis = test_utils::load_minimal_basis_file();
-    let hf = CalculationBuilder::new(&geometry, &basis)
-        .with_hf(HfConfig {
-            method: HfMethod::Rohf.into(),
-            ..HfConfig::default()
-        })
-        .with_integrals(IntegralConfig {
-            strategy: IntegralStrategy::Direct.into(),
-            ..IntegralConfig::default()
-        })
-        .prepare()
-        .unwrap()
-        .run_hf()
-        .unwrap()
-        .into_converged()
-        .unwrap()
-        .into_restricted_open_shell()
-        .unwrap();
-    let error = hf.mp2(Mp2Config::default()).unwrap_err();
+    let stored = run(IntegralStrategy::Stored);
+    let direct = run(IntegralStrategy::Direct);
+    assert_eq!(*direct.occupied_orbitals(), Spin::new(5, 4));
+    assert!(direct.ao_eri().is_none());
+    assert!((stored.summary().scf.total_energy - direct.summary().scf.total_energy).abs() < 1e-8);
+    for frozen in [0, 1] {
+        let config = crate::config::Mp2Config {
+            frozen_orbitals: frozen.into(),
+            ..Default::default()
+        };
+        assert!(
+            (stored.mp2(config).unwrap().correlation_energy
+                - direct.mp2(config).unwrap().correlation_energy)
+                .abs()
+                < 1e-8
+        );
+    }
+    let low_budget = crate::config::Mp2Config {
+        memory_limit: crate::config::MemoryLimit::Fixed(bytesize::ByteSize::b(1)).into(),
+        ..Default::default()
+    };
+    let failure = direct.mp2(low_budget).unwrap_err();
     assert!(matches!(
-        error.cause(),
-        CalculationError::Mp2 {
-            error: Mp2Error::RohfRequiresStoredIntegrals,
+        failure.cause(),
+        crate::calculation::CalculationError::Mp2 {
+            error: crate::mp2::Mp2Error::InsufficientMemory { .. },
             ..
         }
     ));
-    assert!(error.hf().is_some());
+    assert!(failure.hf().is_some());
+    let cancellation = crate::cancellation::CancellationTokenSource::new();
+    let context = crate::calculation::ExecutionContext::builder()
+        .with_token(cancellation.token())
+        .with_event(|event| {
+            if matches!(event, crate::calculation::CalculationEvent::Mp2Planned(_)) {
+                cancellation.cancel();
+            }
+        })
+        .build();
+    let failure = direct
+        .mp2_with_context(crate::config::Mp2Config::default(), context)
+        .unwrap_err();
+    assert!(matches!(
+        failure.cause(),
+        crate::calculation::CalculationError::Cancelled(_)
+    ));
+    assert!(failure.hf().is_some());
+}
+
+#[cfg(any(feature = "direct-scf", feature = "density-fitting"))]
+fn open_shell_builder<'a>(
+    geometry: &'a crate::molecules::Geometry,
+    basis: &'a crate::basis::BasisFile,
+) -> crate::calculation::CalculationBuilder<'a> {
+    use crate::config::{HfMethod, MoleculeConfig};
+    let mut hf = HfConfig {
+        method: HfMethod::Rohf.into(),
+        ..Default::default()
+    };
+    hf.diis.enabled = true;
+    crate::calculation::CalculationBuilder::new(geometry, basis)
+        .with_molecule_config(MoleculeConfig {
+            units: Units::Bohr,
+            multiplicity: NonZeroU8::new(2).unwrap().into(),
+            ..Default::default()
+        })
+        .with_hf(hf)
 }
 
 #[cfg(feature = "density-fitting")]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-fn fitted_rohf_retains_reference_on_unsupported_mp2() {
-    use crate::{
-        basis::DensityFittingBasis,
-        calculation::{CalculationBuilder, CalculationError},
-        config::{HfMethod, Mp2Config},
-        mp2::Mp2Error,
-    };
-    let geometry = test_utils::load_sample_geometry_in_bohr("samples/h2/molecule.xyz");
+fn fitted_rohf_mbpt2_feature_contract() {
+    use crate::{basis::DensityFittingBasis, config::Mp2Config};
+    let geometry = test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
     let basis = test_utils::load_minimal_basis_file();
-    let hf = CalculationBuilder::new(&geometry, &basis)
-        .with_hf(HfConfig {
-            method: HfMethod::Rohf.into(),
-            ..HfConfig::default()
-        })
+    let hf = open_shell_builder(&geometry, &basis)
         .with_density_fitting(DensityFittingBasis::for_jk(&basis).unwrap())
         .prepare()
         .unwrap()
@@ -320,15 +364,31 @@ fn fitted_rohf_retains_reference_on_unsupported_mp2() {
         .unwrap()
         .into_restricted_open_shell()
         .unwrap();
-    let error = hf.mp2(Mp2Config::default()).unwrap_err();
-    assert!(matches!(
-        error.cause(),
-        CalculationError::Mp2 {
-            error: Mp2Error::RohfRequiresStoredIntegrals,
-            ..
-        }
-    ));
-    assert!(error.hf().is_some());
+    assert_eq!(*hf.occupied_orbitals(), Spin::new(5, 4));
+    assert!(hf.ao_eri().is_none());
+    // Independent PySCF DF-JK Focks and NumPy conventional doubles, with
+    // identical STO-3G orbital and test-only auxiliary basis data.
+    assert!((hf.summary().scf.total_energy - (-74.256_788_903_564_04)).abs() < 5e-7);
+    #[cfg(feature = "direct-scf")]
+    for (frozen, reference) in [(0, -0.016_570_252_451_46), (1, -0.016_515_365_352_55)] {
+        let config = Mp2Config {
+            frozen_orbitals: frozen.into(),
+            ..Default::default()
+        };
+        assert!((hf.mp2(config).unwrap().correlation_energy - reference).abs() < 5e-7);
+    }
+    #[cfg(not(feature = "direct-scf"))]
+    {
+        let error = hf.mp2(Mp2Config::default()).unwrap_err();
+        assert!(matches!(
+            error.cause(),
+            crate::calculation::CalculationError::Mp2 {
+                error: crate::mp2::Mp2Error::DirectRequiredAfterDensityFitting,
+                ..
+            }
+        ));
+        assert!(error.hf().is_some());
+    }
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

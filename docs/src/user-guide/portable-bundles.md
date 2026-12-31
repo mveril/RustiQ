@@ -450,6 +450,12 @@ without an AO ERI artifact. With the optional integral engine enabled, MP2 on
 a direct or density fitted HF reference uses the resolved orbital basis from
 the bundle to generate conventional shell integrals. A stored HF reference still requires compatible AO ERIs in
 the same entry. Missing stored integrals produce `Mp2Error::MissingAoEri`.
+Direct ROHF stores its physical spin Focks in the shared MO basis, preserving
+the effect of original shell screening without recording the full four-center
+tensor. Older Direct ROHF artifacts without these matrices can be inspected
+but cannot run ROHF-MBPT(2). Fitted ROHF reconstructs reference spin Focks from
+the resolved basis and original auxiliary basis; the bundle need not store
+DF factors. The post-HF doubles still use conventional shell integrals.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
 artifacts report the stored backend because V1 predates direct HF. Backend

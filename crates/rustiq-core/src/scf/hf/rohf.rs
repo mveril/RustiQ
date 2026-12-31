@@ -40,12 +40,22 @@ pub(crate) struct Model<'a> {
     backend: FockBackend,
     effective: DMatrix<f64>,
     alpha_fock: Option<DMatrix<f64>>,
+    direct_beta_fock: Option<DMatrix<f64>>,
     gradient: DMatrix<f64>,
     orbitals: DMatrix<f64>,
     energies: DVector<f64>,
     density: SpinMatrices,
     energy: f64,
     diis: Option<DiisAccelerator>,
+}
+
+pub(crate) struct SolutionParts {
+    pub(crate) coefficients: DMatrix<f64>,
+    pub(crate) energies: DVector<f64>,
+    pub(crate) occupations: Spin<usize>,
+    pub(crate) backend: FockBackend,
+    pub(crate) core: DMatrix<f64>,
+    pub(crate) direct_spin_focks: Option<SpinMatrices>,
 }
 
 impl<'a> Model<'a> {
@@ -90,6 +100,7 @@ impl<'a> Model<'a> {
             backend: parts.fock_backend,
             effective,
             alpha_fock: None,
+            direct_beta_fock: None,
             gradient: DMatrix::zeros(rank, rank),
             orbitals: DMatrix::identity(rank, rank),
             energies: DVector::zeros(rank),
@@ -108,15 +119,12 @@ impl<'a> Model<'a> {
         budget: u64,
     ) -> Result<crate::mp2::Mp2Result, crate::mp2::Mp2Error> {
         use crate::mp2::{self, Mp2Error};
-        let eri = self
-            .backend
-            .stored_eri()
-            .ok_or(Mp2Error::RohfRequiresStoredIntegrals)?;
-        let correlation_energy = mp2::rohf::energy(
+        let eri = self.backend.stored_eri().ok_or(Mp2Error::MissingAoEri)?;
+        let correlation_energy = mp2::rohf::stored_energy(
             &(&self.x * &self.orbitals),
             &self.h,
             (self.occupations, frozen),
-            mp2::Source::Stored(eri),
+            eri,
             budget,
             &mut |_| {},
             CancellationToken::default(),
@@ -127,22 +135,28 @@ impl<'a> Model<'a> {
         })
     }
 
-    pub(crate) fn into_solution_parts(
-        self,
-    ) -> (
-        DMatrix<f64>,
-        DVector<f64>,
-        Spin<usize>,
-        super::fock::FockBackend,
-        DMatrix<f64>,
-    ) {
-        (
-            self.x * self.orbitals,
-            self.energies,
-            self.occupations,
-            self.backend,
-            self.h,
-        )
+    pub(crate) fn into_solution_parts(self) -> SolutionParts {
+        let coefficients = &self.x * &self.orbitals;
+        // Final canonicalization may rotate the orbitals without replacing
+        // the accepted Fock. Project into the actual output orbital order.
+        let direct_spin_focks = self.direct_beta_fock.map(|beta| {
+            let alpha = self
+                .alpha_fock
+                .as_ref()
+                .expect("a beta Fock has a matching alpha Fock");
+            Spin::new(
+                self.orbitals.transpose() * alpha * &self.orbitals,
+                coefficients.transpose() * beta * &coefficients,
+            )
+        });
+        SolutionParts {
+            coefficients,
+            energies: self.energies,
+            occupations: self.occupations,
+            backend: self.backend,
+            core: self.h,
+            direct_spin_focks,
+        }
     }
 
     #[allow(
@@ -301,6 +315,7 @@ impl MeanFieldModel for Model<'_> {
         density: Self::Density,
         token: CancellationToken<'_>,
     ) -> Result<ScfStep, Self::Error> {
+        self.direct_beta_fock = None;
         let fock = self.backend.spin_resolved(&self.h, &density, token)?;
         let alpha_energy = density.alpha.dot(&(&self.h + &fock.alpha));
         let beta_energy = density.beta.dot(&(&self.h + &fock.beta));
@@ -308,7 +323,7 @@ impl MeanFieldModel for Model<'_> {
         let coefficients = &self.x * &self.orbitals;
         let alpha_fock = self.x.transpose() * fock.alpha * &self.x;
         let alpha = self.orbitals.transpose() * &alpha_fock * &self.orbitals;
-        let beta = coefficients.transpose() * fock.beta * &coefficients;
+        let beta = coefficients.transpose() * &fock.beta * &coefficients;
         self.alpha_fock = Some(alpha_fock);
         let occupation = |i| {
             if i < self.occupations.beta {
@@ -333,6 +348,12 @@ impl MeanFieldModel for Model<'_> {
         self.gradient = &self.orbitals * gradient * self.orbitals.transpose();
         self.effective = &self.orbitals * effective * self.orbitals.transpose();
         self.density = density;
+        if self.backend.integral_backend() == crate::config::ResolvedIntegralBackend::Direct {
+            // A portable conventional snapshot cannot reproduce the original
+            // shell screening. Hold the physical beta Fock beside the alpha
+            // Fock until both can be projected into the final MO order.
+            self.direct_beta_fock = Some(fock.beta);
+        }
         Ok(ScfStep {
             electronic_energy: self.energy,
             residual_norm: self.gradient.norm(),

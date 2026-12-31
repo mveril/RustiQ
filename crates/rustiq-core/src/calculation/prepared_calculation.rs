@@ -173,6 +173,11 @@ impl PreparedCalculation {
         &self.basis
     }
 
+    #[cfg(feature = "density-fitting")]
+    pub(crate) fn shared_auxiliary_basis(&self) -> Option<std::sync::Arc<Basis>> {
+        self.auxiliary_basis.clone()
+    }
+
     pub(crate) fn get_auxiliary_basis(&self) -> Option<&Basis> {
         self.auxiliary_basis.as_deref()
     }
@@ -358,12 +363,12 @@ impl PreparedCalculation {
             ScfOutcome::Converged(scf) => HfOutcome::Converged(AnyHfSolution::from_state(
                 scf,
                 calculation.state,
-                (identity, self.basis.clone()),
+                (identity, self),
             )),
             ScfOutcome::Unconverged(scf) => HfOutcome::Unconverged(AnyHfSolution::from_state(
                 scf,
                 calculation.state,
-                (identity, self.basis.clone()),
+                (identity, self),
             )),
         };
         token.check().map_err(CalculationError::from)?;

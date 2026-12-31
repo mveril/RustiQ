@@ -4,13 +4,17 @@ import numpy as np
 from pyscf import gto, scf
 
 
-def correlation_components(hf, frozen=0):
+def correlation_components(hf, frozen=0, coefficients=None):
     """Return singles and doubles, preserving the selected frozen subspace."""
     mol = hf.mol
     # PySCF may return non-contiguous occupations. Group closed, open and
     # virtual orbitals explicitly before selecting a leading closed core.
-    c = hf.mo_coeff[:, np.argsort(-hf.mo_occ, kind="stable")]
-    focks = hf.get_fock(dm=hf.make_rdm1(), cycle=0)
+    if coefficients is None:
+        c = hf.mo_coeff[:, np.argsort(-hf.mo_occ, kind="stable")]
+    else:
+        c = coefficients
+    density = np.array([c[:, :n] @ c[:, :n].T for n in mol.nelec])
+    focks = hf.get_fock(dm=density, cycle=0)
     sectors = []
     singles = 0.0
     for n, fock in zip(mol.nelec, (focks.focka, focks.fockb), strict=True):

@@ -4,6 +4,8 @@ import io
 import json
 import shutil
 import zipfile
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,7 +13,13 @@ import pytest
 pytestmark = pytest.mark.requires_rust
 pytest.importorskip("pyscf", reason="ROHF references require PySCF")
 
-from compare_pyscf import ReferenceCase, bse_basis, prepare_rustiq_env, rustiq_result
+from compare_pyscf import (
+    REPO_ROOT,
+    ReferenceCase,
+    bse_basis,
+    prepare_rustiq_env,
+    rustiq_result,
+)
 from pyscf import gto, lib, scf
 from rohf_mbpt2 import correlation_components
 
@@ -19,6 +27,11 @@ from rohf_mbpt2 import correlation_components
 @pytest.fixture(scope="module")
 def rustiq_env():
     env = prepare_rustiq_env()
+    # Load the same small test-only auxiliary basis into both programs.
+    shutil.copyfile(
+        REPO_ROOT / "tests/data/reference/RustiQ/basis_sets/6-31g.json",
+        Path(env["RUSTIQ_DATA_HOME"]) / "rustiq/basis_sets/6-31g.json",
+    )
     yield env
     shutil.rmtree(env["RUSTIQ_DATA_HOME"], ignore_errors=True)
 
@@ -67,12 +80,14 @@ max_iterations = 100
     )
 
 
-def pyscf_reference(case, atoms):
+def pyscf_reference(case, atoms, fitted=False):
     lib.num_threads(1)
     mol = gto.M(
         atom=atoms, unit="Angstrom", basis=bse_basis(case), spin=case.spin, verbose=0
     )
     hf = scf.ROHF(mol)
+    if fitted:
+        hf = hf.density_fit(auxbasis=bse_basis(replace(case, basis="6-31g")))
     hf.conv_tol = 1e-12
     hf.kernel()
     assert hf.converged
@@ -94,6 +109,16 @@ def read_bundle(artifact):
         request = json.loads(entry("/request.json"))
         resolved = json.loads(entry("/calculation.json"))
         return record, coefficients, request, resolved
+
+
+def pyscf_ao_order(hf, coefficients):
+    locations = hf.mol.ao_loc_nr()
+    order = []
+    for shell in range(hf.mol.nbas):
+        rows = list(range(locations[shell], locations[shell + 1]))
+        assert hf.mol.bas_angular(shell) <= 1
+        order.extend(reversed(rows) if hf.mol.bas_angular(shell) == 1 else rows)
+    return coefficients[order, :]
 
 
 @pytest.mark.parametrize(
@@ -119,13 +144,7 @@ def test_rohf_public_solution_and_stationarity(
     assert record["orbitals"]["beta_occupied"] == beta
     # RustiQ stores pz,py,px; libcint stores px,py,pz. Only s and p
     # shells occur in these STO-3G cases.
-    locations = hf.mol.ao_loc_nr()
-    order = []
-    for shell in range(hf.mol.nbas):
-        rows = list(range(locations[shell], locations[shell + 1]))
-        assert hf.mol.bas_angular(shell) <= 1
-        order.extend(reversed(rows) if hf.mol.bas_angular(shell) == 1 else rows)
-    c = c[order, :]
+    c = pyscf_ao_order(hf, c)
     overlap = hf.get_ovlp()
     np.testing.assert_allclose(c.T @ overlap @ c, np.eye(c.shape[1]), atol=1e-8, rtol=0)
     density = np.array([c[:, :n] @ c[:, :n].T for n in (alpha, beta)])
@@ -148,18 +167,40 @@ def test_rohf_public_solution_and_stationarity(
         np.testing.assert_allclose(density, hf.make_rdm1(), atol=2e-6, rtol=0)
 
 
+@pytest.mark.parametrize("backend", ["stored", "direct", "density-fitting"])
 @pytest.mark.parametrize("frozen", [0, 1])
 def test_rohf_mbpt2_matches_independent_singles_and_doubles(
-    tmp_path, rustiq_env, frozen
+    tmp_path, rustiq_env, frozen, backend
 ):
     atoms = "O 0 0 0; H 0 0 .970"
-    case = setup_case(tmp_path, "OH", atoms, 1, 6, frozen=frozen)
-    actual = rustiq_result(case, rustiq_env)["calculation"]["mp2"]
-    hf = pyscf_reference(case, atoms)
-    singles, doubles = correlation_components(hf, frozen=frozen)
-    assert actual["method"] == "ROHF-MP2"
-    assert actual["correlation_energy"] == pytest.approx(
-        singles + doubles, abs=5e-7, rel=0
+    case = setup_case(tmp_path, "OH", atoms, 1, 6, frozen=frozen, diis=True)
+    fitted = backend == "density-fitting"
+    if backend != "stored":
+        setting = (
+            'strategy = "stored"\nrepresentation = "density-fitting"\nauxiliary_basis = "6-31g"'
+            if fitted
+            else 'strategy = "direct"'
+        )
+        case.runfile.write_text(
+            case.runfile.read_text(encoding="utf-8").replace(
+                'strategy = "stored"', setting
+            ),
+            encoding="utf-8",
+        )
+    artifact = tmp_path / "rohf.rustiq"
+    actual = rustiq_result(
+        case, rustiq_env, artifact, expected_version=2 if fitted else 1
+    )["calculation"]
+    hf = pyscf_reference(case, atoms, fitted=fitted)
+    assert actual["hf"]["total_energy"] == pytest.approx(hf.e_tot, abs=5e-7, rel=0)
+    _, c, _, _ = read_bundle(artifact)
+    c = pyscf_ao_order(hf, c)
+    # Use RustiQ's determinant, but independently reconstruct reference Focks
+    # (fitted when requested) and transform conventional four-center doubles.
+    singles, doubles = correlation_components(hf, frozen=frozen, coefficients=c)
+    assert actual["mp2"]["method"] == "ROHF-MP2"
+    assert actual["mp2"]["correlation_energy"] == pytest.approx(
+        singles + doubles, abs=2e-8, rel=0
     )
 
 

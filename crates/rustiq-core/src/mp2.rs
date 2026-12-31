@@ -92,13 +92,17 @@ pub struct Mp2Result {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Mp2Error {
-    #[error("ROHF-MBPT(2) requires the conventional stored AO integral backend")]
-    RohfRequiresStoredIntegrals,
     /// The available memory needed to resolve a percentage budget is unknown.
     #[error(transparent)]
     MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
     #[error("MP2 requires stored AO electron repulsion integrals")]
     MissingAoEri,
+    #[error("ROHF-MBPT(2) lacks the data or compiled backend needed to reconstruct the reference spin Focks")]
+    MissingRohfReferenceFock,
+    #[error("Direct ROHF reference lacks its stored physical spin Focks; rerun HF from the original input before requesting ROHF-MBPT(2)")]
+    MissingRohfDirectSpinFocks,
+    #[error("could not reconstruct ROHF spin Focks: {0}")]
+    ReferenceFockSetup(String),
     #[error("MP2 after density-fitted HF requires the direct-scf feature for conventional direct integrals")]
     DirectRequiredAfterDensityFitting,
     #[error("Direct MP2 integral setup failed: {0}")]

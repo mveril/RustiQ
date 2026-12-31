@@ -5,8 +5,15 @@ use super::{
     Mp2SpinInput, Source,
 };
 use crate::{
+    calculation::PreparedCalculation,
     cancellation::{CancellationKind, CancellationToken},
-    scf::hf::{fock, numerical_error::NumericalError, spin::Spin},
+    config::ResolvedIntegralBackend,
+    eri::CompactEri,
+    scf::hf::{
+        fock,
+        numerical_error::NumericalError,
+        spin::{Spin, SpinMatrices},
+    },
 };
 
 struct Semicanonical {
@@ -23,8 +30,18 @@ fn semicanonicalize(
     token: CancellationToken<'_>,
 ) -> Result<Semicanonical, Mp2Error> {
     token.check()?;
-    let n = coefficients.ncols();
     let fock = coefficients.transpose() * fock * coefficients;
+    semicanonicalize_projected(coefficients, &fock, occupied, frozen, token)
+}
+
+fn semicanonicalize_projected(
+    coefficients: &DMatrix<f64>,
+    fock: &DMatrix<f64>,
+    occupied: usize,
+    frozen: usize,
+    token: CancellationToken<'_>,
+) -> Result<Semicanonical, Mp2Error> {
+    let n = coefficients.ncols();
     if !fock.iter().all(|value| value.is_finite()) {
         return Err(NumericalError::NonFiniteValues {
             values: "ROHF spin Fock",
@@ -76,15 +93,171 @@ fn input(orbital: &Semicanonical, occupied_orbitals: usize, frozen: usize) -> Mp
     }
 }
 
-pub(crate) fn energy(
-    coefficients: &DMatrix<f64>,
+/// Retained direct-reference spin Focks, or inputs for rebuilding stored and
+/// fitted Focks. Direct archives do not retain the original shell grouping.
+#[derive(Debug)]
+pub(crate) struct ReferenceFock {
+    core: DMatrix<f64>,
+    direct_spin_focks: Option<std::sync::Arc<SpinMatrices>>,
+    #[cfg(feature = "density-fitting")]
+    auxiliary: Option<std::sync::Arc<crate::basis::Basis>>,
+}
+
+impl ReferenceFock {
+    pub(crate) fn new(
+        core: DMatrix<f64>,
+        prepared: &PreparedCalculation,
+        direct_spin_focks: Option<std::sync::Arc<SpinMatrices>>,
+    ) -> Self {
+        #[cfg(not(feature = "density-fitting"))]
+        let _ = prepared;
+        Self {
+            core,
+            direct_spin_focks,
+            #[cfg(feature = "density-fitting")]
+            auxiliary: prepared.shared_auxiliary_basis(),
+        }
+    }
+
+    pub(crate) fn direct_spin_focks(&self) -> Option<&std::sync::Arc<SpinMatrices>> {
+        self.direct_spin_focks.as_ref()
+    }
+
+    pub(crate) fn build(
+        &self,
+        backend: ResolvedIntegralBackend,
+        integrals: Option<&CompactEri>,
+        basis: Option<&crate::basis::Basis>,
+        density: &SpinMatrices,
+        workspace: u64,
+        token: CancellationToken<'_>,
+    ) -> Result<SpinMatrices, Mp2Error> {
+        #[cfg(not(feature = "density-fitting"))]
+        let _ = (basis, workspace);
+        match backend {
+            ResolvedIntegralBackend::Stored => {
+                let eri = integrals.ok_or(Mp2Error::MissingAoEri)?;
+                stored_fock(&self.core, eri, density, token)
+            }
+            #[cfg(feature = "density-fitting")]
+            ResolvedIntegralBackend::StoredDensityFitting => {
+                use crate::scf::hf::density_fitting::{
+                    DensityFittedFockBuilder, DensityFittingError,
+                };
+                let basis = basis.ok_or(Mp2Error::MissingAoEri)?;
+                let auxiliary = self
+                    .auxiliary
+                    .as_deref()
+                    .ok_or(Mp2Error::MissingRohfReferenceFock)?;
+                let mut builder =
+                    DensityFittedFockBuilder::new(basis, auxiliary, workspace, token, None)
+                        .map_err(|error| match error {
+                            DensityFittingError::Cancelled(cancelled) => cancelled.into(),
+                            DensityFittingError::MemoryBudget { required, budget } => {
+                                budget_error(required, budget)
+                            }
+                            other => Mp2Error::ReferenceFockSetup(other.to_string()),
+                        })?;
+                builder
+                    .spin_resolved(&self.core, density, token)
+                    .map_err(|error| match error {
+                        NumericalError::Cancelled(cancelled) => cancelled.into(),
+                        other => other.into(),
+                    })
+            }
+            _ => Err(Mp2Error::MissingRohfReferenceFock),
+        }
+    }
+}
+
+#[cfg(feature = "density-fitting")]
+fn budget_error(required: u128, budget: u64) -> Mp2Error {
+    u64::try_from(required).map_or(Mp2Error::SizeOverflow, |required| {
+        Mp2Error::InsufficientMemory { required, budget }
+    })
+}
+
+fn with_reservation(error: Mp2Error, reservation: u64, budget: u64) -> Mp2Error {
+    match error {
+        Mp2Error::InsufficientMemory { required, .. } => required
+            .checked_add(reservation)
+            .map_or(Mp2Error::SizeOverflow, |required| {
+                Mp2Error::InsufficientMemory { required, budget }
+            }),
+        other => other,
+    }
+}
+
+fn stored_fock(
     core: &DMatrix<f64>,
-    (occupations, frozen): (Spin<usize>, usize),
-    source: Source<'_>,
-    budget: u64,
-    report: &mut impl FnMut(Mp2MemoryPlan),
+    eri: &CompactEri,
+    density: &SpinMatrices,
     token: CancellationToken<'_>,
-) -> Result<f64, Mp2Error> {
+) -> Result<SpinMatrices, Mp2Error> {
+    Ok(match token.kind() {
+        CancellationKind::Never(never) => {
+            fock::spin_resolved(core, eri, density, &never).unwrap_or_else(|never| match never {})
+        }
+        CancellationKind::Cancellable(source) => fock::spin_resolved(core, eri, density, source)?,
+    })
+}
+
+pub(crate) struct PreparedOrbitals {
+    alpha: Semicanonical,
+    beta: Semicanonical,
+    occupations: Spin<usize>,
+    frozen: usize,
+    bytes: u64,
+}
+
+pub(crate) fn prepare(
+    coefficients: &DMatrix<f64>,
+    (occupations, frozen): (Spin<usize>, usize),
+    budget: u64,
+    token: CancellationToken<'_>,
+    build_fock: impl FnOnce(&SpinMatrices, u64) -> Result<SpinMatrices, Mp2Error>,
+) -> Result<PreparedOrbitals, Mp2Error> {
+    check_preparation(coefficients, occupations, frozen, budget, token)?;
+    let ao = coefficients.nrows();
+    // Fitted builders account for their own contraction buffers. Reserve
+    // both spin densities while the reference builder and its workspace are live.
+    let density_bytes = (2 * ao * ao * size_of::<f64>()) as u64;
+    let density = occupations.map(|n| {
+        let occupied = coefficients.columns(0, n);
+        occupied * occupied.transpose()
+    });
+    let focks = build_fock(&density, budget - density_bytes)
+        .map_err(|error| with_reservation(error, density_bytes, budget))?;
+    drop(density);
+    let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen, token)?;
+    token.check()?;
+    let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen, token)?;
+    Ok(PreparedOrbitals::new(alpha, beta, occupations, frozen))
+}
+
+pub(crate) fn prepare_direct(
+    coefficients: &DMatrix<f64>,
+    (occupations, frozen): (Spin<usize>, usize),
+    focks: &SpinMatrices,
+    budget: u64,
+    token: CancellationToken<'_>,
+) -> Result<PreparedOrbitals, Mp2Error> {
+    check_preparation(coefficients, occupations, frozen, budget, token)?;
+    let alpha =
+        semicanonicalize_projected(coefficients, &focks.alpha, occupations.alpha, frozen, token)?;
+    token.check()?;
+    let beta =
+        semicanonicalize_projected(coefficients, &focks.beta, occupations.beta, frozen, token)?;
+    Ok(PreparedOrbitals::new(alpha, beta, occupations, frozen))
+}
+
+fn check_preparation(
+    coefficients: &DMatrix<f64>,
+    occupations: Spin<usize>,
+    frozen: usize,
+    budget: u64,
+    token: CancellationToken<'_>,
+) -> Result<(), Mp2Error> {
     token.check()?;
     if frozen > occupations.beta {
         return Err(Mp2Error::InvalidFrozenOrbitalCount {
@@ -92,55 +265,70 @@ pub(crate) fn energy(
             occupied: occupations.beta,
         });
     }
-    #[cfg(feature = "direct-scf")]
-    let Source::Stored(eri) = source
-    else {
-        return Err(Mp2Error::RohfRequiresStoredIntegrals);
-    };
-    #[cfg(not(feature = "direct-scf"))]
-    let Source::Stored(eri) = source;
-    // Conservative peak of the explicit matrix payloads in the preparation
-    // phase, including spin densities/Focks, projected and rotated Focks, the
-    // eigensolver blocks and both transformed coefficient matrices. This is
-    // not a process-RSS guarantee; the stored AO ERIs are resident input.
-    check_preparation_budget(coefficients.nrows(), coefficients.ncols(), budget)?;
-    let density = occupations.map(|n| {
-        let occupied = coefficients.columns(0, n);
-        occupied * occupied.transpose()
-    });
-    let focks = match token.kind() {
-        CancellationKind::Never(never) => {
-            fock::spin_resolved(core, eri, &density, &never).unwrap_or_else(|never| match never {})
+    check_preparation_budget(coefficients.nrows(), coefficients.ncols(), budget)
+}
+
+impl PreparedOrbitals {
+    fn new(
+        alpha: Semicanonical,
+        beta: Semicanonical,
+        occupations: Spin<usize>,
+        frozen: usize,
+    ) -> Self {
+        // Both orbital sets stay live while the conventional ERIs are transformed.
+        let bytes =
+            ((alpha.coefficients.len() + alpha.energies.len()) * 2 * size_of::<f64>()) as u64;
+        Self {
+            alpha,
+            beta,
+            occupations,
+            frozen,
+            bytes,
         }
-        CancellationKind::Cancellable(source) => fock::spin_resolved(core, eri, &density, source)?,
-    };
-    drop(density);
-    let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen, token)?;
-    token.check()?;
-    let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen, token)?;
-    // Both spin orbital sets remain live through every doubles sector.
-    // The checked preparation estimate already bounds these payloads.
-    let orbital_bytes =
-        ((alpha.coefficients.len() + alpha.energies.len()) * 2 * size_of::<f64>()) as u64;
-    let doubles = uhf_correlation_energy_with_memory_cancellable(
-        input(&alpha, occupations.alpha, frozen),
-        input(&beta, occupations.beta, frozen),
-        source,
-        budget - orbital_bytes,
-        report,
-        token,
-    )
-    .map_err(|error| match error {
-        Mp2Error::InsufficientMemory { required, .. } => required
-            .checked_add(orbital_bytes)
-            .map_or(Mp2Error::SizeOverflow, |required| {
-                Mp2Error::InsufficientMemory { required, budget }
-            }),
-        other => other,
-    })?;
-    let correlation = doubles + alpha.singles + beta.singles;
-    super::ensure_finite_value(correlation, "ROHF-MBPT(2) correlation energy")?;
-    Ok(correlation)
+    }
+
+    pub(crate) fn energy(
+        self,
+        budget: u64,
+        report: &mut impl FnMut(Mp2MemoryPlan),
+        token: CancellationToken<'_>,
+        with_source: impl FnOnce(
+            u64,
+            &mut dyn FnMut(Source<'_>) -> Result<f64, Mp2Error>,
+        ) -> Result<f64, Mp2Error>,
+    ) -> Result<f64, Mp2Error> {
+        let doubles = with_source(budget - self.bytes, &mut |source| {
+            uhf_correlation_energy_with_memory_cancellable(
+                input(&self.alpha, self.occupations.alpha, self.frozen),
+                input(&self.beta, self.occupations.beta, self.frozen),
+                source,
+                budget - self.bytes,
+                report,
+                token,
+            )
+        })
+        .map_err(|error| with_reservation(error, self.bytes, budget))?;
+        let correlation = doubles + self.alpha.singles + self.beta.singles;
+        super::ensure_finite_value(correlation, "ROHF-MBPT(2) correlation energy")?;
+        Ok(correlation)
+    }
+}
+
+pub(crate) fn stored_energy(
+    coefficients: &DMatrix<f64>,
+    core: &DMatrix<f64>,
+    occupations: (Spin<usize>, usize),
+    eri: &CompactEri,
+    budget: u64,
+    report: &mut impl FnMut(Mp2MemoryPlan),
+    token: CancellationToken<'_>,
+) -> Result<f64, Mp2Error> {
+    prepare(coefficients, occupations, budget, token, |density, _| {
+        stored_fock(core, eri, density, token)
+    })?
+    .energy(budget, report, token, |_, evaluate| {
+        evaluate(Source::Stored(eri))
+    })
 }
 
 /// Budget check for the separate semicanonical preparation phase. Use checked
@@ -229,11 +417,11 @@ mod tests {
             ((n.pow(3) + 8 * n.pow(2) + n * (1 + 8 + 24 + 24)) * size_of::<f64>()) as u64;
         let minimum = contraction + (2 * (n * n + n) * size_of::<f64>()) as u64;
         let run = |budget| {
-            energy(
+            stored_energy(
                 &coefficients,
                 &core,
                 (Spin::new(8, 7), 0),
-                Source::Stored(&eri),
+                &eri,
                 budget,
                 &mut |_| {},
                 CancellationToken::default(),

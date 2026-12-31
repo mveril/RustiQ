@@ -12,7 +12,7 @@ pub struct HfMethodDescriptor<R: HfReference>(
     pub(super) R::Method,
     pub(super) crate::config::ResolvedIntegralBackend,
     pub(super) Option<std::sync::Arc<crate::basis::Basis>>,
-    pub(super) Option<nalgebra::DMatrix<f64>>,
+    pub(super) Option<crate::mp2::rohf::ReferenceFock>,
 );
 
 impl<R: HfReference> ScfMethod for HfMethodDescriptor<R> {

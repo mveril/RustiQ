@@ -152,7 +152,7 @@ impl<R: HfReference, State> HfSolution<R, State> {
         coefficients: MoCoefficients<R>,
         energies: OrbitalEnergies<R>,
         occupations: Occupations<R>,
-        (integrals, core): (Option<CompactEri>, Option<nalgebra::DMatrix<f64>>),
+        (integrals, core): (Option<CompactEri>, Option<mp2::rohf::ReferenceFock>),
     ) -> Self {
         Self(ScfSolution::new(
             HfMethodDescriptor(
@@ -477,6 +477,16 @@ impl HfSolution<RestrictedOpenShell, Converged> {
         Mp2Calculation::mp2_with_context(self, config, context)
     }
 
+    pub(crate) fn direct_spin_focks(
+        &self,
+    ) -> Option<&std::sync::Arc<crate::scf::hf::spin::SpinMatrices>> {
+        self.as_scf()
+            .method_descriptor()
+            .3
+            .as_ref()?
+            .direct_spin_focks()
+    }
+
     fn mp2_with_report(
         &self,
         config: Mp2Config,
@@ -485,26 +495,51 @@ impl HfSolution<RestrictedOpenShell, Converged> {
     ) -> Result<Mp2Result, CalculationExecutionError> {
         let correlation = (|| {
             token.check()?;
-            if self.integral_backend() != crate::config::ResolvedIntegralBackend::Stored {
-                return Err(mp2::Mp2Error::RohfRequiresStoredIntegrals);
+            #[cfg(not(feature = "direct-scf"))]
+            if self.integral_backend()
+                == crate::config::ResolvedIntegralBackend::StoredDensityFitting
+            {
+                return Err(mp2::Mp2Error::DirectRequiredAfterDensityFitting);
             }
             let budget = config.memory_limit.value.resolve()?.as_u64();
-            let core = self
-                .as_scf()
-                .method_descriptor()
+            let descriptor = self.as_scf().method_descriptor();
+            let reference = descriptor
                 .3
                 .as_ref()
-                .expect("ROHF core Hamiltonian");
-            self.with_mp2_source(budget, token, |source| {
-                mp2::rohf::energy(
-                    self.mo_coefficients(),
-                    core,
-                    (*self.occupied_orbitals(), config.frozen_orbitals.value),
-                    source,
-                    budget,
-                    report,
-                    token,
-                )
+                .ok_or(mp2::Mp2Error::MissingRohfReferenceFock)?;
+            let occupations = (*self.occupied_orbitals(), config.frozen_orbitals.value);
+            let orbitals =
+                if self.integral_backend() == crate::config::ResolvedIntegralBackend::Direct {
+                    let focks = reference
+                        .direct_spin_focks()
+                        .ok_or(mp2::Mp2Error::MissingRohfDirectSpinFocks)?;
+                    mp2::rohf::prepare_direct(
+                        self.mo_coefficients(),
+                        occupations,
+                        focks,
+                        budget,
+                        token,
+                    )?
+                } else {
+                    mp2::rohf::prepare(
+                        self.mo_coefficients(),
+                        occupations,
+                        budget,
+                        token,
+                        |density, workspace| {
+                            reference.build(
+                                self.integral_backend(),
+                                self.ao_eri(),
+                                descriptor.2.as_deref(),
+                                density,
+                                workspace,
+                                token,
+                            )
+                        },
+                    )?
+                };
+            orbitals.energy(budget, report, token, |workspace, evaluate| {
+                self.with_mp2_source(workspace, token, evaluate)
             })
         })();
         finish_mp2(

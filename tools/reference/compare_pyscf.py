@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Helpers and reference cases for RustiQ/PySCF pytest comparisons.
 
 The script is intended for development checks, not for the Rust test suite.
@@ -390,12 +389,14 @@ FROZEN_CORE_MEMORY_BUDGETS = ("32 KiB", "512 MiB")
 RUSTIQ_SCHEMA_VERSION = 1
 
 
-def validate_rustiq_result(result: object, case_name: str) -> dict[str, object]:
+def validate_rustiq_result(
+    result: object, case_name: str, *, expected_version: int = RUSTIQ_SCHEMA_VERSION
+) -> dict[str, object]:
     """Check the stable JSON envelope consumed by reference validation."""
     if not isinstance(result, dict):
         raise TypeError(f"RustiQ JSON output for {case_name} must be an object")
     version = result.get("schema_version")
-    if type(version) is not int or version != RUSTIQ_SCHEMA_VERSION:
+    if type(version) is not int or version != expected_version:
         raise ValueError(
             f"Unsupported or missing RustiQ schema_version for {case_name}: {version!r}"
         )
@@ -455,7 +456,11 @@ def prepare_rustiq_env() -> dict[str, str]:
 
 
 def rustiq_result(
-    case: ReferenceCase, env: dict[str, str], artifact_path: Path | None = None
+    case: ReferenceCase,
+    env: dict[str, str],
+    artifact_path: Path | None = None,
+    *,
+    expected_version: int = RUSTIQ_SCHEMA_VERSION,
 ) -> dict[str, object]:
     rustiq_bin = os.environ.get("RUSTIQ_BIN")
     command = (
@@ -497,7 +502,7 @@ def rustiq_result(
         raise RuntimeError(
             f"Could not parse RustiQ JSON output for {case.name}: {error}\nstdout:\n{stdout}"
         ) from error
-    result = validate_rustiq_result(parsed, case.name)
+    result = validate_rustiq_result(parsed, case.name, expected_version=expected_version)
     if resolved is not None:
         result["reference_resolved"] = resolved
     return result

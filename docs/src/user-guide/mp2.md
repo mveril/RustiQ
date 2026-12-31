@@ -17,12 +17,12 @@ For a fresh calculation, RustiQ solves HF before evaluating MP2. It can also
 [run MP2 from a saved converged reference](portable-bundles.md#run-mp2-from-saved-hartreefock).
 MP2 requires a converged RHF, UHF, or ROHF reference.
 
-With a density fitted HF reference, MP2 uses the resulting canonical
-orbitals and orbital energies with conventional four-center integrals.
-It evaluates those integrals on demand with the same shell transformation
-as Direct HF. The denominators use the fitted HF orbital energies. The
-correlation correction includes double excitations and the reported total
-adds it to the density fitted HF energy.
+With a density-fitted RHF or UHF reference, MP2 uses the resulting canonical
+orbitals and orbital energies with conventional four-center integrals. It
+evaluates those integrals on demand using the same shell transformation as
+MP2 after direct HF. The correlation correction includes double excitations
+and is added to the density-fitted HF energy. For ROHF, see the
+[spin-semicanonical singles and doubles treatment](#mp2-on-a-rohf-reference).
 
 The checked-in H₂ input requests RHF-MP2 with no frozen orbitals:
 
@@ -238,16 +238,26 @@ divided by the corresponding occupied-minus-virtual energy gaps. The singles
 sum skips exactly zero couplings and checks the gaps for nonzero couplings. Both
 terms contribute to the reported correlation energy in hartree.
 
-The conventional stored AO integral backend is required. A restored
-reference needs compatible AO integrals in its bundle. Frozen orbitals
-select the same leading closed spatial columns for both spins. The
-semicanonical rotations preserve this frozen subspace. The workspace budget
-covers semicanonical preparation. During the blocked doubles transform, the
-two semicanonical coefficient matrices and energy vectors count against the
-budget, and the block planner uses the remaining bytes. The preparation
-estimate bounds the explicitly allocated matrix payloads, not allocator or
-eigensolver overhead, retained AO ERIs, or total process RSS. A too-small budget
-returns a typed memory error before the preparation allocations.
+The physical spin Focks follow the HF reference backend. Stored HF uses its
+retained AO integrals; integral-direct HF retains the final spin Focks in the
+shared molecular orbital basis; fitted HF rebuilds its DF-JK factors from the
+resolved auxiliary basis. This applies to live and restored HF solutions without
+rerunning SCF. The Fock reconstruction workspace is released before doubles.
+A restored stored reference needs compatible AO integrals. A restored Direct
+ROHF reference needs the physical spin Focks retained by new bundles; otherwise
+rerun HF from the original input. A direct or
+fitted reference generates conventional four-center doubles integrals on demand
+with the `direct-scf` feature, enabled in the standard CLI; fitted HF also
+requires `density-fitting`. This is not DF-MP2 or a general ROMP2 implementation.
+
+Frozen orbitals select the same leading closed spatial columns for both spins.
+The semicanonical rotations preserve this frozen subspace. The workspace
+budget bounds estimated reference Fock reconstruction and semicanonical
+preparation. During the blocked doubles transform the two semicanonical
+coefficient matrices and energy vectors count against the budget. The
+estimate does not bound allocator or eigensolver overhead, retained HF data,
+or total process RSS. Memory or cancellation errors retain the converged HF
+result.
 
 Run `cargo run -- run samples/oh/sto-3g/rohf.toml` for OH. The independent
 PySCF and NumPy calculation in `tools/reference/rohf_mbpt2.py` reproduces

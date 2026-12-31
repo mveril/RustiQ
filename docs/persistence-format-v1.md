@@ -966,3 +966,17 @@ solution writes V2 with explicit stored provenance. Forwarding an existing V1
 artifact without recreating it preserves its representation.
 New solutions record the actual backend even when automatic selection chose it.
 Older readers that only understand V1 cannot use the V2 representation.
+
+New Direct ROHF V2 records include `rohf_direct_spin_focks`, a pair of NPY
+payload references `alpha` and `beta` at
+`orbitals/reference-fock/alpha.npy` and `orbitals/reference-fock/beta.npy`.
+Each matrix is finite binary64 with shape
+`[effective_rank, effective_rank]` in the archived shared molecular orbital
+basis. These are the physical spin Focks of the accepted determinant,
+including the original Direct HF screening, not the effective ROHF
+operator. Copy and verification operations use the same size, digest and
+shape checks as the orbital payloads. The field is only allowed with the
+`rohf` reference and `direct` backend. Older Direct ROHF V2 records without
+it remain inspectable but cannot run ROHF-MBPT(2); rerun HF from the original
+input. The AO snapshot does not contain original shell screening groups,
+and readers must not silently rebuild a different Fock operator.

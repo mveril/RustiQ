@@ -17,7 +17,7 @@ occupations. It does not describe general low-spin open-shell coupling.
 Automatic selection resolves the method from the molecular state. DIIS
 accelerates the iterative SCF solution; core-Hamiltonian and randomized density
 guesses are available. MP2 adds a correlation correction to converged RHF or
-UHF orbitals, or ROHF-MBPT(2) with conventional stored AO integrals,
+UHF orbitals, or ROHF-MBPT(2) with conventional integral transformations,
 with optional frozen occupied orbitals and a blocked
 transformation governed by a workspace budget.
 
@@ -58,7 +58,7 @@ linked below. The release binary user can inspect these checked-in comparisons
 and their tolerances, but reproducing them requires a source checkout plus the
 Nix development shell or the documented `uv`/PySCF setup. They cover
 H₂ and water in STO-3G, 6-31G, and cc-pVDZ, open-shell H₂⁺ and OH, and selected
-RHF/UHF MP2 cases. The ROHF qualification adds H, Li, OH, CH₃, O₂ triplet, N quartet and the H₂O closed-shell limit, and OH ROHF-MBPT(2) with and without a frozen orbital. The expanded independent energy matrix adds LiH/6-31G
+RHF/UHF MP2 cases. The ROHF qualification adds H, Li, OH, CH₃, O₂ triplet, N quartet and the H₂O closed-shell limit, and OH ROHF-MBPT(2) after stored, direct and fitted HF, with and without a frozen orbital. The expanded independent energy matrix adds LiH/6-31G
 RHF, CO/STO-3G RHF and RHF-MP2, H₂O/cc-pVDZ RHF-MP2 with spherical d
 functions, and OH/6-31G UHF and UHF-MP2. Geometry provenance and reuse notes
 are in [Molecular and basis-set data sources](reference/data-sources.md).

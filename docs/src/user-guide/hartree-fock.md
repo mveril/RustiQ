@@ -210,7 +210,8 @@ the same `HfSolution` API as RHF and UHF. Call `as_scf()` or
 one set of effective orbital energies and separate alpha and beta
 occupations. Portable bundles store the shared orbitals and both
 occupation counts. Add an empty `[method.mp2]` section to request
-ROHF-MBPT(2) with the conventional stored AO integral backend.
+conventional [ROHF-MBPT(2)](mp2.md#mp2-on-a-rohf-reference)
+after stored, integral-direct, or DF-JK HF.
 
 Run the hydroxyl radical example from the repository root with
 `cargo run -- run samples/oh/sto-3g/rohf.toml`. Its total HF energy

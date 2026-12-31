@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#387](https://github.com/mveril/RustiQ/pull/387))
 - High-spin ROHF with the shared SCF driver, typed shared-orbital solutions,
   TOML/Nickel configuration, portable bundles and Molden export. Add conventional
-  stored-integral ROHF-MBPT(2) with semicanonical spin orbitals and singles.
+  ROHF-MBPT(2) with spin-semicanonical singles and conventional doubles
+  after stored, integral-direct, or DF-JK HF.
   ([#393](https://github.com/mveril/RustiQ/pull/393))
 
 ### Changed

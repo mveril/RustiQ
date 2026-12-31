@@ -129,7 +129,14 @@ fn restore_hf(
                 coefficients,
                 energies,
                 Spin::new(alpha, beta),
-                (integrals, Some(kinetic + attraction)),
+                (
+                    integrals,
+                    Some(crate::mp2::rohf::ReferenceFock::new(
+                        kinetic + attraction,
+                        prepared,
+                        record.rohf_direct_spin_focks,
+                    )),
+                ),
             ))
         }
         HfOrbitals::Uhf(UhfOrbitals { channels }) => {

@@ -50,10 +50,15 @@ fn fixture(method: HfMethod, redundant: bool) -> (PreparedCalculation, AnyHfSolu
     (prepared, solution, data)
 }
 fn json(hf: impl std::borrow::Borrow<ConvergedHf>) -> serde_json::Value {
-    serde_json::to_value(&*hf.borrow().0).unwrap()
+    let record = &hf.borrow().0;
+    assert!(record.rohf_direct_spin_focks.is_none());
+    serde_json::to_value(record.with_orbitals(&record.orbitals, None::<Spin<PayloadRef>>)).unwrap()
 }
 fn from_json(json: serde_json::Value) -> ConvergedHf {
-    ConvergedHf(Arc::new(serde_json::from_value(json).unwrap()))
+    let record: HfRecord<HfOrbitals, Spin<PayloadRef>> = serde_json::from_value(json).unwrap();
+    assert!(record.rohf_direct_spin_focks.is_none());
+    let metadata = record.with_orbitals((), None::<()>);
+    ConvergedHf(Arc::new(metadata.with_orbitals(record.orbitals, None)))
 }
 
 #[cfg_attr(
@@ -372,7 +377,7 @@ fn rejects_invalid_dimensions_occupations_numbers_versions_and_identity() {
         "residual_norm",
         "linear_dependency_threshold",
     ] {
-        let mut record: HfRecord = serde_json::from_value(valid.clone()).unwrap();
+        let mut record = Arc::try_unwrap(from_json(valid.clone()).0).unwrap();
         match field {
             "electronic_energy" => record.electronic_energy = f64::NAN,
             "nuclear_repulsion_energy" => record.nuclear_repulsion_energy = f64::INFINITY,
@@ -508,7 +513,7 @@ fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let valid = json(data.get::<ConvergedHfArtifact>().unwrap().unwrap());
     for coefficients in [true, false] {
-        let mut record: HfRecord = serde_json::from_value(valid.clone()).unwrap();
+        let mut record = Arc::try_unwrap(from_json(valid.clone()).0).unwrap();
         let HfOrbitals::Rhf(RhfOrbitals { shared }) = &mut record.orbitals else {
             unreachable!()
         };
@@ -523,7 +528,7 @@ fn rejects_nonfinite_orbitals_and_unknown_layouts() {
     }
     let mut bad = valid;
     bad["orbitals"]["reference"] = serde_json::json!("unknown");
-    assert!(serde_json::from_value::<HfRecord>(bad).is_err());
+    assert!(serde_json::from_value::<HfRecord<HfOrbitals, Spin<PayloadRef>>>(bad).is_err());
 }
 
 #[cfg_attr(
@@ -648,7 +653,7 @@ fn staged_hf_clones_replace_independently_and_reread_payloads() {
     let (_, _, mut data) = fixture(HfMethod::Rhf, false);
     let clone = data.clone();
     let original = clone.get::<ConvergedHfArtifact>().unwrap().unwrap();
-    let mut record: HfRecord = serde_json::from_value(json(&original)).unwrap();
+    let mut record = Arc::try_unwrap(from_json(json(&original)).0).unwrap();
     record.iterations += 1;
     let replacement = ConvergedHf(Arc::new(record));
     data.set::<ConvergedHfArtifact>(&replacement).unwrap();
@@ -1205,4 +1210,52 @@ fn rohf_builder_and_bundle_preserve_shared_orbitals() {
         let archived = restored.mp2(config).unwrap();
         assert!((archived.correlation_energy - native.correlation_energy).abs() < 1e-12);
     }
+}
+
+#[cfg(all(feature = "direct-scf", not(target_family = "wasm")))]
+#[test]
+fn legacy_direct_rohf_archive_can_be_inspected_but_not_used_for_mbpt2() {
+    use crate::{
+        calculation::CalculationError,
+        config::{IntegralConfig, IntegralStrategy, Mp2Config},
+        mp2::Mp2Error,
+    };
+    let geometry = crate::test_utils::load_sample_geometry_in_bohr("samples/oh/oh.xyz");
+    let basis = crate::test_utils::load_minimal_basis_file();
+    let mut hf = HfConfig {
+        method: HfMethod::Rohf.into(),
+        ..HfConfig::default()
+    };
+    hf.diis.enabled = true;
+    let prepared = CalculationBuilder::new(&geometry, &basis)
+        .with_hf(hf)
+        .with_molecule_config(MoleculeConfig {
+            multiplicity: std::num::NonZeroU8::new(2).unwrap().into(),
+            ..MoleculeConfig::default()
+        })
+        .with_integrals(IntegralConfig {
+            strategy: IntegralStrategy::Direct.into(),
+            ..IntegralConfig::default()
+        })
+        .prepare()
+        .unwrap();
+    let solution = prepared.run_hf().unwrap().into_converged().unwrap();
+    let mut artifact = ConvergedHf::from_solution(&solution).unwrap();
+    let focks = Arc::get_mut(&mut artifact.0)
+        .unwrap()
+        .rohf_direct_spin_focks
+        .take();
+    assert!(focks.is_some());
+    let mut data = RustiQData::from_calculation(&prepared).unwrap();
+    data.set::<ConvergedHfArtifact>(&artifact).unwrap();
+    let restored: crate::calculation::RohfSolution = data.restore().unwrap();
+    let error = restored.mp2(Mp2Config::default()).unwrap_err();
+    assert!(matches!(
+        error.cause(),
+        CalculationError::Mp2 {
+            error: Mp2Error::MissingRohfDirectSpinFocks,
+            ..
+        }
+    ));
+    assert!(error.hf().is_some());
 }

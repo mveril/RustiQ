@@ -142,23 +142,31 @@ impl<State> AnyHfSolution<State> {
     pub(in crate::calculation) fn from_state(
         scf: ScfResult,
         state: HfState<'_>,
-        (identity, basis): (
+        (identity, prepared): (
             Option<crate::persistence::Sha256Digest>,
-            std::sync::Arc<crate::basis::Basis>,
+            &crate::calculation::PreparedCalculation,
         ),
     ) -> Self {
+        let basis = prepared.shared_basis();
         match state {
             HfState::Rohf(s) => {
-                let (coefficients, energies, occupations, backend, core) = s.into_solution_parts();
-                let backend_kind = backend.integral_backend();
+                let parts = s.into_solution_parts();
+                let backend_kind = parts.backend.integral_backend();
                 Self::RestrictedOpenShell(HfSolution::new_with_core(
                     (crate::scf::hf::reference::RohfMethod, backend_kind, basis),
                     identity,
                     scf,
-                    coefficients,
-                    energies,
-                    occupations,
-                    (backend.into_stored_eri(), Some(core)),
+                    parts.coefficients,
+                    parts.energies,
+                    parts.occupations,
+                    (
+                        parts.backend.into_stored_eri(),
+                        Some(crate::mp2::rohf::ReferenceFock::new(
+                            parts.core,
+                            prepared,
+                            parts.direct_spin_focks.map(std::sync::Arc::new),
+                        )),
+                    ),
                 ))
             }
             HfState::Rhf(s) => {
