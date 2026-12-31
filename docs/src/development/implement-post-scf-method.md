@@ -32,7 +32,9 @@ The ROHF adapter checks the frozen count against the closed orbital count,
 the memory budget before preparing semicanonical matrices, and numerical
 denominators. It also checks the token before each major phase, including
 the orbital rotations and singles loop. The memory planner in `mp2/blocked.rs`
-limits the contraction workspace, not total process RSS. Resident input
+limits the contraction workspace, not total process RSS. The retained
+semicanonical coefficient matrices and energy vectors for both spins count
+against the overall budget; the blocked planner receives the remaining bytes. Resident input
 matrices and AO ERIs, allocator overhead and temporary solver buffers
 need separate consideration. Never silently substitute an approximation
 or another reference when a capability is unavailable. The production
@@ -45,7 +47,7 @@ implementing another integral transformation:
 
 `semicanonicalize` is specific to the ROHF perturbation partition; `input`
 borrows the resulting coefficients and energies. The common doubles kernel
-receives two spin inputs, the same source, memory budget and cancellation
+receives two spin inputs, the same source, the remaining memory budget and the cancellation
 token. Singles are added exactly once, and the final finite-value check
 rejects numerical failure.
 

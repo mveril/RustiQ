@@ -183,11 +183,7 @@ orbitals, and the virtual orbitals are empty. The following excerpt from `Model:
 both densities from one coefficient matrix.
 
 ```rust,ignore
-let coefficients = &self.x * &self.orbitals;
-Ok(self.occupations.map(|n| {
-    let occupied = coefficients.columns(0, n);
-    occupied * occupied.transpose()
-}))
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_density_from_orbitals}}
 ```
 
 In `accept_density`, call `FockBackend::spin_resolved` with the new AO densities
@@ -311,13 +307,10 @@ Set `Density` to the owned representation of a candidate density and `Error`
 to the error returned by fallible model operations. ROHF uses
 `SpinMatrices`, containing alpha and beta AO matrices, and `NumericalError`.
 A different method may need a different density representation or error type.
+These associated types are declared inside the `impl MeanFieldModel for Model<'_>` block.
 
 ```rust,ignore
-impl MeanFieldModel for Model<'_> {
-    type Density = SpinMatrices;
-    type Error = NumericalError;
-    // Implement the methods below inside this block.
-}
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_associated_types}}
 ```
 
 ### 2. Initialize the starting operator
@@ -331,11 +324,7 @@ the projected core Hamiltonian for the first step. The
 initial physical build for a Fock-like guess is not a reported iteration:
 
 ```rust,ignore
-if let Some(initial) = self.initial.take() {
-    let density = self.diagonalize(initial)?;
-    self.accept_density(density, token)?;
-}
-Ok(())
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_initialize_operator}}
 ```
 
 ### 3. Build and accept a physical state
@@ -358,12 +347,7 @@ a step and after a failed final verification. ROHF returns its metrics after
 the rebuild:
 
 ```rust,ignore
-self.density = density;
-Ok(ScfStep {
-    electronic_energy: self.energy,
-    residual_norm: self.gradient.norm(),
-    density_matches_orbitals: true,
-})
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_accepted_metrics}}
 ```
 
 ### 4. Implement one update
@@ -386,8 +370,7 @@ but must leave the accepted physical density, operator, energy, and residual
 unchanged. ROHF diagonalizes the latest unextrapolated effective operator:
 
 ```rust,ignore
-token.check()?;
-self.diagonalize(self.effective.clone())
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_canonical_density}}
 ```
 
 `density_change` borrows that candidate and returns its distance from the
@@ -395,9 +378,7 @@ accepted physical density. ROHF combines the alpha and beta Frobenius norms
 with `hypot`, the square root of the sum of the two squared norms:
 
 ```rust,ignore
-(&candidate.alpha - &self.density.alpha)
-    .norm()
-    .hypot((&candidate.beta - &self.density.beta).norm())
+{{#include ../../../crates/rustiq-core/src/scf/hf/rohf.rs:rohf_density_change}}
 ```
 
 The driver requires a finite nonnegative distance below the same
