@@ -102,7 +102,7 @@ to accelerate convergence. It changes the numerical route, not the HF model.
 >
 > In Nickel, set `method.hf.diis.enabled = false` in the input record.
 The DIIS method is associated with Pulay's extrapolation approach
-([Pulay, 1982](https://onlinelibrary.wiley.com/doi/10.1002/jcc.540030413)).
+([Pulay, 1982](https://doi.org/10.1002/jcc.540030413)).
 
 The default maximum is 100 iterations. The default `convergence_threshold` is
 \\(10^{-8}\\). Both the absolute change in electronic energy between iterations

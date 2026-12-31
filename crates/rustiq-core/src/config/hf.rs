@@ -52,7 +52,7 @@ pub struct DiisConfig {
 impl Default for DiisConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: default_diis_enabled(),
             max_history: default_diis_size().into(),
         }
     }
@@ -267,6 +267,10 @@ fn default_linear_dependency_threshold() -> NonNegativeFiniteF64 {
 
 fn default_max_iter() -> NonZeroUsize {
     NonZeroUsize::new(100).expect("default max iterations is non-zero")
+}
+
+fn default_diis_enabled() -> bool {
+    true
 }
 
 fn default_diis_size() -> DiisSize {
