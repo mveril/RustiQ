@@ -414,7 +414,9 @@
             fileset = pkgs.lib.fileset.unions [
               ./DATA_SOURCES.md
               ./DISTRIBUTION.md
+              ./crates/rustiq-core/examples/cancel_on_timeout.rs
               ./crates/rustiq-core/examples/embedding.rs
+              ./crates/rustiq-core/examples/parse_input.rs
               ./crates/rustiq-core/examples/resume_mp2.rs
               ./docs/book.toml
               ./docs/src
