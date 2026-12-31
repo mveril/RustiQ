@@ -132,13 +132,15 @@ impl RustiQData {
     ) -> Result<Self, PersistenceReadError> {
         let version_supported = match &manifest.kind {
             ManifestKind::Portable => {
-                manifest.format_version == FORMAT_VERSION
-                    || manifest.format_version == PORTABLE_FORMAT_VERSION
+                matches!(
+                    manifest.format_version,
+                    FORMAT_VERSION | 2 | PORTABLE_FORMAT_VERSION
+                )
             }
-            ManifestKind::IntegralCache => manifest.format_version == FORMAT_VERSION,
-            // Preserve the generic V1 reader behavior for unknown kinds. V2 is
-            // reserved for portable calculation manifests.
-            ManifestKind::Unknown(_) => manifest.format_version == FORMAT_VERSION,
+            // Later versions are reserved for portable calculation manifests.
+            ManifestKind::IntegralCache | ManifestKind::Unknown(_) => {
+                manifest.format_version == FORMAT_VERSION
+            }
         };
         if manifest.format != FORMAT_NAME || !version_supported {
             return Err(ManifestError::UnsupportedFormat.into());

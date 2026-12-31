@@ -364,6 +364,9 @@ fn validate_batch(value: &Value) {
         serde_json::from_str(include_str!("../schemas/batch-output-v1.schema.json")).unwrap();
     let calculation: Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
+    if schema.get("$defs").is_none() {
+        schema["$defs"] = serde_json::json!({});
+    }
     schema["$defs"]
         .as_object_mut()
         .expect("batch schema definitions are an object")
@@ -2202,5 +2205,55 @@ fn missing_run_input_has_a_miette_code() {
     assert!(
         diagnostic.contains("rustiq::run::input_read_failed"),
         "{diagnostic}"
+    );
+}
+
+#[test]
+fn metadata_uses_v3_for_archive_inspection_and_post_scf() {
+    let directory = fixture();
+    let root = directory.path();
+    fs::write(root.join("study.ncl"), r#"[{ molecule.geometry = "molecule.xyz", basis.name = "sto-3g", metadata = { label = "test" } }]"#).unwrap();
+    let result = success(
+        root,
+        &[
+            "run",
+            "study.ncl",
+            "--artifact",
+            "metadata.rustiq",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(result["schema_version"], 3);
+    let inspect = success(
+        root,
+        &["artifact", "inspect", "metadata.rustiq", "--format", "json"],
+    );
+    assert_eq!(inspect["schema_version"], 3);
+    let schema: Value = serde_json::from_str(include_str!(
+        "../schemas/artifact-inspection-v3.schema.json"
+    ))
+    .unwrap();
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&inspect),
+        "{inspect}"
+    );
+    fs::write(
+        root.join("postscf.toml"),
+        include_str!("../samples/h2/sto-3g/postscf.toml"),
+    )
+    .unwrap();
+    let output = post_scf(root, "metadata.rustiq", &[]);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["schema_version"], 3);
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/post-scf-output-v3.schema.json")).unwrap();
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&report),
+        "{report}"
     );
 }

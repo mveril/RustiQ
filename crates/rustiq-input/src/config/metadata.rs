@@ -11,6 +11,9 @@ pub struct Metadata(Map<String, Value>);
 
 impl Metadata {
     /// Build metadata from a JSON object after checking the portable value set.
+    ///
+    /// # Errors
+    /// Returns an error if the value is not an object or contains unsupported data.
     pub fn from_value(value: Value) -> Result<Self, String> {
         if !value.is_object() {
             return Err("metadata must be a dictionary".into());

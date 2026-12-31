@@ -59,7 +59,7 @@ pub(crate) use storage::validate_path as validate_storage_path;
 
 pub(crate) const FORMAT_NAME: &str = "rustiq-persistence";
 pub(crate) const FORMAT_VERSION: u32 = 1;
-pub(crate) const PORTABLE_FORMAT_VERSION: u32 = 2;
+pub(crate) const PORTABLE_FORMAT_VERSION: u32 = 3;
 pub(crate) const MANIFEST_PATH: &str = "manifest.json";
 pub(crate) const AO_ERI_PATH: &str = "arrays/integrals/ao-eri.npy";
 pub(crate) const COMPACT_ERI_REPRESENTATION: &str = "rustiq-compact-eri-v1";

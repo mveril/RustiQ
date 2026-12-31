@@ -45,7 +45,7 @@ fn data() -> RustiQData {
     ignore = "Native fixture or storage workflow not yet portable (#335)"
 )]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-fn calculation_metadata_round_trips_in_portable_format_v2() {
+fn calculation_metadata_round_trips_in_portable_format_v3() {
     let mut data = data();
     let metadata = serde_json::json!({
         "label": "H2 stretch",
@@ -56,6 +56,26 @@ fn calculation_metadata_round_trips_in_portable_format_v2() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("metadata.rustiq");
     data.write(&path).unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &members(&path)
+            .into_iter()
+            .find(|(name, _)| name == "manifest.json")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(manifest["format_version"], 3);
+
+    let mut legacy_members = members(&path);
+    edit_json(&mut legacy_members, "manifest.json", |manifest| {
+        manifest["format_version"] = 2.into();
+    });
+    let legacy_path = directory.path().join("v2.rustiq");
+    write_members(&legacy_path, &legacy_members);
+    assert_eq!(
+        RustiQData::open(legacy_path).unwrap().metadata(),
+        Some(&metadata)
+    );
 
     let mut archived = RustiQData::open(path).unwrap();
     assert_eq!(archived.metadata(), Some(&metadata));
@@ -257,7 +277,7 @@ fn request_v2_round_trips_and_version_mismatches_are_rejected() {
     };
     let manifest = read("manifest.json");
     let request = read(REQUEST_PATH);
-    assert_eq!(manifest["format_version"], 2);
+    assert_eq!(manifest["format_version"], 1);
     assert_eq!(manifest["calculations"][0]["calculation"]["version"], 1);
     assert_eq!(manifest["calculations"][0]["request"]["version"], 2);
     assert_eq!(request["version"], 2);

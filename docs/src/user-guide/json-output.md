@@ -61,7 +61,7 @@ and errors go to stderr. For
 campaign examples and exit codes, see
 [Run MP2 from saved Hartree–Fock](portable-bundles.md#run-mp2-from-saved-hartreefock).
 
-Results include `schema_version`. Conventional calculations still emit the
+Results include `schema_version`. Without user metadata, conventional calculations emit the
 [calculation V1 schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json);
 density-fitted calculations emit
 [calculation V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json)
@@ -71,7 +71,7 @@ A batch with only V1 results uses the
 A batch containing a V2 result uses
 [batch V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json);
 its individual results retain their own versions.
-Use the version on each result to choose its schema. The linked schemas are authoritative.
+User metadata takes precedence: results containing it use the [calculation V3 schema](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v3.schema.json), and batches containing metadata use the [batch V3 schema](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v3.schema.json). Artifact inspection and Post-HF reports with metadata use their corresponding V3 schemas. Use the version on each result to choose its schema. The linked schemas are authoritative.
 
 When `run` uses `--reuse` or `--artifact`, calculation results add an optional
 `artifacts` field describing AO ERI selection and its origin. For example, a

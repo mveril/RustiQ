@@ -227,6 +227,9 @@ fn interrupted_batch(json: bool) {
         let calculation_schema: serde_json::Value =
             serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json"))
                 .expect("calculation schema");
+        if schema.get("$defs").is_none() {
+            schema["$defs"] = serde_json::json!({});
+        }
         schema["$defs"]
             .as_object_mut()
             .expect("batch schema definitions are an object")

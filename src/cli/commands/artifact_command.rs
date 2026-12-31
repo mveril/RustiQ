@@ -344,8 +344,13 @@ impl InspectCommand {
                 })
             })
             .collect::<miette::Result<Vec<_>>>()?;
+        let schema_version = if calculations.iter().any(|entry| entry.metadata.is_some()) {
+            3
+        } else {
+            1
+        };
         let inspection = Inspection {
-            schema_version: 1,
+            schema_version,
             kind: "artifact-inspection",
             payloads_verified: false,
             sources,

@@ -176,7 +176,15 @@ impl Campaign {
 
     fn json(&self) -> JsonReport<'_> {
         JsonReport {
-            schema_version: 1,
+            schema_version: if self
+                .calculations
+                .iter()
+                .any(|calculation| calculation.metadata.is_some())
+            {
+                3
+            } else {
+                1
+            },
             summary: &self.summary,
             calculations: self
                 .calculations

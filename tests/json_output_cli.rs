@@ -217,15 +217,21 @@ fn batch_validator(version: u32) -> jsonschema::Validator {
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
     let v2: serde_json::Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v2.schema.json")).unwrap();
-    let schema = if version == 1 {
-        include_str!("../schemas/batch-output-v1.schema.json")
-    } else {
-        include_str!("../schemas/batch-output-v2.schema.json")
+    let v3: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/calculation-output-v3.schema.json")).unwrap();
+    assert!((1..=3).contains(&version));
+    let schema = match version {
+        1 => include_str!("../schemas/batch-output-v1.schema.json"),
+        2 => include_str!("../schemas/batch-output-v2.schema.json"),
+        _ => include_str!("../schemas/batch-output-v3.schema.json"),
     };
     let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
     let v1_id = v1["$id"].as_str().unwrap().to_owned();
     let v2_id = v2["$id"].as_str().unwrap().to_owned();
+    let v3_id = v3["$id"].as_str().unwrap().to_owned();
     let registry = jsonschema::Registry::new()
+        .add(&v3_id, v3)
+        .unwrap()
         .add(&v1_id, v1)
         .unwrap()
         .add(&v2_id, v2)
@@ -640,4 +646,37 @@ fn density_fitted_open_shell_hf_matches_pyscf() {
         -0.016_507_593_311_827,
         epsilon = 1e-8
     );
+}
+
+#[test]
+fn metadata_uses_v3_schemas_for_single_and_mixed_batches() {
+    let input = TempDir::new().unwrap();
+    fs::write(
+        input.path().join("molecule.xyz"),
+        include_bytes!("../samples/h2/molecule.xyz"),
+    )
+    .unwrap();
+    let script = input.path().join("study.ncl");
+    fs::write(&script, r#"[{ molecule.geometry = "molecule.xyz", basis.name = "sto-3g", metadata = { label = "test" } }]"#).unwrap();
+    let single = json_output(script.to_str().unwrap());
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/calculation-output-v3.schema.json")).unwrap();
+    assert_eq!(single["schema_version"], 3);
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&single),
+        "{single}"
+    );
+    fs::write(&script, r#"[
+      { molecule.geometry = "molecule.xyz", basis.name = "sto-3g", metadata = { label = "test" } },
+      { molecule.geometry = "molecule.xyz", basis.name = "sto-3g", metadata = { label = "fitted" }, integrals = { representation = "density-fitting", auxiliary_basis = "6-31g" } },
+      { molecule.geometry = "molecule.xyz", basis.name = "sto-3g", integrals = { representation = "density-fitting", auxiliary_basis = "6-31g" } },
+    ]"#).unwrap();
+    let batch = json_output(script.to_str().unwrap());
+    assert_eq!(batch["schema_version"], 3);
+    assert_eq!(batch["calculations"][0]["result"]["schema_version"], 3);
+    assert_eq!(batch["calculations"][1]["result"]["schema_version"], 3);
+    assert_eq!(batch["calculations"][2]["result"]["schema_version"], 2);
+    assert!(batch_validator(3).is_valid(&batch), "{batch}");
 }

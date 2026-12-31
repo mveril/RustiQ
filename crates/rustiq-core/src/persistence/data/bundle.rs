@@ -114,7 +114,7 @@ impl RustiQBundle {
         if manifest.format != FORMAT_NAME
             || !matches!(
                 manifest.format_version,
-                FORMAT_VERSION | PORTABLE_FORMAT_VERSION
+                FORMAT_VERSION | 2 | PORTABLE_FORMAT_VERSION
             )
             || manifest.kind != ManifestKind::Portable
         {
@@ -426,7 +426,11 @@ fn write_snapshot_inner(
     let storage = Arc::new(Mutex::new(destination));
     let mut manifest = PortableManifest {
         format: FORMAT_NAME.into(),
-        format_version: PORTABLE_FORMAT_VERSION,
+        format_version: if calculations.iter().any(|data| data.metadata().is_some()) {
+            PORTABLE_FORMAT_VERSION
+        } else {
+            FORMAT_VERSION
+        },
         kind: ManifestKind::Portable,
         producer: Producer {
             name: "RustiQ".into(),

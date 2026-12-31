@@ -157,6 +157,9 @@ pub enum GeometryAtom {
 
 impl GeometryAtom {
     /// Return the element token and coordinate values after checking row shape.
+    ///
+    /// # Errors
+    /// Returns an error if the atom does not contain exactly three coordinates.
     pub fn components(&self) -> Result<(&Value, &[Value]), &'static str> {
         match self {
             Self::Row(values) if values.len() == 4 => Ok((&values[0], &values[1..])),

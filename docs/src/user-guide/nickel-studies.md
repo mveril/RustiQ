@@ -198,7 +198,7 @@ run; run it from the repository root:
 
 ```sh
 rustiq run samples/h2/dissociation/rhf-uhf.ncl --format json --pretty --artifact h2-rhf-uhf.rustiq --no-auto-download > h2-rhf-uhf.json
-python samples/h2/dissociation/plot.py h2-rhf-uhf.json --output h2-rhf-uhf.png --zoom-output h2-rhf-uhf-zoom.png
+python samples/h2/dissociation/plot.py h2-rhf-uhf.json --output h2-rhf-uhf.png
 rustiq artifact inspect h2-rhf-uhf.rustiq --format json > h2-rhf-uhf-archive.json
 ```
 
@@ -207,7 +207,8 @@ Matplotlib with `python -m pip install matplotlib` if it is not already
 available.
 
 The plotting script reads the batch output schema and takes distance and method
-from each result's metadata. It groups curves by basis and method and plots
+from each result's metadata. Its combined figure includes full-scan and zoom
+panels. It groups curves by basis and method and plots
 converged total HF energies, including
 nuclear repulsion, and UHF \\(\\langle S^2\\rangle\\). Non-converged and failed
 entries are reported; gaps in the scan are drawn as separate line segments, so
@@ -219,7 +220,10 @@ Compare the RHF and UHF energies and the UHF spin expectation value within
 each basis. The fine grid helps locate where the converged curves separate.
 Each distance uses an independent initial guess, so a change between adjacent
 points can also reflect which solution the solver reached. Check the
-convergence status before interpreting either curve.
+convergence status before interpreting either curve. For this singlet target,
+a nonzero UHF spin expectation value indicates spin contamination: the
+broken-symmetry solution is not a pure singlet. SCF convergence alone does
+not establish orbital stability or the lowest-energy stationary solution.
 
 The integration coverage is in
 [`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs)

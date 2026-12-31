@@ -146,8 +146,10 @@ impl ArtifactSession {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
-        data.set_metadata(serde_json::to_value(metadata).into_diagnostic()?)
-            .into_diagnostic()?;
+        if !metadata.is_empty() {
+            data.set_metadata(serde_json::to_value(metadata).into_diagnostic()?)
+                .into_diagnostic()?;
+        }
         if let Some(eri) = result.hf.ao_eri() {
             data.set::<AoEriArtifact>(eri).into_diagnostic()?;
         }

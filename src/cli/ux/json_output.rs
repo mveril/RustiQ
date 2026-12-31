@@ -55,6 +55,9 @@ impl From<&CalculationSummary> for CalculationOutput {
         }
         output.artifacts.clone_from(&result.artifacts);
         output.metadata.clone_from(&result.metadata);
+        if !result.metadata.is_empty() {
+            output.schema_version = 3;
+        }
         output
     }
 }
@@ -269,7 +272,7 @@ impl BatchOutput {
                 BatchOutcome::Success { result } | BatchOutcome::NonConverged { result } => {
                     Some(result.schema_version)
                 }
-                BatchOutcome::Error { .. } => None,
+                BatchOutcome::Error { metadata, .. } => metadata.as_ref().map(|_| 3),
             })
             .max()
             .unwrap_or(1);

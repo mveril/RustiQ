@@ -13,14 +13,16 @@ These documents remain the sources of truth:
 
 - [Persistence V1 specification](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/docs/persistence-format-v1.md):
   the portable ZIP/ZIP64 `.rustiq` contract.
-- [Persistence V2 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v2.md):
+- [Persistence V3 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v3.md):
   per-calculation data-only metadata and V1 archive compatibility.
 - [Calculation JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v1.schema.json)
   and [batch JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v1.schema.json) (V1).
   See also [calculation V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/calculation-output-v2.schema.json)
   and [batch V2](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/batch-output-v2.schema.json).
-- [Post-HF campaign JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json).
-- [Artifact inspection JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json).
+  Results with user metadata use [calculation V3](https://github.com/mveril/RustiQ/blob/main/schemas/calculation-output-v3.schema.json)
+  and [batch V3](https://github.com/mveril/RustiQ/blob/main/schemas/batch-output-v3.schema.json).
+- Post-HF campaign JSON schemas: [V1](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/post-scf-output-v1.schema.json) and [V3 with metadata](https://github.com/mveril/RustiQ/blob/main/schemas/post-scf-output-v3.schema.json).
+- Artifact inspection JSON schemas: [V1](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-inspection-v1.schema.json) and [V3 with metadata](https://github.com/mveril/RustiQ/blob/main/schemas/artifact-inspection-v3.schema.json).
 - [Artifact verification JSON schema](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/schemas/artifact-verification-v1.schema.json).
 - [Embedded Nickel schema](https://github.com/mveril/RustiQ/tree/v0.1.0-beta.3/crates/rustiq-input/src/nickel):
   input defaults and validation.

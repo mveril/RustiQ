@@ -1,5 +1,9 @@
 use mendeleev::Element;
 
+/// Parse a chemical symbol or one-based atomic number.
+///
+/// # Errors
+/// Returns an error when the symbol or atomic number is unknown.
 pub fn parse_element(e: &str) -> Result<Element, ParseElementError> {
     if let Ok(z0) = e.parse::<usize>() {
         // Atomic numbers are one-based; reject zero before converting to the

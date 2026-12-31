@@ -7,9 +7,6 @@ use serde_json::Value;
 use super::{Sha256Digest, COMPACT_ERI_REPRESENTATION};
 
 pub(crate) fn validate_metadata(value: &Value) -> Result<(), String> {
-    if !value.is_object() {
-        return Err("portable metadata must be a dictionary".into());
-    }
     fn walk(value: &Value, depth: usize, nodes: &mut usize) -> Result<(), String> {
         *nodes += 1;
         if depth > 64 || *nodes > 10_000 {
@@ -40,6 +37,9 @@ pub(crate) fn validate_metadata(value: &Value) -> Result<(), String> {
                 .try_for_each(|value| walk(value, depth + 1, nodes)),
             Value::Bool(_) | Value::String(_) => Ok(()),
         }
+    }
+    if !value.is_object() {
+        return Err("portable metadata must be a dictionary".into());
     }
     walk(value, 0, &mut 0_usize)
 }

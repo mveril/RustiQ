@@ -59,9 +59,6 @@
             "type": "integer",
             "minimum": 0
           },
-          "metadata": {
-            "$ref": "#/$defs/metadata"
-          },
           "producer": {
             "type": "object",
             "additionalProperties": false,
@@ -108,29 +105,6 @@
     }
   },
   "$defs": {
-    "metadata": {
-      "type": "object",
-      "additionalProperties": {
-        "anyOf": [
-          { "type": "string" },
-          { "type": "boolean" },
-          { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
-          { "type": "number", "not": { "type": "integer" } },
-          { "type": "array", "items": { "$ref": "#/$defs/metadata_value" } },
-          { "$ref": "#/$defs/metadata" }
-        ]
-      }
-    },
-    "metadata_value": {
-      "anyOf": [
-        { "type": "string" },
-        { "type": "boolean" },
-        { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
-        { "type": "number", "not": { "type": "integer" } },
-        { "type": "array", "items": { "$ref": "#/$defs/metadata_value" } },
-        { "$ref": "#/$defs/metadata" }
-      ]
-    },
     "canonical": {
       "type": "object",
       "additionalProperties": false,
