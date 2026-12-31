@@ -872,3 +872,5 @@ two-electron integrals from an earlier calculation on the same inputs for
 geometry, basis, and screening. A separate fresh run of the command above
 passed in 33 minutes 19 seconds on an Intel Core i7-8700, including PySCF and
 artifact writing. Runtime depends on hardware and thread settings.
+
+For a guided walkthrough, follow the [ROHF SCF implementation guide](implement-scf-method.md) and [MP2 post-SCF implementation guide](implement-post-scf-method.md).

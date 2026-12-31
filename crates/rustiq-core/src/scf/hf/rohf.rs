@@ -156,8 +156,10 @@ impl<'a> Model<'a> {
     ) -> Result<ScfOutcome, NumericalError> {
         let start = Instant::now();
         let controls = self.controls;
+        // ANCHOR: rohf_driver
         let report = run_iterations_cancellable(self, controls, &mut observer, token)
             .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rohf))?;
+        // ANCHOR_END: rohf_driver
         self.timings.iterations = start.elapsed();
         let details_start = Instant::now();
         let nuclear = self.molecule.geometry().nucl_repulsion()?;
@@ -271,6 +273,7 @@ impl MeanFieldModel for Model<'_> {
         Ok(())
     }
 
+    // ANCHOR: rohf_step
     fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, Self::Error> {
         token.check()?;
         let operator = self
@@ -281,6 +284,8 @@ impl MeanFieldModel for Model<'_> {
         let density = self.diagonalize(operator)?;
         self.accept_density(density, token)
     }
+
+    // ANCHOR_END: rohf_step
 
     fn canonical_density(
         &mut self,
@@ -310,6 +315,7 @@ impl MeanFieldModel for Model<'_> {
         let alpha = self.orbitals.transpose() * &alpha_fock * &self.orbitals;
         let beta = coefficients.transpose() * fock.beta * &coefficients;
         self.alpha_fock = Some(alpha_fock);
+        // ANCHOR: rohf_effective_fock
         let occupation = |i| {
             if i < self.occupations.beta {
                 2.0
@@ -330,6 +336,7 @@ impl MeanFieldModel for Model<'_> {
         let gradient = DMatrix::from_fn(rank, rank, |i, j| {
             (occupation(i) - occupation(j)) * effective[(i, j)]
         });
+        // ANCHOR_END: rohf_effective_fock
         self.gradient = &self.orbitals * gradient * self.orbitals.transpose();
         self.effective = &self.orbitals * effective * self.orbitals.transpose();
         self.density = density;

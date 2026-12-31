@@ -148,6 +148,7 @@ impl<State> AnyHfSolution<State> {
         ),
     ) -> Self {
         match state {
+            // ANCHOR: rohf_solution_dispatch
             HfState::Rohf(s) => {
                 let (coefficients, energies, occupations, backend, core) = s.into_solution_parts();
                 let backend_kind = backend.integral_backend();
@@ -161,6 +162,7 @@ impl<State> AnyHfSolution<State> {
                     (backend.into_stored_eri(), Some(core)),
                 ))
             }
+            // ANCHOR_END: rohf_solution_dispatch
             HfState::Rhf(s) => {
                 let backend = s.integral_backend();
                 let (coefficients, energies, occupations, integrals) = s.into_solution_parts();

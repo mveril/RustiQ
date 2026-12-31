@@ -115,6 +115,7 @@ pub(crate) fn energy(
         CancellationKind::Cancellable(source) => fock::spin_resolved(core, eri, &density, source)?,
     };
     drop(density);
+    // ANCHOR: rohf_mbpt2_contraction
     let alpha = semicanonicalize(coefficients, focks.alpha, occupations.alpha, frozen, token)?;
     token.check()?;
     let beta = semicanonicalize(coefficients, focks.beta, occupations.beta, frozen, token)?;
@@ -141,6 +142,7 @@ pub(crate) fn energy(
     let correlation = doubles + alpha.singles + beta.singles;
     super::ensure_finite_value(correlation, "ROHF-MBPT(2) correlation energy")?;
     Ok(correlation)
+    // ANCHOR_END: rohf_mbpt2_contraction
 }
 
 /// Budget check for the separate semicanonical preparation phase. Use checked
