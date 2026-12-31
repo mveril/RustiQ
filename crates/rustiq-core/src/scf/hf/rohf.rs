@@ -156,8 +156,10 @@ impl<'a> Model<'a> {
     ) -> Result<ScfOutcome, NumericalError> {
         let start = Instant::now();
         let controls = self.controls;
+        // ANCHOR: rohf_driver
         let report = run_iterations_cancellable(self, controls, &mut observer, token)
             .map_err(|error| error.into_hf_error(crate::config::ResolvedHfMethod::Rohf))?;
+        // ANCHOR_END: rohf_driver
         self.timings.iterations = start.elapsed();
         let details_start = Instant::now();
         let nuclear = self.molecule.geometry().nucl_repulsion()?;
@@ -226,11 +228,13 @@ impl<'a> Model<'a> {
         self.orbitals = eigen.eigenvectors.select_columns(&order);
         self.energies =
             DVector::from_iterator(order.len(), order.iter().map(|&i| eigen.eigenvalues[i]));
+        // ANCHOR: rohf_density_from_orbitals
         let coefficients = &self.x * &self.orbitals;
         Ok(self.occupations.map(|n| {
             let occupied = coefficients.columns(0, n);
             occupied * occupied.transpose()
         }))
+        // ANCHOR_END: rohf_density_from_orbitals
     }
 }
 
@@ -260,17 +264,22 @@ fn occupation_order(
 }
 
 impl MeanFieldModel for Model<'_> {
+    // ANCHOR: rohf_associated_types
     type Density = SpinMatrices;
     type Error = NumericalError;
+    // ANCHOR_END: rohf_associated_types
 
     fn initialize_operator(&mut self, token: CancellationToken<'_>) -> Result<(), Self::Error> {
+        // ANCHOR: rohf_initialize_operator
         if let Some(initial) = self.initial.take() {
             let density = self.diagonalize(initial)?;
             self.accept_density(density, token)?;
         }
         Ok(())
+        // ANCHOR_END: rohf_initialize_operator
     }
 
+    // ANCHOR: rohf_step
     fn step(&mut self, token: CancellationToken<'_>) -> Result<ScfStep, Self::Error> {
         token.check()?;
         let operator = self
@@ -282,18 +291,24 @@ impl MeanFieldModel for Model<'_> {
         self.accept_density(density, token)
     }
 
+    // ANCHOR_END: rohf_step
+
     fn canonical_density(
         &mut self,
         token: CancellationToken<'_>,
     ) -> Result<Self::Density, Self::Error> {
+        // ANCHOR: rohf_canonical_density
         token.check()?;
         self.diagonalize(self.effective.clone())
+        // ANCHOR_END: rohf_canonical_density
     }
 
     fn density_change(&self, candidate: &Self::Density) -> f64 {
+        // ANCHOR: rohf_density_change
         (&candidate.alpha - &self.density.alpha)
             .norm()
             .hypot((&candidate.beta - &self.density.beta).norm())
+        // ANCHOR_END: rohf_density_change
     }
 
     fn accept_density(
@@ -310,6 +325,7 @@ impl MeanFieldModel for Model<'_> {
         let alpha = self.orbitals.transpose() * &alpha_fock * &self.orbitals;
         let beta = coefficients.transpose() * fock.beta * &coefficients;
         self.alpha_fock = Some(alpha_fock);
+        // ANCHOR: rohf_effective_fock
         let occupation = |i| {
             if i < self.occupations.beta {
                 2.0
@@ -332,12 +348,15 @@ impl MeanFieldModel for Model<'_> {
         });
         self.gradient = &self.orbitals * gradient * self.orbitals.transpose();
         self.effective = &self.orbitals * effective * self.orbitals.transpose();
+        // ANCHOR_END: rohf_effective_fock
+        // ANCHOR: rohf_accepted_metrics
         self.density = density;
         Ok(ScfStep {
             electronic_energy: self.energy,
             residual_norm: self.gradient.norm(),
             density_matches_orbitals: true,
         })
+        // ANCHOR_END: rohf_accepted_metrics
     }
 }
 

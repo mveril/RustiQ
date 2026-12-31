@@ -522,6 +522,7 @@ impl HfSolution<RestrictedOpenShell, Converged> {
     }
 }
 
+// ANCHOR: rohf_mp2_capability
 impl Mp2Calculation for HfSolution<RestrictedOpenShell, Converged> {
     fn mp2_with_context(
         &self,
@@ -541,6 +542,8 @@ impl Mp2Calculation for HfSolution<RestrictedOpenShell, Converged> {
         Ok(result)
     }
 }
+
+// ANCHOR_END: rohf_mp2_capability
 
 fn finish_mp2(
     electronic_energy: f64,

@@ -135,6 +135,7 @@ impl From<RohfMethod> for ResolvedHfMethod {
 }
 
 impl sealed::Sealed for RestrictedOpenShell {}
+// ANCHOR: rohf_reference
 impl HfReference for RestrictedOpenShell {
     type Method = RohfMethod;
     type Component<T: std::fmt::Debug + Clone> = T;
@@ -149,6 +150,7 @@ impl HfReference for RestrictedOpenShell {
     type OrbitalEnergies = DVector<f64>;
     type Occupations = Spin<usize>;
 }
+// ANCHOR_END: rohf_reference
 
 /// MO coefficient matrices in the representation selected by the reference.
 pub type MoCoefficients<R> = <R as HfReference>::Component<DMatrix<f64>>;
