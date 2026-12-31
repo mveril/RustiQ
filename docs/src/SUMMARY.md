@@ -50,5 +50,7 @@
 - [Embedding RustiQ in a Rust application](development/embedding.md)
 - [Contributing and the Rust API](development/contributing.md)
   - [Implement an SCF method: high-spin ROHF](development/implement-scf-method.md)
+    - [The shared SCF driver](development/scf-driver.md)
+    - [DIIS acceleration in SCF](development/scf-diis.md)
   - [Implement a post-SCF method: MP2](development/implement-post-scf-method.md)
 - [Documentation checks](development/documentation.md)
