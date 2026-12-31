@@ -306,6 +306,27 @@ impl ConvergedHf {
 }
 
 impl<C, F> HfRecord<HfOrbitals<C>, F> {
+    fn validate_representation(&self) -> Result<(), ArtifactError> {
+        if !matches!(
+            (self.version, self.integral_backend),
+            (1, None) | (2, Some(_))
+        ) {
+            return Err(ArtifactError::UnsupportedRepresentation(format!(
+                "HF version {}",
+                self.version
+            )));
+        }
+        if self.rohf_direct_spin_focks.is_some()
+            && (self.integral_backend() != ResolvedIntegralBackend::Direct
+                || !matches!(self.orbitals, HfOrbitals::Rohf(_)))
+        {
+            return Err(invalid(
+                "reference spin Focks are only supported on Direct ROHF",
+            ));
+        }
+        Ok(())
+    }
+
     fn validate(
         &self,
         data: &RustiQData,
@@ -317,20 +338,7 @@ impl<C, F> HfRecord<HfOrbitals<C>, F> {
             .as_ref()
             .ok_or_else(|| invalid("HF requires resolved context"))?;
         let r = self;
-        if !matches!((r.version, r.integral_backend), (1, None) | (2, Some(_))) {
-            return Err(ArtifactError::UnsupportedRepresentation(format!(
-                "HF version {}",
-                r.version
-            )));
-        }
-        if r.rohf_direct_spin_focks.is_some()
-            && (r.integral_backend() != ResolvedIntegralBackend::Direct
-                || !matches!(r.orbitals, HfOrbitals::Rohf(_)))
-        {
-            return Err(invalid(
-                "reference spin Focks are only supported on Direct ROHF",
-            ));
-        }
+        r.validate_representation()?;
         if context.has_density_fitting()
             != (r.integral_backend() == ResolvedIntegralBackend::StoredDensityFitting)
         {
