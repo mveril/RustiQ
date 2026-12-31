@@ -1887,19 +1887,19 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     let root = dir.path();
     let runfile = root.join("run.toml");
     let mut base_config = fs::read_to_string(&runfile).unwrap();
-    if reference != "RHF" {
+    if reference == "RHF" {
+        fs::write(
+            root.join("molecule.xyz"),
+            include_str!("../samples/h2o/h2o.xyz"),
+        )
+        .unwrap();
+    } else {
         fs::write(
             root.join("molecule.xyz"),
             include_str!("../samples/oh/oh.xyz"),
         )
         .unwrap();
         base_config = base_config.replace("[molecule]\n", "[molecule]\nmultiplicity = 2\n");
-    } else {
-        fs::write(
-            root.join("molecule.xyz"),
-            include_str!("../samples/h2o/h2o.xyz"),
-        )
-        .unwrap();
     }
     if strategy == "density-fitting" {
         fs::write(
@@ -1976,6 +1976,10 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
         full["calculation"]["hf"]["nuclear_repulsion_energy"]
     );
 
+    assert_split_run_archives_match(root);
+}
+
+fn assert_split_run_archives_match(root: &Path) {
     let inspect = |path| success(root, &["artifact", "inspect", path, "--format", "json"]);
     assert_eq!(
         inspect("full.rustiq")["calculations"][0]["requested"],
