@@ -389,6 +389,8 @@ mod tests {
         assert_eq!(hf.method, HfMethod::Auto);
         assert_eq!(hf.max_iterations.get(), 100);
         assert_eq!(hf.convergence_threshold.into_inner(), 1e-8);
+        assert!(hf.diis.enabled);
+        assert_eq!(hf.diis.max_history.into_inner(), 6);
         assert_eq!(
             parsed.runfile.method.mp2.as_ref().unwrap().frozen_orbitals,
             0

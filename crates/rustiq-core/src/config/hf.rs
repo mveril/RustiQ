@@ -52,7 +52,7 @@ pub struct DiisConfig {
 impl Default for DiisConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             max_history: default_diis_size().into(),
         }
     }

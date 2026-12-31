@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Enable DIIS by default starting in v0.1.0-beta.4, with up to six history
+  entries. Explicit opt-outs and DIIS settings in existing saved calculations
+  are unchanged. ([#396](https://github.com/mveril/RustiQ/issues/396))
 - Generalize the internal Pulay DIIS extrapolation engine for reuse by future
   SCF models while keeping the Hartree–Fock residual and spin-channel
   combination conventions. ([#382](https://github.com/mveril/RustiQ/pull/382))

@@ -66,7 +66,7 @@ fn public_configuration_defaults_preserve_existing_scientific_conventions() {
         hf.guess.value,
         DensityGuessConfig::CoreHamiltonian { perturbation: None }
     ));
-    assert!(!hf.diis.enabled);
+    assert!(hf.diis.enabled);
     assert_eq!(hf.diis.max_history.value.into_inner(), 6);
     assert_abs_diff_eq!(
         hf.orthogonalization

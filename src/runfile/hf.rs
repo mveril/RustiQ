@@ -47,7 +47,7 @@ pub struct DiisConfig {
 impl Default for DiisConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             max_history: default_diis_size(),
         }
     }
@@ -118,13 +118,13 @@ mod tests {
         clippy::float_cmp,
         reason = "Configuration and portable round trips must preserve literal values and identical execution results exactly"
     )]
-    fn hf_defaults_keep_diis_explicitly_disabled() {
+    fn hf_defaults_enable_diis_with_six_history_entries() {
         let config: HfConfig = parse_hf("").unwrap();
 
         assert_eq!(config.method, HfMethod::Auto);
         assert_eq!(config.max_iterations.get(), 100);
         assert_eq!(config.convergence_threshold.into_inner(), 1e-8);
-        assert!(!config.diis.enabled);
+        assert!(config.diis.enabled);
         assert_eq!(config.diis.max_history.into_inner(), 6);
         assert_eq!(
             config
@@ -162,6 +162,13 @@ mod tests {
                 .into_inner(),
             1e-7
         );
+    }
+
+    #[test]
+    fn diis_can_be_explicitly_disabled() {
+        let config = parse_hf("[diis]\nenabled = false").unwrap();
+        assert!(!config.diis.enabled);
+        assert_eq!(config.diis.max_history.into_inner(), 6);
     }
 
     #[test]
