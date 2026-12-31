@@ -314,7 +314,8 @@
         "method": {
           "enum": [
             "rhf",
-            "uhf"
+            "uhf",
+            "rohf"
           ]
         },
         "max_iterations": {

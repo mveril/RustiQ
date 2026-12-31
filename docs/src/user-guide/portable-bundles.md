@@ -15,7 +15,7 @@ A `.rustiq` bundle is a portable snapshot of RustiQ calculation inputs and
 optional scientific artifacts, including atomic-orbital electron-repulsion
 integrals (AO ERIs) and converged Hartree–Fock orbitals. Use it to rerun a
 calculation, reuse compatible AO ERIs in a new calculation, or run MP2 from
-a saved RHF or UHF reference.
+a saved RHF, UHF or ROHF reference.
 
 ## Create and inspect a bundle
 
@@ -428,7 +428,7 @@ byte-size ceiling; readers check their dimensions against the HF record.
 The read-only `HfOrbitals` enum carries distinct `RhfOrbitals` and
 `UhfOrbitals` types for shared spatial orbitals and separate alpha/beta channels.
 `UhfOrbitals::channels` uses `Spin<C>` and its shared payload save/load operations.
-Their serialized descriptor layout is unchanged; only RHF and UHF are supported. Coefficients use column-major storage: rows retain the
+ROHF has a separate reference tag with shared arrays and two occupation counts. Existing RHF and UHF descriptor layouts are unchanged. Older consumers must reject the new ROHF tag if they do not recognize it. Coefficients use column-major storage: rows retain the
 original AO order, columns match orbital energies in Hartree, and occupied
 orbitals form a prefix. The number of columns is the retained overlap rank,
 which can be smaller than the AO row count. RHF occupied spatial orbitals carry
@@ -450,6 +450,12 @@ without an AO ERI artifact. With the optional integral engine enabled, MP2 on
 a direct or density fitted HF reference uses the resolved orbital basis from
 the bundle to generate conventional shell integrals. A stored HF reference still requires compatible AO ERIs in
 the same entry. Missing stored integrals produce `Mp2Error::MissingAoEri`.
+Direct ROHF stores its physical spin Focks in the shared MO basis, preserving
+the effect of original shell screening without recording the full four-center
+tensor. Older Direct ROHF artifacts without these matrices can be inspected
+but cannot run ROHF-MBPT(2). Fitted ROHF reconstructs reference spin Focks from
+the resolved basis and original auxiliary basis; the bundle need not store
+DF factors. The post-HF doubles still use conventional shell integrals.
 HF solutions and V2 orbital artifacts also report the integral backend actually
 used, including when it was selected automatically. Restored V1 orbital
 artifacts report the stored backend because V1 predates direct HF. Backend
@@ -632,7 +638,7 @@ available when the method descriptor implements `PersistScf`. Its associated
 `Artifact` selects the versioned storage contract and value type. Each method
 owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
-RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
+RHF, UHF, and ROHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
 
 The generic NPY conversion handles owned nalgebra matrices with static or
@@ -644,3 +650,9 @@ Nalgebra `Vector` and `RowVector` types additionally accept one-dimensional
 NPY arrays `(n,)`, taking their orientation from the target type. Two-dimensional
 input must match the requested orientation exactly. General matrices, including
 `DMatrix` with one row or column, always require an exact two-dimensional shape.
+
+A converged ROHF artifact stores a shared coefficient matrix and effective
+orbital energies with separate alpha and beta occupied counts. Restoring
+the artifact yields a `RohfSolution` with the original convergence metrics.
+The shared array payloads use the same coefficient and energy paths as RHF,
+with a distinct `rohf` reference tag and a `beta_occupied` field.

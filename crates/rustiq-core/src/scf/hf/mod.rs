@@ -18,6 +18,7 @@ pub(crate) mod orthogonalization;
 pub(crate) mod reference;
 pub(crate) mod result;
 pub(crate) mod rhf;
+pub(crate) mod rohf;
 pub(crate) mod setup;
 pub(crate) mod spin;
 pub(crate) mod uhf;

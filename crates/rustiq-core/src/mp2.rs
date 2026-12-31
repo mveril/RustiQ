@@ -19,6 +19,7 @@
 //! rejected to prevent numerically singular perturbative contributions.
 
 mod blocked;
+pub(crate) mod rohf;
 pub(crate) use blocked::Source;
 #[cfg(feature = "direct-scf")]
 pub(crate) mod direct;
@@ -96,6 +97,12 @@ pub enum Mp2Error {
     MemoryDiscovery(#[from] crate::config::MemoryDiscoveryError),
     #[error("MP2 requires stored AO electron repulsion integrals")]
     MissingAoEri,
+    #[error("ROHF-MBPT(2) lacks the data or compiled backend needed to reconstruct the reference spin Focks")]
+    MissingRohfReferenceFock,
+    #[error("Direct ROHF reference lacks its stored physical spin Focks; rerun HF from the original input before requesting ROHF-MBPT(2)")]
+    MissingRohfDirectSpinFocks,
+    #[error("could not reconstruct ROHF spin Focks: {0}")]
+    ReferenceFockSetup(String),
     #[error("MP2 after density-fitted HF requires the direct-scf feature for conventional direct integrals")]
     DirectRequiredAfterDensityFitting,
     #[error("Direct MP2 integral setup failed: {0}")]

@@ -372,7 +372,7 @@ effective normalized AO components in `basis` remain the orbital identity.
 The fitting factors and conventional AO ERIs are not stored in a DF bundle.
 
 The request preserves ordered atoms in the requested `bohr`/`angstrom` units,
-charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf` method,
+charge, multiplicity, a portable basis label, requested `auto`/`rhf`/`uhf`/`rohf` method,
 defaulted HF settings, and optional MP2 settings. The requested history size
 `diis_size` is required and remains present even when DIIS is disabled.
 `diis` and `diis_size` are independent requested values. The requested MP2 memory limit is tagged
@@ -432,7 +432,7 @@ replaces or rounds them. HF method resolution is also frozen by V1 rather than
 delegated to the current RustiQ domain policy: `auto` resolves to RHF for a
 closed-shell singlet (multiplicity 1 with an even electron count) and to UHF
 otherwise; explicit RHF is valid only for a closed-shell singlet, while explicit
-UHF remains UHF. A missing requested random seed may resolve to a generated seed.
+UHF or ROHF retains the requested reference. ROHF uses high-spin integer occupations. A missing requested random seed may resolve to a generated seed.
 Neither snapshot substitutes for the other.
 
 ### Resolved scientific snapshot
@@ -456,7 +456,7 @@ a reader rejects values exceeding its host integer range.
   These include any spherical-component weights already applied by the engine.
   Consumers must not normalize them again. A basis name or source file is not
   needed to interpret the stored AO representation.
-- `hf` contains the resolved `rhf`/`uhf` method, iteration limit, convergence and
+- `hf` contains the resolved `rhf`/`uhf`/`rohf` method, iteration limit, convergence and
   linear-dependency thresholds, Schwarz threshold, DIIS history size, and density
   guess. `null`/omitted Schwarz threshold means screening disabled;
   `null`/omitted DIIS size means DIIS disabled.
@@ -836,11 +836,12 @@ The UTF-8 JSON object has the following fields, with no unknown fields accepted:
 | `electronic_energy`, `nuclear_repulsion_energy`, `total_energy` | Binary64 HF energies in Hartree. |
 | `delta_energy`, `residual_norm` | Final absolute energy change in Hartree and SCF residual norm; nonnegative and strictly below the resolved convergence threshold. |
 | `linear_dependency_threshold` | Exact overlap rank threshold from the context. |
-| `spin` | RHF: null; UHF: `[s_squared, ideal_s_squared, spin_contamination]`. |
+| `spin` | RHF: null; UHF and ROHF: `[s_squared, ideal_s_squared, spin_contamination]`. |
 | `orbitals` | Reference-specific channels described below. |
 
 For RHF, `orbitals` is `{"reference":"rhf","shared":CHANNEL}`. For UHF it is
-`{"reference":"uhf","alpha":CHANNEL,"beta":CHANNEL}`. A channel has exactly
+`{"reference":"uhf","alpha":CHANNEL,"beta":CHANNEL}`. ROHF uses
+`{"reference":"rohf","shared":CHANNEL,"beta_occupied":N_BETA}`. A channel has exactly
 `coefficients`, `energies`, and `occupied`. In the NPY representation, each
 array field is an object with exactly `path`, `size`, and `digest`, using the
 same byte-size and SHA-256 conventions as artifact manifest entries. Paths are
@@ -853,17 +854,22 @@ Coefficients are a binary64 NPY matrix with shape
 use Fortran order; readers also support C order. Energies are a one-dimensional
 binary64 NPY array of length `effective_rank`, in Hartree.
 
-RHF stores `orbitals/coefficients.npy` and `orbitals/energies.npy`. UHF stores
+RHF and ROHF store `orbitals/coefficients.npy` and `orbitals/energies.npy`. UHF stores
 `orbitals/coefficients/alpha.npy`, `orbitals/energies/alpha.npy`, and the matching
 `beta.npy` files in those two directories. The metadata stays at `orbitals/converged-hf.json`.
 
 
 `occupied` is an unsigned 64-bit prefix count: doubly occupied spatial orbitals
-for RHF, singly occupied orbitals per spin for UHF. Unknown reference layouts
+for RHF, singly occupied orbitals per spin for UHF. For ROHF, the shared
+channel count is the alpha occupation; the first `beta_occupied` columns are
+doubly occupied and the rest of the occupied prefix singly occupied.
+ROHF is an additive method tag, not a change to the format or layout of
+existing RHF/UHF records. Older readers unaware of ROHF must reject the new
+tag instead of interpreting it as another method. Unknown reference layouts
 are rejected. All numerical values must be finite. The rank must be positive,
 no greater than the AO count, and large enough for each occupied channel.
 Occupations must match the electron count derived from atomic numbers, charge,
-and multiplicity: RHF has N/2 occupied orbitals, UHF has
+and multiplicity: RHF has N/2 occupied orbitals, UHF and ROHF have
 (N + multiplicity - 1)/2 alpha and (N - multiplicity + 1)/2 beta orbitals.
 
 HF context identity V1 is separate from the manifest's AO ERI identity. It is
@@ -916,7 +922,7 @@ energy tolerance is changed by this persistence addition.
 
 These structural checks do not recompute energies, overlap orthonormality,
 canonicality, or physical reliability. `RestoreFromRustiQ` reconstructs converged
-RHF/UHF solutions from saved converged orbitals, with compatible AO ERIs when
+RHF/UHF/ROHF solutions from saved converged orbitals, with compatible AO ERIs when
 present. `RustiQData::restore::<T>()` delegates to this trait. Restoration
 validates the artifacts it reads and the resolved context, rejects a mismatched
 requested reference, and never runs SCF or computes ERIs. MP2 requires stored
@@ -942,7 +948,7 @@ available when the method descriptor implements `PersistScf`. Its associated
 `Artifact` selects the versioned storage contract and value type. Each method
 owns its context identity, conversion and artifact validation; the generic layer
 requires no common orbital layout, HF summary, or retained AO integrals.
-RHF and UHF descriptors implement this contract using `ConvergedHfArtifact`.
+RHF, UHF and ROHF descriptors implement this contract using `ConvergedHfArtifact`.
 `ConvergedHf::from_solution` is a runtime HF convenience adapter to the same path.
 
 ## Converged HF artifact V2
@@ -960,3 +966,17 @@ solution writes V2 with explicit stored provenance. Forwarding an existing V1
 artifact without recreating it preserves its representation.
 New solutions record the actual backend even when automatic selection chose it.
 Older readers that only understand V1 cannot use the V2 representation.
+
+New Direct ROHF V2 records include `rohf_direct_spin_focks`, a pair of NPY
+payload references `alpha` and `beta` at
+`orbitals/reference-fock/alpha.npy` and `orbitals/reference-fock/beta.npy`.
+Each matrix is finite binary64 with shape
+`[effective_rank, effective_rank]` in the archived shared molecular orbital
+basis. These are the physical spin Focks of the accepted determinant,
+including the original Direct HF screening, not the effective ROHF
+operator. Copy and verification operations use the same size, digest and
+shape checks as the orbital payloads. The field is only allowed with the
+`rohf` reference and `direct` backend. Older Direct ROHF V2 records without
+it remain inspectable but cannot run ROHF-MBPT(2); rerun HF from the original
+input. The AO snapshot does not contain original shell screening groups,
+and readers must not silently rebuild a different Fock operator.

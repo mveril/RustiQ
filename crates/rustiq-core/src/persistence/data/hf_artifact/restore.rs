@@ -1,8 +1,10 @@
-use super::{ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, UhfOrbitals};
+use super::{
+    ConvergedHfArtifact, HfOrbitalChannel, HfOrbitals, RhfOrbitals, RohfOrbitals, UhfOrbitals,
+};
 use crate::{
     calculation::{
         AnyHfSolution, HfSolution, OrthogonalizationInfo, PreparedCalculation, RhfSolution,
-        ScfEnergyDetails, ScfResult, ScfTimings, Spin, SpinDiagnostics, UhfSolution,
+        RohfSolution, ScfEnergyDetails, ScfResult, ScfTimings, Spin, SpinDiagnostics, UhfSolution,
     },
     config::{ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod},
     persistence::{AoEriArtifact, Artifact, PortableError, RestoreFromRustiQ, RustiQData},
@@ -17,6 +19,10 @@ impl RestoreFromRustiQ for AnyHfSolution {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Shared record validation precedes reference-specific restoration"
+)]
 fn restore_hf(
     data: &RustiQData,
     prepared: &PreparedCalculation,
@@ -83,11 +89,13 @@ fn restore_hf(
         timings: ScfTimings::default(),
     };
     let backend = record.integral_backend();
+    let (kinetic, attraction) =
+        core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
     Ok(match record.orbitals {
         HfOrbitals::Rhf(RhfOrbitals { shared }) => {
             let (coefficients, energies, occupied) = channel(shared);
             summary.energy_details = energy_details(
-                prepared,
+                (&kinetic, &attraction),
                 record.electronic_energy,
                 &(2.0 * density(&coefficients, occupied)),
             )?;
@@ -101,11 +109,41 @@ fn restore_hf(
                 integrals,
             ))
         }
+        HfOrbitals::Rohf(RohfOrbitals {
+            shared,
+            beta_occupied,
+        }) => {
+            use crate::calculation::RohfMethod;
+            let (coefficients, energies, alpha) = channel(shared);
+            let beta = usize::try_from(beta_occupied)
+                .expect("validated beta count fits the basis dimension");
+            summary.energy_details = energy_details(
+                (&kinetic, &attraction),
+                record.electronic_energy,
+                &(density(&coefficients, alpha) + density(&coefficients, beta)),
+            )?;
+            AnyHfSolution::RestrictedOpenShell(HfSolution::new_with_core(
+                (RohfMethod, backend, prepared.shared_basis()),
+                Some(record.identity),
+                summary,
+                coefficients,
+                energies,
+                Spin::new(alpha, beta),
+                (
+                    integrals,
+                    Some(crate::mp2::rohf::ReferenceFock::new(
+                        kinetic + attraction,
+                        prepared,
+                        record.rohf_direct_spin_focks,
+                    )),
+                ),
+            ))
+        }
         HfOrbitals::Uhf(UhfOrbitals { channels }) => {
             let (alpha_c, alpha_e, alpha_n) = channel(channels.alpha);
             let (beta_c, beta_e, beta_n) = channel(channels.beta);
             summary.energy_details = energy_details(
-                prepared,
+                (&kinetic, &attraction),
                 record.electronic_energy,
                 &(density(&alpha_c, alpha_n) + density(&beta_c, beta_n)),
             )?;
@@ -123,14 +161,12 @@ fn restore_hf(
 }
 
 fn energy_details(
-    prepared: &PreparedCalculation,
+    (kinetic, attraction): (&DMatrix<f64>, &DMatrix<f64>),
     electronic_energy: f64,
     density: &DMatrix<f64>,
 ) -> Result<ScfEnergyDetails, PortableError> {
-    let (kinetic, attraction) =
-        core_hamiltonian_ints(prepared.get_molecule().geometry(), prepared.get_basis());
-    let kinetic_energy = density.dot(&kinetic);
-    let nuclear_attraction_energy = density.dot(&attraction);
+    let kinetic_energy = density.dot(kinetic);
+    let nuclear_attraction_energy = density.dot(attraction);
     let electron_repulsion_energy = electronic_energy - kinetic_energy - nuclear_attraction_energy;
     if [
         kinetic_energy,
@@ -172,3 +208,5 @@ macro_rules! restore_typed_hf {
 }
 restore_typed_hf!(RhfSolution, Rhf, into_restricted);
 restore_typed_hf!(UhfSolution, Uhf, into_unrestricted);
+
+restore_typed_hf!(RohfSolution, Rohf, into_restricted_open_shell);

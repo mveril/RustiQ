@@ -120,6 +120,36 @@ impl HfReference for Unrestricted {
     type Occupations = Spin<usize>;
 }
 
+/// Shared spatial orbitals with separate integer alpha and beta occupations.
+#[derive(Debug, Clone, Copy)]
+pub struct RestrictedOpenShell;
+
+/// Method identity of a restricted open-shell determinant.
+#[derive(Debug, Clone, Copy)]
+pub struct RohfMethod;
+
+impl From<RohfMethod> for ResolvedHfMethod {
+    fn from(_: RohfMethod) -> Self {
+        Self::Rohf
+    }
+}
+
+impl sealed::Sealed for RestrictedOpenShell {}
+impl HfReference for RestrictedOpenShell {
+    type Method = RohfMethod;
+    type Component<T: std::fmt::Debug + Clone> = T;
+    fn component_from_shared<T: std::fmt::Debug + Clone>(value: T) -> T {
+        value
+    }
+    fn try_generate_component<T: std::fmt::Debug + Clone, E>(
+        mut generate: impl FnMut() -> Result<T, E>,
+    ) -> Result<T, E> {
+        generate()
+    }
+    type OrbitalEnergies = DVector<f64>;
+    type Occupations = Spin<usize>;
+}
+
 /// MO coefficient matrices in the representation selected by the reference.
 pub type MoCoefficients<R> = <R as HfReference>::Component<DMatrix<f64>>;
 

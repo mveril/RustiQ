@@ -79,6 +79,7 @@ impl PreparedCalculation {
             method: match context.hf_method() {
                 ResolvedHfMethod::Rhf => HfMethod::Rhf,
                 ResolvedHfMethod::Uhf => HfMethod::Uhf,
+                ResolvedHfMethod::Rohf => HfMethod::Rohf,
             }
             .into(),
             max_iterations: NonZeroUsize::new(context.max_iterations())
@@ -172,6 +173,11 @@ impl PreparedCalculation {
         &self.basis
     }
 
+    #[cfg(feature = "density-fitting")]
+    pub(crate) fn shared_auxiliary_basis(&self) -> Option<std::sync::Arc<Basis>> {
+        self.auxiliary_basis.clone()
+    }
+
     pub(crate) fn get_auxiliary_basis(&self) -> Option<&Basis> {
         self.auxiliary_basis.as_deref()
     }
@@ -197,6 +203,7 @@ impl PreparedCalculation {
         config.method.value = match self.hf.1 {
             ResolvedHfMethod::Rhf => crate::config::HfMethod::Rhf,
             ResolvedHfMethod::Uhf => crate::config::HfMethod::Uhf,
+            ResolvedHfMethod::Rohf => crate::config::HfMethod::Rohf,
         };
         config
     }
@@ -356,12 +363,12 @@ impl PreparedCalculation {
             ScfOutcome::Converged(scf) => HfOutcome::Converged(AnyHfSolution::from_state(
                 scf,
                 calculation.state,
-                (identity, self.basis.clone()),
+                (identity, self),
             )),
             ScfOutcome::Unconverged(scf) => HfOutcome::Unconverged(AnyHfSolution::from_state(
                 scf,
                 calculation.state,
-                (identity, self.basis.clone()),
+                (identity, self),
             )),
         };
         token.check().map_err(CalculationError::from)?;
@@ -425,6 +432,7 @@ impl PreparedCalculation {
                 match converged {
                     AnyHfSolution::Restricted(hf) => hf.mp2_with_context(*config, context),
                     AnyHfSolution::Unrestricted(hf) => hf.mp2_with_context(*config, context),
+                    AnyHfSolution::RestrictedOpenShell(hf) => hf.mp2_with_context(*config, context),
                 }
             })
             .transpose()?;

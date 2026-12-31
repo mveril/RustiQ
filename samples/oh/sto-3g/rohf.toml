@@ -1,0 +1,20 @@
+[basis]
+name = "sto-3g"
+
+[molecule]
+geometry = "../oh.xyz"
+charge = 0
+multiplicity = 2
+
+[method.hf]
+method = "Rohf"
+convergence_threshold = 1e-8
+
+[method.hf.guess]
+type = "CoreHamiltonian"
+
+[method.hf.diis]
+enabled = true
+max_history = 6
+
+[method.mp2]

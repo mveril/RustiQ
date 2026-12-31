@@ -419,6 +419,27 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         integral_strategy: IntegralStrategy::Auto,
     },
     SampleExpectation {
+        path: "oh/sto-3g/rohf.toml",
+        geometry: "../oh.xyz",
+        basis: "sto-3g",
+        hf_method: HfMethod::Rohf,
+        charge: 0,
+        multiplicity: 2,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: true,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: Some(Mp2Expectation {
+            frozen_orbitals: 0,
+            memory_limit: MemoryLimitExpectation::Auto,
+        }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
         path: "oh/sto-3g/mp2_calculation.toml",
         geometry: "../oh.xyz",
         basis: "sto-3g",

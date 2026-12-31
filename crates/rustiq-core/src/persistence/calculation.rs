@@ -108,6 +108,7 @@ impl CalculationContext {
         match self.0.hf.method {
             Method::Rhf => ResolvedHfMethod::Rhf,
             Method::Uhf => ResolvedHfMethod::Uhf,
+            Method::Rohf => ResolvedHfMethod::Rohf,
         }
     }
     #[must_use]
@@ -247,6 +248,7 @@ struct Primitive {
 enum Method {
     Rhf,
     Uhf,
+    Rohf,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -521,6 +523,7 @@ impl Snapshot {
                 method: match method {
                     ResolvedHfMethod::Rhf => Method::Rhf,
                     ResolvedHfMethod::Uhf => Method::Uhf,
+                    ResolvedHfMethod::Rohf => Method::Rohf,
                 },
                 max_iterations: u64::try_from(hf.max_iterations.get()).map_err(invalid)?,
                 convergence_threshold: hf.convergence_threshold.into_inner(),
@@ -677,7 +680,9 @@ impl Snapshot {
             })
             || !matches!(
                 (method, self.hf.method),
-                (ResolvedHfMethod::Rhf, Method::Rhf) | (ResolvedHfMethod::Uhf, Method::Uhf)
+                (ResolvedHfMethod::Rhf, Method::Rhf)
+                    | (ResolvedHfMethod::Uhf, Method::Uhf)
+                    | (ResolvedHfMethod::Rohf, Method::Rohf)
             )
             || u64::try_from(hf.max_iterations.get()).map_err(|_| invalid())?
                 != self.hf.max_iterations
@@ -790,6 +795,7 @@ pub(super) fn resolve_hf_method_v1(
     match method {
         HfMethod::Rhf | HfMethod::Auto if closed_shell_singlet => Some(ResolvedHfMethod::Rhf),
         HfMethod::Rhf => None,
+        HfMethod::Rohf => Some(ResolvedHfMethod::Rohf),
         HfMethod::Uhf | HfMethod::Auto => Some(ResolvedHfMethod::Uhf),
     }
 }

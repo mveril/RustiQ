@@ -43,6 +43,60 @@ fn request_v2_schema_enforces_density_fitting_fields() {
     assert!(!validator.is_valid(&hf));
 }
 
+#[test]
+fn rohf_snapshot_method_is_valid_in_both_schema_versions() {
+    for source in [
+        include_str!("../schemas/request-snapshot-v1.schema.json"),
+        include_str!("../schemas/request-snapshot-v2.schema.json"),
+        include_str!("../schemas/calculation-snapshot-v1.schema.json"),
+        include_str!("../schemas/calculation-snapshot-v2.schema.json"),
+    ] {
+        let schema: Value = serde_json::from_str(source).unwrap();
+        let method = &schema["$defs"]["hf"]["properties"]["method"];
+        let validator = jsonschema::validator_for(method).unwrap();
+        for method in ["rhf", "uhf", "rohf"] {
+            assert!(validator.is_valid(&json!(method)));
+        }
+        assert!(!validator.is_valid(&json!("unsupported")));
+    }
+}
+
+#[test]
+fn rohf_bundle_matches_snapshot_schemas() {
+    use std::io::Read;
+    let directory = fixture();
+    let root = directory.path();
+    fs::write(root.join("run.toml"), "[molecule]\ngeometry = 'molecule.xyz'\ncharge = 1\nmultiplicity = 2\n[basis]\nname = 'sto-3g'\n[method.hf]\nmethod = 'Rohf'\n").unwrap();
+    let output = calculate(root, &["--artifact", "rohf.rustiq"]);
+    assert_eq!(output["calculation"]["hf"]["method"], "ROHF");
+    let mut archive =
+        zip::ZipArchive::new(fs::File::open(root.join("rohf.rustiq")).unwrap()).unwrap();
+    for (name, source) in [
+        (
+            "calculations/calculation-0/request.json",
+            include_str!("../schemas/request-snapshot-v1.schema.json"),
+        ),
+        (
+            "calculations/calculation-0/calculation.json",
+            include_str!("../schemas/calculation-snapshot-v1.schema.json"),
+        ),
+    ] {
+        let mut bytes = vec![];
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        let document: Value = serde_json::from_slice(&bytes).unwrap();
+        let schema: Value = serde_json::from_str(source).unwrap();
+        assert_eq!(document["hf"]["method"], "rohf");
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .validate(&document)
+            .unwrap();
+    }
+}
+
 fn fixture() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -1811,7 +1865,7 @@ fn post_scf_artifact_requested_matches_direct_nickel_study() {
 
 #[test]
 fn post_scf_split_run_matches_full_mp2_calculation() {
-    for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF")] {
+    for (method, reference) in [("Rhf", "RHF"), ("Uhf", "UHF"), ("Rohf", "ROHF")] {
         if !cfg!(feature = "experimental-stored-integral") {
             assert_post_scf_split_run_matches_full_mp2_calculation(method, reference, "stored");
         }
@@ -1833,19 +1887,19 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     let root = dir.path();
     let runfile = root.join("run.toml");
     let mut base_config = fs::read_to_string(&runfile).unwrap();
-    if reference == "UHF" {
+    if reference == "RHF" {
+        fs::write(
+            root.join("molecule.xyz"),
+            include_str!("../samples/h2o/h2o.xyz"),
+        )
+        .unwrap();
+    } else {
         fs::write(
             root.join("molecule.xyz"),
             include_str!("../samples/oh/oh.xyz"),
         )
         .unwrap();
         base_config = base_config.replace("[molecule]\n", "[molecule]\nmultiplicity = 2\n");
-    } else {
-        fs::write(
-            root.join("molecule.xyz"),
-            include_str!("../samples/h2o/h2o.xyz"),
-        )
-        .unwrap();
     }
     if strategy == "density-fitting" {
         fs::write(
@@ -1862,6 +1916,12 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     let hf_config =
         format!("{base_config}\n[integrals]\n{integrals}\n[method.hf]\nmethod = '{method}'\n");
     let mp2_config = include_str!("../samples/h2/sto-3g/postscf.toml");
+    let diis = if reference == "ROHF" {
+        "\n[method.hf.diis]\nenabled = true\n"
+    } else {
+        ""
+    };
+    let hf_config = format!("{hf_config}{diis}");
 
     fs::write(&runfile, format!("{hf_config}\n{mp2_config}")).unwrap();
     let full = calculate(root, &["--artifact", "full.rustiq"]);
@@ -1877,6 +1937,13 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
     fs::remove_dir_all(root.join("data")).unwrap();
     if strategy == "density-fitting" {
         assert_density_fitted_archive_rerun(root, &hf);
+    } else if reference == "ROHF" && strategy == "direct" {
+        let verified = command(root, &["artifact", "verify", "hf.rustiq"]);
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
     }
     let source = fs::read(root.join("hf.rustiq")).unwrap();
     let output = post_scf(root, "hf.rustiq", &["--artifact", "resumed.rustiq"]);
@@ -1909,6 +1976,10 @@ fn assert_post_scf_split_run_matches_full_mp2_calculation(
         full["calculation"]["hf"]["nuclear_repulsion_energy"]
     );
 
+    assert_split_run_archives_match(root);
+}
+
+fn assert_split_run_archives_match(root: &Path) {
     let inspect = |path| success(root, &["artifact", "inspect", path, "--format", "json"]);
     assert_eq!(
         inspect("full.rustiq")["calculations"][0]["requested"],

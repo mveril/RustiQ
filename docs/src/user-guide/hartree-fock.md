@@ -22,7 +22,7 @@ wavefunction need not have a pure total spin.
 
 With `method = "Auto"`, RustiQ selects RHF for an even electron count and
 singlet multiplicity, and UHF otherwise. In Nickel/TOML values these methods
-are spelled `"Rhf"` and `"Uhf"`. Explicit RHF requires an even-electron
+are spelled `"Rhf"` and `"Uhf"`; `"Rohf"` explicitly selects high-spin restricted open-shell HF. Explicit RHF requires an even-electron
 singlet; explicit UHF can also describe a singlet. This rule uses the requested charge
 and multiplicity; it is not a ground-state search. The user remains responsible
 for choosing the molecular state. Explicit `Rhf` or `Uhf` can also be requested
@@ -197,3 +197,56 @@ The checked-in H₂ and OH CLI/reference cases provide reproducible examples.
 Next: [MP2](mp2.md).
 
 For integral choices and memory budgets on larger systems, see [Choosing an integral strategy for larger HF calculations](large-molecule-hf.md).
+
+## High-spin ROHF
+
+Select `method = "Rohf"` under `[method.hf]` in TOML, or set
+`method.hf.method = "Rohf"` in Nickel. In Rust, set
+`HfConfig::method` to `HfMethod::Rohf` and prepare the calculation with
+`CalculationBuilder`. The converged case of `HfOutcome` carries a
+`RohfSolution` in its `RestrictedOpenShell` variant. The solution uses
+the same `HfSolution` API as RHF and UHF. Call `as_scf()` or
+`into_scf()` to access the generic `ScfSolution`. ROHF exposes one coefficient matrix,
+one set of effective orbital energies and separate alpha and beta
+occupations. Portable bundles store the shared orbitals and both
+occupation counts. Add an empty `[method.mp2]` section to request
+conventional [ROHF-MBPT(2)](mp2.md#mp2-on-a-rohf-reference)
+after stored, integral-direct, or DF-JK HF.
+
+Run the hydroxyl radical example from the repository root with
+`cargo run -- run samples/oh/sto-3g/rohf.toml`. Its total HF energy
+rounds to `-74.361562` hartree and the MP2 correlation correction
+rounds to `-0.016576` hartree.
+
+ROHF places beta electrons in the closed subspace and fills the open subspace
+with alpha electrons. Both spin densities contribute to the ordinary
+Hartree–Fock trace energy, reported in hartree. The effective Fock uses the
+average of the two spin Focks except for closed–open couplings, which use
+the beta Fock, and open–virtual couplings, which use the alpha Fock. This
+follows the [PySCF Roothaan convention](https://pyscf.org/_modules/pyscf/scf/rohf.html).
+
+Closed orbitals are selected by effective Fock energy. Among the remaining
+columns, the open orbitals are selected by the physical alpha Fock expectation
+value; the starting guess uses its own spectrum until a physical Fock is available.
+The stored columns are grouped closed, open, and virtual, each ordered by
+effective energy. ROHF uses Pulay DIIS without density damping. For difficult cases enable
+`[method.hf.diis].enabled = true` (or its Nickel equivalent). The CN doublet
+at 1.17 Angstrom in STO-3G is a regression case: plain iteration can fail to
+converge within 100 iterations, while DIIS with history 6 converges to the
+independent PySCF reference. A converged
+stationary determinant is not a guarantee of the globally lowest-energy solution.
+
+The residual is the Frobenius norm of the effective Fock commutator with
+the total density in the orthonormal retained space. Each intersubspace
+element is weighted by the difference in occupations, giving the sum of
+the spin Focks for closed–virtual rotations. These elements represent
+the allowed orbital rotation gradients up to the common factor from
+varying both sides of each real density matrix. DIIS extrapolates the
+effective Fock in that fixed orthonormal space. Final orbital energies
+are eigenvalues of the effective operator and depend on its convention.
+
+From the repository root, run
+`cargo test -p rustiq-chem-core --lib scf::hf::rohf::tests` to check the
+STO-3G hydrogen molecular cation, hydroxyl radical, H, Li, CH₃, triplet O₂, quartet N, and the water closed-shell limit. The tests check energies, occupations, overlap orthonormality, nested occupied projectors, residuals and spin diagnostics. The independent Python comparisons run with `uv run --locked pytest tools/reference/test_rohf.py` from the repository root. The OH test
+uses the geometry in `samples/oh/oh.xyz` and compares its total energy
+against PySCF ROHF within \\(5\\times10^{-8}\\) hartree.

@@ -12,11 +12,14 @@ pub enum HfReferenceKind {
     Restricted,
     /// Unrestricted Hartree–Fock.
     Unrestricted,
+    /// Restricted open-shell Hartree–Fock.
+    RestrictedOpenShell,
 }
 
 impl fmt::Display for HfReferenceKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::RestrictedOpenShell => f.write_str("restricted open shell"),
             Self::Restricted => f.write_str("restricted"),
             Self::Unrestricted => f.write_str("unrestricted"),
         }

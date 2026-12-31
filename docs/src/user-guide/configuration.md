@@ -60,10 +60,13 @@ crate has no default features. When Direct HF is available, `"auto"`
 prefers stored AO ERIs and selects Direct HF when the stored backend's
 memory requirement exceeds the budget. The Direct HF estimate must also fit. Choose `"direct"` to avoid building an AO ERI tensor
 even when it would fit. With Direct HF, MP2 generates shell integrals
-on demand. With Stored HF, MP2 reads the retained AO ERIs.
+on demand. With Stored HF, MP2 reads the retained AO ERIs. Explicit ROHF
+supports these same HF backends. Its MBPT(2) step uses the physical spin Focks
+of the original HF backend, then uses conventional integrals
+for doubles, including after DF-JK HF.
 
 Set `representation = "density-fitting"` to fit both the Coulomb and exchange terms
-in RHF or UHF. Set `auxiliary_basis` in the same section to the name of
+in RHF, UHF or ROHF. Set `auxiliary_basis` in the same section to the name of
 a Gaussian basis in the basis store. Choose a JK fitting basis suitable
 for the orbital basis and elements. The CLI enables density fitting. Core builds can enable it independently
 with the `density-fitting` feature. Both `"auto"` and `"stored"` select
