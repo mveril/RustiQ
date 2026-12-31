@@ -1,6 +1,7 @@
 let distances = std.array.generate
-  (fun index => { scan_index = index, bond_length = 0.5 + 0.05 * index })
-  51 in
+  (fun index => { scan_index = index, bond_length = (50 + index) / 100 })
+  251 in
+let bases = ["6-31g", "cc-pvdz"] in
 let make_geometry = fun r => {
   comment = "H2 bond dissociation",
   atoms = [
@@ -29,27 +30,30 @@ let methods = [
   },
 ] in
 std.array.flat_map
-  (fun settings => std.array.map
-    (fun point => let r = point.bond_length in {
-      molecule = {
-        geometry = make_geometry r,
-        units = "Angstrom",
-        charge = 0,
-        multiplicity = 1,
-      },
-      basis.name = "sto-3g",
-      method.hf.method = settings.hf_method,
-      method.hf.guess = settings.guess,
-      method.hf.max_iterations = 250,
-      method.hf.diis = { enabled = true, max_history = 6 },
-      metadata = {
-        label = "H2 - %{r} Angstrom (%{settings.label})",
-        study = "H2 dissociation",
-        scan_index = point.scan_index,
-        bond_length = r,
-        units = "Angstrom",
-        basis = "sto-3g",
-        method = settings.label,
-      },
-    }) distances)
-  methods
+  (fun basis_name =>
+    std.array.flat_map
+      (fun settings => std.array.map
+        (fun point => let r = point.bond_length in {
+          molecule = {
+            geometry = make_geometry r,
+            units = "Angstrom",
+            charge = 0,
+            multiplicity = 1,
+          },
+          basis.name = basis_name,
+          method.hf.method = settings.hf_method,
+          method.hf.guess = settings.guess,
+          method.hf.max_iterations = 1000,
+          method.hf.diis = { enabled = true, max_history = 3 },
+          metadata = {
+            label = "H2 - %{r} Angstrom (%{settings.label}, %{basis_name})",
+            study = "H2 dissociation",
+            scan_index = point.scan_index,
+            bond_length = r,
+            units = "Angstrom",
+            basis = basis_name,
+            method = settings.label,
+          },
+        }) distances)
+      methods)
+  bases

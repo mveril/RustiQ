@@ -155,8 +155,9 @@ of the batch and returns `1`. See the [CLI exit-code contract](../reference/cli.
 
 The checked-in scan in
 [`samples/h2/dissociation/rhf-uhf.ncl`](https://github.com/mveril/RustiQ/blob/main/samples/h2/dissociation/rhf-uhf.ncl)
-generates 51 H–H distances from 0.50 to 3.00 Å and evaluates both RHF and UHF
-at each geometry. The geometry is built in Nickel from the bond length, so the
+generates 251 H–H distances from 0.50 to 3.00 Å in steps of 0.01 Å.
+It runs RHF and UHF at every distance with both 6-31G and cc-pVDZ.
+The geometry is built in Nickel from the bond length, so the
 study uses no generated XYZ files. Compact atom rows accept symbols and atomic
 numbers; the example uses both forms for hydrogen. Each calculation carries
 the distance, method, basis, units, and a display label in its `metadata`
@@ -183,27 +184,21 @@ symmetric initial guess can leave UHF on the RHF-like solution after the
 symmetry-broken branch becomes lower in energy. DIIS and an increased iteration
 limit are set to help the scan converge near the Coulson–Fischer bifurcation.
 
-Install STO-3G in an online-enabled installation with:
+Import both checked-in basis fixtures from the repository root:
 
 ```sh
-rustiq basis download sto-3g
+rustiq basis import tests/data/reference/RustiQ/basis_sets/6-31g.json \
+  tests/data/reference/RustiQ/basis_sets/cc-pvdz.json
 ```
 
-For an offline installation, import the checked-in basis fixture from the
-repository root:
-
-```sh
-rustiq basis import tests/data/sto-3g.json
-```
-
-The tested run produced 102 entries with one non-converged UHF point at
-1.20 Å. The CLI reports this partial batch with exit status 4 while retaining
-the other results. The following command writes JSON and the archive from one
+The scan produces 1,004 entries. If some points do not converge, the CLI
+reports partial success with exit status 4 and still writes the results.
+The following command writes JSON and the archive from one
 run; run it from the repository root:
 
 ```sh
 rustiq run samples/h2/dissociation/rhf-uhf.ncl --format json --pretty --artifact h2-rhf-uhf.rustiq --no-auto-download > h2-rhf-uhf.json
-python samples/h2/dissociation/plot.py h2-rhf-uhf.json --output h2-rhf-uhf.png
+python samples/h2/dissociation/plot.py h2-rhf-uhf.json --output h2-rhf-uhf.png --zoom-output h2-rhf-uhf-zoom.png
 rustiq artifact inspect h2-rhf-uhf.rustiq --format json > h2-rhf-uhf-archive.json
 ```
 
@@ -212,51 +207,19 @@ Matplotlib with `python -m pip install matplotlib` if it is not already
 available.
 
 The plotting script reads the batch output schema and takes distance and method
-from each result's metadata. It plots converged total HF energies, including
+from each result's metadata. It groups curves by basis and method and plots
+converged total HF energies, including
 nuclear repulsion, and UHF \\(\\langle S^2\\rangle\\). Non-converged and failed
 entries are reported; gaps in the scan are drawn as separate line segments, so
 the plot does not interpolate across a missing point. Archived calculation
 entries retain the same metadata, which `artifact inspect --format json`
 reports without rerunning the calculation.
 
-In this STO-3G run, RHF and UHF agree near equilibrium. At 1.50 Å, RHF and UHF
-total energies are −0.9108735553823 and −0.9577067948877 Hartree; the UHF
-\\(\\langle S^2\\rangle\\) is 0.694894. At 3.00 Å, the UHF energy is
-−0.9332846599726 Hartree and \\(\\langle S^2\\rangle\\) is 0.998591. In this finite
-basis, the UHF solution approaches two separated hydrogen atoms represented in
-STO-3G, while the restricted solution remains too high. The Coulson–Fischer
-point is an instability and bifurcation of the restricted solution. The UHF
-spin-squared expectation value \\(\\langle S^2\\rangle\\), in units of \\(\\hbar^2\\),
-grows above the pure singlet target of zero. The UHF
-curve is a single-determinant approximation with spin contamination, not an
-exact singlet dissociation curve. The Coulson–Fischer instability and the
-qualitative RHF/UHF contrast are discussed in this [H₂/STO-3G Hartree–Fock
-analysis](https://pubs.acs.org/doi/10.1021/ct5007696) and this [review of SCF
-methods in finite basis sets](https://pmc.ncbi.nlm.nih.gov/articles/PMC7179435/).
-
-For an independent implementation check, the repository includes
-[`pyscf_reference.py`](https://github.com/mveril/RustiQ/blob/main/samples/h2/dissociation/pyscf_reference.py).
-It uses PySCF 2.14.0, STO-3G, and a tighter SCF threshold of 1e-10 Hartree.
-Run it with `python samples/h2/dissociation/pyscf_reference.py` after installing
-PySCF and NumPy. Its selected total energies and UHF spin values are:
-
-| Distance (Å) | PySCF RHF (Hartree) | PySCF UHF (Hartree) | PySCF UHF \\(\\langle S^2\\rangle\\) |
-| ---: | ---: | ---: | ---: |
-| 0.75 | -1.116151448939 | -1.116151448939 | 0.000000000 |
-| 1.50 | -0.910873554594 | -0.957706793406 | 0.694893774 |
-| 3.00 | -0.656048251146 | -0.933284658334 | 0.998590725 |
-
-Against these full-precision values, RustiQ differs by less than 1.5e-9
-Hartree in total energy and 2.1e-7 in \\(\\langle S^2\\rangle\\). This checks
-these three STO-3G RHF/UHF points only; it does not validate the rest of the
-curve, basis-set accuracy, or the physical adequacy of a single determinant.
-
-The scan records one non-converged UHF point near the bifurcation under the
-documented controls. Treat that point as missing data and
-inspect its status before interpreting the curve. Agreement of converged HF
-energies with another implementation validates the implementation comparison,
-not basis-set accuracy or the physical adequacy of HF for a strongly stretched
-bond.
+Compare the RHF and UHF energies and the UHF spin expectation value within
+each basis. The fine grid helps locate where the converged curves separate.
+Each distance uses an independent initial guess, so a change between adjacent
+points can also reflect which solution the solver reached. Check the
+convergence status before interpreting either curve.
 
 The integration coverage is in
 [`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs)
