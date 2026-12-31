@@ -260,7 +260,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,
@@ -278,7 +278,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,
@@ -296,7 +296,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,
@@ -317,7 +317,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::OneElectron,
@@ -392,7 +392,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,
@@ -638,7 +638,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
         max_iterations: 100,
         convergence_threshold: 1e-8,
         diis: DiisExpectation {
-            enabled: false,
+            enabled: true,
             max_history: 6,
         },
         guess: GuessExpectation::CoreHamiltonian,

@@ -87,10 +87,22 @@ solving for orbitals, then rebuilding the density. The atomic-orbital (AO)
 basis consists of functions centered on atoms; molecular orbitals are
 combinations of these functions. DIIS (direct inversion in
 the iterative subspace) can extrapolate Fock matrices from previous iterations
-to accelerate convergence. It is disabled by default; it changes the numerical
-route, not the HF model.
+to accelerate convergence. It changes the numerical route, not the HF model.
+
+> [!IMPORTANT]
+> Starting with **v0.1.0-beta.4**, DIIS is **enabled by default** with a maximum
+> history of **6 entries**. This affects inputs that omit the DIIS setting;
+> explicit settings and saved calculations keep their recorded behavior.
+> To opt out in TOML, set:
+>
+> ```toml
+> [method.hf.diis]
+> enabled = false
+> ```
+>
+> In Nickel, set `method.hf.diis.enabled = false` in the input record.
 The DIIS method is associated with Pulay's extrapolation approach
-([Pulay, 1982](https://onlinelibrary.wiley.com/doi/10.1002/jcc.540030413)).
+([Pulay, 1982](https://doi.org/10.1002/jcc.540030413)).
 
 The default maximum is 100 iterations. The default `convergence_threshold` is
 \\(10^{-8}\\). Both the absolute change in electronic energy between iterations
@@ -100,7 +112,7 @@ UHF, alpha and beta residual norms combine as
 \\(\\sqrt{r_\\alpha^2+r_\\beta^2}\\). This threshold is not a bound on final
 energy error.
 
-If SCF reaches its iteration limit, inspect the energy and residual history, then try enabling DIIS or a different initial guess. First confirm geometry units, charge, multiplicity, and basis. Treat numerical errors separately from iteration-limit outcomes, and do not interpret an unconverged result as a valid solution.
+If SCF reaches its iteration limit, inspect the energy and residual history, then try changing the DIIS settings or using a different initial guess. First confirm geometry units, charge, multiplicity, and basis. Treat numerical errors separately from iteration-limit outcomes, and do not interpret an unconverged result as a valid solution.
 
 Enabling DIIS also enables an energy safeguard in RHF and UHF. Once the
 density has the required electron populations, a step that raises the

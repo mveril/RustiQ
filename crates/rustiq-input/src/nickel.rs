@@ -606,6 +606,14 @@ fn nickel_defaults_and_batches_are_resolved() {
     assert_eq!(result[1].basis.name, "6-31g");
     assert!(result[0].method.mp2.is_none());
     assert!(result[1].method.mp2.is_some());
+    for input in result {
+        assert!(input.method.hf.diis.enabled);
+        assert_eq!(input.method.hf.diis.max_history, 6);
+    }
+    let explicit =
+        evaluate(r#"{ basis.name = "sto-3g", method.hf.diis.enabled = false }"#).unwrap();
+    assert!(!explicit[0].method.hf.diis.enabled);
+    assert_eq!(explicit[0].method.hf.diis.max_history, 6);
     assert!(evaluate("[]").is_err());
 }
 

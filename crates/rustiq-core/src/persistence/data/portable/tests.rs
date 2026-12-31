@@ -29,7 +29,11 @@ const AO_ERI_PATH: &str = "calculations/calculation-0/arrays/integrals/ao-eri.np
 
 fn calculation() -> PreparedCalculation {
     let geometry = Geometry::from_source("private.xyz", "2\nH2\nH 0 0 0\nH 1.4 0 0\n").unwrap();
+    // The historical V1 golden snapshots record DIIS explicitly disabled.
+    let mut hf = HfConfig::default();
+    hf.diis.enabled = false;
     CalculationBuilder::new(&geometry, &load_minimal_basis_file())
+        .with_hf(hf)
         .prepare()
         .unwrap()
 }

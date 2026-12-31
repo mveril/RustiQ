@@ -46,9 +46,6 @@ name = "sto-3g"
 method = "Auto"
 convergence_threshold = 1e-8
 max_iterations = 100
-
-[method.hf.diis]
-enabled = false
 ```
 
 **Geometry and electronic state.** Relative paths are resolved from the
@@ -88,10 +85,11 @@ singlets. See [HF method and guess selection](../user-guide/hartree-fock.md#sele
 ## Adjust numerical controls only when needed
 
 The example shows the default SCF threshold (`1e-8`), iteration limit
-(100), and DIIS setting (off). The default initial guess uses the
-core Hamiltonian. If the run oscillates or converges slowly, check the
-geometry, basis, and state first. Then consider enabling DIIS to accelerate
-the SCF iterations or trying a different guess. Compare the converged
+(100). DIIS is enabled with up to 6 history entries by default, and the
+default initial guess uses the core Hamiltonian. If the run oscillates or
+converges slowly, check the geometry, basis, and state first. Then consider
+adjusting the [DIIS settings](../user-guide/hartree-fock.md#iterations-and-convergence)
+or trying a different guess. Compare the converged
 solutions if the starting guess affects the result. If the overlap rank
 drops, investigate near-redundant functions and geometry before adjusting
 the overlap cutoff. Changing it can change the orbital space.

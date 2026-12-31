@@ -57,7 +57,7 @@ let Hf = {
   convergence_threshold | Positive | default = 0.00000001,
   guess | Guess | default = {},
   diis | {
-    enabled | Bool | default = false,
+    enabled | Bool | default = true,
     max_history | IntegerBetween 2 9223372036854775807 | default = 6,
   } | default = {},
   orthogonalization | {
