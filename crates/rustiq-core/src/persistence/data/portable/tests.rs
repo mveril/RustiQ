@@ -90,6 +90,43 @@ fn calculation_metadata_round_trips_in_portable_format_v3() {
     ignore = "Native fixture or storage workflow not yet portable (#335)"
 )]
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn large_metadata_campaign_round_trips() {
+    use crate::persistence::{ConvergedHf, ConvergedHfArtifact, RustiQBundle};
+
+    let prepared = calculation();
+    let solution = prepared.run_hf().unwrap().into_converged().unwrap();
+    let mut entry = RustiQData::from_calculation(&prepared).unwrap();
+    entry
+        .set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
+        .unwrap();
+    entry.set_eri(solution.ao_eri().unwrap()).unwrap();
+    let entries = (0..1004)
+        .map(|index| {
+            let mut entry = entry.clone();
+            entry
+                .set_metadata(serde_json::json!({"label": "H2 stretch", "index": index}))
+                .unwrap();
+            entry
+        })
+        .collect();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("campaign.rustiq");
+    RustiQBundle::new(entries).unwrap().write(&path).unwrap();
+    let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
+    assert!(archive.len() > 4096);
+    assert!(archive.by_name("manifest.json").unwrap().size() > 1024 * 1024);
+    let bundle = RustiQBundle::open(&path).unwrap();
+    assert_eq!(bundle.calculations().len(), 1004);
+    for (index, entry) in bundle.calculations().iter().enumerate() {
+        assert_eq!(entry.metadata().unwrap()["index"], index);
+    }
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
 fn experimental_eri_round_trips_without_qualifying_for_reuse() {
     let calculation = calculation();
     let mut data = RustiQData::from_calculation(&calculation).unwrap();

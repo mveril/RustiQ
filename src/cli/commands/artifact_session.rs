@@ -135,12 +135,12 @@ impl ArtifactSession {
         Ok((prepared, Some(report)))
     }
 
-    pub(crate) fn retain(
+    pub(crate) fn retain<'a>(
         &self,
         prepared: &PreparedCalculation,
         result: &CalculationResult,
         metadata: &rustiq_input::config::Metadata,
-        sources: [(&str, &[u8]); 2],
+        sources: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     ) -> miette::Result<()> {
         if self.destination.is_none() {
             return Ok(());

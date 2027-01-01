@@ -217,13 +217,22 @@ impl Storage {
         path: &RelativePath,
         value: &T,
     ) -> Result<ArtifactMetadata, ManifestError> {
-        let mut bytes = serde_json::to_vec_pretty(value)?;
-        bytes.push(b'\n');
         let limit = match path.file_name().unwrap_or_default() {
             super::calculation::CALCULATION_PATH => super::calculation::MAX_CALCULATION_BYTES,
             super::request::REQUEST_PATH => super::request::MAX_REQUEST_BYTES,
             _ => 1024 * 1024,
         };
+        self.write_json_with_limit(path, value, limit)
+    }
+
+    pub(crate) fn write_json_with_limit<T: Serialize>(
+        &mut self,
+        path: &RelativePath,
+        value: &T,
+        limit: u64,
+    ) -> Result<ArtifactMetadata, ManifestError> {
+        let mut bytes = serde_json::to_vec_pretty(value)?;
+        bytes.push(b'\n');
         if u64::try_from(bytes.len()).map_err(|_| ManifestError::TooLarge)? > limit {
             return Err(ManifestError::TooLarge);
         }
@@ -445,6 +454,35 @@ mod tests {
         let manifest: serde_json::Value = storage.read_json(manifest_path, 1024).unwrap();
         assert_eq!(manifest["version"], 1);
         storage.finish().unwrap();
+    }
+
+    #[cfg_attr(
+        target_family = "wasm",
+        ignore = "Native fixture or storage workflow not yet portable (#335)"
+    )]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn explicit_json_limit_bounds_both_writes_and_reads() {
+        let root = tempfile::tempdir().unwrap();
+        let mut storage = Storage::folder(root.path());
+        let path = RelativePath::new("manifest.json");
+        let value = serde_json::json!({"value": "x".repeat(1024 * 1024)});
+        assert!(matches!(
+            storage.write_json(path, &value),
+            Err(ManifestError::TooLarge)
+        ));
+        storage
+            .write_json_with_limit(path, &value, 2 * 1024 * 1024)
+            .unwrap();
+        assert!(matches!(
+            storage.read_json::<serde_json::Value>(path, 1024 * 1024),
+            Err(ManifestError::TooLarge)
+        ));
+        assert_eq!(
+            storage
+                .read_json::<serde_json::Value>(path, 2 * 1024 * 1024)
+                .unwrap(),
+            value
+        );
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

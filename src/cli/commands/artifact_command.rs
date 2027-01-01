@@ -369,7 +369,7 @@ impl Runnable for InspectCommand {
         } else {
             writeln!(
                 io::stdout().lock(),
-                "Portable RustiQ V2: {} calculations",
+                "Portable RustiQ: {} calculations",
                 inspection.calculations.len()
             )
             .into_diagnostic()?;

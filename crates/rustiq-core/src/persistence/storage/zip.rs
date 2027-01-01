@@ -11,7 +11,7 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
-pub(super) const MAX_MEMBERS: usize = 4096;
+pub(super) const MAX_MEMBERS: usize = 16_384;
 const MAX_DIRECTORY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_END_RECORD_BYTES: u64 = 65536;
 

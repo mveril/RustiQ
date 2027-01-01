@@ -18,6 +18,10 @@ calculation, reuse compatible AO ERIs in a new calculation, or run MP2 from
 a saved RHF or UHF reference. Portable writers use format V3 when metadata is present, and retain
 optional calculation metadata; V1 bundles remain readable with empty metadata,
 and V2 bundles remain readable with their metadata.
+Inline geometry retains the original runfile as provenance instead of generating
+a rounded XYZ source; both scientific snapshots retain the coordinates.
+Portable bundles are bounded to a 16 MiB uncompressed manifest and 16,384 ZIP
+members. Older readers with smaller limits may reject large bundles.
 See the [V3 metadata extension](https://github.com/mveril/RustiQ/blob/main/docs/persistence-format-v3.md).
 
 ## Create and inspect a bundle

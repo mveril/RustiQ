@@ -735,7 +735,7 @@ impl RunCommand {
             .single_calculation()
             .into_diagnostic()
             .map_err(CalculationExecutionError::recoverable)?;
-        let (molecule_path, xyz_content, geom) = match &run.molecule.geometry {
+        let (molecule_path, geom, geometry_source) = match &run.molecule.geometry {
             GeometryInput::Path(_) => {
                 let path = run.resource_path(self.input.as_deref());
                 let source = fs::read_to_string(&path)
@@ -746,7 +746,7 @@ impl RunCommand {
                 let geometry = Geometry::from_source(path.display().to_string(), &source)
                     .map_err(Report::new)
                     .map_err(CalculationExecutionError::recoverable)?;
-                (path, source, geometry)
+                (path, geometry, Some(source))
             }
             GeometryInput::Inline(inline) => {
                 let atoms = inline
@@ -774,9 +774,13 @@ impl RunCommand {
                     })
                     .collect::<miette::Result<Vec<_>>>()
                     .map_err(CalculationExecutionError::recoverable)?;
-                let geometry = Geometry::new(inline.comment.clone(), atoms);
-                let source = geometry.to_string();
-                (PathBuf::from("<inline geometry>"), source, geometry)
+                // The runfile is the original source. The portable request and
+                // resolved snapshots already retain the exact coordinates.
+                (
+                    PathBuf::from("<inline geometry>"),
+                    Geometry::new(inline.comment.clone(), atoms),
+                    None,
+                )
             }
         };
         if !json_output {
@@ -957,15 +961,17 @@ impl RunCommand {
         output
             .ensure_finite()
             .map_err(CalculationExecutionError::recoverable)?;
+        let geometry_source_name = molecule_path.display().to_string();
         artifacts
             .retain(
                 &prepared,
                 &result,
                 &run.metadata,
-                [
-                    (source_name, source_content.as_bytes()),
-                    (&molecule_path.display().to_string(), xyz_content.as_bytes()),
-                ],
+                std::iter::once((source_name, source_content.as_bytes())).chain(
+                    geometry_source
+                        .as_ref()
+                        .map(|source| (geometry_source_name.as_str(), source.as_bytes())),
+                ),
             )
             .map_err(CalculationExecutionError::recoverable)?;
         if let Some(report) = artifact_report {

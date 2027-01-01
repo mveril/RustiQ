@@ -2257,3 +2257,55 @@ fn metadata_uses_v3_for_archive_inspection_and_post_scf() {
         "{report}"
     );
 }
+
+#[test]
+fn inline_geometry_keeps_only_original_source_and_exact_coordinates() {
+    let directory = fixture();
+    let root = directory.path();
+    let source = r#"{ basis.name = "sto-3g", molecule.geometry = { atoms = [["H", 0, 0, 0], ["H", 0, 0, 0.74123456789]] }, metadata = { label = "precise" } }"#;
+    fs::write(root.join("study.ncl"), source).unwrap();
+    let output = success(
+        root,
+        &[
+            "run",
+            "study.ncl",
+            "--artifact",
+            "inline.rustiq",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(output["schema_version"], 3);
+    let bundle = RustiQBundle::open(root.join("inline.rustiq")).unwrap();
+    let sources: Vec<_> = bundle.sources().collect();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].original_name(), "study.ncl");
+    assert_eq!(sources[0].bytes(), source.as_bytes());
+    let inspect = success(
+        root,
+        &["artifact", "inspect", "inline.rustiq", "--format", "json"],
+    );
+    assert_eq!(inspect["schema_version"], 3);
+    let xyz = inspect["calculations"][0]["requested"]["geometry"]
+        .as_str()
+        .unwrap();
+    let coordinate = xyz
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .parse::<f64>()
+        .unwrap();
+    let archived = bundle.calculations()[0].request().unwrap().geometry().atoms[1]
+        .position
+        .z;
+    assert_eq!(coordinate.to_bits(), archived.to_bits());
+    approx::assert_abs_diff_eq!(coordinate, 0.741_234_567_89, epsilon = 1e-14);
+    assert_eq!(inspect["calculations"][0]["metadata"]["label"], "precise");
+    let text = command(root, &["artifact", "inspect", "inline.rustiq"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8_lossy(&text.stdout).contains("Portable RustiQ: 1 calculations"));
+    calculate(root, &["--artifact", "legacy.rustiq"]);
+    let text = command(root, &["artifact", "inspect", "legacy.rustiq"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8_lossy(&text.stdout).contains("Portable RustiQ: 1 calculations"));
+}

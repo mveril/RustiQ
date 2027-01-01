@@ -39,3 +39,18 @@ output contracts are in
 [`schemas/batch-output-v3.schema.json`](../schemas/batch-output-v3.schema.json),
 [`schemas/artifact-inspection-v3.schema.json`](../schemas/artifact-inspection-v3.schema.json),
 and [`schemas/post-scf-output-v3.schema.json`](../schemas/post-scf-output-v3.schema.json).
+
+## Defensive reading limits
+
+The portable bundle manifest is limited to 16 MiB uncompressed and a ZIP
+archive to 16,384 members. The 16 MiB central-directory limit and all other
+[V1 defensive limits](persistence-format-v1.md#defensive-reading-limits)
+remain unchanged. Writers and readers enforce these same portable limits.
+Earlier RustiQ implementations with smaller limits may reject large bundles,
+including V1 bundles without metadata. The directory-backed integral cache
+retains its 1 MiB manifest limit.
+
+Inline geometries retain the original runfile as source provenance; the exact
+requested and resolved geometries are stored in the scientific snapshots. No
+synthetic XYZ source is added. File-based geometries still retain the original
+XYZ source bytes.
