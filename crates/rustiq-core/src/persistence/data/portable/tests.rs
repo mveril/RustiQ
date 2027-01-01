@@ -1118,17 +1118,30 @@ fn rejects_links_special_entries_encryption_and_oversized_metadata() {
         .find(|(n, _)| n == "manifest.json")
         .unwrap()
         .1;
-    manifest.resize(1024 * 1024 + 1, b' ');
+    manifest.resize(16 * 1024 * 1024 + 1, b' ');
     let path = dir.path().join("huge.rustiq");
     write_members(&path, &contents);
-    assert!(RustiQData::open(path).is_err());
-    let mut bytes = original;
-    let end = bytes.len() - 22;
-    bytes[end + 8..end + 10].copy_from_slice(&4097_u16.to_le_bytes());
-    bytes[end + 10..end + 12].copy_from_slice(&4097_u16.to_le_bytes());
+    assert!(matches!(
+        RustiQData::open(path),
+        Err(PortableError::InvalidArchive(message))
+            if message.contains("manifest is larger than the supported limit")
+    ));
     let path = dir.path().join("many.rustiq");
-    fs::write(&path, bytes).unwrap();
-    assert!(RustiQData::open(path).is_err());
+    let mut writer = ZipWriter::new(File::create(&path).unwrap());
+    for index in 0..16_385 {
+        writer
+            .start_file(
+                format!("entries/{index}"),
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )
+            .unwrap();
+    }
+    writer.finish().unwrap();
+    assert!(matches!(
+        RustiQData::open(path),
+        Err(PortableError::InvalidArchive(message))
+            if message.contains("oversized or inconsistent ZIP directory")
+    ));
     let mut contents = members(&source);
     edit_json(&mut contents, "manifest.json", |m| {
         m["calculations"][0]["calculation"]["size"] = (MAX_CALCULATION_BYTES + 1).into();
