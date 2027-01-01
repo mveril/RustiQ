@@ -12,6 +12,7 @@ pub(crate) struct CalculationSummary {
     pub integral_backend: rustiq_core::config::ResolvedIntegralBackend,
     pub mp2: Option<Mp2Result>,
     pub artifacts: Option<Vec<ArtifactReport>>,
+    pub metadata: rustiq_input::config::Metadata,
 }
 
 impl ExecutionResult for CalculationSummary {
@@ -92,6 +93,7 @@ impl CalculationSummaryCollector {
                 },
                 mp2: result.mp2,
                 artifacts: None,
+                metadata: rustiq_input::config::Metadata::default(),
             });
         }
     }

@@ -7,13 +7,16 @@ use std::{
 
 use relative_path::{RelativePath, RelativePathBuf};
 
-use super::{portable, rustiq_data::MAX_MANIFEST_BYTES, RustiQData};
+use super::{portable, RustiQData};
 use crate::persistence::{
     manifest::{PortableCalculation, PortableManifest, SourceManifest},
     AoEriArtifact, Artifact, ArtifactAttributes, ArtifactRef, CompactEri, Manifest, ManifestKind,
     PortableError, Producer, SourceProvenance, Storage, COMPACT_ERI_REPRESENTATION, FORMAT_NAME,
-    FORMAT_VERSION, MANIFEST_PATH,
+    FORMAT_VERSION, MANIFEST_PATH, PORTABLE_FORMAT_VERSION,
 };
+
+// A campaign manifest can hold thousands of independently validated entries.
+const MAX_PORTABLE_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
 
 /// A portable snapshot containing one or more independently reusable calculations.
 /// Sources are shared opaque provenance. ZIP details remain private.
@@ -109,10 +112,16 @@ impl RustiQBundle {
     ) -> Result<Self, PortableError> {
         let storage = Storage::open_zip(path)?;
         let manifest: PortableManifest = storage
-            .read_json(RelativePath::new(MANIFEST_PATH), MAX_MANIFEST_BYTES)
+            .read_json(
+                RelativePath::new(MANIFEST_PATH),
+                MAX_PORTABLE_MANIFEST_BYTES,
+            )
             .map_err(crate::persistence::PersistenceReadError::from)?;
         if manifest.format != FORMAT_NAME
-            || manifest.format_version != FORMAT_VERSION
+            || !matches!(
+                manifest.format_version,
+                FORMAT_VERSION | 2 | PORTABLE_FORMAT_VERSION
+            )
             || manifest.kind != ManifestKind::Portable
         {
             return Err(PortableError::UnsupportedVersion);
@@ -147,6 +156,7 @@ impl RustiQBundle {
                 kind: ManifestKind::Portable,
                 producer: manifest.producer.clone(),
                 scientific_identity: entry.scientific_identity,
+                metadata: entry.metadata,
                 artifacts,
                 request: Some(request),
                 calculation: Some(calculation),
@@ -422,7 +432,11 @@ fn write_snapshot_inner(
     let storage = Arc::new(Mutex::new(destination));
     let mut manifest = PortableManifest {
         format: FORMAT_NAME.into(),
-        format_version: FORMAT_VERSION,
+        format_version: if calculations.iter().any(|data| data.metadata().is_some()) {
+            PORTABLE_FORMAT_VERSION
+        } else {
+            FORMAT_VERSION
+        },
         kind: ManifestKind::Portable,
         producer: Producer {
             name: "RustiQ".into(),
@@ -483,6 +497,7 @@ fn write_snapshot_inner(
         manifest.calculations.push(PortableCalculation {
             id,
             scientific_identity: entry.scientific_identity,
+            metadata: entry.metadata,
             request,
             calculation,
             artifacts,
@@ -491,7 +506,11 @@ fn write_snapshot_inner(
     storage
         .lock()
         .expect("storage mutex poisoned")
-        .write_json(RelativePath::new(MANIFEST_PATH), &manifest)
+        .write_json_with_limit(
+            RelativePath::new(MANIFEST_PATH),
+            &manifest,
+            MAX_PORTABLE_MANIFEST_BYTES,
+        )
         .map_err(crate::persistence::PersistenceWriteError::from)?;
     Arc::try_unwrap(storage)
         .expect("all entry writers released")

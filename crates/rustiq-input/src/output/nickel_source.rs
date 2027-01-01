@@ -110,6 +110,9 @@ mod tests {
         );
         let input = parse_nickel("literal.ncl", &source).expect("valid Nickel");
         assert_eq!(input[0].molecule.units, Units::Bohr);
-        assert_eq!(input[0].molecule.geometry.to_str(), Some(string));
+        assert_eq!(
+            input[0].molecule.geometry.path().unwrap().to_str(),
+            Some(string)
+        );
     }
 }

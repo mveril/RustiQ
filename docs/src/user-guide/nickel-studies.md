@@ -125,9 +125,10 @@ color codes. The batch document's `calculations` array contains outcomes in
 study order. Each entry has a `status`; successful entries contain
 `result.calculation.hf.converged`, `result.calculation.hf.total_energy`, and
 `result.calculation.hf.orthogonalization` (including `ao_basis_dimension` and
-`effective_rank`). The report does **not** record the basis name: associate
-entries with the ordered `bases` list in `study.ncl` (STO-3G first, 6-31G
-second), and retain that input alongside the report. For example, with `jq`:
+`effective_rank`). Metadata is included when a calculation defines it;
+otherwise associate entries with the ordered `bases` list in `study.ncl`
+(STO-3G first, 6-31G second), and retain that input alongside the report. For
+example, with `jq`:
 
 ```sh
 jq '.calculations | to_entries[] | {index: .key, status: .value.status, hf: .value.result.calculation.hf}' results.json
@@ -147,6 +148,82 @@ not converge, while retaining per-calculation results: `4` for partial success,
 succeeds and at least one has another error. Fatal infrastructure errors return
 `1` regardless of earlier successes. A configuration error prevents execution
 of the batch and returns `1`. See the [CLI exit-code contract](../reference/cli.md).
+
+## H₂ dissociation with RHF and UHF
+
+<a id="h2-dissociation-rhf-uhf"></a>
+
+The checked-in scan in
+[`samples/h2/dissociation/rhf-uhf.ncl`](https://github.com/mveril/RustiQ/blob/main/samples/h2/dissociation/rhf-uhf.ncl)
+generates 251 H–H distances from 0.50 to 3.00 Å in steps of 0.01 Å.
+It runs RHF and UHF at every distance with both 6-31G and cc-pVDZ.
+The geometry is built in Nickel from the bond length, so the
+study uses no generated XYZ files. Compact atom rows accept symbols and atomic
+numbers; the example uses both forms for hydrogen. Each calculation carries
+the distance, method, basis, units, and a display label in its `metadata`
+dictionary. `metadata.label` is an optional presentation convention, not a
+unique calculation identifier.
+
+```nickel
+{{#include ../../../samples/h2/dissociation/rhf-uhf.ncl}}
+```
+
+The first `fun` defines a function from a scan index to a bond length, and
+`std.array.generate` takes that function first and the number of points second.
+`make_geometry` turns one distance into two positions at ±r/2 on the z axis.
+The nested `std.array.flat_map` and `std.array.map` compose one calculation
+for each method and distance. Nickel strings interpolate values with `%{...}`.
+Nickel records are recursive: a field name can refer to itself, so the sample
+uses `make_geometry r` and `bond_length = r` instead of reusing the field names
+as local variables.
+
+Restricted Hartree–Fock (RHF) uses the same spatial orbital for alpha and beta
+electrons; unrestricted Hartree–Fock (UHF) optimizes separate alpha and beta
+orbitals. The UHF initial density uses a seeded one-electron perturbation. A
+symmetric initial guess can leave UHF on the RHF-like solution after the
+symmetry-broken branch becomes lower in energy. DIIS and an increased iteration
+limit are set to help the scan converge near the Coulson–Fischer bifurcation.
+
+Import both checked-in basis fixtures from the repository root:
+
+```sh
+rustiq basis import tests/data/reference/RustiQ/basis_sets/6-31g.json \
+  tests/data/reference/RustiQ/basis_sets/cc-pvdz.json
+```
+
+The scan produces 1,004 entries. If some points do not converge, the CLI
+reports partial success with exit status 4 and still writes the results.
+The following command writes JSON and the archive from one
+run; run it from the repository root:
+
+```sh
+rustiq run samples/h2/dissociation/rhf-uhf.ncl --format json --pretty --artifact h2-rhf-uhf.rustiq --no-auto-download > h2-rhf-uhf.json
+python samples/h2/dissociation/plot.py h2-rhf-uhf.json --output h2-rhf-uhf.png
+rustiq artifact inspect h2-rhf-uhf.rustiq --format json > h2-rhf-uhf-archive.json
+```
+
+The Python script requires Python 3.10 or newer and Matplotlib. Install
+Matplotlib with `python -m pip install matplotlib` if it is not already
+available.
+
+The plotting script reads the batch output schema and takes distance and method
+from each result's metadata. Its combined figure includes full-scan and zoom
+panels. It groups curves by basis and method and plots
+converged total HF energies, including
+nuclear repulsion, and UHF \\(\\langle S^2\\rangle\\). Non-converged and failed
+entries are reported; gaps in the scan are drawn as separate line segments, so
+the plot does not interpolate across a missing point. Archived calculation
+entries retain the same metadata, which `artifact inspect --format json`
+reports without rerunning the calculation.
+
+Compare the RHF and UHF energies and the UHF spin expectation value within
+each basis. The fine grid helps locate where the converged curves separate.
+Each distance uses an independent initial guess, so a change between adjacent
+points can also reflect which solution the solver reached. Check the
+convergence status before interpreting either curve. For this singlet target,
+a nonzero UHF spin expectation value indicates spin contamination: the
+broken-symmetry solution is not a pure singlet. SCF convergence alone does
+not establish orbital stability or the lowest-energy stationary solution.
 
 The integration coverage is in
 [`tests/nickel_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/nickel_cli.rs)

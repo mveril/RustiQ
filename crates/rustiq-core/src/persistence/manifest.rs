@@ -6,6 +6,44 @@ use serde_json::Value;
 
 use super::{Sha256Digest, COMPACT_ERI_REPRESENTATION};
 
+pub(crate) fn validate_metadata(value: &Value) -> Result<(), String> {
+    fn walk(value: &Value, depth: usize, nodes: &mut usize) -> Result<(), String> {
+        *nodes += 1;
+        if depth > 64 || *nodes > 10_000 {
+            return Err("metadata exceeds the supported nesting or item limit".into());
+        }
+        match value {
+            Value::Null => Err("metadata does not support null values".into()),
+            Value::Number(number) => {
+                if number
+                    .as_u64()
+                    .is_some_and(|integer| integer > i64::MAX as u64)
+                {
+                    return Err("metadata integers must fit in signed 64-bit range".into());
+                }
+                if number.as_i64().is_none()
+                    && number.as_u64().is_none()
+                    && !number.as_f64().is_some_and(f64::is_finite)
+                {
+                    return Err("metadata numbers must be finite representable values".into());
+                }
+                Ok(())
+            }
+            Value::Array(values) => values
+                .iter()
+                .try_for_each(|value| walk(value, depth + 1, nodes)),
+            Value::Object(fields) => fields
+                .values()
+                .try_for_each(|value| walk(value, depth + 1, nodes)),
+            Value::Bool(_) | Value::String(_) => Ok(()),
+        }
+    }
+    if !value.is_object() {
+        return Err("portable metadata must be a dictionary".into());
+    }
+    walk(value, 0, &mut 0_usize)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ManifestKind {
     IntegralCache,
@@ -53,6 +91,8 @@ pub(crate) struct Manifest {
     pub kind: ManifestKind,
     pub producer: Producer,
     pub scientific_identity: ScientificIdentityManifest,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub metadata: Value,
     pub artifacts: BTreeMap<String, ArtifactManifest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calculation: Option<SnapshotManifest>,
@@ -230,6 +270,7 @@ mod tests {
                 version: SCIENTIFIC_IDENTITY_VERSION,
                 digest: Sha256Digest::from([0x11; 32]),
             },
+            metadata: Value::Null,
             artifacts,
         };
 
@@ -412,6 +453,8 @@ pub(crate) struct PortableManifest {
 pub(crate) struct PortableCalculation {
     pub id: String,
     pub scientific_identity: ScientificIdentityManifest,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub metadata: Value,
     pub request: SnapshotManifest,
     pub calculation: SnapshotManifest,
     pub artifacts: BTreeMap<String, ArtifactManifest>,

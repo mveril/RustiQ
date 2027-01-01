@@ -1,0 +1,17 @@
+[basis]
+name = "sto-3g"
+
+# ANCHOR: inline-geometry
+[molecule]
+units = "Angstrom"
+
+[molecule.geometry]
+comment = "H2"
+atoms = [
+    ["H", 0.0, 0.0, -0.37],
+    { element = 1, position = [0.0, 0.0, 0.37] },
+]
+# ANCHOR_END: inline-geometry
+
+[method.hf.guess]
+type = "CoreHamiltonian"

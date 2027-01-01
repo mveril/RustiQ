@@ -9,6 +9,8 @@ use crate::{
 use serde::Deserialize;
 use std::io::sink;
 
+mod geometry;
+
 #[derive(Deserialize)]
 struct PostScfConfig {
     method: PostScfMethods,
@@ -151,6 +153,7 @@ pub enum ConfigurationErrorKind {
     TomlSyntax,
     Contract,
     Domain,
+    Geometry,
 }
 
 fn evaluate_input_with_context(
@@ -165,12 +168,13 @@ fn evaluate_input_with_context(
         // after a failed export so one invalid field does not hide other errors.
         let original = context.configuration_error(None, error);
         let mut errors = Vec::new();
-        collect_errors(&mut context, &source, &mut Vec::new(), &mut errors);
+        collect_errors(&mut context, &source, &mut Vec::new(), 0, &mut errors);
         if errors.is_empty() {
             errors.push(original);
         }
         errors
     })?;
+    geometry::validate(&context, &expr)?;
     let json = nickel_lang_core::serialize::to_string(
         nickel_lang_core::serialize::ExportFormat::Json,
         &expr,
@@ -336,14 +340,17 @@ pub fn parse_nickel(source_name: &str, source: &str) -> miette::Result<Input> {
             errors
                 .into_iter()
                 .map(|error| {
-                    nickel_error(
-                        source_name,
-                        source,
-                        error.message,
-                        "invalid Nickel configuration".to_owned(),
-                        error.span,
-                    )
-                    .with_details(error.details)
+                    let label = if error.kind == ConfigurationErrorKind::Geometry {
+                        crate::diagnostics::geometry_error_label(
+                            error.path.as_deref(),
+                            &error.message,
+                        )
+                    } else {
+                        "invalid Nickel configuration"
+                    }
+                    .to_owned();
+                    nickel_error(source_name, source, error.message, label, error.span)
+                        .with_details(error.details)
                 })
                 .collect(),
         )
@@ -416,6 +423,15 @@ fn non_finite_value(
     positions: &nickel_lang_core::position::PosTable,
     path: &mut Vec<String>,
 ) -> Option<(Vec<String>, Option<miette::SourceSpan>)> {
+    if path
+        .iter()
+        .map(String::as_str)
+        .eq(["molecule", "geometry", "atoms"])
+    {
+        // Inline atom validation reports all invalid coordinates together after
+        // evaluating the contract, including Nickel's TOML non-finite tags.
+        return None;
+    }
     if let Some(Term::Closurize(inner)) = value.as_term() {
         return non_finite_value(inner, positions, path);
     }
@@ -513,10 +529,43 @@ fn collect_errors(
     context: &mut Context,
     expression: &str,
     path: &mut Vec<String>,
+    calculation_index: usize,
     errors: &mut Vec<ConfigurationError>,
 ) {
+    // Atom-domain errors are not Nickel contract failures. Collect them alongside
+    // independent configuration errors using the same sibling traversal.
+    if path
+        .iter()
+        .map(String::as_str)
+        .eq(["calculations", "molecule", "geometry", "atoms"])
+    {
+        if let Ok(atoms) = context.eval(expression, true) {
+            geometry::validate_atoms(context, &atoms, calculation_index, errors);
+            return;
+        }
+    }
     match context.eval(expression, false) {
         Ok(value) => {
+            if path
+                .iter()
+                .map(String::as_str)
+                .eq(["calculations", "molecule"])
+            {
+                if let Ok(atoms) = context.eval(&format!("({expression}).geometry.atoms"), true) {
+                    let charge = context.eval(&format!("({expression}).charge"), true).ok();
+                    let multiplicity = context
+                        .eval(&format!("({expression}).multiplicity"), true)
+                        .ok();
+                    geometry::validate_state(
+                        context,
+                        &atoms,
+                        charge.as_ref(),
+                        multiplicity.as_ref(),
+                        calculation_index,
+                        errors,
+                    );
+                }
+            }
             if path
                 .iter()
                 .map(String::as_str)
@@ -540,15 +589,27 @@ fn collect_errors(
                     let key =
                         serde_json::to_string(name).expect("serializing a string cannot fail");
                     path.push(name.to_owned());
-                    collect_errors(context, &format!("({expression}).{key}"), path, errors);
+                    collect_errors(
+                        context,
+                        &format!("({expression}).{key}"),
+                        path,
+                        calculation_index,
+                        errors,
+                    );
                     path.pop();
                 }
             } else if let Some(array) = value.as_array() {
+                let is_calculation_array = path.iter().map(String::as_str).eq(["calculations"]);
                 for index in 0..array.len() {
                     collect_errors(
                         context,
                         &format!("std.array.at {index} ({expression})"),
                         path,
+                        if is_calculation_array {
+                            index
+                        } else {
+                            calculation_index
+                        },
                         errors,
                     );
                 }
@@ -679,6 +740,54 @@ fn geometry_paths_accept_relative_and_native_absolute_forms() {
         );
         assert!(evaluate(&nickel).is_ok(), "{path}");
     }
+}
+
+#[cfg(test)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn inline_geometries_and_metadata_are_preserved() {
+    let source = r#"
+        let distances = [0.74, 1.5] in
+        std.array.map (fun r => {
+          molecule = {
+            units = "Angstrom",
+            geometry = {
+              comment = "H2",
+              atoms = [["H", 0, 0, -r / 2], { element = 1, position = [0, 0, r / 2] }],
+            },
+          },
+          basis.name = "sto-3g",
+          metadata = { label = "H2", bond_length = r },
+        }) distances
+    "#;
+    let input = evaluate_input_with_context(source, Context::new()).unwrap_or_else(|errors| {
+        panic!(
+            "{}",
+            errors
+                .iter()
+                .map(|error| error.message.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
+    assert_eq!(input.len(), 2);
+    assert!(matches!(
+        input[0].molecule.geometry,
+        crate::config::GeometryInput::Inline(_)
+    ));
+    assert_eq!(input[0].metadata.as_map()["label"], "H2");
+    assert_eq!(input[1].metadata.as_map()["bond_length"], 1.5);
+    for calculation in &input {
+        let toml = calculation.to_toml().unwrap();
+        assert_eq!(
+            crate::parse_toml("round-trip.toml", &toml).unwrap()[0],
+            *calculation
+        );
+    }
+    let nickel = input.to_nickel().unwrap();
+    assert_eq!(
+        crate::parse_nickel("round-trip.ncl", &nickel).unwrap(),
+        input
+    );
 }
 
 #[cfg(test)]

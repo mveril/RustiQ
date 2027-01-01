@@ -21,6 +21,8 @@ pub struct CalculationConfigData {
     pub method: MethodConfig,
     pub integrals: IntegralConfig,
     pub cache: CacheConfig,
+    #[serde(default)]
+    pub metadata: super::metadata::Metadata,
 }
 
 /// A resolved calculation whose state controls access to editable data.
@@ -145,7 +147,9 @@ impl CalculationConfig<Validated> {
 impl CalculationConfig<Editable> {
     /// Validate this record without consuming the editable data.
     ///
-    /// This does not load resources or check scientific compatibility.
+    /// This does not load external resources. Inline molecular states are checked
+    /// against their known nuclear charges; other scientific compatibility is
+    /// checked by the calculation engine.
     ///
     /// # Errors
     /// Returns diagnostics if the record violates the contracts or cannot be represented.
@@ -169,7 +173,10 @@ impl<S> CalculationConfig<S> {
         let base = input
             .and_then(Path::parent)
             .unwrap_or_else(|| Path::new("."));
-        base.join(&self.molecule.geometry)
+        match self.molecule.geometry.path() {
+            Some(path) => base.join(path),
+            None => base.to_path_buf(),
+        }
     }
 }
 

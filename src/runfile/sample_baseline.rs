@@ -8,7 +8,7 @@
 )]
 use std::{fs, path::Path};
 
-use rustiq_input::config::{IntegralRepresentation, IntegralStrategy};
+use rustiq_input::config::{GeometryInput, IntegralRepresentation, IntegralStrategy};
 
 use rustiq_core::{
     config::{DensityGuessConfig, HfMethod, MemoryLimit},
@@ -40,7 +40,7 @@ fn collect_toml_files(dir: &Path, files: &mut Vec<String>, root: &Path) {
 #[derive(Clone, Copy)]
 struct SampleExpectation {
     path: &'static str,
-    geometry: &'static str,
+    geometry: GeometryExpectation,
     basis: &'static str,
     hf_method: HfMethod,
     charge: i32,
@@ -52,6 +52,12 @@ struct SampleExpectation {
     mp2: Option<Mp2Expectation>,
     cache_enabled: bool,
     integral_strategy: IntegralStrategy,
+}
+
+#[derive(Clone, Copy)]
+enum GeometryExpectation {
+    Path(&'static str),
+    InlineH2,
 }
 
 #[derive(Clone, Copy)]
@@ -81,7 +87,7 @@ enum MemoryLimitExpectation {
 const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     SampleExpectation {
         path: "anthracene/cc-pvdz/calculation.toml",
-        geometry: "../anthracene.xyz",
+        geometry: GeometryExpectation::Path("../anthracene.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -102,7 +108,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "benzene/cc-pvdz/calculation.toml",
-        geometry: "../benzene.xyz",
+        geometry: GeometryExpectation::Path("../benzene.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -120,7 +126,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "cholesterol/sto-3g/calculation.toml",
-        geometry: "../cholesterol.xyz",
+        geometry: GeometryExpectation::Path("../cholesterol.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -141,7 +147,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "ethanol/6-31g/calculation.toml",
-        geometry: "../ethanol.xyz",
+        geometry: GeometryExpectation::Path("../ethanol.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -159,7 +165,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "ethanol/cc-pvdz/calculation.toml",
-        geometry: "../ethanol.xyz",
+        geometry: GeometryExpectation::Path("../ethanol.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -177,7 +183,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "ethanol/sto-3g/calculation.toml",
-        geometry: "../ethanol.xyz",
+        geometry: GeometryExpectation::Path("../ethanol.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -195,7 +201,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/6-31g/calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -213,7 +219,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/cc-pvdz/calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -231,7 +237,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/cc-pvdz/mp2_calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -252,7 +258,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/sto-3g/calculation-cache.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -270,7 +276,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/sto-3g/calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -288,7 +294,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/sto-3g/mp2_calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -309,7 +315,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/sto-3g/uhf_h2_plus_calculation.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Uhf,
         charge: 1,
@@ -327,7 +333,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2o/6-31g/calculation.toml",
-        geometry: "../h2o.xyz",
+        geometry: GeometryExpectation::Path("../h2o.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -345,7 +351,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2o/6-31g/mp2_calculation.toml",
-        geometry: "../h2o.xyz",
+        geometry: GeometryExpectation::Path("../h2o.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -366,7 +372,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2o/cc-pvdz/calculation.toml",
-        geometry: "../h2o.xyz",
+        geometry: GeometryExpectation::Path("../h2o.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -384,7 +390,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2o/sto-3g/calculation.toml",
-        geometry: "../h2o.xyz",
+        geometry: GeometryExpectation::Path("../h2o.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -402,7 +408,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "oh/sto-3g/calculation.toml",
-        geometry: "../oh.xyz",
+        geometry: GeometryExpectation::Path("../oh.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -420,7 +426,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "oh/sto-3g/mp2_calculation.toml",
-        geometry: "../oh.xyz",
+        geometry: GeometryExpectation::Path("../oh.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -441,7 +447,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "lih/6-31g/calculation.toml",
-        geometry: "../lih.xyz",
+        geometry: GeometryExpectation::Path("../lih.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -459,7 +465,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "co/sto-3g/calculation.toml",
-        geometry: "../co.xyz",
+        geometry: GeometryExpectation::Path("../co.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -477,7 +483,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "co/sto-3g/mp2_calculation.toml",
-        geometry: "../co.xyz",
+        geometry: GeometryExpectation::Path("../co.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -498,7 +504,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2o/cc-pvdz/mp2_calculation.toml",
-        geometry: "../h2o.xyz",
+        geometry: GeometryExpectation::Path("../h2o.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -519,7 +525,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "oh/6-31g/calculation.toml",
-        geometry: "../oh.xyz",
+        geometry: GeometryExpectation::Path("../oh.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Uhf,
         charge: 0,
@@ -537,7 +543,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "oh/6-31g/mp2_calculation.toml",
-        geometry: "../oh.xyz",
+        geometry: GeometryExpectation::Path("../oh.xyz"),
         basis: "6-31g",
         hf_method: HfMethod::Uhf,
         charge: 0,
@@ -558,7 +564,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "benzene/sto-3g/calculation.toml",
-        geometry: "../benzene.xyz",
+        geometry: GeometryExpectation::Path("../benzene.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -576,7 +582,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "benzene/def2-tzvpd/calculation.toml",
-        geometry: "../benzene.xyz",
+        geometry: GeometryExpectation::Path("../benzene.xyz"),
         basis: "def2-tzvpd",
         hf_method: HfMethod::Rhf,
         charge: 0,
@@ -594,7 +600,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "chorismic-acid/cc-pvdz/calculation.toml",
-        geometry: "molecule.xyz",
+        geometry: GeometryExpectation::Path("molecule.xyz"),
         basis: "cc-pvdz",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -612,7 +618,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "chorismic-acid/def2-tzvp/calculation.toml",
-        geometry: "molecule.xyz",
+        geometry: GeometryExpectation::Path("molecule.xyz"),
         basis: "def2-tzvp",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -630,7 +636,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "h2/sto-3g/density-fitting.toml",
-        geometry: "../molecule.xyz",
+        geometry: GeometryExpectation::Path("../molecule.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -651,7 +657,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
     },
     SampleExpectation {
         path: "oh/sto-3g/density-fitting.toml",
-        geometry: "../oh.xyz",
+        geometry: GeometryExpectation::Path("../oh.xyz"),
         basis: "sto-3g",
         hf_method: HfMethod::Auto,
         charge: 0,
@@ -667,6 +673,24 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
             frozen_orbitals: 0,
             memory_limit: MemoryLimitExpectation::Auto,
         }),
+        cache_enabled: false,
+        integral_strategy: IntegralStrategy::Auto,
+    },
+    SampleExpectation {
+        path: "h2/sto-3g/inline.toml",
+        geometry: GeometryExpectation::InlineH2,
+        basis: "sto-3g",
+        hf_method: HfMethod::Auto,
+        charge: 0,
+        multiplicity: 1,
+        max_iterations: 100,
+        convergence_threshold: 1e-8,
+        diis: DiisExpectation {
+            enabled: false,
+            max_history: 6,
+        },
+        guess: GuessExpectation::CoreHamiltonian,
+        mp2: None,
         cache_enabled: false,
         integral_strategy: IntegralStrategy::Auto,
     },
@@ -704,6 +728,7 @@ const SAMPLE_EXPECTATIONS: &[SampleExpectation] = &[
 #[case::david_303(28)]
 #[case::h2_density_fitting(29)]
 #[case::oh_density_fitting(30)]
+#[case::h2_inline(31)]
 fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize) {
     let expected = SAMPLE_EXPECTATIONS[case];
     let file = expected.path;
@@ -711,10 +736,26 @@ fn every_valid_sample_has_expected_scientific_configuration(#[case] case: usize)
     let source = fs::read_to_string(root.join(file)).unwrap();
     let parsed = parse_runfile(file, &source).unwrap_or_else(|error| panic!("{file}: {error:?}"));
 
-    assert_eq!(
-        parsed.runfile.molecule.geometry,
-        Path::new(expected.geometry)
-    );
+    match (&parsed.runfile.molecule.geometry, expected.geometry) {
+        (GeometryInput::Path(actual), GeometryExpectation::Path(expected)) => {
+            assert_eq!(actual, Path::new(expected));
+        }
+        (GeometryInput::Inline(actual), GeometryExpectation::InlineH2) => {
+            assert_eq!(actual.comment, "H2");
+            assert_eq!(actual.atoms.len(), 2);
+            let (first_element, first_position) = actual.atoms[0].components().unwrap();
+            let (second_element, second_position) = actual.atoms[1].components().unwrap();
+            assert_eq!(first_element.as_str(), Some("H"));
+            assert_eq!(second_element.as_u64(), Some(1));
+            for (position, z) in [(first_position, -0.37), (second_position, 0.37)] {
+                assert_eq!(position.len(), 3);
+                for (coordinate, expected) in position.iter().zip([0.0, 0.0, z]) {
+                    assert_eq!(coordinate.as_f64(), Some(expected));
+                }
+            }
+        }
+        _ => panic!("Unexpected geometry in {file}"),
+    }
     assert_eq!(parsed.runfile.basis.name, expected.basis);
     assert_eq!(parsed.molecule_config.units, Units::Angstrom);
     assert_eq!(parsed.molecule_config.charge.value, expected.charge);
@@ -843,8 +884,8 @@ fn omitted_hf_is_resolved_before_core_conversion() {
     assert!(hf.method.span.is_none());
     assert!(parsed.mp2_config.is_none());
     assert_eq!(
-        parsed.runfile.molecule.geometry,
-        Path::new("./molecule.xyz")
+        parsed.runfile.molecule.geometry.path(),
+        Some(Path::new("./molecule.xyz"))
     );
     assert_eq!(parsed.molecule_config.units, Units::Angstrom);
 }

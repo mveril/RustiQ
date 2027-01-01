@@ -16,6 +16,10 @@ use rustiq_core::{
 };
 
 /// Render scientific notifications; calculation ordering belongs to the core.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent presentation options control separate output features"
+)]
 pub(crate) struct CalculationReporter<W> {
     scf: ScfReporter<W>,
     enabled: bool,

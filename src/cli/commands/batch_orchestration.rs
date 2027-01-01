@@ -10,6 +10,16 @@ pub(crate) trait Executable {
 
 pub(crate) trait ExecutionError {
     fn is_fatal(&self) -> bool;
+
+    fn metadata(&self) -> Option<serde_json::Value> {
+        None
+    }
+}
+
+impl ExecutionError for miette::Report {
+    fn is_fatal(&self) -> bool {
+        false
+    }
 }
 
 /// Classification used by consumers, independently of batch execution.

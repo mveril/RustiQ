@@ -289,7 +289,10 @@ mod tests {
         let resolved = crate::runfile::parser::parse_nickel("calculation.ncl", &content).unwrap();
         assert_eq!(resolved.len(), 1);
         let run = &resolved[0];
-        assert_eq!(run.molecule.geometry, Path::new("molecule.xyz"));
+        assert_eq!(
+            run.molecule.geometry.path(),
+            Some(Path::new("molecule.xyz"))
+        );
         assert!(run.method.mp2.is_some());
         assert_eq!(
             content,
@@ -381,7 +384,7 @@ mod tests {
             );
         }
         let molecule = &parsed.runfile.molecule;
-        assert_eq!(temp.path().join(&molecule.geometry), input);
+        assert_eq!(temp.path().join(molecule.geometry.path().unwrap()), input);
         assert_eq!(molecule.charge, 0);
         assert_eq!(molecule.multiplicity.get(), 1);
         assert_eq!(molecule.units, Units::Angstrom);
@@ -482,7 +485,10 @@ mod tests {
             let content = fs::read_to_string(&output).unwrap();
             let run = parse_runfile("generated", &content).unwrap().runfile;
             assert_eq!(run.basis.name, "sto-3g");
-            assert_eq!(run.molecule.geometry, Path::new("../molecule.xyz"));
+            assert_eq!(
+                run.molecule.geometry.path(),
+                Some(Path::new("../molecule.xyz"))
+            );
             assert_eq!(run.molecule.charge, charge);
             assert_eq!(run.molecule.multiplicity.get(), multiplicity);
             assert_eq!(
@@ -573,7 +579,10 @@ mod tests {
         let run = parse_runfile("generated", &fs::read_to_string(&output).unwrap())
             .unwrap()
             .runfile;
-        assert_eq!(temp.path().join(run.molecule.geometry), input);
+        assert_eq!(
+            temp.path().join(run.molecule.geometry.path().unwrap()),
+            input
+        );
         let link = temp.path().join("link.toml");
         std::os::unix::fs::symlink(&output, &link).unwrap();
         let valid_input = temp.path().join("molecule.xyz");

@@ -70,7 +70,7 @@ impl MoleculeConfig {
     /// let mut draft = CalculationConfig::new("sto-3g")?.into_editable();
     /// draft.molecule = config.to_input(PathBuf::from("molecule.xyz"))?;
     /// let validated = draft.validate()?;
-    /// assert_eq!(validated.molecule.geometry, PathBuf::from("molecule.xyz"));
+    /// assert_eq!(validated.molecule.geometry.path(), Some(std::path::Path::new("molecule.xyz")));
     /// # Ok(())
     /// # }
     /// ```
@@ -94,7 +94,7 @@ impl MoleculeConfig {
             .ok_or_else(|| invalid("expected a UTF-8 path".into()))?;
         validate_geometry_path(path).map_err(|error| invalid(error.to_string()))?;
         Ok(InputMoleculeConfig {
-            geometry,
+            geometry: rustiq_input::config::GeometryInput::Path(geometry),
             units: self.units.into(),
             charge: self.charge.value,
             multiplicity: self.multiplicity.value,

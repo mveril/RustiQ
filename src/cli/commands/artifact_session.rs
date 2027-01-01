@@ -135,16 +135,21 @@ impl ArtifactSession {
         Ok((prepared, Some(report)))
     }
 
-    pub(crate) fn retain(
+    pub(crate) fn retain<'a>(
         &self,
         prepared: &PreparedCalculation,
         result: &CalculationResult,
-        sources: [(&str, &[u8]); 2],
+        metadata: &rustiq_input::config::Metadata,
+        sources: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     ) -> miette::Result<()> {
         if self.destination.is_none() {
             return Ok(());
         }
         let mut data = RustiQData::from_calculation(prepared).into_diagnostic()?;
+        if !metadata.is_empty() {
+            data.set_metadata(serde_json::to_value(metadata).into_diagnostic()?)
+                .into_diagnostic()?;
+        }
         if let Some(eri) = result.hf.ao_eri() {
             data.set::<AoEriArtifact>(eri).into_diagnostic()?;
         }

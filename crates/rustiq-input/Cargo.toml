@@ -22,6 +22,7 @@ bytesize.workspace = true
 serde.workspace = true
 
 miette.workspace = true
+mendeleev.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 toml_edit = "0.25"

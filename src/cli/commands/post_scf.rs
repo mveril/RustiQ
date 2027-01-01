@@ -29,6 +29,7 @@ struct Campaign {
 
 struct Calculation {
     source_index: usize,
+    metadata: Option<serde_json::Value>,
     methods: Vec<(Method, Outcome)>,
 }
 
@@ -205,6 +206,7 @@ fn execute<'a>(
     let calculations = entries
         .take_while(|_| !crate::cancellation::TOKEN_SOURCE.is_cancelled())
         .map(|(source_index, data)| {
+            let metadata = data.metadata().cloned();
             let mut session = PostScfSession::new(data);
             let methods = requests
                 .iter()
@@ -221,6 +223,7 @@ fn execute<'a>(
                 .collect();
             Calculation {
                 source_index,
+                metadata,
                 methods,
             }
         })

@@ -98,7 +98,7 @@ mod tests {
         let mut calculation = resolved();
         let temp = tempfile::tempdir().unwrap();
         let geometry = temp.path().join("molecule.xyz");
-        calculation.molecule.geometry = geometry.clone();
+        calculation.molecule.geometry = geometry.clone().into();
         assert_eq!(
             calculation.resource_path(Some(std::path::Path::new("other/input.toml"))),
             geometry

@@ -364,7 +364,13 @@ fn validate_batch(value: &Value) {
         serde_json::from_str(include_str!("../schemas/batch-output-v1.schema.json")).unwrap();
     let calculation: Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
-    schema["$defs"] = json!({"calculation": calculation});
+    if schema.get("$defs").is_none() {
+        schema["$defs"] = serde_json::json!({});
+    }
+    schema["$defs"]
+        .as_object_mut()
+        .expect("batch schema definitions are an object")
+        .insert("calculation".into(), calculation);
     schema["properties"]["calculations"]["items"]["oneOf"][0]["properties"]["result"]["$ref"] =
         "#/$defs/calculation".into();
     jsonschema::validator_for(&schema)
@@ -2200,4 +2206,106 @@ fn missing_run_input_has_a_miette_code() {
         diagnostic.contains("rustiq::run::input_read_failed"),
         "{diagnostic}"
     );
+}
+
+#[test]
+fn metadata_uses_v3_for_archive_inspection_and_post_scf() {
+    let directory = fixture();
+    let root = directory.path();
+    fs::write(root.join("study.ncl"), r#"[{ molecule.geometry = "molecule.xyz", basis.name = "sto-3g", metadata = { label = "test" } }]"#).unwrap();
+    let result = success(
+        root,
+        &[
+            "run",
+            "study.ncl",
+            "--artifact",
+            "metadata.rustiq",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(result["schema_version"], 3);
+    let inspect = success(
+        root,
+        &["artifact", "inspect", "metadata.rustiq", "--format", "json"],
+    );
+    assert_eq!(inspect["schema_version"], 3);
+    let schema: Value = serde_json::from_str(include_str!(
+        "../schemas/artifact-inspection-v3.schema.json"
+    ))
+    .unwrap();
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&inspect),
+        "{inspect}"
+    );
+    fs::write(
+        root.join("postscf.toml"),
+        include_str!("../samples/h2/sto-3g/postscf.toml"),
+    )
+    .unwrap();
+    let output = post_scf(root, "metadata.rustiq", &[]);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["schema_version"], 3);
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/post-scf-output-v3.schema.json")).unwrap();
+    assert!(
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .is_valid(&report),
+        "{report}"
+    );
+}
+
+#[test]
+fn inline_geometry_keeps_only_original_source_and_exact_coordinates() {
+    let directory = fixture();
+    let root = directory.path();
+    let source = r#"{ basis.name = "sto-3g", molecule.geometry = { atoms = [["H", 0, 0, 0], ["H", 0, 0, 0.74123456789]] }, metadata = { label = "precise" } }"#;
+    fs::write(root.join("study.ncl"), source).unwrap();
+    let output = success(
+        root,
+        &[
+            "run",
+            "study.ncl",
+            "--artifact",
+            "inline.rustiq",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(output["schema_version"], 3);
+    let bundle = RustiQBundle::open(root.join("inline.rustiq")).unwrap();
+    let sources: Vec<_> = bundle.sources().collect();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].original_name(), "study.ncl");
+    assert_eq!(sources[0].bytes(), source.as_bytes());
+    let inspect = success(
+        root,
+        &["artifact", "inspect", "inline.rustiq", "--format", "json"],
+    );
+    assert_eq!(inspect["schema_version"], 3);
+    let xyz = inspect["calculations"][0]["requested"]["geometry"]
+        .as_str()
+        .unwrap();
+    let coordinate = xyz
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .parse::<f64>()
+        .unwrap();
+    let archived = bundle.calculations()[0].request().unwrap().geometry().atoms[1]
+        .position
+        .z;
+    assert_eq!(coordinate.to_bits(), archived.to_bits());
+    approx::assert_abs_diff_eq!(coordinate, 0.741_234_567_89, epsilon = 1e-14);
+    assert_eq!(inspect["calculations"][0]["metadata"]["label"], "precise");
+    let text = command(root, &["artifact", "inspect", "inline.rustiq"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8_lossy(&text.stdout).contains("Portable RustiQ: 1 calculations"));
+    calculate(root, &["--artifact", "legacy.rustiq"]);
+    let text = command(root, &["artifact", "inspect", "legacy.rustiq"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8_lossy(&text.stdout).contains("Portable RustiQ: 1 calculations"));
 }

@@ -173,6 +173,31 @@ mod tests {
     use super::parse_runfile;
 
     #[test]
+    fn inline_geometries_reject_unknown_elements_without_panicking() {
+        for element in ["\"Xx\"", "119"] {
+            let source = format!(
+                "{{ basis.name = \"sto-3g\", molecule.geometry = {{ atoms = [[{element}, 0, 0, 0]] }} }}"
+            );
+            assert!(
+                super::parse_nickel("input.ncl", &source).is_err(),
+                "{element}"
+            );
+        }
+    }
+
+    #[test]
+    fn inline_nickel_geometry_survives_cli_conversion() {
+        let input = super::parse_nickel(
+            "input.ncl",
+            r#"{ basis.name = "sto-3g", molecule.geometry = { atoms = [["H", 0, 0, 0], ["H", 0, 0, 1]] } }"#,
+        )
+        .unwrap();
+        let parsed = super::parsed_calculation(input[0].clone()).unwrap();
+        assert_eq!(parsed.runfile.molecule.geometry, input[0].molecule.geometry);
+        assert!(parsed.runfile.molecule.geometry.path().is_none());
+    }
+
+    #[test]
     fn computed_nickel_configuration_has_no_scientific_spans() {
         let input = super::parse_nickel(
             "input.ncl",

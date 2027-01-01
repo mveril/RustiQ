@@ -45,7 +45,13 @@ fn batch_validator() -> jsonschema::Validator {
         serde_json::from_str(include_str!("../schemas/batch-output-v1.schema.json")).unwrap();
     let calculation_schema: serde_json::Value =
         serde_json::from_str(include_str!("../schemas/calculation-output-v1.schema.json")).unwrap();
-    schema["$defs"] = serde_json::json!({ "calculation": calculation_schema });
+    if schema.get("$defs").is_none() {
+        schema["$defs"] = serde_json::json!({});
+    }
+    schema["$defs"]
+        .as_object_mut()
+        .expect("batch schema definitions are an object")
+        .insert("calculation".into(), calculation_schema);
     for outcome in schema["properties"]["calculations"]["items"]["oneOf"]
         .as_array_mut()
         .unwrap()
@@ -255,4 +261,55 @@ fn json_output_write_failure_is_fatal() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn documented_dissociation_study_parses_all_calculations() {
+    let input = rustiq_input::parse_nickel(
+        "samples/h2/dissociation/rhf-uhf.ncl",
+        include_str!("../samples/h2/dissociation/rhf-uhf.ncl"),
+    )
+    .unwrap();
+    assert_eq!(input.len(), 1004);
+    for (basis_index, basis) in ["6-31g", "cc-pvdz"].into_iter().enumerate() {
+        for (method_index, method) in ["RHF", "UHF"].into_iter().enumerate() {
+            let start = (basis_index * 2 + method_index) * 251;
+            for (offset, distance) in [(0, 0.5), (250, 3.0)] {
+                let calculation = &input[start + offset];
+                let metadata = calculation.metadata.as_map();
+                assert_eq!(metadata["basis"], basis);
+                assert_eq!(metadata["method"], method);
+                assert_eq!(metadata["bond_length"], distance);
+                assert!(calculation.molecule.geometry.path().is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_geometry_diagnostics_highlight_multiple_original_source_values() {
+    let directory = fixture();
+    let root = directory.path();
+    let input = root.join("inputs/broken.ncl");
+    fs::write(
+        &input,
+        r#"{ basis.name = "sto-3g", molecule.geometry = {
+            atoms = [["Xx", "bad", 0, 0], ["H", 0, 0, true]]
+        } }"#,
+    )
+    .unwrap();
+    let output = run(root, &input, "json");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for expected in ["broken.ncl", "atoms[0].element", "atoms[0].x", "atoms[1].z"] {
+        assert!(stderr.contains(expected), "{stderr}");
+    }
+
+    let imported = root.join("inputs/imported.ncl");
+    fs::write(&imported, r#"import "broken.ncl""#).unwrap();
+    let output = run(root, &imported, "json");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("broken.ncl"), "{stderr}");
+    assert!(stderr.contains("atoms[0].element"), "{stderr}");
 }

@@ -11,6 +11,7 @@ mod error;
 mod guess;
 mod hf;
 mod integral;
+mod metadata;
 mod method;
 mod molecule;
 mod mp2;
@@ -24,8 +25,11 @@ pub use error::ConversionError;
 pub use guess::{Distribution, Guess};
 pub use hf::{HfConfig, HfMethod};
 pub use integral::{IntegralConfig, IntegralRepresentation, IntegralStrategy};
+pub use metadata::Metadata;
 pub use method::MethodConfig;
-pub use molecule::{validate_geometry_path, MoleculeConfig, Units};
+pub use molecule::{
+    validate_geometry_path, GeometryAtom, GeometryInput, InlineGeometry, MoleculeConfig, Units,
+};
 pub use mp2::Mp2Config;
 pub use orthogonalization::OrthogonalizationConfig;
 

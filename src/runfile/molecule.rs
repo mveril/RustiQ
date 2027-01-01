@@ -1,10 +1,11 @@
-use std::{num::NonZeroU8, path::PathBuf};
+use std::num::NonZeroU8;
 
 use rustiq_core::molecules::Units;
+use rustiq_input::config::GeometryInput;
 
 #[derive(Debug, serde::Serialize)]
 pub struct MoleculeConfig {
-    pub geometry: PathBuf,
+    pub geometry: GeometryInput,
     pub charge: i32,
     pub multiplicity: NonZeroU8,
     #[serde(serialize_with = "crate::runfile::units::serialize")]
@@ -22,7 +23,7 @@ impl Default for MoleculeConfig {
     }
 }
 
-fn default_molecule_file() -> PathBuf {
+fn default_molecule_file() -> GeometryInput {
     "./molecule.xyz".into()
 }
 

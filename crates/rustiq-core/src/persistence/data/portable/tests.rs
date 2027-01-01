@@ -7,7 +7,7 @@
     reason = "Idiomatic is_empty assertions express the test intent without typed empty collections"
 )]
 
-use super::super::super::{sha256, AoEriArtifact};
+use super::super::super::{sha256, AoEriArtifact, ArtifactError};
 use super::*;
 use crate::{
     calculation::CalculationBuilder,
@@ -38,6 +38,88 @@ fn data() -> RustiQData {
     data.set_eri(&CompactEri::from_ordered_values(2, vec![0.5, 1.5, 2.5, 3.5, 4.5, 5.5]).unwrap())
         .unwrap();
     data
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn calculation_metadata_round_trips_in_portable_format_v3() {
+    let mut data = data();
+    let metadata = serde_json::json!({
+        "label": "H2 stretch",
+        "bond_length": 1.5,
+        "tags": ["scan", {"basis": "sto-3g"}],
+    });
+    data.set_metadata(metadata.clone()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("metadata.rustiq");
+    data.write(&path).unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &members(&path)
+            .into_iter()
+            .find(|(name, _)| name == "manifest.json")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(manifest["format_version"], 3);
+
+    let mut legacy_members = members(&path);
+    edit_json(&mut legacy_members, "manifest.json", |manifest| {
+        manifest["format_version"] = 2.into();
+    });
+    let legacy_path = directory.path().join("v2.rustiq");
+    write_members(&legacy_path, &legacy_members);
+    assert_eq!(
+        RustiQData::open(legacy_path).unwrap().metadata(),
+        Some(&metadata)
+    );
+
+    let mut archived = RustiQData::open(path).unwrap();
+    assert_eq!(archived.metadata(), Some(&metadata));
+    assert!(matches!(
+        archived.set_metadata(serde_json::json!({ "invalid": null })),
+        Err(ArtifactError::InvalidMetadata(_))
+    ));
+}
+
+#[cfg_attr(
+    target_family = "wasm",
+    ignore = "Native fixture or storage workflow not yet portable (#335)"
+)]
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn large_metadata_campaign_round_trips() {
+    use crate::persistence::{ConvergedHf, ConvergedHfArtifact, RustiQBundle};
+
+    let prepared = calculation();
+    let solution = prepared.run_hf().unwrap().into_converged().unwrap();
+    let mut entry = RustiQData::from_calculation(&prepared).unwrap();
+    entry
+        .set::<ConvergedHfArtifact>(&ConvergedHf::from_solution(&solution).unwrap())
+        .unwrap();
+    entry.set_eri(solution.ao_eri().unwrap()).unwrap();
+    let entries = (0..1004)
+        .map(|index| {
+            let mut entry = entry.clone();
+            entry
+                .set_metadata(serde_json::json!({"label": "H2 stretch", "index": index}))
+                .unwrap();
+            entry
+        })
+        .collect();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("campaign.rustiq");
+    RustiQBundle::new(entries).unwrap().write(&path).unwrap();
+    let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
+    assert!(archive.len() > 4096);
+    assert!(archive.by_name("manifest.json").unwrap().size() > 1024 * 1024);
+    let bundle = RustiQBundle::open(&path).unwrap();
+    assert_eq!(bundle.calculations().len(), 1004);
+    for (index, entry) in bundle.calculations().iter().enumerate() {
+        assert_eq!(entry.metadata().unwrap()["index"], index);
+    }
 }
 
 #[cfg_attr(
@@ -1036,17 +1118,30 @@ fn rejects_links_special_entries_encryption_and_oversized_metadata() {
         .find(|(n, _)| n == "manifest.json")
         .unwrap()
         .1;
-    manifest.resize(1024 * 1024 + 1, b' ');
+    manifest.resize(16 * 1024 * 1024 + 1, b' ');
     let path = dir.path().join("huge.rustiq");
     write_members(&path, &contents);
-    assert!(RustiQData::open(path).is_err());
-    let mut bytes = original;
-    let end = bytes.len() - 22;
-    bytes[end + 8..end + 10].copy_from_slice(&4097_u16.to_le_bytes());
-    bytes[end + 10..end + 12].copy_from_slice(&4097_u16.to_le_bytes());
+    assert!(matches!(
+        RustiQData::open(path),
+        Err(PortableError::InvalidArchive(message))
+            if message.contains("manifest is larger than the supported limit")
+    ));
     let path = dir.path().join("many.rustiq");
-    fs::write(&path, bytes).unwrap();
-    assert!(RustiQData::open(path).is_err());
+    let mut writer = ZipWriter::new(File::create(&path).unwrap());
+    for index in 0..16_385 {
+        writer
+            .start_file(
+                format!("entries/{index}"),
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )
+            .unwrap();
+    }
+    writer.finish().unwrap();
+    assert!(matches!(
+        RustiQData::open(path),
+        Err(PortableError::InvalidArchive(message))
+            if message.contains("oversized or inconsistent ZIP directory")
+    ));
     let mut contents = members(&source);
     edit_json(&mut contents, "manifest.json", |m| {
         m["calculations"][0]["calculation"]["size"] = (MAX_CALCULATION_BYTES + 1).into();
