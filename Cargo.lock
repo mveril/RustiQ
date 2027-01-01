@@ -4797,6 +4797,7 @@ name = "rustiq-chem-input"
 version = "0.1.0-beta.4.dev"
 dependencies = [
  "bytesize 2.7.0",
+ "mendeleev",
  "miette",
  "nickel-lang-core",
  "serde",

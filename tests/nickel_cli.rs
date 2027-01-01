@@ -285,3 +285,31 @@ fn documented_dissociation_study_parses_all_calculations() {
         }
     }
 }
+
+#[test]
+fn inline_geometry_diagnostics_highlight_multiple_original_source_values() {
+    let directory = fixture();
+    let root = directory.path();
+    let input = root.join("inputs/broken.ncl");
+    fs::write(
+        &input,
+        r#"{ basis.name = "sto-3g", molecule.geometry = {
+            atoms = [["Xx", "bad", 0, 0], ["H", 0, 0, true]]
+        } }"#,
+    )
+    .unwrap();
+    let output = run(root, &input, "json");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for expected in ["broken.ncl", "atoms[0].element", "atoms[0].x", "atoms[1].z"] {
+        assert!(stderr.contains(expected), "{stderr}");
+    }
+
+    let imported = root.join("inputs/imported.ncl");
+    fs::write(&imported, r#"import "broken.ncl""#).unwrap();
+    let output = run(root, &imported, "json");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("broken.ncl"), "{stderr}");
+    assert!(stderr.contains("atoms[0].element"), "{stderr}");
+}

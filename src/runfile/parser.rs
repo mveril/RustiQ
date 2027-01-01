@@ -40,22 +40,6 @@ pub struct ParsedRunFile {
 pub fn parsed_calculation(
     calculation: super::resolved::CalculationConfig,
 ) -> miette::Result<ParsedRunFile> {
-    if let rustiq_input::config::GeometryInput::Inline(geometry) = &calculation.molecule.geometry {
-        for (index, atom) in geometry.atoms.iter().enumerate() {
-            let (element, _) = atom
-                .components()
-                .map_err(|error| miette::miette!("molecule.geometry.atoms[{index}]: {error}"))?;
-            let element = element
-                .as_str()
-                .map_or_else(|| element.to_string(), str::to_owned);
-            rustiq_core::molecules::element_parser::parse_element(&element).map_err(|error| {
-                miette::miette!(
-                    code = "rustiq::runfile::invalid_geometry_element",
-                    "molecule.geometry.atoms[{index}].element: {error}"
-                )
-            })?;
-        }
-    }
     let hf_config =
         rustiq_core::config::HfConfig::try_from(&calculation.method.hf).into_diagnostic()?;
     let mp2_config = calculation
@@ -194,9 +178,8 @@ mod tests {
             let source = format!(
                 "{{ basis.name = \"sto-3g\", molecule.geometry = {{ atoms = [[{element}, 0, 0, 0]] }} }}"
             );
-            let input = super::parse_nickel("input.ncl", &source).unwrap();
             assert!(
-                super::parsed_calculation(input[0].clone()).is_err(),
+                super::parse_nickel("input.ncl", &source).is_err(),
                 "{element}"
             );
         }

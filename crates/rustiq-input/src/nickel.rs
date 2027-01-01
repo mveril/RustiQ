@@ -9,6 +9,8 @@ use crate::{
 use serde::Deserialize;
 use std::io::sink;
 
+mod geometry;
+
 #[derive(Deserialize)]
 struct PostScfConfig {
     method: PostScfMethods,
@@ -151,6 +153,7 @@ pub enum ConfigurationErrorKind {
     TomlSyntax,
     Contract,
     Domain,
+    Geometry,
 }
 
 fn evaluate_input_with_context(
@@ -165,12 +168,13 @@ fn evaluate_input_with_context(
         // after a failed export so one invalid field does not hide other errors.
         let original = context.configuration_error(None, error);
         let mut errors = Vec::new();
-        collect_errors(&mut context, &source, &mut Vec::new(), &mut errors);
+        collect_errors(&mut context, &source, &mut Vec::new(), 0, &mut errors);
         if errors.is_empty() {
             errors.push(original);
         }
         errors
     })?;
+    geometry::validate(&context, &expr)?;
     let json = nickel_lang_core::serialize::to_string(
         nickel_lang_core::serialize::ExportFormat::Json,
         &expr,
@@ -336,14 +340,17 @@ pub fn parse_nickel(source_name: &str, source: &str) -> miette::Result<Input> {
             errors
                 .into_iter()
                 .map(|error| {
-                    nickel_error(
-                        source_name,
-                        source,
-                        error.message,
-                        "invalid Nickel configuration".to_owned(),
-                        error.span,
-                    )
-                    .with_details(error.details)
+                    let label = if error.kind == ConfigurationErrorKind::Geometry {
+                        crate::diagnostics::geometry_error_label(
+                            error.path.as_deref(),
+                            &error.message,
+                        )
+                    } else {
+                        "invalid Nickel configuration"
+                    }
+                    .to_owned();
+                    nickel_error(source_name, source, error.message, label, error.span)
+                        .with_details(error.details)
                 })
                 .collect(),
         )
@@ -416,6 +423,15 @@ fn non_finite_value(
     positions: &nickel_lang_core::position::PosTable,
     path: &mut Vec<String>,
 ) -> Option<(Vec<String>, Option<miette::SourceSpan>)> {
+    if path
+        .iter()
+        .map(String::as_str)
+        .eq(["molecule", "geometry", "atoms"])
+    {
+        // Inline atom validation reports all invalid coordinates together after
+        // evaluating the contract, including Nickel's TOML non-finite tags.
+        return None;
+    }
     if let Some(Term::Closurize(inner)) = value.as_term() {
         return non_finite_value(inner, positions, path);
     }
@@ -513,8 +529,21 @@ fn collect_errors(
     context: &mut Context,
     expression: &str,
     path: &mut Vec<String>,
+    calculation_index: usize,
     errors: &mut Vec<ConfigurationError>,
 ) {
+    // Atom-domain errors are not Nickel contract failures. Collect them alongside
+    // independent configuration errors using the same sibling traversal.
+    if path
+        .iter()
+        .map(String::as_str)
+        .eq(["calculations", "molecule", "geometry", "atoms"])
+    {
+        if let Ok(atoms) = context.eval(expression, true) {
+            geometry::validate_atoms(context, &atoms, calculation_index, errors);
+            return;
+        }
+    }
     match context.eval(expression, false) {
         Ok(value) => {
             if path
@@ -540,15 +569,27 @@ fn collect_errors(
                     let key =
                         serde_json::to_string(name).expect("serializing a string cannot fail");
                     path.push(name.to_owned());
-                    collect_errors(context, &format!("({expression}).{key}"), path, errors);
+                    collect_errors(
+                        context,
+                        &format!("({expression}).{key}"),
+                        path,
+                        calculation_index,
+                        errors,
+                    );
                     path.pop();
                 }
             } else if let Some(array) = value.as_array() {
+                let is_calculation_array = path.iter().map(String::as_str).eq(["calculations"]);
                 for index in 0..array.len() {
                     collect_errors(
                         context,
                         &format!("std.array.at {index} ({expression})"),
                         path,
+                        if is_calculation_array {
+                            index
+                        } else {
+                            calculation_index
+                        },
                         errors,
                     );
                 }

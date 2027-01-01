@@ -17,7 +17,16 @@ pub fn configuration_report(
         .map(|error| {
             let (path, span) = match source_map {
                 Some(source_map) => {
-                    source_map.error_location(error.path.as_deref(), &error.message)
+                    let (path, span) =
+                        source_map.error_location(error.path.as_deref(), &error.message);
+                    (
+                        path,
+                        if error.kind == crate::nickel::ConfigurationErrorKind::Geometry {
+                            error.span
+                        } else {
+                            span
+                        },
+                    )
                 }
                 None => (None, error.span),
             };

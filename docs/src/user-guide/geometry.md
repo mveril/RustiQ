@@ -41,7 +41,10 @@ importing the STO-3G basis, or compare its energy with the XYZ-based calculation
 in the same directory.
 
 An atom element may be a chemical symbol or a positive integer atomic number.
-Inline coordinates must be finite numbers. The [RHF/UHF H₂ dissociation
+Inline coordinates must be finite numbers. As with XYZ files, invalid inline
+atoms are reported together with other invalid runfile fields, identifying the
+calculation, atom and offending coordinate or element. Nickel and TOML diagnostics highlight the original
+source values when their locations are available. The [RHF/UHF H₂ dissociation
 study](nickel-studies.md#h2-dissociation-rhf-uhf) builds this geometry
 at each scan distance with one Nickel file and no generated XYZ files:
 

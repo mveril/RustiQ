@@ -80,6 +80,11 @@ pub(crate) fn group_nickel_errors(mut diagnostics: Vec<NickelRunfileDiagnostic>)
     }
 }
 
+pub(crate) fn geometry_error_label<'a>(path: Option<&str>, message: &'a str) -> &'a str {
+    path.and_then(|path| message.strip_prefix(path)?.strip_prefix(": "))
+        .unwrap_or("invalid inline geometry")
+}
+
 #[allow(
     clippy::case_sensitive_file_extension_comparisons,
     reason = "These are case-sensitive TOML field paths, not filesystem extensions"
@@ -97,7 +102,8 @@ pub(crate) fn humanized_runfile_error(
                     "The runfile is not valid TOML."
                 }
                 super::nickel::ConfigurationErrorKind::Contract
-                | super::nickel::ConfigurationErrorKind::Domain => {
+                | super::nickel::ConfigurationErrorKind::Domain
+                | super::nickel::ConfigurationErrorKind::Geometry => {
                     "The runfile configuration is invalid."
                 }
             }
@@ -107,13 +113,17 @@ pub(crate) fn humanized_runfile_error(
     };
 
     match path {
+        _ if kind == super::nickel::ConfigurationErrorKind::Geometry => (
+            raw_message.to_owned(),
+            geometry_error_label(Some(path), raw_message).to_owned(),
+        ),
         "basis.name" => (
             "The basis set must be written as a string.".to_string(),
             "expected a basis set name, for example name = \"sto-3g\"".to_string(),
         ),
         "molecule.geometry" => (
-            "The molecule geometry must be a non-empty file path; prefer relative paths using / separators for portability.".to_string(),
-            "expected a geometry file path".to_string(),
+            "The molecule geometry must be a non-empty file path or an inline atom record; prefer relative paths using / separators for portability.".to_string(),
+            "expected a geometry file path or inline geometry record".to_string(),
         ),
         "molecule.charge" => (
             "The molecule charge must be an integer.".to_string(),
