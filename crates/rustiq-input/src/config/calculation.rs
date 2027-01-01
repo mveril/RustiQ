@@ -147,7 +147,9 @@ impl CalculationConfig<Validated> {
 impl CalculationConfig<Editable> {
     /// Validate this record without consuming the editable data.
     ///
-    /// This does not load resources or check scientific compatibility.
+    /// This does not load external resources. Inline molecular states are checked
+    /// against their known nuclear charges; other scientific compatibility is
+    /// checked by the calculation engine.
     ///
     /// # Errors
     /// Returns diagnostics if the record violates the contracts or cannot be represented.

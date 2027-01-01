@@ -16,11 +16,20 @@ pub(super) fn validate(
     let mut errors = Vec::new();
     if let Some(calculations) = field(input, "calculations").and_then(NickelValue::as_array) {
         for (calculation_index, calculation) in calculations.iter().enumerate() {
-            if let Some(atoms) = field(calculation, "molecule")
-                .and_then(|molecule| field(molecule, "geometry"))
-                .and_then(|geometry| field(geometry, "atoms"))
-            {
-                validate_atoms(context, atoms, calculation_index, &mut errors);
+            if let Some(molecule) = field(calculation, "molecule") {
+                if let Some(atoms) =
+                    field(molecule, "geometry").and_then(|geometry| field(geometry, "atoms"))
+                {
+                    validate_atoms(context, atoms, calculation_index, &mut errors);
+                    validate_state(
+                        context,
+                        atoms,
+                        field(molecule, "charge"),
+                        field(molecule, "multiplicity"),
+                        calculation_index,
+                        &mut errors,
+                    );
+                }
             }
         }
     }
@@ -55,6 +64,110 @@ fn field<'a>(value: &'a NickelValue, name: &str) -> Option<&'a NickelValue> {
         .1
         .value
         .as_ref()
+}
+
+fn parse_element(value: &NickelValue) -> Option<Element> {
+    let by_number = |number: usize| {
+        number
+            .checked_sub(1)
+            .and_then(|index| Element::list().get(index))
+            .copied()
+    };
+    if let Some(text) = value.as_string() {
+        let text = text.as_str();
+        text.parse::<usize>().map_or_else(
+            |_| Element::iter().find(|element| element.symbol() == text),
+            by_number,
+        )
+    } else {
+        value
+            .as_number()
+            .and_then(|number| usize::try_from(number).ok())
+            .and_then(by_number)
+    }
+}
+
+fn total_nuclear_charge(atoms: &NickelValue) -> Option<i32> {
+    let array = atoms.as_array()?;
+    if array.is_empty() {
+        return None;
+    }
+    let mut total = 0_i32;
+    for atom in array.iter() {
+        let element = if let Some(row) = atom.as_array() {
+            parse_element(row.get(0)?)?
+        } else {
+            parse_element(field(atom, "element")?)?
+        };
+        total = total.checked_add(i32::try_from(element.atomic_number()).ok()?)?;
+    }
+    Some(total)
+}
+
+// The input crate has no dependency on the scientific core. Mirror the
+// invariants of Molecule::try_new here for early source-aware reporting;
+// the core remains the final validation boundary, including XYZ files.
+pub(super) fn validate_state(
+    context: &Context,
+    atoms: &NickelValue,
+    charge: Option<&NickelValue>,
+    multiplicity: Option<&NickelValue>,
+    calculation_index: usize,
+    errors: &mut Vec<ConfigurationError>,
+) {
+    let Some(nuclear_charge) = total_nuclear_charge(atoms) else {
+        return; // A missing or unknown element makes the electron count indeterminate.
+    };
+    let Some(charge_value) = charge else {
+        return; // A contract error already describes the invalid charge.
+    };
+    let Some(charge) = charge_value
+        .as_number()
+        .and_then(|number| i32::try_from(number).ok())
+    else {
+        return;
+    };
+    let mut validator = Validator {
+        context,
+        errors,
+        path: format!("calculations[{calculation_index}].molecule"),
+    };
+    let charge_label = validator.preferred_source(&[charge_value, atoms]);
+    let Some(electrons) = nuclear_charge.checked_sub(charge) else {
+        validator.error(
+            charge_label,
+            ".charge",
+            &format!("electron count is outside the supported integer range (nuclear charge {nuclear_charge}, molecular charge {charge})"),
+        );
+        return;
+    };
+    if electrons <= 0 {
+        validator.error(
+            charge_label,
+            ".charge",
+            &format!("molecular charge {charge} and nuclear charge {nuclear_charge} give {electrons} electrons; RustiQ requires at least one electron"),
+        );
+        return;
+    }
+    let Some(multiplicity_value) = multiplicity else {
+        return;
+    };
+    let Some(multiplicity) = multiplicity_value
+        .as_number()
+        .and_then(|number| u8::try_from(number).ok())
+        .filter(|value| *value > 0)
+    else {
+        return;
+    };
+    let unpaired = i32::from(multiplicity) - 1;
+    if unpaired > electrons || (electrons - unpaired) % 2 != 0 {
+        let label = validator.preferred_source(&[multiplicity_value, charge_value, atoms]);
+        validator.error(
+            label,
+            ".multiplicity",
+            &format!("spin multiplicity {multiplicity} is incompatible with {electrons} electrons (nuclear charge {nuclear_charge}, molecular charge {charge}); multiplicity must have opposite parity to the electron count and not exceed electrons + 1"),
+        );
+    }
 }
 
 struct Validator<'a> {
@@ -155,23 +268,7 @@ impl Validator<'_> {
     }
 
     fn element(&mut self, value: &NickelValue) {
-        let valid_number = |number: usize| {
-            number
-                .checked_sub(1)
-                .is_some_and(|index| Element::list().get(index).is_some())
-        };
-        let valid = if let Some(text) = value.as_string() {
-            let text = text.as_str();
-            text.parse::<usize>().map_or_else(
-                |_| Element::iter().any(|element| element.symbol() == text),
-                valid_number,
-            )
-        } else if let Some(number) = value.as_number() {
-            usize::try_from(number).is_ok_and(valid_number)
-        } else {
-            false
-        };
-        if !valid {
+        if parse_element(value).is_none() {
             self.error(
                 value,
                 ".element",
@@ -201,6 +298,28 @@ impl Validator<'_> {
             Some(_) => return,
         };
         self.error(value, &format!(".{name}"), problem);
+    }
+
+    fn preferred_source<'a>(&self, values: &[&'a NickelValue]) -> &'a NickelValue {
+        values
+            .iter()
+            .copied()
+            .find(|value| {
+                self.context
+                    .vm
+                    .pos_table
+                    .get(value.pos_idx())
+                    .into_opt()
+                    .is_some_and(|position| {
+                        if self.context.input_id == Some(position.src_id) {
+                            return true;
+                        }
+                        let files = self.context.vm.import_resolver.sources.files();
+                        let name = files.name(position.src_id).to_string_lossy();
+                        !name.starts_with("nickelfs:") && name != "<rustiq-schema>"
+                    })
+            })
+            .unwrap_or(values[0])
     }
 
     fn error(&mut self, value: &NickelValue, suffix: &str, problem: &str) {
@@ -344,9 +463,100 @@ atoms = [["Xx", "bad", 0, 0]]
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn inline_charge_and_multiplicity_follow_electron_configuration_rules() {
+        for (settings, field, reason, token) in [
+            (
+                "charge = 2, multiplicity = 1,",
+                ".charge",
+                "give 0 electrons",
+                "2",
+            ),
+            (
+                "charge = 3, multiplicity = 1,",
+                ".charge",
+                "give -1 electrons",
+                "3",
+            ),
+            (
+                "charge = -2147483648, multiplicity = 1,",
+                ".charge",
+                "outside the supported integer range",
+                "-2147483648",
+            ),
+            (
+                "charge = 1, multiplicity = 1,",
+                ".multiplicity",
+                "incompatible with 1 electrons",
+                "1",
+            ),
+            (
+                "charge = 0, multiplicity = 5,",
+                ".multiplicity",
+                "incompatible with 2 electrons",
+                "5",
+            ),
+        ] {
+            let source = format!(
+                r#"{{ basis.name = "sto-3g", molecule = {{ {settings} geometry.atoms = [["He", 0, 0, 0]] }} }}"#
+            );
+            let error = parse_nickel("charge.ncl", &source).unwrap_err();
+            assert!(error.to_string().contains(field), "{error:?}");
+            assert!(error.to_string().contains(reason), "{error:?}");
+            let label = error.labels().unwrap().next().unwrap();
+            assert_eq!(&source[label.offset()..label.offset() + label.len()], token);
+        }
+        for (charge, multiplicity) in [(0, 1), (0, 3), (1, 2), (-1, 2)] {
+            let source = format!(
+                r#"{{ basis.name = "sto-3g", molecule = {{ charge = {charge}, multiplicity = {multiplicity}, geometry.atoms = [["He", 0, 0, 0]] }} }}"#
+            );
+            assert!(parse_nickel("valid.ncl", &source).is_ok(), "{source}");
+        }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn implicit_multiplicity_errors_label_an_explicit_charge() {
+        let source = r#"{ basis.name = "sto-3g", molecule = { charge = 1, geometry.atoms = [["He", 0, 0, 0]] } }"#;
+        let error = parse_nickel("charge.ncl", source).unwrap_err();
+        assert!(error.to_string().contains(".multiplicity"));
+        let label = error.labels().unwrap().next().unwrap();
+        assert_eq!(&source[label.offset()..label.offset() + label.len()], "1");
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn charge_errors_are_grouped_with_unrelated_runfile_and_coordinate_errors() {
+        let source = r#"
+[basis]
+name = true
+[molecule]
+charge = 2
+[molecule.geometry]
+atoms = [["He", "bad", 0, 0]]
+"#;
+        let error = parse_toml("mixed.toml", source).unwrap_err();
+        let diagnostics: Vec<_> = error.related().expect("grouped errors").collect();
+        assert_eq!(diagnostics.len(), 3, "{error:?}");
+        for (path, token) in [(".charge", "2"), ("atoms[0].x", "\"bad\"")] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.to_string().contains(path))
+                .unwrap();
+            let label = diagnostic.labels().unwrap().next().unwrap();
+            assert_eq!(&source[label.offset()..label.offset() + label.len()], token);
+        }
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn unknown_elements_do_not_produce_spurious_charge_errors() {
+        let source = r#"{ basis.name = "sto-3g", molecule = { charge = 10, geometry.atoms = [["Xx", 0, 0, 0]] } }"#;
+        let error = parse_nickel("unknown.ncl", source).unwrap_err();
+        assert!(error.to_string().contains("atoms[0].element"));
+        assert!(!error.to_string().contains(".charge"));
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn generated_geometry_errors_identify_calculation_and_atom() {
         let source = r#"
-std.array.map (fun z => { basis.name = "sto-3g", molecule.geometry = {
+std.array.map (fun z => { basis.name = "sto-3g", molecule.multiplicity = 2, molecule.geometry = {
     atoms = [[z, 0, 0, 0]]
 } }) [1, 119]"#;
         let error = parse_nickel("scan.ncl", source).unwrap_err();
@@ -369,8 +579,9 @@ std.array.map (fun z => { basis.name = "sto-3g", molecule.geometry = {
                 "integer coordinate is not exactly representable",
             ),
         ] {
-            let source =
-                format!(r#"{{ basis.name = "sto-3g", molecule.geometry.atoms = {atoms} }}"#);
+            let source = format!(
+                r#"{{ basis.name = "sto-3g", molecule.multiplicity = 2, molecule.geometry.atoms = {atoms} }}"#
+            );
             let error = parse_nickel("invalid.ncl", &source).unwrap_err();
             assert!(error.to_string().contains(expected), "{error:?}");
         }

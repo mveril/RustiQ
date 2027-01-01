@@ -549,6 +549,26 @@ fn collect_errors(
             if path
                 .iter()
                 .map(String::as_str)
+                .eq(["calculations", "molecule"])
+            {
+                if let Ok(atoms) = context.eval(&format!("({expression}).geometry.atoms"), true) {
+                    let charge = context.eval(&format!("({expression}).charge"), true).ok();
+                    let multiplicity = context
+                        .eval(&format!("({expression}).multiplicity"), true)
+                        .ok();
+                    geometry::validate_state(
+                        context,
+                        &atoms,
+                        charge.as_ref(),
+                        multiplicity.as_ref(),
+                        calculation_index,
+                        errors,
+                    );
+                }
+            }
+            if path
+                .iter()
+                .map(String::as_str)
                 .eq(["calculations", "method", "mp2", "memory_limit"])
             {
                 if let Some(text) = value.as_string().map(|text| text.as_str()) {
