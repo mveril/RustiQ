@@ -262,3 +262,26 @@ fn json_output_write_failure_is_fatal() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
 }
+
+#[test]
+fn documented_dissociation_study_parses_all_calculations() {
+    let input = rustiq_input::parse_nickel(
+        "samples/h2/dissociation/rhf-uhf.ncl",
+        include_str!("../samples/h2/dissociation/rhf-uhf.ncl"),
+    )
+    .unwrap();
+    assert_eq!(input.len(), 1004);
+    for (basis_index, basis) in ["6-31g", "cc-pvdz"].into_iter().enumerate() {
+        for (method_index, method) in ["RHF", "UHF"].into_iter().enumerate() {
+            let start = (basis_index * 2 + method_index) * 251;
+            for (offset, distance) in [(0, 0.5), (250, 3.0)] {
+                let calculation = &input[start + offset];
+                let metadata = calculation.metadata.as_map();
+                assert_eq!(metadata["basis"], basis);
+                assert_eq!(metadata["method"], method);
+                assert_eq!(metadata["bond_length"], distance);
+                assert!(calculation.molecule.geometry.path().is_none());
+            }
+        }
+    }
+}

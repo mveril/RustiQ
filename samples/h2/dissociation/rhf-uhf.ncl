@@ -2,7 +2,7 @@ let distances = std.array.generate
   (fun index => { scan_index = index, bond_length = (50 + index) / 100 })
   251 in
 let bases = ["6-31g", "cc-pvdz"] in
-// ANCHOR: inline-geometry
+# ANCHOR: inline-geometry
 let make_geometry = fun r => {
   comment = "H2 bond dissociation",
   atoms = [
@@ -10,7 +10,7 @@ let make_geometry = fun r => {
     [1, 0, 0, r / 2],
   ],
 } in
-// ANCHOR_END: inline-geometry
+# ANCHOR_END: inline-geometry
 let methods = [
   {
     label = "RHF",
