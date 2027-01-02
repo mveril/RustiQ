@@ -44,9 +44,7 @@ impl From<&CalculationSummary> for CalculationOutput {
             let requested_strategy = match result.requested_integral_strategy {
                 IntegralStrategy::Auto => "auto",
                 IntegralStrategy::Stored => "stored",
-                IntegralStrategy::Direct => {
-                    unreachable!("density fitting supports only auto and stored")
-                }
+                _ => unreachable!("density fitting supports only auto and stored"),
             };
             hf.integral_backend = Some("density-fitting");
             hf.integral_representation = Some("density-fitting");

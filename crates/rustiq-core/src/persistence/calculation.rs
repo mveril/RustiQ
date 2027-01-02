@@ -789,8 +789,8 @@ pub(super) fn resolve_hf_method_v1(
         molecule.multiplicity().get() == 1 && molecule.total_electrons().is_multiple_of(2);
     match method {
         HfMethod::Rhf | HfMethod::Auto if closed_shell_singlet => Some(ResolvedHfMethod::Rhf),
-        HfMethod::Rhf => None,
         HfMethod::Uhf | HfMethod::Auto => Some(ResolvedHfMethod::Uhf),
+        _ => None,
     }
 }
 
@@ -808,6 +808,7 @@ fn coordinate_matches_v1(requested: f64, resolved: f64, units: crate::molecules:
     let expected = match units {
         Units::Bohr => requested,
         Units::Angstrom => requested / V1_BOHR_IN_ANGSTROM,
+        _ => return false,
     };
     if !expected.is_finite() || !resolved.is_finite() {
         return false;

@@ -169,6 +169,12 @@ fn prepare_scf_setup_with_integrals<'a>(
     let setup_start = Instant::now();
     let mut timings = ScfSetupTimings::default();
     token.check().map_err(NumericalError::from)?;
+    if !matches!(
+        integrals.strategy.value,
+        IntegralStrategy::Auto | IntegralStrategy::Stored | IntegralStrategy::Direct
+    ) {
+        return Err(NumericalError::UnsupportedIntegralStrategy(integrals.strategy.value).into());
+    }
     if integrals.strategy.value == IntegralStrategy::Direct
         && matches!(
             integrals.representation.value,

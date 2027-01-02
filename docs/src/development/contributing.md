@@ -208,9 +208,17 @@ no Nickel dependency. Both libraries use the internal `rustiq-chem-types`
 crate for shared configuration values. Applications, including the CLI, use
 those types through the libraries’ re-exports.
 
-Use `rustiq_core::config::resolve_hf_method` to resolve a requested
-`HfMethod` against a molecule. Use `HfConfig::resolve_method` when you have
-a full HF configuration and want errors to carry the method’s source span.
+> [!IMPORTANT]
+> Starting with v0.1.0-beta.4, prefer
+> `rustiq_core::config::resolve_hf_method(method, &molecule)`.
+> The former `method.resolve(&molecule)` still works through a deprecated
+> compatibility method that forwards to the same core resolver.
+> Molecular method resolution remains in the core. The existing
+> `HfConfig::resolve_method(&molecule)` API is unchanged and continues to
+> attach the method's source span to diagnostics. The shared type re-exports
+> and their serialized values are unchanged. `HfMethod`, `Units`, and
+> `IntegralStrategy` retain the core's non-exhaustive contract; code matching
+> them through the input crate now also needs a wildcard arm.
 
 The arrows point from a crate to its dependencies. The dashed arrow is
 enabled only by the core's `input` feature, which the CLI enables.

@@ -21,6 +21,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade the embedded Nickel frontend to 0.20.0, replacing Malachite with
   Dashu. The CLI continues to include LGPL-licensed `ansi_colours`.
   ([#358](https://github.com/mveril/RustiQ/issues/358))
+- Share the requested HF method, coordinate units, integral strategy, and memory
+  percentage between the core and input APIs through the internal
+  `rustiq-chem-types` crate, retaining the existing type re-exports and
+  the core's non-exhaustive enums. Matches on the input crate's shared enums
+  now also require a wildcard arm. HF method resolution remains in the core.
+  ([#403](https://github.com/mveril/RustiQ/pull/403))
+
+### Deprecated
+
+- `HfMethod::resolve(&molecule)` remains available as a compatibility method
+  forwarding to `rustiq_core::config::resolve_hf_method(method, &molecule)`.
+  Prefer the new function for new code. `HfConfig::resolve_method(&molecule)`
+  is unchanged.
+  ([#403](https://github.com/mveril/RustiQ/pull/403))
 
 ## [0.1.0-beta.3] - 2026-12-28
 

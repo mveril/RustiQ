@@ -134,7 +134,7 @@ impl TryFrom<HfMethod> for RestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Rhf => Ok(Self::Rhf),
-            HfMethod::Auto | HfMethod::Uhf => Err(HfMethodConversionError::Restricted { method }),
+            _ => Err(HfMethodConversionError::Restricted { method }),
         }
     }
 }
@@ -143,7 +143,7 @@ impl TryFrom<HfMethod> for UnrestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Uhf => Ok(Self::Uhf),
-            HfMethod::Auto | HfMethod::Rhf => Err(HfMethodConversionError::Unrestricted { method }),
+            _ => Err(HfMethodConversionError::Unrestricted { method }),
         }
     }
 }
@@ -186,6 +186,8 @@ pub enum HfMethodResolutionError {
         "RHF requires a closed-shell singlet: total electrons = {electrons}, multiplicity = {multiplicity}"
     )]
     RhfRequiresClosedShellSinglet { electrons: usize, multiplicity: u8 },
+    #[error("HF method {method:?} is unsupported by this version of RustiQ")]
+    UnsupportedMethod { method: HfMethod },
 }
 
 #[derive(Debug, Error, Diagnostic)]
@@ -203,7 +205,8 @@ impl HfConfig {
     ///
     /// # Errors
     ///
-    /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
+    /// Returns an error for an unsupported method or if RHF is requested for a
+    /// molecule that is not a closed-shell singlet.
     pub fn resolve_method(&self, molecule: &Molecule) -> Result<ResolvedHfMethod, HfConfigError> {
         resolve_hf_method(self.method.value, molecule).map_err(|error| HfConfigError {
             error,
@@ -216,7 +219,8 @@ impl HfConfig {
 ///
 /// # Errors
 ///
-/// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
+/// Returns an error for an unsupported method or if RHF is requested for a
+/// molecule that is not a closed-shell singlet.
 pub fn resolve_hf_method(
     method: HfMethod,
     molecule: &Molecule,
@@ -239,7 +243,17 @@ pub fn resolve_hf_method(
                 ResolvedHfMethod::Uhf
             }
         }
+        _ => return Err(HfMethodResolutionError::UnsupportedMethod { method }),
     })
+}
+
+impl rustiq_chem_types::HfMethodResolver for Molecule {
+    type Resolved = ResolvedHfMethod;
+    type Error = HfMethodResolutionError;
+
+    fn resolve_hf_method(&self, method: HfMethod) -> Result<Self::Resolved, Self::Error> {
+        resolve_hf_method(method, self)
+    }
 }
 
 fn default_conv_threshold() -> PositiveFiniteF64 {

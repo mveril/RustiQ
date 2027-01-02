@@ -17,6 +17,8 @@ pub enum NumericalError {
     #[cfg(feature = "density-fitting")]
     #[error("density fitting setup failed")]
     DensityFittingSetup(#[source] Box<super::density_fitting::DensityFittingError>),
+    #[error("integral strategy {0:?} is unsupported by this version of RustiQ")]
+    UnsupportedIntegralStrategy(crate::config::IntegralStrategy),
     #[error("direct HF is unavailable in this build")]
     DirectUnavailable,
     #[error("direct HF cannot use explicitly supplied AO ERIs")]

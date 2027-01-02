@@ -108,6 +108,49 @@ enum RequestedMemory {
     Percentage { percent: u8 },
 }
 
+impl TryFrom<Units> for CoordinateUnits {
+    type Error = PortableError;
+
+    fn try_from(units: Units) -> Result<Self, Self::Error> {
+        match units {
+            Units::Bohr => Ok(Self::Bohr),
+            Units::Angstrom => Ok(Self::Angstrom),
+            _ => Err(PortableError::InvalidRequest(
+                "unsupported coordinate unit".into(),
+            )),
+        }
+    }
+}
+
+impl TryFrom<HfMethod> for RequestedMethod {
+    type Error = PortableError;
+
+    fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
+        match method {
+            HfMethod::Auto => Ok(Self::Auto),
+            HfMethod::Rhf => Ok(Self::Rhf),
+            HfMethod::Uhf => Ok(Self::Uhf),
+            _ => Err(PortableError::InvalidRequest(
+                "unsupported HF method".into(),
+            )),
+        }
+    }
+}
+
+fn requested_integral_strategy(
+    strategy: crate::config::IntegralStrategy,
+) -> Result<Option<RequestedIntegralStrategy>, PortableError> {
+    use crate::config::IntegralStrategy;
+    match strategy {
+        IntegralStrategy::Auto => Ok(None),
+        IntegralStrategy::Stored => Ok(Some(RequestedIntegralStrategy::Stored)),
+        IntegralStrategy::Direct => Ok(Some(RequestedIntegralStrategy::Direct)),
+        _ => Err(PortableError::InvalidRequest(
+            "unsupported integral strategy".into(),
+        )),
+    }
+}
+
 impl RequestSnapshot {
     pub(crate) fn from_request(request: &CalculationRequest) -> Result<Self, PortableError> {
         let invalid = || PortableError::InvalidRequest("integer exceeds V1 u64 range".into());
@@ -130,10 +173,7 @@ impl RequestSnapshot {
         Ok(Self {
             format: "rustiq-request".into(),
             version: if needs_v2 { 2 } else { 1 },
-            units: match request.molecule().units {
-                Units::Bohr => CoordinateUnits::Bohr,
-                Units::Angstrom => CoordinateUnits::Angstrom,
-            },
+            units: CoordinateUnits::try_from(request.molecule().units)?,
             atoms: request
                 .geometry()
                 .atoms
@@ -147,11 +187,7 @@ impl RequestSnapshot {
             multiplicity: request.molecule().multiplicity.value.get(),
             basis: request.basis_name().into(),
             hf: RequestedHf {
-                method: match hf.method.value {
-                    HfMethod::Auto => RequestedMethod::Auto,
-                    HfMethod::Rhf => RequestedMethod::Rhf,
-                    HfMethod::Uhf => RequestedMethod::Uhf,
-                },
+                method: RequestedMethod::try_from(hf.method.value)?,
                 max_iterations: u64::try_from(hf.max_iterations.get()).map_err(|_| invalid())?,
                 convergence_threshold: hf.convergence_threshold.into_inner(),
                 linear_dependency_threshold: hf
@@ -164,15 +200,7 @@ impl RequestSnapshot {
                     .schwarz_threshold
                     .value
                     .map(crate::config::validated::PositiveFiniteF64::into_inner),
-                eri_strategy: match request.integrals().strategy.value {
-                    crate::config::IntegralStrategy::Auto => None,
-                    crate::config::IntegralStrategy::Stored => {
-                        Some(RequestedIntegralStrategy::Stored)
-                    }
-                    crate::config::IntegralStrategy::Direct => {
-                        Some(RequestedIntegralStrategy::Direct)
-                    }
-                },
+                eri_strategy: requested_integral_strategy(integrals.strategy.value)?,
                 eri_representation,
                 eri_auxiliary_basis,
                 eri_memory_limit: match request.integrals().memory_limit.value {
