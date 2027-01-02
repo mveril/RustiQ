@@ -1,4 +1,4 @@
-pub use rustiq_chem_types::{convert_length, BOHR_RADIUS_CODATA_REVISION, BOHR_RADIUS_CODATA_URL};
+pub use crate::{convert_length, BOHR_RADIUS_CODATA_REVISION, BOHR_RADIUS_CODATA_URL};
 
 #[cfg(test)]
 mod tests {

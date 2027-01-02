@@ -118,7 +118,7 @@ Run commands from the repository root. The relevant executable checks are in
 [`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
 and [`tests/init_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs).
 Geometry parsing and the transformations themselves are implemented in
-[`crates/rustiq-core/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/molecules/geometry.rs)
+[`crates/rustiq-types/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-types/src/molecules/geometry.rs)
 and `src/cli/commands/geometry_command/`.
 
 The core `Geometry::nucl_repulsion` API returns a dedicated

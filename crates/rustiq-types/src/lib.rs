@@ -1,4 +1,14 @@
-//! Shared configuration values re-exported by RustiQ's input and core APIs.
+#![deny(
+    clippy::host_endian_bytes,
+    clippy::imprecise_flops,
+    clippy::redundant_clone,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
+//! Shared molecular and configuration types re-exported by RustiQ's APIs.
+
+pub mod molecules;
 
 use serde::{Deserialize, Serialize};
 use std::ops::{Div, Mul};
@@ -24,42 +34,71 @@ pub enum HfMethod {
     Uhf,
 }
 
-/// Compatibility bridge for the former core-owned HF resolution method.
-///
-/// The scientific core implements this trait for its molecular type. It is
-/// hidden because applications should use the core resolver directly.
-#[doc(hidden)]
-pub trait HfMethodResolver {
-    type Resolved;
-    type Error;
+/// Explicit Hartree–Fock method after resolving automatic selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResolvedHfMethod {
+    Rhf,
+    Uhf,
+}
 
-    /// Forward the requested method to the owning scientific resolver.
-    ///
-    /// # Errors
-    ///
-    /// Returns any error from that resolver.
-    fn resolve_hf_method(&self, method: HfMethod) -> Result<Self::Resolved, Self::Error>;
+impl From<ResolvedHfMethod> for HfMethod {
+    fn from(method: ResolvedHfMethod) -> Self {
+        match method {
+            ResolvedHfMethod::Rhf => Self::Rhf,
+            ResolvedHfMethod::Uhf => Self::Uhf,
+        }
+    }
+}
+
+impl std::fmt::Display for ResolvedHfMethod {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rhf => write!(f, "RHF"),
+            Self::Uhf => write!(f, "UHF"),
+        }
+    }
+}
+
+/// A requested method is incompatible with the molecular electronic state.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HfMethodResolutionError {
+    #[error("RHF requires a closed-shell singlet: total electrons = {electrons}, multiplicity = {multiplicity}")]
+    RhfRequiresClosedShellSinglet { electrons: usize, multiplicity: u8 },
+    #[error("HF method {method:?} is unsupported by this version of RustiQ")]
+    UnsupportedMethod { method: HfMethod },
 }
 
 impl HfMethod {
-    /// Resolve this method using the scientific core's molecular resolver.
+    /// Resolve an explicit or automatic HF method for the molecular electronic state.
     ///
     /// # Errors
     ///
-    /// Returns the resolver's errors unchanged.
-    #[deprecated(
-        since = "0.1.0-beta.4",
-        note = "use rustiq_core::config::resolve_hf_method(method, molecule) instead"
-    )]
+    /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
     #[allow(
         clippy::trivially_copy_pass_by_ref,
-        reason = "Retain the original HfMethod::resolve receiver for existing callers"
+        reason = "Retain the public beta.3 resolution method receiver"
     )]
-    pub fn resolve<R: HfMethodResolver + ?Sized>(
+    pub fn resolve(
         &self,
-        molecule: &R,
-    ) -> Result<R::Resolved, R::Error> {
-        molecule.resolve_hf_method(*self)
+        molecule: &molecules::Molecule,
+    ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
+        let closed_shell_singlet =
+            molecule.multiplicity().get() == 1 && molecule.total_electrons().is_multiple_of(2);
+        Ok(match self {
+            Self::Rhf => {
+                if !closed_shell_singlet {
+                    return Err(HfMethodResolutionError::RhfRequiresClosedShellSinglet {
+                        electrons: molecule.total_electrons(),
+                        multiplicity: molecule.multiplicity().get(),
+                    });
+                }
+                ResolvedHfMethod::Rhf
+            }
+            Self::Auto if closed_shell_singlet => ResolvedHfMethod::Rhf,
+            Self::Uhf | Self::Auto => ResolvedHfMethod::Uhf,
+        })
     }
 }
 

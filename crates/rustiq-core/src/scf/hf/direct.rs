@@ -591,23 +591,20 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn david_302_cc_pvdz_direct_setup_accepts_geometry() {
-        let geometry = crate::molecules::Geometry::from_source(
+        let mut geometry = crate::molecules::Geometry::from_source(
             "samples/chorismic-acid/cc-pvdz/molecule.xyz",
             include_str!("../../../tests/data/samples/chorismic-acid/cc-pvdz/molecule.xyz"),
         )
         .unwrap();
-        let mut molecule = crate::molecules::Molecule::new_unchecked(
-            geometry,
+        geometry.convert_units(
             crate::molecules::Units::Angstrom,
-            0,
-            std::num::NonZeroU8::MIN,
+            crate::molecules::Units::Bohr,
         );
-        molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
             &include_bytes!("../../../tests/data/samples/chorismic-acid/cc-pvdz/cc-pvdz.json")[..],
         )
         .unwrap();
-        let basis = Basis::try_load(&file, molecule.geometry()).unwrap();
+        let basis = Basis::try_load(&file, &geometry).unwrap();
         DirectFockBuilder::new(
             &basis,
             Some(PositiveFiniteF64::try_new(1e-12).unwrap()),

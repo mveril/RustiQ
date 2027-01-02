@@ -521,6 +521,11 @@ impl Snapshot {
                 method: match method {
                     ResolvedHfMethod::Rhf => Method::Rhf,
                     ResolvedHfMethod::Uhf => Method::Uhf,
+                    _ => {
+                        return Err(PortableError::InvalidCalculation(
+                            "unsupported resolved HF method".into(),
+                        ))
+                    }
                 },
                 max_iterations: u64::try_from(hf.max_iterations.get()).map_err(invalid)?,
                 convergence_threshold: hf.convergence_threshold.into_inner(),

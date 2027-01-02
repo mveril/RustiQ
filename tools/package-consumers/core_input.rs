@@ -11,6 +11,20 @@ use rustiq_core::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let geometry: rustiq_core::input::molecules::Geometry =
+        Geometry::from_source("shared-geometry.xyz", "2\nH2\nH 0 0 0\nH 0 0 0.74\n")?;
+    let molecule: rustiq_core::molecules::Molecule =
+        rustiq_core::input::molecules::Molecule::try_new(
+            geometry.clone(),
+            Units::Angstrom,
+            0,
+            std::num::NonZeroU8::MIN,
+        )?;
+    assert_eq!(
+        HfMethod::Auto.resolve(&molecule)?,
+        rustiq_core::config::ResolvedHfMethod::Rhf
+    );
+
     let mut record = CalculationConfig::new("sto-3g")?.into_editable();
     record.method.hf.method = HfMethod::Auto;
     record.molecule.units = Units::Angstrom;
@@ -19,7 +33,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     record.integrals.schwarz_threshold = 0.0;
     let input = Input::from(record).validate()?;
 
-    let geometry: Geometry = "2\nH2\nH 0 0 0\nH 0 0 0.74\n".parse()?;
     let basis = BasisFile::from_reader(
         &include_bytes!(concat!(
             env!("RUSTIQ_ARCHIVE_CORE"),
@@ -31,7 +44,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .prepare()?;
 
     assert_eq!(
-        input.to_toml_with_defaults(Defaults::Omit)?.parse::<Input>()?,
+        input
+            .to_toml_with_defaults(Defaults::Omit)?
+            .parse::<Input>()?,
         input
     );
     assert_eq!(input.to_nickel()?.parse::<Input>()?, input);

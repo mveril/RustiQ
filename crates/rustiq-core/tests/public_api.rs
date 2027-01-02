@@ -793,11 +793,7 @@ fn scientific_method_errors_preserve_optional_frontend_spans() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
-#[allow(
-    deprecated,
-    reason = "Regression coverage for the deprecated beta.3 resolution API"
-)]
-fn deprecated_hf_resolution_forwards_to_core() {
+fn shared_hf_resolution_preserves_beta3_api() {
     use rustiq_core::config::{resolve_hf_method, HfMethodResolutionError};
     use rustiq_core::molecules::Molecule;
     let mut config = MoleculeConfig::default();

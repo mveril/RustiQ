@@ -2,11 +2,11 @@
 
 ## Project Structure & Module Organization
 
-RustiQ is a Rust 2021 Cargo workspace with two crates. The root `rustiq-chem` package provides the `rustiq` CLI binary: `src/main.rs` is its entry point, `src/cli/` handles commands and reports, and `src/runfile/` parses TOML, reports input errors, and converts runfile options to scientific configuration. The reusable `rustiq-chem-core` library (imported as `rustiq_core`) lives in `crates/rustiq-core/`; its `src/config/` and `src/calculation/` modules define and run calculations, while `src/molecules/`, `src/basis/`, `src/eri/`, `src/scf/` (shared driver and HF models), and `src/mp2/` contain the scientific implementation. Keep runfile parsing and terminal presentation in the CLI crate. Example inputs are in `samples/`, CLI fixtures are in `tests/data/`, and core fixtures are in `crates/rustiq-core/tests/data/`.
+RustiQ is a Rust 2021 Cargo workspace with four packages. The root `rustiq-chem` package provides the `rustiq` CLI binary: `src/main.rs` is its entry point, `src/cli/` handles commands and reports, and `src/runfile/` parses TOML, reports input errors, and converts runfile options to scientific configuration. The reusable `rustiq-chem-core` library (imported as `rustiq_core`) lives in `crates/rustiq-core/`; its `src/config/` and `src/calculation/` modules define and run calculations, while `src/basis/`, `src/eri/`, `src/scf/` (shared driver and HF models), and `src/mp2/` contain the scientific implementation. The reusable input package lives in `crates/rustiq-input/`; the internal `crates/rustiq-types/` package owns the shared molecular model, XYZ diagnostics and configuration types. The core re-exports the molecular model. Keep terminal presentation in the CLI crate and runfile evaluation in the input crate. Example inputs are in `samples/`, CLI fixtures are in `tests/data/`, and core fixtures are in `crates/rustiq-core/tests/data/`.
 
 ## Build, Test, and Development Commands
 
-- `cargo build --workspace`: compile both crates in debug mode.
+- `cargo build --workspace`: compile the workspace in debug mode.
 - `cargo run -- run samples/h2/sto-3g/calculation.toml`: run a sample calculation through the CLI.
 - `cargo fmt --all -- --check`: check Rust formatting without changing files.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: run the CI lint check.

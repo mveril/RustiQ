@@ -4,6 +4,9 @@
 //!
 //! String parsing via [`Input`] accepts trusted TOML or Nickel. Use the
 //! named functions when the format or source origin is known.
+/// Shared molecular model, independent of the scientific calculation engine.
+pub use rustiq_chem_types::molecules;
+
 pub mod config;
 mod diagnostics;
 mod input;

@@ -5,3 +5,9 @@ allow-unwrap-in-consts = false
 
 # Project names also appear in plain-text CLI help generated from documentation.
 doc-valid-idents = ["RustiQ", "RUSTIQ_AUTO_DOWNLOAD", ".."]
+
+
+# Clippy's workspace dependency inspection reports nalgebra's locked optional
+# glam interoperability versions and both existing unicode-width versions.
+# Neither introduces an active duplicate in the standalone types dependency tree.
+allowed-duplicate-crates = ["glam", "unicode-width"]

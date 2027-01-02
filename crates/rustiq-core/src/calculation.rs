@@ -302,12 +302,19 @@ impl<'a> HfCalculation<'a> {
         token: CancellationToken<'_>,
     ) -> Result<Self, CalculationError> {
         let method = config.resolve_method(molecule)?;
+        let unsupported_method = || CalculationError::Method {
+            error: HfMethodResolutionError::UnsupportedMethod {
+                method: config.method.value,
+            },
+            span: config.method.span,
+        };
         let required_occupied_orbitals = match method {
             ResolvedHfMethod::Rhf => molecule.occupied_orbitals(),
             ResolvedHfMethod::Uhf => {
                 let occupied = alpha_beta_occupied_orbitals(molecule);
                 occupied.alpha.max(occupied.beta)
             }
+            _ => return Err(unsupported_method()),
         };
         let prepared = prepare_configured_scf_setup(
             molecule,
@@ -388,6 +395,7 @@ impl<'a> HfCalculation<'a> {
                 scf.configure_diis(&config.diis);
                 HfState::Uhf(scf)
             }
+            _ => return Err(unsupported_method()),
         };
         Ok(Self {
             state,

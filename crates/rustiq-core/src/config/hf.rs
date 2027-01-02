@@ -2,7 +2,7 @@ use super::Located;
 use std::num::NonZeroUsize;
 
 use miette::{Diagnostic, SourceSpan};
-pub use rustiq_chem_types::HfMethod;
+pub use rustiq_chem_types::{HfMethod, HfMethodResolutionError, ResolvedHfMethod};
 use thiserror::Error;
 
 use crate::{
@@ -70,13 +70,6 @@ impl Default for OrthogonalizationConfig {
             linear_dependency_threshold: default_linear_dependency_threshold().into(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ResolvedHfMethod {
-    Rhf,
-    Uhf,
 }
 
 /// Methods supported with restricted orbitals.
@@ -152,8 +145,8 @@ impl TryFrom<ResolvedHfMethod> for RestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Rhf => Ok(Self::Rhf),
-            ResolvedHfMethod::Uhf => Err(HfMethodConversionError::Restricted {
-                method: HfMethod::Uhf,
+            _ => Err(HfMethodConversionError::Restricted {
+                method: method.into(),
             }),
         }
     }
@@ -163,31 +156,11 @@ impl TryFrom<ResolvedHfMethod> for UnrestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Uhf => Ok(Self::Uhf),
-            ResolvedHfMethod::Rhf => Err(HfMethodConversionError::Unrestricted {
-                method: HfMethod::Rhf,
+            _ => Err(HfMethodConversionError::Unrestricted {
+                method: method.into(),
             }),
         }
     }
-}
-
-impl std::fmt::Display for ResolvedHfMethod {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Rhf => write!(f, "RHF"),
-            Self::Uhf => write!(f, "UHF"),
-        }
-    }
-}
-
-#[derive(Debug, Error, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum HfMethodResolutionError {
-    #[error(
-        "RHF requires a closed-shell singlet: total electrons = {electrons}, multiplicity = {multiplicity}"
-    )]
-    RhfRequiresClosedShellSinglet { electrons: usize, multiplicity: u8 },
-    #[error("HF method {method:?} is unsupported by this version of RustiQ")]
-    UnsupportedMethod { method: HfMethod },
 }
 
 #[derive(Debug, Error, Diagnostic)]
@@ -225,34 +198,14 @@ pub fn resolve_hf_method(
     method: HfMethod,
     molecule: &Molecule,
 ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
-    Ok(match method {
-        HfMethod::Rhf => {
-            if !is_closed_shell_singlet(molecule) {
-                return Err(HfMethodResolutionError::RhfRequiresClosedShellSinglet {
-                    electrons: molecule.total_electrons(),
-                    multiplicity: molecule.multiplicity().get(),
-                });
-            }
-            ResolvedHfMethod::Rhf
-        }
-        HfMethod::Uhf => ResolvedHfMethod::Uhf,
-        HfMethod::Auto => {
-            if is_closed_shell_singlet(molecule) {
-                ResolvedHfMethod::Rhf
-            } else {
-                ResolvedHfMethod::Uhf
-            }
-        }
-        _ => return Err(HfMethodResolutionError::UnsupportedMethod { method }),
-    })
-}
-
-impl rustiq_chem_types::HfMethodResolver for Molecule {
-    type Resolved = ResolvedHfMethod;
-    type Error = HfMethodResolutionError;
-
-    fn resolve_hf_method(&self, method: HfMethod) -> Result<Self::Resolved, Self::Error> {
-        resolve_hf_method(method, self)
+    // The shared domain can evolve independently of this version of the core.
+    if !matches!(method, HfMethod::Auto | HfMethod::Rhf | HfMethod::Uhf) {
+        return Err(HfMethodResolutionError::UnsupportedMethod { method });
+    }
+    let resolved = method.resolve(molecule)?;
+    match resolved {
+        ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Ok(resolved),
+        _ => Err(HfMethodResolutionError::UnsupportedMethod { method }),
     }
 }
 
@@ -271,8 +224,4 @@ fn default_max_iter() -> NonZeroUsize {
 
 fn default_diis_size() -> DiisSize {
     DiisSize::try_new(6).expect("default DIIS history size is at least 2")
-}
-
-fn is_closed_shell_singlet(molecule: &Molecule) -> bool {
-    molecule.multiplicity().get() == 1 && molecule.total_electrons().is_multiple_of(2)
 }

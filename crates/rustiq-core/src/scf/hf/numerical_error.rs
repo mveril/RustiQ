@@ -59,15 +59,15 @@ impl ScfDriverError<NumericalError> {
     /// Preserves the HF error and its source chain at the execution boundary.
     pub(super) fn into_hf_error(self, method: ResolvedHfMethod) -> NumericalError {
         let (energy, delta_energy, residual) = match method {
-            ResolvedHfMethod::Rhf => (
-                "SCF electronic energy",
-                "SCF delta energy",
-                "SCF residual norm",
-            ),
             ResolvedHfMethod::Uhf => (
                 "UHF electronic energy",
                 "UHF delta energy",
                 "UHF residual norm",
+            ),
+            _ => (
+                "SCF electronic energy",
+                "SCF delta energy",
+                "SCF residual norm",
             ),
         };
         let norm_error = |value, norm: f64| {

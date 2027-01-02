@@ -1,6 +1,6 @@
 [package]
 name = "rustiq-chem-types"
-description = "Internal shared configuration types for RustiQ"
+description = "Internal shared molecular and configuration types for RustiQ"
 authors.workspace = true
 version = "0.1.0-beta.4.dev"
 edition.workspace = true
@@ -18,5 +18,19 @@ name = "rustiq_chem_types"
 [lints]
 workspace = true
 
+[features]
+default = []
+rayon = ["dep:rayon"]
+
 [dependencies]
 serde.workspace = true
+mendeleev.workspace = true
+nalgebra.workspace = true
+miette.workspace = true
+thiserror.workspace = true
+delegate.workspace = true
+rayon = { workspace = true, optional = true }
+
+[dev-dependencies]
+nalgebra = { workspace = true, features = ["macros"] }
+wasm-bindgen-test = "0.3.80"
