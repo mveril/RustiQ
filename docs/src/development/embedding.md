@@ -9,6 +9,15 @@ the process permissions. Core can be used without the input crate or Nickel. Ena
 `input` feature to apply a validated input to a calculation builder. The CLI
 owns terminal presentation and input-resource handling.
 
+> [!NOTE]
+> **Shared types from beta 4.** The molecular model and common configuration
+> values are owned by the internal `rustiq-chem-types` crate, re-exported by
+> both libraries. Use the existing core imports or the new
+> `rustiq_input::molecules` module; a geometry from either is the same Rust
+> type and needs no conversion. The shared crate's optional `rayon` feature
+> is enabled by the core, but not requested by standalone input. See
+> [the crate architecture](contributing.md#architecture-and-calculation-lifecycle).
+
 ## Add dependencies
 
 This guide targets RustiQ `0.1.0-beta.3`. Use the matching crates.io versions

@@ -7,6 +7,25 @@
 )]
 
 //! Shared molecular and configuration types re-exported by RustiQ's APIs.
+//!
+//! This crate owns the molecular model ([`molecules`]), XYZ parsing and
+//! diagnostics, electronic-state validation, and common configuration values.
+//! It is independent of Nickel and the electronic-structure engine.
+//!
+//! Applications normally use these types through `rustiq_core` or
+//! `rustiq_input` rather than depending on this crate directly. The re-exports
+//! refer to the same Rust types; they require no conversion.
+//!
+//! # Cargo features
+//!
+//! No features are enabled by default.
+//!
+//! - `rayon`: implements `rayon::iter::IntoParallelIterator` for owned
+//!   `Geometry`, allowing its atoms to be consumed in parallel. The scientific
+//!   core enables this feature; the input crate does not request it.
+//!
+//! XYZ parsing, electronic-state validation, coordinate transformations and
+//! nuclear repulsion remain available without this feature.
 
 pub mod molecules;
 

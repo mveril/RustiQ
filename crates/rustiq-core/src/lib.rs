@@ -35,6 +35,13 @@
 //! expose the same types and functions. Without this feature, the core does
 //! not depend on the input crate or its Nickel evaluator.
 //!
+//! The molecular model and shared configuration types are defined in
+//! `rustiq-chem-types` and re-exported through this crate and the input crate.
+//! They have the same type identity, so geometry and configuration values
+//! can be passed directly between the APIs. The core enables the common
+//! crate's `rayon` feature to preserve parallel iteration over owned
+//! `Geometry` values.
+//!
 //! Parsing produces validated records describing one or more calculations.
 //! Use `into_editable()` to modify a record or batch and `validate()` to
 //! obtain a new validated snapshot. Only validated records can configure

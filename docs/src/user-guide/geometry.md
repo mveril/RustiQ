@@ -37,7 +37,7 @@ Calculations convert between Bohr and Angstrom using the
 `5.29177210903e-11 m`, multiplied by `1e10` to obtain Angstrom per Bohr.
 RustiQ keeps this edition to preserve existing numerical results. The conversion
 regression can be run with
-`cargo test -p rustiq-chem-core conversion_preserves_the_2018_codata_factor`;
+`cargo test -p rustiq-chem-types conversion_preserves_the_2018_codata_factor`;
 it checks the exact floating-point result for one Bohr.
 
 `geometry info` reports atom and center information, including a nuclear

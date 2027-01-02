@@ -209,8 +209,19 @@ crate for the shared molecular model and configuration values. Applications,
 including the CLI, use those types through the libraries’ re-exports.
 The common crate owns `Atom`, `Geometry`, `Molecule`, XYZ diagnostics and
 electronic-state validation, without linking Nickel or the scientific engine.
-The core enables the shared crate's optional `rayon` feature to retain
-parallel iteration over geometry atoms.
+The shared crate has no default features. Its optional `rayon` feature
+implements `IntoParallelIterator` for owned `Geometry`, consuming its atoms
+in parallel. The core enables this feature; the standalone input crate does
+not request it. XYZ parsing, electronic-state validation, coordinate
+transformations and nuclear repulsion remain available without Rayon.
+Cargo unifies dependency features when both libraries are linked together.
+
+Test both configurations from the repository root:
+
+```sh
+cargo test --locked -p rustiq-chem-types --no-default-features
+cargo test --locked -p rustiq-chem-types --features rayon
+```
 
 The existing `HfMethod::resolve(&molecule)` method retains its signature;
 it is implemented alongside the shared molecular model. The core also exposes

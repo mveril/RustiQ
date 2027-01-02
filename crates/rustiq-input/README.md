@@ -56,6 +56,13 @@ a scientific calculation builder. The core re-exports this crate as
 features such as `direct-scf` and `density-fitting` belong to the scientific
 engine, not the runfile frontend.
 
+From beta 4, `rustiq_input::molecules` re-exports the shared molecular model
+(`Atom`, `Geometry`, `Molecule`), XYZ parsing and validation. These are the
+same types exposed by the core, so no adapter or conversion is required.
+The input crate does not request the shared crate's optional `rayon`
+feature; the core enables it. File references in runfiles still need to
+be resolved and loaded by the application.
+
 ## Edit, validate, and export
 
 Parsing and `CalculationConfig::new(basis_name)` return read-only
