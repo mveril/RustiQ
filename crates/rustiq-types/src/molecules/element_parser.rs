@@ -1,9 +1,14 @@
 use mendeleev::Element;
 
+/// Parse an exact element symbol or a one-based atomic number.
+///
+/// # Errors
+///
+/// Returns an error if the symbol or atomic number does not identify an element.
 pub fn parse_element(e: &str) -> Result<Element, ParseElementError> {
     if let Ok(z0) = e.parse::<usize>() {
-        Element::list()
-            .get(z0 - 1)
+        z0.checked_sub(1)
+            .and_then(|index| Element::list().get(index))
             .copied()
             .ok_or(ParseElementError::ZNotFound(z0))
     } else {
@@ -16,7 +21,8 @@ pub fn parse_element(e: &str) -> Result<Element, ParseElementError> {
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ParseElementError {
     ZNotFound(usize),
     SymbolNotFound(String),
@@ -36,3 +42,19 @@ impl Display for ParseElementError {
 }
 
 impl Error for ParseElementError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn resolves_symbols_and_atomic_numbers_without_panicking() {
+        assert_eq!(parse_element("H"), Ok(Element::H));
+        assert_eq!(parse_element("1"), Ok(Element::H));
+        assert_eq!(parse_element("8"), Ok(Element::O));
+        assert_eq!(parse_element("0"), Err(ParseElementError::ZNotFound(0)));
+        assert_eq!(parse_element("119"), Err(ParseElementError::ZNotFound(119)));
+        assert!(parse_element("Xx").is_err());
+        assert!(parse_element("h").is_err());
+    }
+}

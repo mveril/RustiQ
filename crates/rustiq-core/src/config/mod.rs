@@ -62,9 +62,10 @@ impl<T> Located<T> {
     }
 }
 pub use hf::{
-    DensityGuessConfig, DiisConfig, GuessPerturbationConfig, HfConfig, HfConfigError, HfMethod,
-    HfMethodConversionError, HfMethodResolutionError, OrthogonalizationConfig, RandomGuessConfig,
-    ResolvedHfMethod, RestrictedMethod, UnrestrictedMethod,
+    resolve_hf_method, DensityGuessConfig, DiisConfig, GuessPerturbationConfig, HfConfig,
+    HfConfigError, HfMethod, HfMethodConversionError, HfMethodResolutionError,
+    OrthogonalizationConfig, RandomGuessConfig, ResolvedHfMethod, RestrictedMethod,
+    UnrestrictedMethod,
 };
 pub use integrals::{
     DensityFittingConfig, IntegralConfig, IntegralRepresentation, IntegralStrategy,

@@ -204,7 +204,35 @@ resource loading. It uses `rustiq-chem-input` to resolve TOML and Nickel
 through the embedded Nickel contracts. The `rustiq-chem-core` library owns
 scientific options and calculations. Its optional `input` feature adds
 conversions from resolved records. Builds of the core without `input` have
-no Nickel dependency.
+no Nickel dependency. Both libraries use the internal `rustiq-chem-types`
+crate for the shared molecular model and configuration values. Applications,
+including the CLI, use those types through the libraries’ re-exports.
+The common crate owns `Atom`, `Geometry`, `Molecule`, XYZ diagnostics and
+electronic-state validation, without linking Nickel or the scientific engine.
+The shared crate has no default features. Its optional `rayon` feature
+implements `IntoParallelIterator` for owned `Geometry`, consuming its atoms
+in parallel. The core enables this feature; the standalone input crate does
+not request it. XYZ parsing, electronic-state validation, coordinate
+transformations and nuclear repulsion remain available without Rayon.
+Cargo unifies dependency features when both libraries are linked together.
+
+Test both configurations from the repository root:
+
+```sh
+cargo test --locked -p rustiq-chem-types --no-default-features
+cargo test --locked -p rustiq-chem-types --features rayon
+```
+
+The existing `HfMethod::resolve(&molecule)` method retains its signature;
+it is implemented alongside the shared molecular model. The core also exposes
+`resolve_hf_method` and `HfConfig::resolve_method`, which reject unsupported
+methods and attach the latter's source span. The shared type re-exports and
+serialized enum values are unchanged, including beta 3 input's Serde variant
+indices for `Units`. The core's numeric discriminants are retained. The old
+input enum's numeric discriminants differed from the core's; casts of the
+shared unit type now follow the core convention. `HfMethod`, `Units`, and
+`IntegralStrategy` retain the core's non-exhaustive contract; code matching
+these types through the input crate now also needs a wildcard arm.
 
 The arrows point from a crate to its dependencies. The dashed arrow is
 enabled only by the core's `input` feature, which the CLI enables.
@@ -215,12 +243,16 @@ flowchart TD
     CORE["rustiq-chem-core<br/>Scientific options, calculation preparation and execution, results"]
     INPUT["rustiq-chem-input<br/>TOML and Nickel parsing, defaults, validation, serialization"]
 
+    TYPES["rustiq-chem-types<br/>Molecular model and shared configuration types"]
+
     CLI --> CORE
     CLI --> INPUT
     CORE -. optional input feature .-> INPUT
+    CORE --> TYPES
+    INPUT --> TYPES
 ```
 
-Within the core, `molecules` owns geometry, units, charge and electron counts;
+The core re-exports the shared `molecules` model;
 `basis` constructs Gaussian functions; `eri` computes and stores electron
 repulsion integrals; `hf` solves RHF/UHF; and `mp2` consumes HF orbitals.
 Rust makes ownership and mutation explicit for matrices, integral storage, and

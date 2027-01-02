@@ -13,15 +13,19 @@ candidate = runpy.run_path(str(Path(__file__).with_name("check-release.py")))[
 def manifests(root, version, core=None, dependency=None):
     (root / "crates/rustiq-core").mkdir(parents=True)
     (root / "crates/rustiq-input").mkdir(parents=True)
-    (root / "crates/rustiq-input/Cargo.toml").write_text(
+    (root / "crates/rustiq-types").mkdir(parents=True)
+    (root / "crates/rustiq-types/Cargo.toml").write_text(
         f'[package]\nversion = "{version}"\n'
+    )
+    (root / "crates/rustiq-input/Cargo.toml").write_text(
+        f'[package]\nversion = "{version}"\n[dependencies]\nrustiq-chem-types = {{version = "{version}"}}\n'
     )
     (root / "CITATION.cff").write_text(f"version: {version}\n")
     (root / "Cargo.toml").write_text(
         f'[package]\nversion = "{version}"\n[dependencies]\nrustiq-core = {{version = "{dependency or version}"}}\nrustiq-input = {{version = "{version}"}}\n'
     )
     (root / "crates/rustiq-core/Cargo.toml").write_text(
-        f'[package]\nversion = "{core or version}"\n[dependencies]\nrustiq-input = {{version = "{version}"}}\n'
+        f'[package]\nversion = "{core or version}"\n[dependencies]\nrustiq-chem-types = {{version = "{version}"}}\nrustiq-input = {{version = "{version}"}}\n'
     )
 
 
@@ -61,6 +65,7 @@ def test_rejects_mismatched_dependency(tmp_path):
         "releases/tags",
         "rustiq-chem-core",
         "rustiq-chem-input",
+        "rustiq-chem-types",
         "rustiq-chem",
         "versions.json",
     ],

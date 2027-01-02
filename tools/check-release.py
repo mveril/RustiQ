@@ -27,12 +27,15 @@ def candidate(root):
     if any(part.isdigit() and len(part) > 1 and part.startswith("0") for part in pre):
         raise ValueError("numeric prerelease identifiers cannot have leading zeros")
     input_crate = tomllib.loads((root / "crates/rustiq-input/Cargo.toml").read_text())
-    if any(item["package"]["version"] != version for item in (core, input_crate)):
+    types = tomllib.loads((root / "crates/rustiq-types/Cargo.toml").read_text())
+    if any(item["package"]["version"] != version for item in (core, input_crate, types)):
         raise ValueError("workspace package versions differ")
     for package, dependency in (
         (manifest, "rustiq-core"),
         (manifest, "rustiq-input"),
         (core, "rustiq-input"),
+        (core, "rustiq-chem-types"),
+        (input_crate, "rustiq-chem-types"),
     ):
         if package["dependencies"][dependency]["version"].removeprefix("=") != version:
             raise ValueError("internal dependency must match release version")
@@ -61,7 +64,7 @@ def available(version, repository):
     for kind in ("git/ref/tags", "releases/tags"):
         if lookup(f"{base}/{kind}/v{version}", token) is not None:
             raise ValueError(f"v{version} already exists ({kind})")
-    for package in ("rustiq-chem-input", "rustiq-chem-core", "rustiq-chem"):
+    for package in ("rustiq-chem-types", "rustiq-chem-input", "rustiq-chem-core", "rustiq-chem"):
         if lookup(f"https://crates.io/api/v1/crates/{package}/{version}") is not None:
             raise ValueError(f"{package} {version} is already published")
     owner, name = repository.split("/")

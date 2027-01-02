@@ -15,7 +15,6 @@ pub mod parser;
 pub mod random_config;
 pub mod resolved;
 
-mod units;
 pub mod validated;
 
 #[cfg(test)]

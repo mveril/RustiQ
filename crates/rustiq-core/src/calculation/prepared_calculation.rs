@@ -76,11 +76,7 @@ impl PreparedCalculation {
             .diis_size()
             .map(|size| DiisSize::try_new(size).expect("validated DIIS size is valid"));
         let hf = HfConfig {
-            method: match context.hf_method() {
-                ResolvedHfMethod::Rhf => HfMethod::Rhf,
-                ResolvedHfMethod::Uhf => HfMethod::Uhf,
-            }
-            .into(),
+            method: HfMethod::from(context.hf_method()).into(),
             max_iterations: NonZeroUsize::new(context.max_iterations())
                 .expect("validated iteration count is nonzero"),
             convergence_threshold: PositiveFiniteF64::try_new(context.convergence_threshold())
@@ -194,10 +190,7 @@ impl PreparedCalculation {
     #[must_use]
     pub fn hf_config(&self) -> HfConfig {
         let mut config = super::builder::normalized_hf_config(&self.hf.0);
-        config.method.value = match self.hf.1 {
-            ResolvedHfMethod::Rhf => crate::config::HfMethod::Rhf,
-            ResolvedHfMethod::Uhf => crate::config::HfMethod::Uhf,
-        };
+        config.method.value = HfMethod::from(self.hf.1);
         config
     }
 

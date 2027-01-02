@@ -194,6 +194,7 @@ impl PostScfMethod for Mp2Config {
     fn executor(&self, reference: ResolvedHfMethod) -> Option<PostScfExecutor<Self>> {
         match reference {
             ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Some(execute_mp2),
+            _ => None,
         }
     }
 

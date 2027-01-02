@@ -16,16 +16,6 @@ impl From<&molecule::MoleculeConfig> for core::MoleculeConfig {
     }
 }
 
-impl From<&hf::HfMethod> for core::HfMethod {
-    fn from(value: &hf::HfMethod) -> Self {
-        match value {
-            hf::HfMethod::Auto => Self::Auto,
-            hf::HfMethod::Rhf => Self::Rhf,
-            hf::HfMethod::Uhf => Self::Uhf,
-        }
-    }
-}
-
 impl From<&hf::DiisConfig> for core::DiisConfig {
     fn from(value: &hf::DiisConfig) -> Self {
         let mut config = Self::default();
@@ -63,7 +53,7 @@ impl From<&core::OrthogonalizationConfig> for hf::OrthogonalizationConfig {
 impl From<&hf::HfConfig> for core::HfConfig {
     fn from(value: &hf::HfConfig) -> Self {
         let mut config = Self::default();
-        config.method = core::HfMethod::from(&value.method).into();
+        config.method = value.method.into();
         config.max_iterations = value.max_iterations;
         config.convergence_threshold = value.convergence_threshold;
         config.guess = core::DensityGuessConfig::from(value.guess).into();
@@ -135,26 +125,13 @@ impl TryFrom<&core::HfConfig> for hf::HfConfig {
 
     fn try_from(value: &core::HfConfig) -> Result<Self, Self::Error> {
         Ok(Self {
-            method: value.method.value.try_into()?,
+            method: value.method.value,
             max_iterations: value.max_iterations,
             convergence_threshold: value.convergence_threshold,
             guess: value.guess.value.try_into()?,
             diis: (&value.diis).into(),
             orthogonalization: (&value.orthogonalization).into(),
         })
-    }
-}
-
-impl TryFrom<core::HfMethod> for hf::HfMethod {
-    type Error = UnsupportedCoreVariant;
-
-    fn try_from(value: core::HfMethod) -> Result<Self, Self::Error> {
-        match value {
-            core::HfMethod::Auto => Ok(Self::Auto),
-            core::HfMethod::Rhf => Ok(Self::Rhf),
-            core::HfMethod::Uhf => Ok(Self::Uhf),
-            _ => Err(UnsupportedCoreVariant("HF method")),
-        }
     }
 }
 

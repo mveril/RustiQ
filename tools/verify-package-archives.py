@@ -10,7 +10,7 @@ import tempfile
 
 
 def main():
-    packages = ("rustiq-chem-input", "rustiq-chem-core", "rustiq-chem")
+    packages = ("rustiq-chem-types", "rustiq-chem-input", "rustiq-chem-core", "rustiq-chem")
     metadata = json.loads(
         subprocess.check_output(
             ["cargo", "metadata", "--locked", "--format-version", "1", "--no-deps"]
@@ -32,7 +32,7 @@ def main():
         # against sibling archives. Cargo only changes the extracted lockfiles.
         env = {**os.environ, "CARGO_TARGET_DIR": str(target / "archive-verification")}
         overrides = []
-        for name in packages[:2]:
+        for name in packages[:-1]:
             overrides.extend(
                 ["--config", f'patch.crates-io.{name}.path={json.dumps(str(archives[name]))}']
             )

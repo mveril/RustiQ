@@ -1,4 +1,5 @@
 use super::{serialize_finite, DiisConfig, Guess, OrthogonalizationConfig};
+pub use rustiq_chem_types::HfMethod;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroUsize;
 
@@ -12,11 +13,4 @@ pub struct HfConfig {
     pub guess: Guess,
     pub diis: DiisConfig,
     pub orthogonalization: OrthogonalizationConfig,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-pub enum HfMethod {
-    Auto,
-    Rhf,
-    Uhf,
 }

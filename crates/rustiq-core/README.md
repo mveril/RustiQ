@@ -10,6 +10,12 @@ runfile parsing through `rustiq_core::input`; terminal output stays
 with the application. The Cargo package is `rustiq-chem-core`;
 its Rust import name is `rustiq_core`.
 
+From beta 4, the molecular model and common configuration types are shared
+with the input crate through `rustiq-chem-types`. Use the existing
+`rustiq_core::molecules` and `rustiq_core::config` imports as before.
+The core enables the shared crate's optional `rayon` feature, preserving
+parallel iteration over owned geometry atoms.
+
 RustiQ is experimental. Independently validate results against established
 quantum chemistry packages before using them for research conclusions.
 

@@ -22,14 +22,9 @@ pub(crate) fn load_sample_geometry(path: &str) -> Geometry {
 }
 
 pub(crate) fn load_sample_geometry_in_bohr(path: &str) -> Geometry {
-    let mut molecule = Molecule::new_unchecked(
-        load_sample_geometry(path),
-        Units::Angstrom,
-        0,
-        std::num::NonZeroU8::MIN,
-    );
-    molecule.convert_to(Units::Bohr);
-    molecule.geometry().clone()
+    let mut geometry = load_sample_geometry(path);
+    geometry.convert_units(Units::Angstrom, Units::Bohr);
+    geometry
 }
 
 pub(crate) fn load_sto3g_basis(geometry: &Geometry) -> Basis {

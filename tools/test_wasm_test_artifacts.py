@@ -44,11 +44,11 @@ def stage(tmp_path):
 def test_collect_and_run_each_binary_once_in_its_package(tmp_path):
     directory = stage(tmp_path)
     entries = json.loads((directory / "manifest.json").read_text())
-    assert len(entries) == 2
+    assert len(entries) == len(PACKAGES)
     with patch("wasm_test_artifacts.subprocess.run") as execute:
         execute.return_value.returncode = 0
         run(directory, root=tmp_path)
-    assert execute.call_count == 2
+    assert execute.call_count == len(PACKAGES)
     for call, entry in zip(execute.call_args_list, entries, strict=True):
         assert call.kwargs["cwd"] == tmp_path / entry["package"]
         assert call.args[0][1] == str(directory / "tests" / entry["file"])
@@ -86,4 +86,4 @@ def test_runtime_failure_is_not_hidden(tmp_path):
         execute.return_value.returncode = 1
         with pytest.raises(SystemExit, match="executable failures"):
             run(directory, root=tmp_path)
-    assert execute.call_count == 2
+    assert execute.call_count == len(PACKAGES)

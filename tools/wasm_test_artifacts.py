@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TextIO
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = {"crates/rustiq-core", "crates/rustiq-input"}
+PACKAGES = {"crates/rustiq-core", "crates/rustiq-input", "crates/rustiq-types"}
 
 
 def collect(messages: TextIO, output: Path, runner: Path, root: Path = ROOT) -> None:
@@ -53,7 +53,7 @@ def collect(messages: TextIO, output: Path, runner: Path, root: Path = ROOT) -> 
     if not build_finished:
         raise ValueError("Cargo did not report a successful test build")
     if {entry["package"] for entry in entries} != PACKAGES:
-        raise ValueError("Expected WebAssembly test executables for core and input")
+        raise ValueError("Expected WebAssembly test executables for core, input and types")
     (output / "manifest.json").write_text(json.dumps(entries, indent=2) + "\n")
     print(f"Collected {len(entries)} WebAssembly test executables")
 
@@ -62,7 +62,7 @@ def run(directory: Path, root: Path = ROOT) -> None:
     directory = directory.resolve(strict=True)
     entries = json.loads((directory / "manifest.json").read_text())
     if {entry["package"] for entry in entries} != PACKAGES:
-        raise ValueError("Expected WebAssembly test executables for core and input")
+        raise ValueError("Expected WebAssembly test executables for core, input and types")
     files = [entry["file"] for entry in entries]
     if (
         len(files) != len(set(files))

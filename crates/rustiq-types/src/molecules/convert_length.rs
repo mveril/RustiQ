@@ -1,32 +1,9 @@
-use super::units::Units;
-use std::ops::{Div, Mul};
-
-/// CODATA revision used for RustiQ's Bohr-to-ångström conversion factor.
-///
-/// This does not imply that all of RustiQ's scientific data use this revision.
-pub const BOHR_RADIUS_CODATA_REVISION: &str = "CODATA 2018";
-
-/// NIST source for the Bohr radius used by RustiQ (page 1).
-pub const BOHR_RADIUS_CODATA_URL: &str = "https://physics.nist.gov/cuu/pdf/all_2018.pdf";
-
-// Keep the CODATA 2018 value and multiplication order to preserve existing conversions.
-const BOHR_RADIUS_METRES: f64 = 5.291_772_109_03e-11;
-const CONV_FACTOR: f64 = BOHR_RADIUS_METRES * 1e10;
-
-pub fn convert_length<T>(value: T, from_unit: Units, to_unit: Units) -> T
-where
-    T: Mul<f64, Output = T> + Div<f64, Output = T> + Copy,
-{
-    match (from_unit, to_unit) {
-        (Units::Bohr, Units::Angstrom) => value * CONV_FACTOR,
-        (Units::Angstrom, Units::Bohr) => value / CONV_FACTOR,
-        _ => value,
-    }
-}
+pub use crate::{convert_length, BOHR_RADIUS_CODATA_REVISION, BOHR_RADIUS_CODATA_URL};
 
 #[cfg(test)]
 mod tests {
-    use super::*; // This imports the `convert_length` function and associated types.
+    use super::*;
+    use crate::molecules::Units;
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn conversion_preserves_the_2018_codata_factor() {

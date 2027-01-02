@@ -4,6 +4,16 @@
 //!
 //! String parsing via [`Input`] accepts trusted TOML or Nickel. Use the
 //! named functions when the format or source origin is known.
+//!
+//! The [`molecules`] module re-exports the same molecular types as the
+//! scientific core, including XYZ parsing and electronic-state validation.
+//! The input crate does not depend on the core or request the common crate's
+//! optional `rayon` feature. Runfile parsing does not load referenced geometry
+//! or basis files; the application remains responsible for resource loading.
+//!
+/// Shared molecular model, independent of the scientific calculation engine.
+pub use rustiq_chem_types::molecules;
+
 pub mod config;
 mod diagnostics;
 mod input;

@@ -37,7 +37,7 @@ Calculations convert between Bohr and Angstrom using the
 `5.29177210903e-11 m`, multiplied by `1e10` to obtain Angstrom per Bohr.
 RustiQ keeps this edition to preserve existing numerical results. The conversion
 regression can be run with
-`cargo test -p rustiq-chem-core conversion_preserves_the_2018_codata_factor`;
+`cargo test -p rustiq-chem-types conversion_preserves_the_2018_codata_factor`;
 it checks the exact floating-point result for one Bohr.
 
 `geometry info` reports atom and center information, including a nuclear
@@ -118,7 +118,7 @@ Run commands from the repository root. The relevant executable checks are in
 [`tests/cli_samples.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/cli_samples.rs)
 and [`tests/init_cli.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/tests/init_cli.rs).
 Geometry parsing and the transformations themselves are implemented in
-[`crates/rustiq-core/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/v0.1.0-beta.3/crates/rustiq-core/src/molecules/geometry.rs)
+[`crates/rustiq-types/src/molecules/geometry.rs`](https://github.com/mveril/RustiQ/blob/develop/crates/rustiq-types/src/molecules/geometry.rs)
 and `src/cli/commands/geometry_command/`.
 
 The core `Geometry::nucl_repulsion` API returns a dedicated

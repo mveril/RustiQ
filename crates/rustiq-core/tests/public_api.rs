@@ -773,6 +773,14 @@ fn scientific_method_errors_preserve_optional_frontend_spans() {
         HfConfig::default().resolve_method(&molecule).unwrap(),
         ResolvedHfMethod::Uhf
     );
+    assert_eq!(
+        rustiq_core::config::resolve_hf_method(HfMethod::Auto, &molecule).unwrap(),
+        ResolvedHfMethod::Uhf
+    );
+    assert!(matches!(
+        rustiq_core::config::resolve_hf_method(HfMethod::Rhf, &molecule),
+        Err(rustiq_core::config::HfMethodResolutionError::RhfRequiresClosedShellSinglet { .. })
+    ));
     for span in [None, Some((7, 5).into())] {
         let mut config = HfConfig::default();
         config.method = HfMethod::Rhf.into();
@@ -781,6 +789,29 @@ fn scientific_method_errors_preserve_optional_frontend_spans() {
         assert!(matches!(error, HfConfigError { .. }));
         assert_eq!(labels(&error), span.into_iter().collect::<Vec<_>>());
         assert!(error.source_code().is_none());
+    }
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+fn shared_hf_resolution_preserves_beta3_api() {
+    use rustiq_core::config::{resolve_hf_method, HfMethodResolutionError};
+    use rustiq_core::molecules::Molecule;
+    let mut config = MoleculeConfig::default();
+    config.charge = 1.into();
+    config.multiplicity = NonZeroU8::new(2).unwrap().into();
+    let molecule = config.build(geometry()).unwrap();
+    // Existing callers can use either the method syntax or a function pointer.
+    let legacy: fn(&HfMethod, &Molecule) -> Result<ResolvedHfMethod, HfMethodResolutionError> =
+        HfMethod::resolve;
+    for method in [HfMethod::Auto, HfMethod::Rhf, HfMethod::Uhf] {
+        assert_eq!(
+            method.resolve(&molecule),
+            resolve_hf_method(method, &molecule)
+        );
+        assert_eq!(
+            legacy(&method, &molecule),
+            resolve_hf_method(method, &molecule)
+        );
     }
 }
 

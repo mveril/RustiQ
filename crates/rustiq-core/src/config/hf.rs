@@ -2,7 +2,7 @@ use super::Located;
 use std::num::NonZeroUsize;
 
 use miette::{Diagnostic, SourceSpan};
-use serde::{Deserialize, Serialize};
+pub use rustiq_chem_types::{HfMethod, HfMethodResolutionError, ResolvedHfMethod};
 use thiserror::Error;
 
 use crate::{
@@ -72,22 +72,6 @@ impl Default for OrthogonalizationConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum HfMethod {
-    #[default]
-    Auto,
-    Rhf,
-    Uhf,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ResolvedHfMethod {
-    Rhf,
-    Uhf,
-}
-
 /// Methods supported with restricted orbitals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RestrictedMethod {
@@ -143,7 +127,7 @@ impl TryFrom<HfMethod> for RestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Rhf => Ok(Self::Rhf),
-            HfMethod::Auto | HfMethod::Uhf => Err(HfMethodConversionError::Restricted { method }),
+            _ => Err(HfMethodConversionError::Restricted { method }),
         }
     }
 }
@@ -152,7 +136,7 @@ impl TryFrom<HfMethod> for UnrestrictedMethod {
     fn try_from(method: HfMethod) -> Result<Self, Self::Error> {
         match method {
             HfMethod::Uhf => Ok(Self::Uhf),
-            HfMethod::Auto | HfMethod::Rhf => Err(HfMethodConversionError::Unrestricted { method }),
+            _ => Err(HfMethodConversionError::Unrestricted { method }),
         }
     }
 }
@@ -161,8 +145,8 @@ impl TryFrom<ResolvedHfMethod> for RestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Rhf => Ok(Self::Rhf),
-            ResolvedHfMethod::Uhf => Err(HfMethodConversionError::Restricted {
-                method: HfMethod::Uhf,
+            _ => Err(HfMethodConversionError::Restricted {
+                method: method.into(),
             }),
         }
     }
@@ -172,29 +156,11 @@ impl TryFrom<ResolvedHfMethod> for UnrestrictedMethod {
     fn try_from(method: ResolvedHfMethod) -> Result<Self, Self::Error> {
         match method {
             ResolvedHfMethod::Uhf => Ok(Self::Uhf),
-            ResolvedHfMethod::Rhf => Err(HfMethodConversionError::Unrestricted {
-                method: HfMethod::Rhf,
+            _ => Err(HfMethodConversionError::Unrestricted {
+                method: method.into(),
             }),
         }
     }
-}
-
-impl std::fmt::Display for ResolvedHfMethod {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Rhf => write!(f, "RHF"),
-            Self::Uhf => write!(f, "UHF"),
-        }
-    }
-}
-
-#[derive(Debug, Error, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum HfMethodResolutionError {
-    #[error(
-        "RHF requires a closed-shell singlet: total electrons = {electrons}, multiplicity = {multiplicity}"
-    )]
-    RhfRequiresClosedShellSinglet { electrons: usize, multiplicity: u8 },
 }
 
 #[derive(Debug, Error, Diagnostic)]
@@ -212,47 +178,34 @@ impl HfConfig {
     ///
     /// # Errors
     ///
-    /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
+    /// Returns an error for an unsupported method or if RHF is requested for a
+    /// molecule that is not a closed-shell singlet.
     pub fn resolve_method(&self, molecule: &Molecule) -> Result<ResolvedHfMethod, HfConfigError> {
-        self.method
-            .value
-            .resolve(molecule)
-            .map_err(|error| HfConfigError {
-                error,
-                method_span: self.method.span,
-            })
+        resolve_hf_method(self.method.value, molecule).map_err(|error| HfConfigError {
+            error,
+            method_span: self.method.span,
+        })
     }
 }
 
-impl HfMethod {
-    /// Resolves an explicit or automatic HF method for the molecule.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
-    pub fn resolve(
-        &self,
-        molecule: &Molecule,
-    ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
-        Ok(match self {
-            Self::Rhf => {
-                if !is_closed_shell_singlet(molecule) {
-                    return Err(HfMethodResolutionError::RhfRequiresClosedShellSinglet {
-                        electrons: molecule.total_electrons(),
-                        multiplicity: molecule.multiplicity().get(),
-                    });
-                }
-                ResolvedHfMethod::Rhf
-            }
-            Self::Uhf => ResolvedHfMethod::Uhf,
-            Self::Auto => {
-                if is_closed_shell_singlet(molecule) {
-                    ResolvedHfMethod::Rhf
-                } else {
-                    ResolvedHfMethod::Uhf
-                }
-            }
-        })
+/// Resolves an explicit or automatic HF method for the molecule.
+///
+/// # Errors
+///
+/// Returns an error for an unsupported method or if RHF is requested for a
+/// molecule that is not a closed-shell singlet.
+pub fn resolve_hf_method(
+    method: HfMethod,
+    molecule: &Molecule,
+) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
+    // The shared domain can evolve independently of this version of the core.
+    if !matches!(method, HfMethod::Auto | HfMethod::Rhf | HfMethod::Uhf) {
+        return Err(HfMethodResolutionError::UnsupportedMethod { method });
+    }
+    let resolved = method.resolve(molecule)?;
+    match resolved {
+        ResolvedHfMethod::Rhf | ResolvedHfMethod::Uhf => Ok(resolved),
+        _ => Err(HfMethodResolutionError::UnsupportedMethod { method }),
     }
 }
 
@@ -271,8 +224,4 @@ fn default_max_iter() -> NonZeroUsize {
 
 fn default_diis_size() -> DiisSize {
     DiisSize::try_new(6).expect("default DIIS history size is at least 2")
-}
-
-fn is_closed_shell_singlet(molecule: &Molecule) -> bool {
-    molecule.multiplicity().get() == 1 && molecule.total_electrons().is_multiple_of(2)
 }

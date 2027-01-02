@@ -1,16 +1,16 @@
-#[cfg(test)]
 use mendeleev::Element;
 use std::{num::NonZero, ops::Deref};
 
 use thiserror::Error;
 
-use super::{convert_length::convert_length, geometry::Geometry, units::Units};
+use super::{geometry::Geometry, units::Units};
 
 pub struct Molecule {
     geometry: Geometry,
     unit: Units,
     charge: i32,
     multiplicity: NonZero<u8>,
+    electrons: usize,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct Molecule {
 pub enum MoleculeError {
     #[error("molecule geometry must contain at least one atom")]
     EmptyGeometry,
+    #[error("total nuclear charge is outside the supported integer range")]
+    NuclearChargeOutOfRange,
     #[error("electron count is outside the supported integer range: nuclear charge = {nuclear_charge}, molecular charge = {charge}")]
     ElectronCountOutOfRange { nuclear_charge: i32, charge: i32 },
     #[error(
@@ -34,6 +36,68 @@ pub enum MoleculeError {
     IncompatibleMultiplicity { electrons: usize, multiplicity: u8 },
 }
 
+/// Sum the nuclear charges of known elements within the supported integer range.
+///
+/// # Errors
+///
+/// Returns an error if the sum overflows the molecular charge representation.
+pub fn checked_nuclear_charge(
+    elements: impl IntoIterator<Item = Element>,
+) -> Result<i32, MoleculeError> {
+    elements.into_iter().try_fold(0_i32, |total, element| {
+        let atomic_number = i32::try_from(element.atomic_number())
+            .map_err(|_| MoleculeError::NuclearChargeOutOfRange)?;
+        total
+            .checked_add(atomic_number)
+            .ok_or(MoleculeError::NuclearChargeOutOfRange)
+    })
+}
+
+/// Check the electron count for a known total nuclear charge and molecular charge.
+///
+/// # Errors
+///
+/// Returns an error for a nonpositive count or subtraction overflow.
+pub fn electron_count(nuclear_charge: i32, charge: i32) -> Result<usize, MoleculeError> {
+    let electrons =
+        nuclear_charge
+            .checked_sub(charge)
+            .ok_or(MoleculeError::ElectronCountOutOfRange {
+                nuclear_charge,
+                charge,
+            })?;
+    if electrons <= 0 {
+        return Err(MoleculeError::InvalidElectronCount {
+            nuclear_charge,
+            charge,
+            electrons,
+        });
+    }
+    usize::try_from(electrons).map_err(|_| MoleculeError::ElectronCountOutOfRange {
+        nuclear_charge,
+        charge,
+    })
+}
+
+/// Check the spin multiplicity against a positive electron count.
+///
+/// # Errors
+///
+/// Returns an error when the requested spin multiplicity is incompatible.
+pub fn validate_spin_multiplicity(
+    electrons: usize,
+    multiplicity: NonZero<u8>,
+) -> Result<(), MoleculeError> {
+    let unpaired = usize::from(multiplicity.get() - 1);
+    if unpaired > electrons || !(electrons - unpaired).is_multiple_of(2) {
+        return Err(MoleculeError::IncompatibleMultiplicity {
+            electrons,
+            multiplicity: multiplicity.get(),
+        });
+    }
+    Ok(())
+}
+
 impl Deref for Molecule {
     type Target = Geometry;
 
@@ -47,12 +111,8 @@ impl Molecule {
     ///
     /// # Errors
     ///
-    /// Returns an error if the charge yields a nonpositive electron count or the multiplicity is
-    /// incompatible.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the total nuclear charge cannot be represented as an `i32`.
+    /// Returns an error for an empty geometry, an unsupported nuclear charge,
+    /// a nonpositive electron count, or incompatible spin multiplicity.
     pub fn try_new(
         geometry: Geometry,
         unit: Units,
@@ -62,61 +122,17 @@ impl Molecule {
         if geometry.atoms.is_empty() {
             return Err(MoleculeError::EmptyGeometry);
         }
-        let molecule = Self {
+        let nuclear_charge =
+            checked_nuclear_charge(geometry.atoms.iter().map(|atom| atom.element))?;
+        let electrons = electron_count(nuclear_charge, charge)?;
+        validate_spin_multiplicity(electrons, multiplicity)?;
+        Ok(Self {
             geometry,
             unit,
             charge,
             multiplicity,
-        };
-        molecule.validate_electron_configuration()?;
-        Ok(molecule)
-    }
-
-    /// Builds a molecule without validating its electron configuration.
-    ///
-    /// This is restricted to the crate for tests and transitional internal code.
-    #[allow(
-        dead_code,
-        reason = "Retained scientific helpers and representations support tests, benchmarks, or future internal use"
-    )]
-    pub(crate) fn new_unchecked(
-        geometry: Geometry,
-        unit: Units,
-        charge: i32,
-        multiplicity: NonZero<u8>,
-    ) -> Self {
-        Self {
-            geometry,
-            unit,
-            charge,
-            multiplicity,
-        }
-    }
-
-    fn validate_electron_configuration(&self) -> Result<(), MoleculeError> {
-        let nuclear_charge = self.nuclear_charge();
-        let electrons = nuclear_charge.checked_sub(self.charge).ok_or(
-            MoleculeError::ElectronCountOutOfRange {
-                nuclear_charge,
-                charge: self.charge,
-            },
-        )?;
-        if electrons <= 0 {
-            return Err(MoleculeError::InvalidElectronCount {
-                nuclear_charge,
-                charge: self.charge,
-                electrons,
-            });
-        }
-        let unpaired_electrons = i32::from(self.unpaired_electrons());
-        if unpaired_electrons > electrons || (electrons - unpaired_electrons) % 2 != 0 {
-            return Err(MoleculeError::IncompatibleMultiplicity {
-                electrons: usize::try_from(electrons)
-                    .expect("electron count was checked to be positive"),
-                multiplicity: self.multiplicity.get(),
-            });
-        }
-        Ok(())
+            electrons,
+        })
     }
 
     #[must_use]
@@ -140,36 +156,14 @@ impl Molecule {
     }
 
     pub fn convert_to(&mut self, unit: Units) {
-        if self.unit == unit {
-            return;
-        }
-
-        for atom in &mut self.geometry.atoms {
-            atom.position = convert_length(atom.position, self.unit, unit);
-        }
+        self.geometry.convert_units(self.unit, unit);
         self.unit = unit;
     }
 
-    fn nuclear_charge(&self) -> i32 {
-        i32::try_from(
-            self.atoms
-                .iter()
-                .map(|a| a.element.atomic_number())
-                .sum::<u32>(),
-        )
-        .expect("total nuclear charge fits in the molecular charge representation")
-    }
-
-    #[must_use]
     /// Returns the electron count of the validated molecule.
-    ///
-    /// # Panics
-    ///
-    /// Panics if an internally unchecked molecule has a negative electron count
-    /// or a total nuclear charge that cannot be represented as an `i32`.
-    pub fn total_electrons(&self) -> usize {
-        usize::try_from(self.nuclear_charge() - self.charge)
-            .expect("validated electron configuration has a positive electron count")
+    #[must_use]
+    pub const fn total_electrons(&self) -> usize {
+        self.electrons
     }
 
     #[must_use]
@@ -206,6 +200,45 @@ mod tests {
                 Atom::new(element, point![0.0, 0.0, index as f64])
             })
             .collect()
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn shared_electronic_state_checks_are_independent_of_coordinates() {
+        let nuclear_charge = checked_nuclear_charge([Element::H, Element::O]).unwrap();
+        assert_eq!(nuclear_charge, 9);
+        let electrons = electron_count(nuclear_charge, 0).unwrap();
+        assert_eq!(electrons, 9);
+        assert_eq!(
+            validate_spin_multiplicity(electrons, NonZeroU8::new(2).unwrap()),
+            Ok(())
+        );
+        assert!(matches!(
+            validate_spin_multiplicity(electrons, NonZeroU8::MIN),
+            Err(MoleculeError::IncompatibleMultiplicity { .. })
+        ));
+        assert!(matches!(
+            electron_count(2, 2),
+            Err(MoleculeError::InvalidElectronCount { .. })
+        ));
+        assert!(matches!(
+            electron_count(2, i32::MIN),
+            Err(MoleculeError::ElectronCountOutOfRange { .. })
+        ));
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn unit_conversion_preserves_validated_electronic_state() {
+        let mut molecule = Molecule::try_new(
+            Geometry::new("OH".to_owned(), atoms(&["O", "H"])),
+            Units::Angstrom,
+            0,
+            NonZeroU8::new(2).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(molecule.total_electrons(), 9);
+        molecule.convert_to(Units::Bohr);
+        assert_eq!(molecule.total_electrons(), 9);
+        assert_eq!(molecule.multiplicity().get(), 2);
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

@@ -1,10 +1,12 @@
 use super::nuclear_repulsion_error::NuclearRepulsionError;
+use super::Units;
 use super::{atom::Atom, geometry_parse_error::GeometryParseError, xyz_parser::parse_xyz};
 use core::iter::Iterator;
 use delegate::delegate;
 #[cfg(test)]
 use mendeleev::Element;
 use nalgebra::{distance, Isometry3, Matrix3, Point3, Rotation3, Translation3, Vector3};
+#[cfg(feature = "rayon")]
 use rayon::iter::IntoParallelIterator;
 use std::ops::{Index, IndexMut, Range};
 use std::path::Path;
@@ -85,6 +87,18 @@ impl Geometry {
     pub fn to_writer(self, mut writer: impl Write) -> std::io::Result<()> {
         write!(writer, "{self}")?;
         Ok(())
+    }
+
+    /// Converts the coordinates between explicitly supplied length units.
+    ///
+    /// The geometry itself does not store a unit; the caller owns that context.
+    pub fn convert_units(&mut self, from: Units, to: Units) {
+        if from == to {
+            return;
+        }
+        for atom in &mut self.atoms {
+            atom.position = super::convert_length::convert_length(atom.position, from, to);
+        }
     }
 
     /// Computes nuclear repulsion in Hartree for coordinates in Bohr.
@@ -304,6 +318,7 @@ impl<'a> IntoIterator for &'a Geometry {
     }
 }
 
+#[cfg(feature = "rayon")]
 impl IntoParallelIterator for Geometry {
     type Item = Atom;
     type Iter = rayon::vec::IntoIter<Atom>;
@@ -398,6 +413,16 @@ mod tests {
 
     use super::*;
 
+    #[cfg(feature = "rayon")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn parallel_iteration_preserves_atom_order() {
+        use rayon::iter::ParallelIterator;
+
+        let geometry = Geometry::from_source("oh.xyz", "2\nOH\nO 0 0 0\n1 0 0 1\n").unwrap();
+        let elements: Vec<_> = geometry.into_par_iter().map(|atom| atom.element).collect();
+        assert_eq!(elements, [Element::O, Element::H]);
+    }
+
     fn assert_point_close(actual: Point3<f64>, expected: Point3<f64>) {
         assert!(
             (actual - expected).norm() < 1e-10,
@@ -410,6 +435,22 @@ mod tests {
             (actual - expected).norm() < 1e-10,
             "expected {expected:?}, found {actual:?}"
         );
+    }
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn geometry_unit_conversion_does_not_require_a_molecular_state() {
+        let mut geometry = Geometry::new(
+            "atomic hydrogen".to_owned(),
+            vec![Atom::new(Element::H, point![1.0, 0.0, 0.0])],
+        );
+        geometry.convert_units(Units::Bohr, Units::Angstrom);
+        assert_eq!(
+            geometry.atoms[0].position.x.to_bits(),
+            0x3fe0_ef05_0bd3_bd7a
+        );
+        geometry.convert_units(Units::Angstrom, Units::Bohr);
+        assert_eq!(geometry.atoms[0].position.x.to_bits(), 1.0_f64.to_bits());
+        assert_eq!(geometry.atoms[0].element, Element::H);
     }
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]

@@ -1,5 +1,5 @@
-Cargo.lock SHA-256: c6d8d5b6a6ed9b2d9800c2c16bbd797bdfc688514314c624ad4e339adf5b083f
-Notice inputs SHA-256: 330637531aef756f482207877d0f6b7c3382f7e08096e81b144771ffee4dd9b9
+Cargo.lock SHA-256: 7bda32b10f02467c9af664da0b0f0b7e18010c21b52fe815e826a914093cc7d0
+Notice inputs SHA-256: 7a601e81118e8356338ad7dda5dee6dfe3c3a7a334c70b4f33d35a506cff6460
 Corresponding source: https://github.com/mveril/RustiQ/releases/download/v0.1.0-beta.4.dev/rustiq-corresponding-source.tar.gz
 
 RustiQ third-party licenses
@@ -8878,6 +8878,7 @@ Used by:
   rustiq-chem 0.1.0-beta.4.dev — https://github.com/mveril/RustiQ
   rustiq-chem-core 0.1.0-beta.4.dev — https://github.com/mveril/RustiQ
   rustiq-chem-input 0.1.0-beta.4.dev — https://github.com/mveril/RustiQ
+  rustiq-chem-types 0.1.0-beta.4.dev — https://github.com/mveril/RustiQ
 
                               Apache License
                         Version 2.0, January 2004

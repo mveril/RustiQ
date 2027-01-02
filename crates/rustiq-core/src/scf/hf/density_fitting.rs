@@ -561,23 +561,20 @@ mod tests {
 
     #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
     fn david_303_def2_jkfit_auxiliary_basis_is_accepted() {
-        let geometry = crate::molecules::Geometry::from_source(
+        let mut geometry = crate::molecules::Geometry::from_source(
             "samples/chorismic-acid/def2-tzvp/molecule.xyz",
             include_str!("../../../tests/data/samples/chorismic-acid/def2-tzvp/molecule.xyz"),
         )
         .unwrap();
-        let mut molecule = crate::molecules::Molecule::new_unchecked(
-            geometry,
+        geometry.convert_units(
             crate::molecules::Units::Angstrom,
-            0,
-            std::num::NonZeroU8::MIN,
+            crate::molecules::Units::Bohr,
         );
-        molecule.convert_to(crate::molecules::Units::Bohr);
         let file = crate::basis::BasisFile::from_reader(
             &include_bytes!("../../../tests/data/def2-universal-jkfit-hco.json")[..],
         )
         .unwrap();
-        let auxiliary = Basis::try_load(&file, molecule.geometry()).unwrap();
+        let auxiliary = Basis::try_load(&file, &geometry).unwrap();
         assert_eq!(auxiliary.nbasis(), 1392);
         assert!(adapt_auxiliary_basis(&auxiliary, CancellationToken::never()).is_ok());
     }

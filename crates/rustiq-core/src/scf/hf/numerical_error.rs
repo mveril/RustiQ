@@ -17,6 +17,8 @@ pub enum NumericalError {
     #[cfg(feature = "density-fitting")]
     #[error("density fitting setup failed")]
     DensityFittingSetup(#[source] Box<super::density_fitting::DensityFittingError>),
+    #[error("integral strategy {0:?} is unsupported by this version of RustiQ")]
+    UnsupportedIntegralStrategy(crate::config::IntegralStrategy),
     #[error("direct HF is unavailable in this build")]
     DirectUnavailable,
     #[error("direct HF cannot use explicitly supplied AO ERIs")]
@@ -57,15 +59,15 @@ impl ScfDriverError<NumericalError> {
     /// Preserves the HF error and its source chain at the execution boundary.
     pub(super) fn into_hf_error(self, method: ResolvedHfMethod) -> NumericalError {
         let (energy, delta_energy, residual) = match method {
-            ResolvedHfMethod::Rhf => (
-                "SCF electronic energy",
-                "SCF delta energy",
-                "SCF residual norm",
-            ),
             ResolvedHfMethod::Uhf => (
                 "UHF electronic energy",
                 "UHF delta energy",
                 "UHF residual norm",
+            ),
+            _ => (
+                "SCF electronic energy",
+                "SCF delta energy",
+                "SCF residual norm",
             ),
         };
         let norm_error = |value, norm: f64| {

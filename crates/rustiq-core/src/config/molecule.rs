@@ -95,7 +95,7 @@ impl MoleculeConfig {
         validate_geometry_path(path).map_err(|error| invalid(error.to_string()))?;
         Ok(InputMoleculeConfig {
             geometry,
-            units: self.units.into(),
+            units: self.units,
             charge: self.charge.value,
             multiplicity: self.multiplicity.value,
         })

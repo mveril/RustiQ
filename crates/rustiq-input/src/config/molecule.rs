@@ -1,3 +1,4 @@
+pub use rustiq_chem_types::Units;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU8, path::PathBuf};
 
@@ -32,10 +33,4 @@ pub fn validate_geometry_path(path: &str) -> Result<(), &'static str> {
         return Err("molecule.geometry must not contain a NUL character");
     }
     Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-pub enum Units {
-    Angstrom,
-    Bohr,
 }

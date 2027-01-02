@@ -1,9 +1,7 @@
 use std::num::NonZeroUsize;
 
-use serde::{Deserialize, Serialize};
-
 use crate::runfile::validated::{DiisSize, NonNegativeFiniteF64, PositiveFiniteF64};
-use rustiq_core::molecules::Molecule;
+pub use rustiq_core::config::HfMethod;
 
 mod density_guess_config;
 mod guess_perturbation_config;
@@ -64,25 +62,6 @@ impl Default for OrthogonalizationConfig {
         Self {
             linear_dependency_threshold: default_linear_dependency_threshold(),
         }
-    }
-}
-
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum HfMethod {
-    #[default]
-    Auto,
-    Rhf,
-    Uhf,
-}
-
-pub use rustiq_core::config::{HfMethodResolutionError, ResolvedHfMethod};
-
-impl HfMethod {
-    pub fn resolve(
-        &self,
-        molecule: &Molecule,
-    ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
-        rustiq_core::config::HfMethod::from(self).resolve(molecule)
     }
 }
 
