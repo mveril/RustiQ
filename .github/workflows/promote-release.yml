@@ -26,23 +26,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/check-release.py --check-availability --dry-run
-      - name: Verify the input crate can be published
+      - name: Verify bootstrap credentials for new crates
         env:
-          INPUT_BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_INPUT_BOOTSTRAP_TOKEN }}
+          CRATES_IO_TYPES_BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_TYPES_BOOTSTRAP_TOKEN }}
+          CRATES_IO_INPUT_BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_INPUT_BOOTSTRAP_TOKEN }}
         run: |
           set -euo pipefail
-          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            https://index.crates.io/ru/st/rustiq-chem-input)
-          case "$status" in
-            200) ;;
-            404)
-              if [[ -z "$INPUT_BOOTSTRAP_TOKEN" ]]; then
-                echo "Configure CRATES_IO_INPUT_BOOTSTRAP_TOKEN before the first release of rustiq-chem-input." >&2
-                exit 1
-              fi
-              ;;
-            *) echo "crates.io index returned HTTP $status for rustiq-chem-input" >&2; exit 1 ;;
-          esac
+          for package in rustiq-chem-types rustiq-chem-input; do
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              "https://index.crates.io/ru/st/$package")
+            case "$status" in
+              200) ;;
+              404)
+                case "$package" in
+                  rustiq-chem-types) token_name=CRATES_IO_TYPES_BOOTSTRAP_TOKEN ;;
+                  rustiq-chem-input) token_name=CRATES_IO_INPUT_BOOTSTRAP_TOKEN ;;
+                esac
+                if [[ -z "${!token_name}" ]]; then
+                  echo "Configure $token_name before the first release of $package." >&2
+                  exit 1
+                fi
+                ;;
+              *) echo "crates.io index returned HTTP $status for $package" >&2; exit 1 ;;
+            esac
+          done
       - name: Create immutable tag and start publications
         env:
           GH_TOKEN: ${{ github.token }}

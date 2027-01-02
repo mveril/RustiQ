@@ -7,7 +7,6 @@ pub struct MoleculeConfig {
     pub geometry: PathBuf,
     pub charge: i32,
     pub multiplicity: NonZeroU8,
-    #[serde(serialize_with = "crate::runfile::units::serialize")]
     pub units: Units,
 }
 

@@ -1,6 +1,1 @@
-#[derive(Debug, Hash, PartialEq, Eq, Clone, Copy)]
-#[non_exhaustive]
-pub enum Units {
-    Bohr,
-    Angstrom,
-}
+pub use rustiq_chem_types::Units;

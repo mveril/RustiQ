@@ -1,15 +1,7 @@
 use super::serialize_finite;
 use serde::{Deserialize, Serialize};
 
-/// Requested strategy for AO electron-repulsion integrals.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum IntegralStrategy {
-    #[default]
-    Auto,
-    Stored,
-    Direct,
-}
+pub use rustiq_chem_types::IntegralStrategy;
 
 /// Requested representation for AO electron-repulsion integrals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]

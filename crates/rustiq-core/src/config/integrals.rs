@@ -1,21 +1,9 @@
 use super::{validated::PositiveFiniteF64, Located, MemoryLimit};
 
+pub use rustiq_chem_types::IntegralStrategy;
+
 /// Default Schwarz screening threshold for electron-repulsion integrals.
 pub const DEFAULT_ERI_SCHWARZ_THRESHOLD: f64 = 1e-12;
-
-/// Requested strategy for evaluating electron-repulsion integrals.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[non_exhaustive]
-pub enum IntegralStrategy {
-    /// Prefer stored ERIs when the backend fits the budget, then try Direct HF
-    /// if available.
-    #[default]
-    Auto,
-    /// Materialize and reuse conventional AO integrals or density-fitting factors.
-    Stored,
-    /// Evaluate contractions directly without storing the AO ERI tensor.
-    Direct,
-}
 
 /// Representation of the AO electron-repulsion integrals.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

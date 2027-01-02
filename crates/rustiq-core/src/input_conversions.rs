@@ -2,8 +2,8 @@
 use crate as rustiq_core;
 use rustiq_input::config::{
     ConversionError, DiisConfig as InputDiisConfig, Distribution, Guess, HfConfig as InputHfConfig,
-    HfMethod, IntegralConfig as InputIntegralConfig, MoleculeConfig as InputMoleculeConfig,
-    Mp2Config as InputMp2Config, OrthogonalizationConfig as InputOrthogonalizationConfig, Units,
+    IntegralConfig as InputIntegralConfig, MoleculeConfig as InputMoleculeConfig,
+    Mp2Config as InputMp2Config, OrthogonalizationConfig as InputOrthogonalizationConfig,
 };
 
 fn invalid(field: &'static str, error: impl std::fmt::Display) -> ConversionError {
@@ -13,28 +13,10 @@ fn invalid(field: &'static str, error: impl std::fmt::Display) -> ConversionErro
     }
 }
 
-impl From<Units> for crate::molecules::Units {
-    fn from(units: Units) -> Self {
-        match units {
-            Units::Bohr => Self::Bohr,
-            Units::Angstrom => Self::Angstrom,
-        }
-    }
-}
-
-impl From<crate::molecules::Units> for Units {
-    fn from(units: crate::molecules::Units) -> Self {
-        match units {
-            crate::molecules::Units::Bohr => Self::Bohr,
-            crate::molecules::Units::Angstrom => Self::Angstrom,
-        }
-    }
-}
-
 impl From<&InputMoleculeConfig> for crate::config::MoleculeConfig {
     fn from(value: &InputMoleculeConfig) -> Self {
         Self {
-            units: value.units.into(),
+            units: value.units,
             charge: value.charge.into(),
             multiplicity: value.multiplicity.into(),
         }
@@ -81,12 +63,7 @@ impl TryFrom<&InputIntegralConfig> for crate::config::IntegralConfig {
                 "direct density fitting is unsupported",
             ));
         }
-        config.strategy = match value.strategy {
-            InputStrategy::Auto => crate::config::IntegralStrategy::Auto,
-            InputStrategy::Stored => crate::config::IntegralStrategy::Stored,
-            InputStrategy::Direct => crate::config::IntegralStrategy::Direct,
-        }
-        .into();
+        config.strategy = value.strategy.into();
         config.schwarz_threshold = if value.schwarz_threshold == 0.0 {
             None
         } else {
@@ -111,7 +88,7 @@ impl TryFrom<&InputHfConfig> for crate::config::HfConfig {
     fn try_from(hf: &InputHfConfig) -> Result<Self, Self::Error> {
         use crate::config::{self as core, PositiveFiniteF64};
         Ok(core::HfConfig {
-            method: core::HfMethod::from(hf.method).into(),
+            method: hf.method.into(),
             max_iterations: hf.max_iterations,
             convergence_threshold: PositiveFiniteF64::try_new(hf.convergence_threshold)
                 .map_err(|error| invalid("hf.convergence_threshold", error))?,
@@ -119,27 +96,6 @@ impl TryFrom<&InputHfConfig> for crate::config::HfConfig {
             diis: (&hf.diis).try_into()?,
             orthogonalization: (&hf.orthogonalization).try_into()?,
         })
-    }
-}
-
-impl From<HfMethod> for crate::config::HfMethod {
-    fn from(method: HfMethod) -> Self {
-        match method {
-            HfMethod::Auto => Self::Auto,
-            HfMethod::Rhf => Self::Rhf,
-            HfMethod::Uhf => Self::Uhf,
-        }
-    }
-}
-
-impl From<crate::config::HfMethod> for HfMethod {
-    fn from(method: crate::config::HfMethod) -> Self {
-        use crate::config::HfMethod as CoreMethod;
-        match method {
-            CoreMethod::Auto => Self::Auto,
-            CoreMethod::Rhf => Self::Rhf,
-            CoreMethod::Uhf => Self::Uhf,
-        }
     }
 }
 
@@ -286,7 +242,7 @@ impl TryFrom<&crate::config::HfConfig> for InputHfConfig {
 
     fn try_from(value: &crate::config::HfConfig) -> Result<Self, Self::Error> {
         Ok(Self {
-            method: value.method.value.into(),
+            method: value.method.value,
             max_iterations: value.max_iterations,
             convergence_threshold: value.convergence_threshold.into_inner(),
             guess: value.guess.value.try_into()?,
@@ -308,24 +264,20 @@ impl TryFrom<rustiq_input::MemoryLimit> for crate::config::MemoryLimit {
 }
 
 fn import_memory_limit(limit: rustiq_input::MemoryLimit) -> crate::config::MemoryLimit {
-    use crate::config::{MemoryLimit, MemoryPercentage};
+    use crate::config::MemoryLimit;
     match limit {
         rustiq_input::MemoryLimit::Auto => MemoryLimit::Auto,
         rustiq_input::MemoryLimit::Fixed(size) => MemoryLimit::Fixed(size),
-        rustiq_input::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(
-            MemoryPercentage::new(percentage.get()).expect("validated input percentage"),
-        ),
+        rustiq_input::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(percentage),
     }
 }
 
 fn export_memory_limit(limit: crate::config::MemoryLimit) -> rustiq_input::MemoryLimit {
-    use rustiq_input::{MemoryLimit, MemoryPercentage};
+    use rustiq_input::MemoryLimit;
     match limit {
         crate::config::MemoryLimit::Auto => MemoryLimit::Auto,
         crate::config::MemoryLimit::Fixed(size) => MemoryLimit::Fixed(size),
-        crate::config::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(
-            MemoryPercentage::new(percentage.get()).expect("validated core percentage"),
-        ),
+        crate::config::MemoryLimit::Percentage(percentage) => MemoryLimit::Percentage(percentage),
     }
 }
 
@@ -412,17 +364,7 @@ impl TryFrom<&crate::config::Mp2Config> for InputMp2Config {
 impl From<&crate::config::IntegralConfig> for InputIntegralConfig {
     fn from(value: &crate::config::IntegralConfig) -> Self {
         Self {
-            strategy: match value.strategy.value {
-                crate::config::IntegralStrategy::Auto => {
-                    rustiq_input::config::IntegralStrategy::Auto
-                }
-                crate::config::IntegralStrategy::Stored => {
-                    rustiq_input::config::IntegralStrategy::Stored
-                }
-                crate::config::IntegralStrategy::Direct => {
-                    rustiq_input::config::IntegralStrategy::Direct
-                }
-            },
+            strategy: value.strategy.value,
             representation: match value.representation.value {
                 crate::config::IntegralRepresentation::Conventional => {
                     rustiq_input::config::IntegralRepresentation::Conventional

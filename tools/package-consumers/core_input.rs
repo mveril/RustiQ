@@ -1,16 +1,20 @@
 use rustiq_core::{
     basis::BasisFile,
     calculation::CalculationBuilder,
+    config::{HfMethod, IntegralStrategy},
     input::{
         config::{CalculationConfig, Mp2Config},
         output::Defaults,
         Input,
     },
-    molecules::Geometry,
+    molecules::{Geometry, Units},
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut record = CalculationConfig::new("sto-3g")?.into_editable();
+    record.method.hf.method = HfMethod::Auto;
+    record.molecule.units = Units::Angstrom;
+    record.integrals.strategy = IntegralStrategy::Auto;
     record.method.mp2 = Some(Mp2Config::default());
     record.integrals.schwarz_threshold = 0.0;
     let input = Input::from(record).validate()?;

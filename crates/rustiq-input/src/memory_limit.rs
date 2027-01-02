@@ -1,4 +1,5 @@
 use bytesize::ByteSize;
+pub use rustiq_chem_types::MemoryPercentage;
 use serde::{Deserialize, Serialize};
 use std::{
     fmt::{self, Display, Formatter},
@@ -99,27 +100,5 @@ impl FromStr for MemoryLimit {
         }
         let size = text.parse::<ByteSize>().map_err(|error| error.clone())?;
         Self::try_from(size).map_err(str::to_owned)
-    }
-}
-
-/// An integer percentage of currently available memory, from 1 through 100.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MemoryPercentage(u8);
-
-impl MemoryPercentage {
-    /// Constructs a percentage if it is in the supported range.
-    #[must_use]
-    pub const fn new(value: u8) -> Option<Self> {
-        if value >= 1 && value <= 100 {
-            Some(Self(value))
-        } else {
-            None
-        }
-    }
-
-    /// Returns the integer percentage.
-    #[must_use]
-    pub const fn get(self) -> u8 {
-        self.0
     }
 }

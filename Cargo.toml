@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rustiq-core", "crates/rustiq-input"]
+members = ["crates/rustiq-core", "crates/rustiq-input", "crates/rustiq-types"]
 default-members = [".", "crates/rustiq-core"]
 resolver = "2"
 

@@ -12,7 +12,6 @@ use super::{CommandResult, Runnable};
 use crate::runfile::hf::HfMethod;
 use rustiq_core::molecules::{Geometry, Molecule, Units};
 use rustiq_input::{
-    config::Units as InputUnits,
     output::{render_unvalidated_toml_fragment, Defaults},
     parse_toml,
 };
@@ -139,7 +138,8 @@ impl Runnable for InitCommand {
             Method::Rhf => HfMethod::Rhf,
             Method::Uhf => HfMethod::Uhf,
         };
-        let resolved = method.resolve(&molecule).into_diagnostic()?;
+        let resolved =
+            rustiq_core::config::resolve_hf_method(method, &molecule).into_diagnostic()?;
         let parent = self
             .output
             .parent()
@@ -194,7 +194,7 @@ impl Runnable for InitCommand {
                 "geometry": geometry,
                 "charge": self.charge,
                 "multiplicity": multiplicity,
-                "units": InputUnits::from(units),
+                "units": units,
             },
             "basis": { "name": self.basis },
             "method": method_options,

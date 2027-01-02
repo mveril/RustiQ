@@ -1,0 +1,22 @@
+[package]
+name = "rustiq-chem-types"
+description = "Internal shared configuration types for RustiQ"
+authors.workspace = true
+version = "0.1.0-beta.4.dev"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://mveril.github.io/RustiQ/"
+readme = "README.md"
+keywords.workspace = true
+categories = ["science::computational-chemistry::electronic-structure"]
+
+[lib]
+name = "rustiq_chem_types"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

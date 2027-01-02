@@ -237,8 +237,10 @@ dependency requirements and the citation metadata:
 - `Cargo.toml` (`rustiq-chem`)
 - `crates/rustiq-core/Cargo.toml` (`rustiq-chem-core`)
 - `crates/rustiq-input/Cargo.toml` (`rustiq-chem-input`)
+- `crates/rustiq-types/Cargo.toml` (`rustiq-chem-types`)
 - `Cargo.toml`'s `rustiq-core` and `rustiq-input` dependencies
 - `crates/rustiq-core/Cargo.toml`'s `rustiq-input` dependency
+- The `rustiq-chem-types` dependencies in the core and input manifests
 - `CITATION.cff`
 
 Update the installation examples in `README.md` and the installation chapter.
@@ -257,7 +259,7 @@ cargo install cargo-about --version 0.9.2 --locked --features cli
 python3 tools/distribution.py notices
 python3 tools/distribution.py check
 cargo deny --locked --workspace --all-features check
-git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crates/rustiq-input/Cargo.toml Cargo.lock README.md docs/src/getting-started/installation.md THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
+git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crates/rustiq-input/Cargo.toml crates/rustiq-types/Cargo.toml Cargo.lock README.md docs/src/getting-started/installation.md THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES.sha256
 git commit -m "Prepare release X.Y.Z"
 ```
 
@@ -336,7 +338,7 @@ failures block release eligibility. The check also runs:
 python3 tools/check-release.py --dry-run
 ```
 
-Cargo packages and compiles all three crates, including the unpublished core dependency.
+Cargo packages and compiles all four crates, including the unpublished core dependency.
 Keep package verification enabled. A failure blocks the merge. Update the branch
 with `main` before merging so checks apply to the prospective merged result.
 Every merge into `main`, including documentation changes, requires a fresh version.
@@ -367,14 +369,15 @@ Review these exceptions and upstream fixes before each release; see
 [dependency review](licensing.md#dependency-review).
 
 The crates.io workflow is **not blocked** by these exceptions. A merge into `main`
-can trigger publication of all three crates while the upstream vulnerability remains
+can trigger publication of all four crates while the upstream vulnerability remains
 present. Decide whether to publish that version with the documented risk or
 hold the release pull request until Nickel publishes a compatible fix.
 
-`.github/workflows/publish-crates.yml` publishes all three workspace crates when a
+`.github/workflows/publish-crates.yml` publishes all four workspace crates when a
 release is promoted from `main`. Cargo publishes workspace members in dependency
-order, so
-`rustiq-chem-input` is published first, followed by `rustiq-chem-core` and `rustiq-chem`. Before publishing, the
+order. The workflow publishes `rustiq-chem-types`, `rustiq-chem-input`,
+`rustiq-chem-core`, then `rustiq-chem`. The registry copy of the internal types
+crate lets Cargo resolve the dependencies of the published libraries. Before publishing, the
 workflow uses the crates.io API to exclude package versions that already
 exist. If a run publishes the core crate and then fails while publishing the
 CLI, rerunning the same tag skips the existing core version and retries the
@@ -406,14 +409,13 @@ with its frontend re-export enabled. This checks packaged sources and assets wit
 Cargo's temporary staging registry for the builds. Individual packages
 are verified again by Cargo during ordered publication.
 
-For the first release of `rustiq-chem-input`, configure the GitHub Actions
-repository secret `CRATES_IO_INPUT_BOOTSTRAP_TOKEN` before merging the release
-into `main`. Use a crates.io API token with `publish-new` permission. Promotion
-checks for this secret before creating the tag when the crate name is absent
-from the registry index. The publication job uses it for the first input
-version and uses Trusted Publishing for the core and CLI packages. After the
-first release, configure Trusted Publishing for the input crate and remove the
-bootstrap secret.
+Before merging a release that introduces a crate name on crates.io, configure
+its GitHub Actions bootstrap secret. Use `CRATES_IO_TYPES_BOOTSTRAP_TOKEN` for
+`rustiq-chem-types` and `CRATES_IO_INPUT_BOOTSTRAP_TOKEN` for `rustiq-chem-input`.
+Use a crates.io API token with `publish-new` permission. Promotion checks for
+the corresponding secret before tagging the release when the crate name is
+absent from the registry index. After its first release, configure Trusted
+Publishing for that crate and remove its bootstrap secret.
 
 Cargo may time out while waiting for a published version to appear in the
 registry index even when the upload succeeded. Check the version on crates.io

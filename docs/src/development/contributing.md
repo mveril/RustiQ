@@ -204,7 +204,13 @@ resource loading. It uses `rustiq-chem-input` to resolve TOML and Nickel
 through the embedded Nickel contracts. The `rustiq-chem-core` library owns
 scientific options and calculations. Its optional `input` feature adds
 conversions from resolved records. Builds of the core without `input` have
-no Nickel dependency.
+no Nickel dependency. Both libraries use the internal `rustiq-chem-types`
+crate for shared configuration values. Applications, including the CLI, use
+those types through the libraries’ re-exports.
+
+Use `rustiq_core::config::resolve_hf_method` to resolve a requested
+`HfMethod` against a molecule. Use `HfConfig::resolve_method` when you have
+a full HF configuration and want errors to carry the method’s source span.
 
 The arrows point from a crate to its dependencies. The dashed arrow is
 enabled only by the core's `input` feature, which the CLI enables.
@@ -215,9 +221,13 @@ flowchart TD
     CORE["rustiq-chem-core<br/>Scientific options, calculation preparation and execution, results"]
     INPUT["rustiq-chem-input<br/>TOML and Nickel parsing, defaults, validation, serialization"]
 
+    TYPES["rustiq-chem-types<br/>Shared configuration values"]
+
     CLI --> CORE
     CLI --> INPUT
     CORE -. optional input feature .-> INPUT
+    CORE --> TYPES
+    INPUT --> TYPES
 ```
 
 Within the core, `molecules` owns geometry, units, charge and electron counts;

@@ -2,7 +2,7 @@ use super::Located;
 use std::num::NonZeroUsize;
 
 use miette::{Diagnostic, SourceSpan};
-use serde::{Deserialize, Serialize};
+pub use rustiq_chem_types::HfMethod;
 use thiserror::Error;
 
 use crate::{
@@ -70,15 +70,6 @@ impl Default for OrthogonalizationConfig {
             linear_dependency_threshold: default_linear_dependency_threshold().into(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum HfMethod {
-    #[default]
-    Auto,
-    Rhf,
-    Uhf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,46 +205,41 @@ impl HfConfig {
     ///
     /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
     pub fn resolve_method(&self, molecule: &Molecule) -> Result<ResolvedHfMethod, HfConfigError> {
-        self.method
-            .value
-            .resolve(molecule)
-            .map_err(|error| HfConfigError {
-                error,
-                method_span: self.method.span,
-            })
+        resolve_hf_method(self.method.value, molecule).map_err(|error| HfConfigError {
+            error,
+            method_span: self.method.span,
+        })
     }
 }
 
-impl HfMethod {
-    /// Resolves an explicit or automatic HF method for the molecule.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
-    pub fn resolve(
-        &self,
-        molecule: &Molecule,
-    ) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
-        Ok(match self {
-            Self::Rhf => {
-                if !is_closed_shell_singlet(molecule) {
-                    return Err(HfMethodResolutionError::RhfRequiresClosedShellSinglet {
-                        electrons: molecule.total_electrons(),
-                        multiplicity: molecule.multiplicity().get(),
-                    });
-                }
+/// Resolves an explicit or automatic HF method for the molecule.
+///
+/// # Errors
+///
+/// Returns an error if RHF is requested for a molecule that is not a closed-shell singlet.
+pub fn resolve_hf_method(
+    method: HfMethod,
+    molecule: &Molecule,
+) -> Result<ResolvedHfMethod, HfMethodResolutionError> {
+    Ok(match method {
+        HfMethod::Rhf => {
+            if !is_closed_shell_singlet(molecule) {
+                return Err(HfMethodResolutionError::RhfRequiresClosedShellSinglet {
+                    electrons: molecule.total_electrons(),
+                    multiplicity: molecule.multiplicity().get(),
+                });
+            }
+            ResolvedHfMethod::Rhf
+        }
+        HfMethod::Uhf => ResolvedHfMethod::Uhf,
+        HfMethod::Auto => {
+            if is_closed_shell_singlet(molecule) {
                 ResolvedHfMethod::Rhf
+            } else {
+                ResolvedHfMethod::Uhf
             }
-            Self::Uhf => ResolvedHfMethod::Uhf,
-            Self::Auto => {
-                if is_closed_shell_singlet(molecule) {
-                    ResolvedHfMethod::Rhf
-                } else {
-                    ResolvedHfMethod::Uhf
-                }
-            }
-        })
-    }
+        }
+    })
 }
 
 fn default_conv_threshold() -> PositiveFiniteF64 {

@@ -138,7 +138,7 @@ pub(crate) fn requested_calculation(
     Ok(CanonicalPair {
         toml,
         xyz: geometry_xyz(request.geometry(), "Requested geometry"),
-        units: unit_name(request.molecule().units)?,
+        units: unit_name(request.molecule().units),
     })
 }
 
@@ -152,7 +152,7 @@ pub(crate) fn portable_requested_calculation(
     Ok(CanonicalPair {
         toml: render_calculation_toml(configuration)?,
         xyz: geometry_xyz(request.geometry(), "Requested geometry"),
-        units: unit_name(request.molecule().units)?,
+        units: unit_name(request.molecule().units),
     })
 }
 
@@ -183,7 +183,6 @@ pub(crate) fn calculation_summary(prepared: &PreparedCalculation, geometry_path:
         config::HfMethod::Auto => "Auto",
         config::HfMethod::Rhf => "RHF",
         config::HfMethod::Uhf => "UHF",
-        _ => "Unknown",
     };
     let method = prepared.hf_method().to_string();
     let method = if requested_method == "Auto" {
@@ -194,7 +193,6 @@ pub(crate) fn calculation_summary(prepared: &PreparedCalculation, geometry_path:
     let coordinates = match request.molecule().units {
         Units::Angstrom => "Bohr (input: Angstrom)",
         Units::Bohr => "Bohr",
-        _ => "Unknown input units",
     };
 
     format!(
@@ -237,13 +235,10 @@ pub(crate) fn resolved_calculation(
     })
 }
 
-fn unit_name(unit: Units) -> Result<&'static str, RenderError> {
+fn unit_name(unit: Units) -> &'static str {
     match unit {
-        Units::Bohr => Ok("Bohr"),
-        Units::Angstrom => Ok("Angstrom"),
-        _ => Err(RenderError::UnsupportedRepresentation(
-            "unsupported coordinate unit".into(),
-        )),
+        Units::Bohr => "Bohr",
+        Units::Angstrom => "Angstrom",
     }
 }
 

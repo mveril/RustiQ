@@ -219,17 +219,22 @@ def test_workflow_release_validation(tmp_path, tag, on_main, error):
     shutil.copy(root / "tools/check-release.py", tmp_path / "tools")
     (tmp_path / "crates/rustiq-core").mkdir(parents=True)
     (tmp_path / "crates/rustiq-input").mkdir(parents=True)
+    (tmp_path / "crates/rustiq-types").mkdir(parents=True)
     release_version = "1.0.0-beta.1" if tag == "v1.0.0-beta.1" else "1.0.0"
+    types_dependency = f'rustiq-chem-types = {{version = "{release_version}"}}\n'
     input_dependency = f'rustiq-input = {{version = "{release_version}"}}\n'
     (tmp_path / "Cargo.toml").write_text(
         f'[package]\nversion = "{release_version}"\n[dependencies]\n'
         f'rustiq-core = {{version = "{release_version}"}}\n{input_dependency}'
     )
     (tmp_path / "crates/rustiq-core/Cargo.toml").write_text(
-        f'[package]\nversion = "{release_version}"\n[dependencies]\n{input_dependency}'
+        f'[package]\nversion = "{release_version}"\n[dependencies]\n{input_dependency}{types_dependency}'
+    )
+    (tmp_path / "crates/rustiq-types/Cargo.toml").write_text(
+        f'[package]\nversion = "{release_version}"\n'
     )
     (tmp_path / "crates/rustiq-input/Cargo.toml").write_text(
-        f'[package]\nversion = "{release_version}"\n'
+        f'[package]\nversion = "{release_version}"\n[dependencies]\n{types_dependency}'
     )
     (tmp_path / "CITATION.cff").write_text(f"version: {release_version}\n")
 
