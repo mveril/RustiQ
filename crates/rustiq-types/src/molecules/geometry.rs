@@ -413,6 +413,16 @@ mod tests {
 
     use super::*;
 
+    #[cfg(feature = "rayon")]
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn parallel_iteration_preserves_atom_order() {
+        use rayon::iter::ParallelIterator;
+
+        let geometry = Geometry::from_source("oh.xyz", "2\nOH\nO 0 0 0\n1 0 0 1\n").unwrap();
+        let elements: Vec<_> = geometry.into_par_iter().map(|atom| atom.element).collect();
+        assert_eq!(elements, [Element::O, Element::H]);
+    }
+
     fn assert_point_close(actual: Point3<f64>, expected: Point3<f64>) {
         assert!(
             (actual - expected).norm() < 1e-10,

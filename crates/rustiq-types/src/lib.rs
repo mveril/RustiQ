@@ -133,8 +133,10 @@ impl HfMethod {
 #[derive(Debug, Hash, PartialEq, Eq, Clone, Copy, Deserialize, Serialize)]
 #[non_exhaustive]
 pub enum Units {
-    Bohr,
-    Angstrom,
+    // Serde uses declaration order for variant indices; preserve beta.3 input's
+    // wire representation while retaining the core's Rust discriminants.
+    Angstrom = 1,
+    Bohr = 0,
 }
 
 /// CODATA revision used for RustiQ's Bohr-to-ångström conversion factor.
@@ -204,5 +206,23 @@ impl MemoryPercentage {
     #[must_use]
     pub const fn get(self) -> u8 {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Units;
+
+    #[wasm_bindgen_test::wasm_bindgen_test(unsupported = test)]
+    fn units_preserve_beta3_serialization_and_core_discriminants() {
+        // The beta.3 input enum declared Angstrom before Bohr. Bincode encodes
+        // Serde's variant index as a little-endian u32.
+        for (unit, bytes) in [(Units::Angstrom, [0, 0, 0, 0]), (Units::Bohr, [1, 0, 0, 0])] {
+            assert_eq!(bincode::serialize(&unit).unwrap(), bytes);
+            assert_eq!(bincode::deserialize::<Units>(&bytes).unwrap(), unit);
+        }
+        // The beta.3 core enum declared Bohr before Angstrom.
+        assert_eq!(Units::Bohr as u8, 0);
+        assert_eq!(Units::Angstrom as u8, 1);
     }
 }

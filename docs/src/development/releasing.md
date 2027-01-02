@@ -231,7 +231,7 @@ git switch -c chore/prepare-version develop
 ```
 
 
-From the repository root, synchronize all three package versions, their internal
+From the repository root, synchronize all four package versions, their internal
 dependency requirements and the citation metadata:
 
 - `Cargo.toml` (`rustiq-chem`)
@@ -263,7 +263,7 @@ git add CHANGELOG.md CITATION.cff Cargo.toml crates/rustiq-core/Cargo.toml crate
 git commit -m "Prepare release X.Y.Z"
 ```
 
-The publishing workflow checks all three package versions, internal dependency
+The publishing workflow checks all four package versions, internal dependency
 requirements and the citation version against the version tag. After committing
 the version change, build the workspace:
 

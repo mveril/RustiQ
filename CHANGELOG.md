@@ -26,7 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   units, integral strategy, and memory percentage between the core and input
   APIs through `rustiq-chem-types`. Retain the existing core re-exports,
   `HfMethod::resolve(&molecule)`, and its non-exhaustive enums. Matches on
-  the input crate's shared enums now also require a wildcard arm.
+  the input crate's shared enums now also require a wildcard arm. Preserve
+  the input enum's serialized unit values and the core enum's Rust
+  discriminants; casts of input `Units` now follow the core convention.
   ([#403](https://github.com/mveril/RustiQ/pull/403))
 
 ## [0.1.0-beta.3] - 2026-12-28

@@ -32,5 +32,6 @@ delegate.workspace = true
 rayon = { workspace = true, optional = true }
 
 [dev-dependencies]
+bincode = "1.3.3"
 nalgebra = { workspace = true, features = ["macros"] }
 wasm-bindgen-test = "0.3.80"

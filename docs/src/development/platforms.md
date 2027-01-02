@@ -92,7 +92,7 @@ WASI. An automatic memory budget uses the 512 MiB fallback, a fixed budget
 works without discovery, and an explicit percentage reports a memory discovery
 error. These budgets do not reserve or guarantee available browser memory.
 
-CI builds the core and input test suites for `wasm32-unknown-unknown` once with
+CI builds the core, input and shared types test suites for `wasm32-unknown-unknown` once with
 all features except `online` and `bench`. The build job collects Cargo's
 test executables and the checksum-verified, pinned wasm-bindgen runner in a
 single artifact. The test profile retains debug assertions and overflow checks
@@ -135,7 +135,7 @@ Run the same check from the repository root with Node.js 20 or newer on
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install --locked --version 0.2.130 wasm-bindgen-cli
-cargo test --locked -p rustiq-chem-core -p rustiq-chem-input --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
+cargo test --locked -p rustiq-chem-core -p rustiq-chem-input -p rustiq-chem-types --no-default-features --features density-fitting,direct-scf,experimental-stored-integral,input --target wasm32-unknown-unknown
 ```
 
 Scientific elapsed-time measurements use `web_time::Instant` only on

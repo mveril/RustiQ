@@ -227,7 +227,10 @@ The existing `HfMethod::resolve(&molecule)` method retains its signature;
 it is implemented alongside the shared molecular model. The core also exposes
 `resolve_hf_method` and `HfConfig::resolve_method`, which reject unsupported
 methods and attach the latter's source span. The shared type re-exports and
-serialized enum values are unchanged. `HfMethod`, `Units`, and
+serialized enum values are unchanged, including beta 3 input's Serde variant
+indices for `Units`. The core's numeric discriminants are retained. The old
+input enum's numeric discriminants differed from the core's; casts of the
+shared unit type now follow the core convention. `HfMethod`, `Units`, and
 `IntegralStrategy` retain the core's non-exhaustive contract; code matching
 these types through the input crate now also needs a wildcard arm.
 

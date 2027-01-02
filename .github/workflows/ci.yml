@@ -173,6 +173,13 @@ jobs:
       - name: Test without default features
         run: cargo test --workspace --all-targets --no-default-features
 
+      # Workspace feature unification enables Rayon through the core.
+      - name: Test standalone shared types with and without Rayon
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo test --locked -p rustiq-chem-types --no-default-features
+          cargo test --locked -p rustiq-chem-types --features rayon
+
       - name: Test independent integral features
         run: |
           cargo test -p rustiq-chem-core --no-default-features --features direct-scf
